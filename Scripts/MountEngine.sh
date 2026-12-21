@@ -48,7 +48,7 @@ load_env_file "$REPO_ROOT/.env.defaults"
 load_env_file "$REPO_ROOT/.env"
 
 ENGINE_RO="${ENGINE_RO:-$PWD/Engine}"   # Mount target inside project
-ENGINE_SRC="${ENGINE_DIR%/}/Engine"     # Unreal Engine source (<ENGINE_DIR>/Engine)
+# ENGINE_SRC="${ENGINE_DIR%/}/Engine"     # Unreal Engine source (<ENGINE_DIR>/Engine)
 
 usage() {
     echo "Usage: $0 {mount|unmount|status}"
@@ -73,15 +73,15 @@ case "$ACTION" in
             exit 1
         fi
 
-        if [[ ! -d "$ENGINE_SRC" ]]; then
-            echo "ERROR: Unreal Engine source not found: $ENGINE_SRC" >&2
+        if [[ ! -d "$ENGINE_DIR" ]]; then
+            echo "ERROR: Unreal Engine source not found: $ENGINE_DIR" >&2
             echo "       Check ENGINE_DIR in .env (expected <ENGINE_DIR>/Engine to exist)." >&2
             exit 1
         fi
 
         mkdir -p "$ENGINE_RO"
         echo "[+] Mounting Unreal Engine read-only..."
-        sudo mount --bind "$ENGINE_SRC" "$ENGINE_RO"
+        sudo mount --bind "$ENGINE_DIR" "$ENGINE_RO"
         sudo mount -o remount,ro,bind "$ENGINE_RO"
         echo "[✓] Mounted read-only at: $ENGINE_RO"
         ;;
