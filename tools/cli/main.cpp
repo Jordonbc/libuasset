@@ -13,7 +13,7 @@ void print_usage(std::ostream& out) {
         << "  -V, --version  Show the libuasset version\n";
 }
 
-}  // namespace
+} // namespace
 
 int main(int argc, char** argv) {
     if (argc == 1) {

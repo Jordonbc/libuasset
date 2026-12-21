@@ -14,7 +14,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CTest)
 
 option(LIBUASSET_ENABLE_SANITIZERS "Enable address and undefined-behavior sanitizers where supported" OFF)
-option(LIBUASSET_ENABLE_EXTENDED_TESTS "Register extended anomaly tests with CTest" OFF)
+option(LIBUASSET_ENABLE_EXTENDED_TESTS "Register extended tests with CTest" OFF)
 
 function(libuasset_enable_warnings target)
     if(MSVC)

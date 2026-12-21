@@ -1,0 +1,73 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 25,
+    "patch": 0
+  },
+  "configurePresets": [
+    {
+      "name": "default",
+      "displayName": "Default (Ninja, Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTING": "ON"
+      }
+    },
+    {
+      "name": "extended",
+      "displayName": "Extended tests (Ninja, Debug)",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build-extended",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "BUILD_TESTING": "ON",
+        "LIBUASSET_ENABLE_EXTENDED_TESTS": "ON"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "default",
+      "configurePreset": "default"
+    },
+    {
+      "name": "extended",
+      "configurePreset": "extended"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "normal",
+      "configurePreset": "default",
+      "environment": {
+        "RC_PARAMS": "seed=123456789 max_success=100"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "extended"
+        }
+      }
+    },
+    {
+      "name": "extended",
+      "configurePreset": "extended",
+      "environment": {
+        "RC_PARAMS": "seed=987654321 max_success=1000 max_size=200"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "include": {
+          "label": "extended"
+        }
+      }
+    }
+  ]
+}
