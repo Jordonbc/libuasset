@@ -295,7 +295,8 @@ typedef struct lu_export_info {
     uint8_t has_script_offsets;
     /** Export-level package flags. */
     uint32_t package_flags;
-    /** First export dependency index, or negative when none. */
+    /** First preload index in a loaded export, or -1 when none. When creating an
+     * uncooked export, explicitly set this to -1 and keep all four counts zero. */
     int32_t first_export_dependency;
     /** Count of serialization-before-serialization dependencies. */
     int32_t serialization_before_serialization_dependencies;

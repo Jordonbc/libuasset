@@ -16,6 +16,9 @@ namespace libuasset {
 
 namespace {
 
+/** Uncooked packages have neither a summary preload list nor per-export preload blocks. */
+constexpr std::int32_t kNoPreloadDependency = -1;
+
 /** Minimum size of a section beginning with a single int32 count. */
 constexpr std::uint64_t kSectionCountFieldSize = 4U;
 /** Fixed header size of a thumbnail payload: width, height and data size. */
@@ -71,9 +74,14 @@ Status validate_programmatic_package(const Package& package) {
     if (!status) {
         return status;
     }
-    status = validate_preload_dependencies(mutable_package);
-    if (!status) {
-        return status;
+    // Validate the original inputs, not the summary normalized for output. On pre-507
+    // versions these fields cannot be serialized; do not silently discard supplied data.
+    if (package.summary.preload_dependency_count != kNoPreloadDependency ||
+        !package.preload_dependencies.empty()) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "A new uncooked package requires PreloadDependencyCount = -1 and no preload entries; "
+            "no output was produced", "preload-dependencies"));
     }
     const std::uint64_t export_count_u64 = package.exports.entries().size();
     const std::uint64_t import_count_u64 = package.imports.entries().size();
@@ -90,7 +98,20 @@ Status validate_programmatic_package(const Package& package) {
     const VersionView view(package.summary.versions, package.summary.custom_versions);
     const NameTable& names = package.names;
 
-    for (const ExportEntry& entry : package.exports.entries()) {
+    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
+        const ExportEntry& entry = package.exports.entries()[index];
+        if (entry.first_export_dependency != kNoPreloadDependency ||
+            entry.serialization_before_serialization_dependencies != 0 ||
+            entry.create_before_serialization_dependencies != 0 ||
+            entry.serialization_before_create_dependencies != 0 ||
+            entry.create_before_create_dependencies != 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Export " + std::to_string(index) +
+                    " in a new uncooked package requires FirstExportDependency = -1 and all four "
+                    "dependency counts = 0; no output was produced",
+                "export-table"));
+        }
         status = validate_writer_name_ref(names, entry.object_name, "export object name");
         if (!status) {
             return status;
@@ -130,13 +151,6 @@ Status validate_programmatic_package(const Package& package) {
     }
     for (const NameRef& reference : package.soft_package_references.references) {
         status = validate_writer_name_ref(names, reference, "soft package reference");
-        if (!status) {
-            return status;
-        }
-    }
-    for (std::int32_t dependency : package.preload_dependencies) {
-        status = validate_package_index(dependency, export_count, import_count,
-                                        "preload dependency", 0);
         if (!status) {
             return status;
         }
