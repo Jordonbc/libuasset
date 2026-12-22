@@ -195,11 +195,14 @@ require_contains(stdout "validation: ok" "validate stdout")
 # --- info ----------------------------------------------------------------
 
 run_cli(0 stdout stderr "info" info "${INPUT_PACKAGE}")
-require_contains(stdout "LegacyFileVersion:" "info stdout")
-require_contains(stdout "FileVersionUE4: 522" "info stdout")
+require_contains(stdout "Filename: f1.uasset" "info stdout")
+require_contains(stdout "Package type:" "info stdout")
+require_contains(stdout "UE4 version: 522" "info stdout")
+require_contains(stdout "Saved engine version:" "info stdout")
 require_contains(stdout "Names: 6" "info stdout")
 require_contains(stdout "Imports: 2" "info stdout")
 require_contains(stdout "Exports: 1" "info stdout")
+require_contains(stdout "Structural validation: OK" "info stdout")
 
 run_cli(0 stdout stderr "info --json" info --json "${INPUT_PACKAGE}")
 require_json_value("${stdout}" 6 "info --json name_count" "name_count")

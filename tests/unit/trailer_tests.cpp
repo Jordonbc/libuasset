@@ -113,11 +113,12 @@ void patch_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_
     data[offset + 3U] = static_cast<std::uint8_t>((value >> 24U) & 0xFFU);
 }
 void patch_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_t value) {
+    if (offset > data.size() || data.size() - offset < sizeof(std::uint64_t)) {
+        return;
+    }
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
-        const std::size_t byte_index = offset + (shift / 8U);
-        if (byte_index < data.size()) {
-            data.at(byte_index) = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
-        }
+        data[offset + (shift / 8U)] =
+            static_cast<std::uint8_t>((value >> shift) & 0xFFU);
     }
 }
 std::uint32_t read_u32(const std::vector<std::uint8_t>& data, std::size_t offset) {

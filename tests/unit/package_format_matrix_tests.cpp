@@ -413,16 +413,21 @@ void test_swapped_package() {
             CHECK(read_u32_le(written->bytes, test_fixtures::kF1EndTagOffset) ==
                   libuasset::kPackageFileTagSwapped);
             std::vector<std::uint8_t> zeroed = written->bytes;
-            std::fill(zeroed.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset),
-                      zeroed.begin() +
-                          static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
-                      0U);
+            if (zeroed.size() >= kSavedHashOffset + kSavedHashSize) {
+                for (std::size_t index = 0U; index < kSavedHashSize; ++index) {
+                    zeroed[kSavedHashOffset + index] = 0U;
+                }
+            }
             CHECK(zeroed == swapped);
-            CHECK(
-                std::any_of(written->bytes.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset),
-                            written->bytes.begin() +
-                                static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
-                            [](std::uint8_t value) { return value != 0U; }));
+            bool has_nonzero_hash = false;
+            if (written->bytes.size() >= kSavedHashOffset + kSavedHashSize) {
+                for (std::size_t index = 0U; index < kSavedHashSize; ++index) {
+                    if (written->bytes[kSavedHashOffset + index] != 0U) {
+                        has_nonzero_hash = true;
+                    }
+                }
+            }
+            CHECK(has_nonzero_hash);
         }
     }
 }
