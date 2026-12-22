@@ -545,9 +545,9 @@ Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions,
         writer.write_i32(static_cast<std::int32_t>(entry.tags.size()));
         for (const MetadataTag& tag : entry.tags) {
             writer.write_name_ref(tag.key);
-            status = writer.write_fstring(tag.value);
-            if (!status) {
-                return status;
+            const Status tag_status = writer.write_fstring(tag.value);
+            if (!tag_status) {
+                return tag_status;
             }
         }
     }
