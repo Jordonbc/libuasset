@@ -480,18 +480,25 @@ ValueResult<std::vector<std::uint8_t>> replace_tagged_property_value(
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Property value too large for tag Size"));
     }
-    if (tag.tag_offset + tag.tag_size > stream.raw.size() ||
-        tag.value_offset + tag.value_size > stream.raw.size()) {
+    if (tag.tag_offset > stream.raw.size() || tag.tag_size > stream.raw.size() - tag.tag_offset ||
+        tag.value_offset != tag.tag_offset + tag.tag_size ||
+        tag.value_size > stream.raw.size() - tag.value_offset || tag.size_field_offset < 0 ||
+        tag.tag_size < kInt32Width ||
+        static_cast<std::uint64_t>(tag.size_field_offset) > tag.tag_size - kInt32Width) {
         return std::unexpected(
             make_error(ErrorCategory::internal_error, "Tagged property offsets exceed raw stream"));
     }
     std::vector<std::uint8_t> result;
-    result.reserve(stream.raw.size() - tag.value_size + new_value.size());
+    const std::size_t retained = stream.raw.size() - static_cast<std::size_t>(tag.value_size);
+    if (new_value.size() > result.max_size() - retained) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Replacement tagged stream is too large"));
+    }
+    result.reserve(retained + new_value.size());
     result.insert(result.end(), stream.raw.begin(),
                   stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.tag_offset));
     const std::size_t tag_bytes_start = result.size();
-    result.insert(result.end(),
-                  stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.tag_offset),
+    result.insert(result.end(), stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.tag_offset),
                   stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.value_offset));
     BinaryWriter size_writer(stream.byte_swapped);
     size_writer.write_i32(static_cast<std::int32_t>(new_value.size()));
