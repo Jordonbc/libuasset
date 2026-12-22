@@ -1,139 +1,166 @@
 # RapidCheck is configured centrally by third_party/rapidcheck when
 # BUILD_TESTING is enabled (see third_party/CMakeLists.txt).
 
-# --- Unit tests -------------------------------------------------------------
+set(LIBUASSET_TEST_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-output")
+file(MAKE_DIRECTORY "${LIBUASSET_TEST_OUTPUT_DIR}")
 
-add_executable(libuasset_unit_tests
-    unit/version_tests.cpp
+# --- Automatic test support library discovery -------------------------------
+file(GLOB_RECURSE LIBUASSET_TEST_SUPPORT_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/support/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/support/*.c"
 )
-target_link_libraries(libuasset_unit_tests PRIVATE libuasset)
-target_compile_definitions(libuasset_unit_tests PRIVATE
-    LIBUASSET_EXPECTED_VERSION="${PROJECT_VERSION}"
+file(GLOB_RECURSE LIBUASSET_TEST_SUPPORT_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/support/*.h"
 )
-libuasset_enable_warnings(libuasset_unit_tests)
+if(LIBUASSET_TEST_SUPPORT_SOURCES)
+    add_library(libuasset_test_support STATIC
+        ${LIBUASSET_TEST_SUPPORT_SOURCES}
+        ${LIBUASSET_TEST_SUPPORT_HEADERS}
+    )
+    target_include_directories(libuasset_test_support PUBLIC
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    libuasset_enable_warnings(libuasset_test_support)
+else()
+    add_library(libuasset_test_support INTERFACE)
+    target_include_directories(libuasset_test_support INTERFACE
+        ${CMAKE_CURRENT_SOURCE_DIR}
+        ${CMAKE_SOURCE_DIR}/src
+    )
+    if(LIBUASSET_TEST_SUPPORT_HEADERS)
+        target_sources(libuasset_test_support PRIVATE ${LIBUASSET_TEST_SUPPORT_HEADERS})
+    endif()
+endif()
 
-add_test(NAME unit.version COMMAND $<TARGET_FILE:libuasset_unit_tests>)
-set_tests_properties(unit.version PROPERTIES LABELS "unit")
+# --- Automatic test executable discovery and registration -------------------
+# Convention:
+#   tests/<label>/<test_name>_tests.cpp   (or .c, nested directories allowed)
+# produces:
+#   executable libuasset_<label>[_<subdir>]_<test_name>_tests
+#   CTest test <label>.[<subdir>.]<test_name> labelled <label>
+# Directories tests/c, tests/cpp and tests/integration register under the
+# integration label. Property/model/extended tests link RapidCheck and must
+# contain one rc::check property. Every test executable receives one argument:
+# a unique output path under tests build test-output/.
+function(libuasset_discover_test_directory directory label link_rapidcheck)
+    if(NOT IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${directory}")
+        return()
+    endif()
+    file(GLOB_RECURSE discovered_sources CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*.c"
+    )
+    get_filename_component(directory_name "${directory}" NAME)
+    set(effective_label "${label}")
+    if(directory_name STREQUAL "c" OR directory_name STREQUAL "cpp" OR
+       directory_name STREQUAL "integration")
+        set(effective_label "integration")
+    endif()
+    foreach(source_file IN LISTS discovered_sources)
+        file(RELATIVE_PATH source_relative
+            "${CMAKE_CURRENT_SOURCE_DIR}/${directory}" "${source_file}")
+        get_filename_component(relative_dir "${source_relative}" DIRECTORY)
+        get_filename_component(file_name "${source_relative}" NAME_WE)
+        get_filename_component(source_ext "${source_file}" EXT)
 
-add_executable(libuasset_golden_package_tests
-    unit/golden_package_tests.cpp
-    support/golden_packages.cpp
-)
-target_link_libraries(libuasset_golden_package_tests PRIVATE libuasset)
-target_include_directories(libuasset_golden_package_tests PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
-    ${CMAKE_SOURCE_DIR}/src
-)
-libuasset_enable_warnings(libuasset_golden_package_tests)
+        set(target_prefix "libuasset_${effective_label}")
+        set(test_prefix "${effective_label}")
+        if(NOT relative_dir STREQUAL "")
+            string(REPLACE "/" "_" flat_dir "${relative_dir}")
+            string(REPLACE "/" "." dotted_dir "${relative_dir}")
+            string(APPEND target_prefix "_${flat_dir}")
+            string(APPEND test_prefix ".${dotted_dir}")
+        endif()
+        set(target_name "${target_prefix}_${file_name}")
+        set(test_stem "${file_name}")
+        if(test_stem MATCHES "_tests$")
+            string(REGEX REPLACE "_tests$" "" test_stem "${test_stem}")
+        elseif(test_stem MATCHES "_test$")
+            string(REGEX REPLACE "_test$" "" test_stem "${test_stem}")
+        endif()
+        set(test_name "${test_prefix}.${test_stem}")
+        if(TARGET ${target_name})
+            message(FATAL_ERROR
+                "Duplicate test target name ${target_name} from ${source_file}")
+        endif()
 
-add_test(NAME unit.golden_packages COMMAND $<TARGET_FILE:libuasset_golden_package_tests>)
-set_tests_properties(unit.golden_packages PROPERTIES LABELS "unit")
+        add_executable(${target_name} "${source_file}")
+        target_include_directories(${target_name} PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}
+            ${CMAKE_SOURCE_DIR}/src
+        )
+        target_link_libraries(${target_name} PRIVATE libuasset libuasset_test_support)
+        if(link_rapidcheck)
+            target_link_libraries(${target_name} PRIVATE rapidcheck)
+        endif()
+        if(source_ext STREQUAL ".c")
+            set_target_properties(${target_name} PROPERTIES LINKER_LANGUAGE CXX)
+        endif()
+        libuasset_enable_warnings(${target_name})
 
-# --- Integration and regression tests for the CLI ---------------------------
+        set(output_path "${LIBUASSET_TEST_OUTPUT_DIR}/${test_name}.out")
+        add_test(NAME ${test_name} COMMAND $<TARGET_FILE:${target_name}> "${output_path}")
+        set_tests_properties(${test_name} PROPERTIES LABELS "${effective_label}")
+        if(TARGET libuasset_cli)
+            set_tests_properties(${test_name} PROPERTIES ENVIRONMENT
+                "LIBUASSET_CLI_PATH=$<TARGET_FILE:libuasset_cli>;LIBUASSET_TEST_OUTPUT_DIR=${LIBUASSET_TEST_OUTPUT_DIR}")
+        else()
+            set_tests_properties(${test_name} PROPERTIES ENVIRONMENT
+                "LIBUASSET_TEST_OUTPUT_DIR=${LIBUASSET_TEST_OUTPUT_DIR}")
+        endif()
+        if(file_name STREQUAL "golden_packages_tests")
+            set_tests_properties(${test_name} PROPERTIES FIXTURES_SETUP golden_package_fixture)
+        endif()
+    endforeach()
+endfunction()
 
-add_test(NAME integration.cli_version COMMAND $<TARGET_FILE:libuasset_cli> --version)
-set_tests_properties(integration.cli_version PROPERTIES
-    LABELS "integration"
-    PASS_REGULAR_EXPRESSION "libuasset [0-9]+\\.[0-9]+\\.[0-9]+"
-)
-
-add_test(NAME integration.cli_help COMMAND $<TARGET_FILE:libuasset_cli> --help)
-set_tests_properties(integration.cli_help PROPERTIES
-    LABELS "integration"
-    PASS_REGULAR_EXPRESSION "Usage: libuasset-cli"
-)
-
-string(REPLACE "." "\\." LIBUASSET_VERSION_REGEX "${PROJECT_VERSION}")
-
-add_test(NAME regression.cli_version_contract COMMAND $<TARGET_FILE:libuasset_cli> --version)
-set_tests_properties(regression.cli_version_contract PROPERTIES
-    LABELS "regression"
-    PASS_REGULAR_EXPRESSION "libuasset ${LIBUASSET_VERSION_REGEX}"
-)
-
-add_test(NAME regression.cli_unknown_option_contract
-    COMMAND ${CMAKE_COMMAND}
-        -DCLI=$<TARGET_FILE:libuasset_cli>
-        -P ${CMAKE_CURRENT_SOURCE_DIR}/regression/cli_unknown_option_check.cmake
-)
-set_tests_properties(regression.cli_unknown_option_contract PROPERTIES LABELS "regression")
-
-# --- RapidCheck property tests ----------------------------------------------
-
-add_executable(libuasset_property_roundtrip_tests
-    property/roundtrip_tests.cpp
-)
-target_link_libraries(libuasset_property_roundtrip_tests PRIVATE rapidcheck)
-target_include_directories(libuasset_property_roundtrip_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-libuasset_enable_warnings(libuasset_property_roundtrip_tests)
-
-add_test(NAME property.synthetic_roundtrip
-    COMMAND $<TARGET_FILE:libuasset_property_roundtrip_tests>
-)
-set_tests_properties(property.synthetic_roundtrip PROPERTIES LABELS "property")
-
-add_executable(libuasset_property_arbitrary_input_tests
-    property/arbitrary_input_tests.cpp
-)
-target_link_libraries(libuasset_property_arbitrary_input_tests PRIVATE rapidcheck)
-target_include_directories(libuasset_property_arbitrary_input_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-libuasset_enable_warnings(libuasset_property_arbitrary_input_tests)
-
-add_test(NAME property.synthetic_arbitrary_inputs
-    COMMAND $<TARGET_FILE:libuasset_property_arbitrary_input_tests>
-)
-set_tests_properties(property.synthetic_arbitrary_inputs PROPERTIES LABELS "property")
-
-add_executable(libuasset_property_mutation_tests
-    property/mutation_tests.cpp
-)
-target_link_libraries(libuasset_property_mutation_tests PRIVATE rapidcheck)
-target_include_directories(libuasset_property_mutation_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-libuasset_enable_warnings(libuasset_property_mutation_tests)
-
-add_test(NAME property.synthetic_mutations
-    COMMAND $<TARGET_FILE:libuasset_property_mutation_tests>
-)
-set_tests_properties(property.synthetic_mutations PROPERTIES LABELS "property")
-
-# --- RapidCheck model-based tests -------------------------------------------
-
-add_executable(libuasset_model_buffer_tests
-    model/buffer_state_tests.cpp
-)
-target_link_libraries(libuasset_model_buffer_tests PRIVATE rapidcheck)
-target_include_directories(libuasset_model_buffer_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-libuasset_enable_warnings(libuasset_model_buffer_tests)
-
-add_test(NAME model.synthetic_buffer
-    COMMAND $<TARGET_FILE:libuasset_model_buffer_tests>
-)
-set_tests_properties(model.synthetic_buffer PROPERTIES LABELS "model")
-
-# --- Extended tests (opt-in) ------------------------------------------------
-
+libuasset_discover_test_directory("unit" "unit" FALSE)
+libuasset_discover_test_directory("property" "property" TRUE)
+libuasset_discover_test_directory("model" "model" TRUE)
+libuasset_discover_test_directory("c" "integration" FALSE)
+libuasset_discover_test_directory("cpp" "integration" FALSE)
+libuasset_discover_test_directory("integration" "integration" FALSE)
 if(LIBUASSET_ENABLE_EXTENDED_TESTS)
-    add_executable(libuasset_extended_property_tests
-        extended/property_tests.cpp
-    )
-    target_link_libraries(libuasset_extended_property_tests PRIVATE rapidcheck)
-    target_include_directories(libuasset_extended_property_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    libuasset_enable_warnings(libuasset_extended_property_tests)
+    libuasset_discover_test_directory("extended" "extended" TRUE)
+endif()
 
-    add_test(NAME extended.property_soak
-        COMMAND $<TARGET_FILE:libuasset_extended_property_tests>
+# --- Automatic regression/integration CMake script discovery ----------------
+# Convention: tests/regression/*.cmake and tests/integration/*.cmake scripts
+# receive -DCLI, -DBINARY_DIR and -DPACKAGE_INPUT. CLI-dependent scripts are
+# registered only when the CLI is built.
+if(TARGET libuasset_cli)
+    file(GLOB_RECURSE LIBUASSET_REGRESSION_SCRIPTS CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/regression/*.cmake"
+        "${CMAKE_CURRENT_SOURCE_DIR}/integration/*.cmake"
     )
-    set_tests_properties(extended.property_soak PROPERTIES LABELS "extended")
-
-    add_executable(libuasset_extended_model_tests
-        extended/model_tests.cpp
-    )
-    target_link_libraries(libuasset_extended_model_tests PRIVATE rapidcheck)
-    target_include_directories(libuasset_extended_model_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    libuasset_enable_warnings(libuasset_extended_model_tests)
-
-    add_test(NAME extended.model_soak
-        COMMAND $<TARGET_FILE:libuasset_extended_model_tests>
-    )
-    set_tests_properties(extended.model_soak PROPERTIES LABELS "extended")
+    foreach(script_file IN LISTS LIBUASSET_REGRESSION_SCRIPTS)
+        file(RELATIVE_PATH script_relative
+            "${CMAKE_CURRENT_SOURCE_DIR}" "${script_file}")
+        get_filename_component(script_dir "${script_relative}" DIRECTORY)
+        get_filename_component(script_stem "${script_relative}" NAME_WE)
+        set(script_label "regression")
+        set(script_prefix "regression")
+        if(script_dir MATCHES "^integration")
+            set(script_label "integration")
+            set(script_prefix "integration")
+            if(NOT script_dir STREQUAL "integration")
+                string(REPLACE "/" "." dotted_dir "${script_dir}")
+                string(APPEND script_prefix ".${dotted_dir}")
+            endif()
+        endif()
+        set(script_test_name "${script_prefix}.${script_stem}")
+        add_test(NAME ${script_test_name}
+            COMMAND ${CMAKE_COMMAND}
+                -DCLI=$<TARGET_FILE:libuasset_cli>
+                -DBINARY_DIR=${LIBUASSET_TEST_OUTPUT_DIR}
+                -DPACKAGE_INPUT=${LIBUASSET_TEST_OUTPUT_DIR}/unit.golden_packages.out/f1.uasset
+                -P "${script_file}"
+        )
+        set_tests_properties(${script_test_name} PROPERTIES LABELS "${script_label}")
+        if(TEST unit.golden_packages)
+            set_tests_properties(${script_test_name} PROPERTIES
+                FIXTURES_REQUIRED golden_package_fixture)
+        endif()
+    endforeach()
 endif()

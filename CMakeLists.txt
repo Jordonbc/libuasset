@@ -50,30 +50,24 @@ add_subdirectory(third_party)
 file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/include/libuasset")
 configure_file(cmake/version.h.in "${CMAKE_CURRENT_BINARY_DIR}/include/libuasset/version.h" @ONLY)
 
-set(LIBUASSET_SOURCES
-    src/blake3.cpp
-    src/binary_io.cpp
-    src/binary_types.cpp
-    src/c_api.cpp
-    src/error.cpp
-    src/package.cpp
-    src/package_sections.cpp
-    src/package_sections_layout.cpp
-    src/package_sections_registry.cpp
-    src/package_references.cpp
-    src/package_table_util.cpp
-    src/section_parse_util.cpp
-    src/package_summary.cpp
-    src/package_summary_validate.cpp
-    src/package_summary_write.cpp
-    src/package_tables.cpp
-    src/package_writer.cpp
-    src/properties.cpp
-    src/version.cpp
-    src/versioning.cpp
+# Automatic first-party source discovery: adding, renaming, moving or deleting
+# files under src/ must not require editing CMake files.
+file(GLOB_RECURSE LIBUASSET_SOURCES CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.c"
+)
+file(GLOB_RECURSE LIBUASSET_INTERNAL_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/*.h"
+)
+file(GLOB_RECURSE LIBUASSET_PUBLIC_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/include/libuasset/*.h"
 )
 
-add_library(libuasset ${LIBUASSET_SOURCES})
+add_library(libuasset
+    ${LIBUASSET_SOURCES}
+    ${LIBUASSET_INTERNAL_HEADERS}
+    ${LIBUASSET_PUBLIC_HEADERS}
+)
 add_library(libuasset::libuasset ALIAS libuasset)
 target_compile_features(libuasset PUBLIC cxx_std_23)
 target_include_directories(libuasset PUBLIC
@@ -91,9 +85,17 @@ libuasset_link_blake3(libuasset)
 libuasset_enable_warnings(libuasset)
 
 if(LIBUASSET_BUILD_CLI)
-    add_executable(libuasset_cli
-        tools/cli/main.cpp
+    file(GLOB_RECURSE LIBUASSET_CLI_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/cli/*.cpp"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/cli/*.c"
     )
+    file(GLOB_RECURSE LIBUASSET_CLI_HEADERS CONFIGURE_DEPENDS
+        "${CMAKE_CURRENT_SOURCE_DIR}/tools/cli/*.h"
+    )
+    if(NOT LIBUASSET_CLI_SOURCES)
+        message(FATAL_ERROR "No CLI sources found under tools/cli/")
+    endif()
+    add_executable(libuasset_cli ${LIBUASSET_CLI_SOURCES} ${LIBUASSET_CLI_HEADERS})
     target_link_libraries(libuasset_cli PRIVATE libuasset)
     set_target_properties(libuasset_cli PROPERTIES OUTPUT_NAME libuasset-cli)
     libuasset_enable_warnings(libuasset_cli)
