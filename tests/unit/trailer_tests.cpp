@@ -47,8 +47,6 @@ constexpr std::size_t kTrailerHeaderLengthFieldOffset = 12U;
 constexpr std::size_t kTrailerPayloadCountFieldOffset = 24U;
 constexpr std::size_t kTrailerEntryOffsetFieldOffset = 20U;
 constexpr std::size_t kTrailerEntryCompressedSizeFieldOffset = 28U;
-constexpr std::size_t kTrailerEntryRawSizeFieldOffset = 36U;
-constexpr std::size_t kTrailerEntryAccessModeV1Offset = 44U;
 constexpr std::size_t kTrailerEntryAccessModeV2Offset = 48U;
 constexpr std::size_t kSingleEntryV2HeaderSize =
     kTrailerHeaderFixedSize + kTrailerEntryV2Size;
@@ -68,7 +66,6 @@ constexpr std::uint32_t kCrc32Initial = 0xFFFFFFFFU;
 constexpr std::uint32_t kCrc32Polynomial = 0x04C11DB7U;
 constexpr std::uint32_t kCrc32TopBit = 0x80000000U;
 constexpr std::size_t kBitsPerByte = 8U;
-constexpr std::size_t kBitsPerU64 = 64U;
 constexpr std::uint32_t kByteMask = 0xFFU;
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
@@ -647,7 +644,7 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, valid.size() - kEndTagSize, 0xDEADBEEFU);
+        patch_u32(bytes, footer_offset + kFooterTagOffset, 0xDEADBEEFU);
         expect_trailer_load_failure(bytes, "bad footer package tag");
     }
     {

@@ -29,7 +29,6 @@ constexpr std::int32_t kImport1Reference = -2;
 constexpr std::int32_t kImport2Reference = -3;
 constexpr std::int32_t kExport0Reference = 1;
 constexpr std::int32_t kExport1Reference = 2;
-constexpr std::int32_t kExport2Reference = 3;
 
 std::uint32_t add_name(libuasset::Package& package, std::string_view text) {
     std::uint32_t index = 0;

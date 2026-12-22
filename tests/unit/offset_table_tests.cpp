@@ -38,6 +38,9 @@ constexpr std::size_t kOffsetTableShift = 64U;
 constexpr std::size_t kSavedHashOffset = 24U;
 constexpr std::size_t kSavedHashSize = 20U;
 constexpr std::size_t kLegacyVersionFieldOffset = 4U;
+constexpr std::size_t kOffsetTableVersionFieldOffset = 4U;
+constexpr std::size_t kOffsetTableSizeLowFieldOffset = 12U;
+constexpr std::size_t kOffsetTableRowHighByteFieldOffset = 6U;
 constexpr std::size_t kTotalHeaderSizeFieldOffset = 44U;
 constexpr std::size_t kNameOffsetFieldOffset = 104U;
 constexpr std::size_t kSoftPathsOffsetFieldOffset = 112U;
@@ -383,7 +386,7 @@ void test_direct_offset_table_rejections() {
         std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
         write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 32U);
         write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0U, 1U);
-        constexpr std::size_t kRowOffsetHighByteField = 6U;
+        const std::size_t kRowOffsetHighByteField = kOffsetTableRowHighByteFieldOffset;
         data[kOffsetTableHeaderSize + kOffsetTableHeaderSize + kRowOffsetHighByteField] = 1U;
         expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
                                          "row offset high byte overflow");
@@ -448,10 +451,12 @@ void test_package_offset_table_load_and_preservation() {
     if (loaded->offset_table.rows.size() == 2U) {
         CHECK(fourcc_equals(loaded->offset_table.rows[0].fourcc, "nmap"));
         CHECK(loaded->offset_table.rows[0].reserved == 7U);
-        CHECK(loaded->offset_table.rows[0].offset == 372U);
+        CHECK(loaded->offset_table.rows[0].offset ==
+              static_cast<std::size_t>(test_fixtures::kF1NameTableOffset + kOffsetTableShift));
         CHECK(loaded->offset_table.rows[0].size == 99U);
         CHECK(fourcc_equals(loaded->offset_table.rows[1].fourcc, "imap"));
-        CHECK(loaded->offset_table.rows[1].offset == 479U);
+        CHECK(loaded->offset_table.rows[1].offset ==
+              static_cast<std::size_t>(test_fixtures::kF1ImportOffset + kOffsetTableShift));
         CHECK(loaded->offset_table.rows[1].size == 80U);
     }
     CHECK(loaded->names.entries().size() == 6U);
@@ -525,12 +530,14 @@ void test_package_offset_table_rejections() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        write_u8(bytes, 308U, static_cast<std::uint8_t>('X'));
+        write_u8(bytes, test_fixtures::kF1SummarySize, static_cast<std::uint8_t>('X'));
         CHECK(!load_package(bytes, false).has_value());
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        write_u8(bytes, 308U + 4U, 2U);
+        const std::size_t version_field =
+            test_fixtures::kF1SummarySize + kOffsetTableVersionFieldOffset;
+        write_u8(bytes, version_field, 2U);
         libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
         CHECK(!loaded.has_value());
         if (!loaded) {
@@ -540,12 +547,17 @@ void test_package_offset_table_rejections() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        write_u8(bytes, 308U + 16U + 6U, 1U);
+        const std::size_t row_high_byte = test_fixtures::kF1SummarySize +
+                                          kOffsetTableHeaderSize +
+                                          kOffsetTableRowHighByteFieldOffset;
+        write_u8(bytes, row_high_byte, 1U);
         CHECK(!load_package(bytes, false).has_value());
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        write_u32(bytes, 308U + 12U, 0xFFFFU);
+        const std::size_t size_low_field =
+            test_fixtures::kF1SummarySize + kOffsetTableSizeLowFieldOffset;
+        write_u32(bytes, size_low_field, 0xFFFFU);
         CHECK(!load_package(bytes, false).has_value());
     }
 }
