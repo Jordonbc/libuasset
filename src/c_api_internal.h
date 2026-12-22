@@ -3,8 +3,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <initializer_list>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "libuasset/libuasset.h"
 #include "package.h"
@@ -97,6 +99,18 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8);
  *         on allocation failure.
  */
 lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error);
+/**
+ * Allocates multiple lu_string outputs from a list of string/output pairs.
+ *
+ * Outputs are initialized and partially allocated results are released if a
+ * later allocation or NULL output fails.
+ *
+ * @param outputs Ordered list of source strings and destination outputs.
+ * @param error Optional error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_INTERNAL.
+ */
+lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
+                          lu_error* error);
 /**
  * Formats a soft object path as a display string using the package name table.
  *

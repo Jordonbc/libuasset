@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #if defined(_WIN32)
 #include <windows.h>
@@ -168,6 +169,31 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
     buffer[text.size()] = '\0';
     out->data = buffer;
     out->length = text.size();
+    return LU_OK;
+}
+
+lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
+                          lu_error* error) {
+    std::vector<lu_string*> allocated;
+    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+        if (entry.second == nullptr) {
+            for (lu_string* string : allocated) {
+                lu_string_release(string);
+            }
+            return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                     ErrorCategory::invalid_argument, "Output lu_string is NULL");
+        }
+        entry.second->data = nullptr;
+        entry.second->length = 0;
+        const lu_status status = make_lu_string(*entry.first, entry.second, error);
+        if (status != LU_OK) {
+            for (lu_string* string : allocated) {
+                lu_string_release(string);
+            }
+            return status;
+        }
+        allocated.push_back(entry.second);
+    }
     return LU_OK;
 }
 

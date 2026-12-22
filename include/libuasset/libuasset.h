@@ -734,4 +734,6 @@ LU_API lu_status lu_package_write_file(lu_package* package, const char* path_utf
 }
 #endif
 
+#include <libuasset/libuasset_metadata.h>
+
 #endif /* LIBUASSET_LIBUASSET_H */
