@@ -78,12 +78,13 @@ int main() {
             const bool bool8 = *rc::gen::arbitrary<bool>().as("bool8");
             const bool bool32 = *rc::gen::arbitrary<bool>().as("bool32");
             const bool byte_swapped = *rc::gen::arbitrary<bool>().as("byte swapped");
-            const Guid guid{*rc::gen::arbitrary<std::uint32_t>().as("guid a"),
-                            *rc::gen::arbitrary<std::uint32_t>().as("guid b"),
-                            *rc::gen::arbitrary<std::uint32_t>().as("guid c"),
-                            *rc::gen::arbitrary<std::uint32_t>().as("guid d")};
-            const NameRef name_ref{*rc::gen::arbitrary<std::int32_t>().as("name index"),
-                                   *rc::gen::arbitrary<std::int32_t>().as("name number")};
+            const libuasset::Guid guid{*rc::gen::arbitrary<std::uint32_t>().as("guid a"),
+                                       *rc::gen::arbitrary<std::uint32_t>().as("guid b"),
+                                       *rc::gen::arbitrary<std::uint32_t>().as("guid c"),
+                                       *rc::gen::arbitrary<std::uint32_t>().as("guid d")};
+            const libuasset::NameRef name_ref{*rc::gen::arbitrary<std::int32_t>().as("name index"),
+                                              *rc::gen::arbitrary<std::int32_t>().as(
+                                                  "name number")};
 
             const std::string utf8_text = generate_valid_utf8_string();
             const libuasset::ValueResult<libuasset::FString> parsed_fstring =

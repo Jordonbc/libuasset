@@ -310,8 +310,7 @@ void test_fstring_rejections_and_limits() {
         BinaryReader wide_ok(
             make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
         CHECK(wide_ok.read_fstring(libuasset::ParseLimits{}, 1).has_value());
-        BinaryReader wide_too_long(make_bytes(
-            {0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}));
+        BinaryReader wide_too_long(make_bytes({0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}));
         CHECK(!wide_too_long.read_fstring(libuasset::ParseLimits{}, 1).has_value());
     }
 }
@@ -333,8 +332,7 @@ void test_utf8_conversion_roundtrip() {
         CHECK(wide->to_utf8() == "\xC3\xA9");
         BinaryWriter writer;
         CHECK(writer.write_fstring(*wide).has_value());
-        CHECK(writer.bytes() ==
-              make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
+        CHECK(writer.bytes() == make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
     }
     libuasset::ValueResult<libuasset::FString> empty =
         libuasset::FString::from_utf8("");
