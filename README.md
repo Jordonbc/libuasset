@@ -201,7 +201,9 @@ offset or tag-layout guess is needed. Use `lu_tagged_property_list_count` and
 `lu_tagged_property_list_get` to select a unique property ordinal, then pass
 `&frame.stream` and that ordinal to the supported typed API. Release the
 snapshot with `lu_tagged_property_list_release` and rediscover after a layout
-change.
+change. For a local class export, discovery recognizes native Class and
+BlueprintGeneratedClass links only when the stored import names agree with
+the resolved path. A matching displayed path alone is not enough.
 
 Discovery requires a supported uncooked versioned UObject and authoritative
 script bounds (UE5 object version 1010 or newer). It respects the 1011 root
