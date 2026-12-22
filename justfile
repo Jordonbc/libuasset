@@ -2,10 +2,10 @@
 
 default: build
 
-# Configure with the Ninja preset and build.
-build:
-    cmake --preset default
-    cmake --build --preset default
+# Configure with the Ninja preset and build (pass -r for Release).
+build *args:
+    cmake --preset {{ if args == '-r' || args == '--release' { 'release' } else { 'default' } }}
+    cmake --build --preset {{ if args == '-r' || args == '--release' { 'release' } else { 'default' } }}
 
 # Run the normal (fast, deterministic) test suite.
 test: build
