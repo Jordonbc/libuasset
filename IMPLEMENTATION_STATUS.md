@@ -51,24 +51,28 @@ performing application-level operations on that data is not.
 - **Supported package-level scope implemented today:** summary, names,
   imports, exports, soft object paths, gatherable text/loc metadata, package
   metadata, depends map, soft package references, searchable names, thumbnails
-  (opaque image bytes), embedded asset registry data, world tile info (UE4=522
-  layout), import type hierarchies, preload dependencies, optional legacy offset
-  table parsing, package trailers v1/v2 lookup metadata, SavedHash/BLAKE3
-  verification and recomputation, raw export payload access/replacement,
-  package flags, programmatic table additions, and structural/layout
-  preservation. C callers can enumerate top-level tags either from an explicit
-  range or by export index for supported UObject frames with authoritative
-  UE5 ≥1010 script offsets, and for proven ordinary native CoreUObject.Object
-  at UE5 1000–1009 without offsets. Supported bounded codecs cover nine
-  fixed-width numeric scalars, inline booleans, package-backed names,
-  lossless FString, stored byte/enum forms, same-count numeric arrays,
-  ordered modern fixed-leaf containers and selected present fields of
-  modern tagged Transform/Transform3f. Separate caller-typed codecs include
-  eight fixed native core, eleven native floating/LWC and four native
-  matrix/box kinds. Encoded thumbnail and local trailer payloads are
-  available for read-only borrowing; new packages support explicit custom
-  versions. General schema discovery, nonnumeric recursive containers and
-  broader value dispatch remain open.
+  (opaque image bytes with public payload borrowing), embedded asset registry
+  data, world tile info (UE4=522 layout), import type hierarchies, preload
+  dependencies, optional legacy offset table parsing, package trailers v1/v2
+  lookup metadata with local payload borrowing and opt-in `FCompressedBuffer`
+  validation, SavedHash/BLAKE3 verification and recomputation, raw export
+  payload access/replacement, package flags, programmatic table additions, and
+  structural/layout preservation. C callers can enumerate top-level tags from
+  an explicit range or supported UObject export frames, decode bounded
+  read-only property-value snapshots (`libuasset_values.h`: scalars, names,
+  strings, FText histories, object/soft references, delegates, FieldPath,
+  native/tagged structs, legacy/override containers and Array/Set/Map/Optional
+  records with `UNKNOWN` fallback), and use selected same-size codecs, detached
+  Array/Optional authoring and guarded tagged-value reconstruction. Separate
+  codecs cover native core/floating/LWC/geometry layouts, Blueprint
+  pin-type/terminal-type/reference records (`libuasset_blueprint.h`) and
+  `FCompressedBuffer` header/CRC/method/block validation
+  (`libuasset_compressed_buffer.h`); `libuasset_schema.h` exposes bounded
+  FField/FProperty schema-list decoding. Bulk `FBulkMetaResource` /
+  `FEditorBulkData` decoders exist internally but their public C declarations
+  remain without definitions. General property/object/asset reconstruction,
+  unresolved/legacy schema handling, compression codecs and general writes
+  remain open.
 - **Explicitly excluded inputs:** cooked/filtered packages, unversioned
   properties or unversioned-native packages, split cooked segments, packaged
   containers, text structured archives, legacy package compression, positive
@@ -136,17 +140,19 @@ assessed separately from semantic decoding/encoding.
 
 ### 1.7 Internal implementation versus public API availability
 The implementation contains internal functionality that is not reachable through
-the public C ABI (for example general tag-tree parsing and arbitrary value
+the public C ABI (for example general tag-tree writing and arbitrary value
 replacement, `WriteOptions::allow_opaque_export_relocation`,
 `WriteResult::byte_identical_to_source`, internal `ParseLimits`, and several
-summary/table fields). The public API exposes bounded top-level tag
-discovery and supported value codecs, not the internal tag model. Consumer-
-required internal-only functionality is marked `PARTIAL` (or not implemented
-where it is only a
-helper and not an end-to-end capability), and public API exposure is assessed
-independently in the `Public API` column and in Section 5.12. The CLI does not
-provide any package reading/writing capability unavailable through the public C
-ABI.
+summary/table fields) and internal bulk-record/prefix decoders whose declared C
+entry points currently lack definitions. The public API now exposes bounded
+read-only property-value snapshots, schema-list decoding, Blueprint
+pin-type/reference decoding, compressed-buffer validation and selected value
+codecs, but not the internal tag model or general writers. Consumer-required
+internal-only functionality is marked `PARTIAL` (or not implemented where it is
+only a helper and not an end-to-end capability), and public API exposure is
+assessed independently in the `Public API` column and in Section 5.12. The CLI
+does not provide any package reading/writing capability unavailable through the
+public C ABI.
 
 ### 1.8 Audited revision and date
 - **Audited Git commit:** `114d5e5d4857909d7c8edd108da2f7a75529685c`
