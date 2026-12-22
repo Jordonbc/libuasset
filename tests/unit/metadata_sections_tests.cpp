@@ -423,11 +423,9 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     const std::vector<std::uint8_t> world_tile =
         options.include_world_tile ? build_world_tile() : std::vector<std::uint8_t>{};
     const std::vector<std::uint8_t> payload = build_export_payload();
-
     SummaryInputs size_inputs;
     size_inputs.ue4 = options.ue4;
     const std::size_t summary_size = build_summary(size_inputs).size();
-
     FixtureLayout layout;
     SummaryInputs inputs;
     inputs.ue4 = options.ue4;
@@ -467,13 +465,11 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     layout.end_tag_offset = payload_offset + payload.size();
     inputs.total_header_size = static_cast<std::int32_t>(layout.total_header_size);
     inputs.bulk_start = layout.end_tag_offset;
-
     const std::vector<std::uint8_t> summary = build_summary(inputs);
     const std::vector<std::uint8_t> exports =
         build_exports(static_cast<std::int64_t>(payload_offset));
     const std::vector<std::uint8_t> registry_main =
         build_registry_main(static_cast<std::int64_t>(layout.dep_offset));
-
     BuiltFixture built;
     built.layout = layout;
     built.bytes.reserve(layout.end_tag_offset + 4U);
@@ -657,7 +653,6 @@ void test_metadata_section() {
     }
     check_metadata_fields(*loaded, fixture.layout);
     check_registry_fields(*loaded, fixture.layout);
-
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
     if (g_failures == 0) {
@@ -677,7 +672,6 @@ void test_asset_registry_section() {
         return;
     }
     check_registry_fields(*loaded, fixture.layout);
-
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
     if (g_failures == 0) {
@@ -712,7 +706,6 @@ void test_world_tile_section() {
         return;
     }
     check_world_tile_package(*loaded, fixture.layout);
-
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
     if (g_failures == 0) {
@@ -744,7 +737,6 @@ void test_world_tile_version_gates() {
     const std::vector<std::uint8_t> world = build_world_tile();
     std::vector<std::uint8_t> data(8U, 0U);
     data.insert(data.end(), world.begin(), world.end());
-
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     libuasset::PackageFileVersion versions;
