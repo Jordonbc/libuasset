@@ -185,6 +185,19 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   width. Its fixed-core accessors also recognize exact modern native Guid,
   Color, DateTime, Timespan and FrameNumber tags with the same preservation
   rules.
+- `<libuasset/libuasset_object_reference_property.h>` reads validated
+  `ObjectProperty`, `WeakObjectProperty` and `LazyObjectProperty` package
+  indices in a proven tagged range from stock UE5.9 editor packages
+  (legacy -9, UE4 522, UE5 1018, licensee 0). Use
+  `lu_package_get_object_ref_property` with the exact range and tag ordinal;
+  it reports null, local export, or import and the zero-based table entry.
+  `lu_package_set_object_ref_property` can replace the four bytes with an
+  existing same-package index or null for hard/weak tags. For a lazy tag
+  it can only clear the index or leave it unchanged. The caller remains
+  responsible for target class compatibility; these APIs do not resolve
+  external objects, edit GUID annotations or add table entries. Check each
+  result and write/reopen the package through the normal writer. Historical
+  type tags and unrecognized framing remain opaque.
 - `<libuasset/libuasset_soft_path_property.h>` reads proven modern inline
   soft object paths and exact indices into a validated enabled path table.
   It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
