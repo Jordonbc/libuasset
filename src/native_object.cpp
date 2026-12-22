@@ -361,32 +361,34 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
     }
     out.info.class_config_name = {config_name.index, config_name.number};
 
-    const ValueResult<std::int32_t> interface_count =
-        read_count(reader, limits, 12U, "UClass Interfaces count");
-    if (!interface_count) {
-        return std::unexpected(interface_count.error());
-    }
-    out.interfaces.reserve(static_cast<std::size_t>(*interface_count));
-    for (std::int32_t index = 0; index < *interface_count; ++index) {
-        lu_native_object_interface_entry entry{};
-        status = read_package_ref(package, reader, "UClass interface class",
-                                  entry.interface_class_ref);
-        if (!status) {
-            return status;
+    if (versions.ue4_at_least(ue4_version::kSerializeInterfacesAfterLinking)) {
+        const ValueResult<std::int32_t> interface_count =
+            read_count(reader, limits, 12U, "UClass Interfaces count");
+        if (!interface_count) {
+            return std::unexpected(interface_count.error());
         }
-        const std::uint64_t offset = reader.position();
-        if (!reader.read_i32(entry.pointer_offset)) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "UClass interface pointer offset is truncated",
-                                              GSection, offset));
+        out.interfaces.reserve(static_cast<std::size_t>(*interface_count));
+        for (std::int32_t index = 0; index < *interface_count; ++index) {
+            lu_native_object_interface_entry entry{};
+            status = read_package_ref(package, reader, "UClass interface class",
+                                      entry.interface_class_ref);
+            if (!status) {
+                return status;
+            }
+            const std::uint64_t offset = reader.position();
+            if (!reader.read_i32(entry.pointer_offset)) {
+                return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                  "UClass interface pointer offset is truncated",
+                                                  GSection, offset));
+            }
+            bool implemented = false;
+            status = read_bool_field(reader, "UClass interface bImplementedByK2", implemented);
+            if (!status) {
+                return status;
+            }
+            entry.implemented_by_k2 = implemented ? 1U : 0U;
+            out.interfaces.push_back(entry);
         }
-        bool implemented = false;
-        status = read_bool_field(reader, "UClass interface bImplementedByK2", implemented);
-        if (!status) {
-            return status;
-        }
-        entry.implemented_by_k2 = implemented ? 1U : 0U;
-        out.interfaces.push_back(entry);
     }
     out.info.interface_count = static_cast<std::uint32_t>(out.interfaces.size());
 

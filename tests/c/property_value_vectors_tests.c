@@ -326,7 +326,7 @@ static void test_aliases_and_tagged_core_structs(void) {
         n = pv_tag(payload, n, N_VFRAMERATE, framerate_type, 3U, 0U, stream, sn);
     }
     {
-        uint8_t stream[128] = {0};
+        uint8_t stream[256] = {0};
         size_t sn = 0U;
         uint8_t field[8] = {0};
         (void)pv_word(field, 0U, 1U);

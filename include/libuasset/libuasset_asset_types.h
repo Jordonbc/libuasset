@@ -149,9 +149,13 @@ typedef struct lu_expression_input_info {
     int32_t mask_a;
     /** Nonzero when InputName FName was read for PinsStoreFName gate. */
     uint8_t has_input_name;
+    /** Nonzero when material-input UseConstant bool32 was decoded. */
+    uint8_t has_use_constant;
+    /** Decoded material-input UseConstant; valid when has_use_constant is nonzero. */
+    uint8_t use_constant;
     /** Reserved padding; zero. */
-    uint8_t reserved[3];
-    /** Offset where material-input UseConstant/constant payload begins. */
+    uint8_t reserved;
+    /** Offset after the decoded prefix where material-input constant payload begins. */
     uint64_t opaque_tail_offset;
 } lu_expression_input_info;
 
@@ -159,12 +163,16 @@ typedef struct lu_expression_input_info {
  * Decodes the documented FExpressionInput native prefix.
  *
  * Reads expression reference, OutputIndex, optional InputName FName when
- * pins_store_fname is nonzero, then Mask, MaskR, MaskG, MaskB and MaskA.
- * Material-input UseConstant and per-input-type constant payloads are not
- * decoded; opaque_tail_offset marks their start. consumed reports prefix bytes.
+ * pins_store_fname is nonzero, then Mask, MaskR, MaskG, MaskB and MaskA. When
+ * material_input is nonzero, a 4-byte generic bool UseConstant is also read.
+ * Per-input-type constant payloads are not decoded; opaque_tail_offset marks
+ * their start (immediately after UseConstant for material inputs). consumed
+ * reports prefix bytes. The added material_input parameter and the
+ * has_use_constant/use_constant fields (reusing reserved padding) are
+ * ABI-affecting changes.
  */
 LU_API lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            uint8_t pins_store_fname,
+                                            uint8_t pins_store_fname, uint8_t material_input,
                                             lu_expression_input_info* out, size_t* out_consumed,
                                             lu_error* error);
 
@@ -237,6 +245,14 @@ LU_API lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* dat
                                              lu_sound_wave_prefix_info* out, size_t* out_consumed,
                                              lu_error* error);
 
+/** Curve-name wire storage form used by compressed animation data. */
+typedef enum lu_curve_name_storage {
+    /** DDC data path: int32 count plus lowercased FStrings. */
+    LU_CURVE_NAME_STORAGE_DDC_FSTRING = 1,
+    /** Non-DDC path: int32 count plus indexed FName references. */
+    LU_CURVE_NAME_STORAGE_INDEXED_FNAME = 2
+} lu_curve_name_storage;
+
 /** Decoded UAnimSequence compressed-data framing header. */
 typedef struct lu_anim_compressed_header_info {
     /** Size of this structure in bytes, set by the library. */
@@ -245,8 +261,10 @@ typedef struct lu_anim_compressed_header_info {
     int32_t compressed_raw_data_size;
     /** Number of CompressedTrackToSkeletonMap entries. */
     uint32_t track_map_count;
-    /** Number of DDC curve name entries. */
+    /** Number of curve name entries. */
     uint32_t curve_count;
+    /** Curve-name wire storage form (lu_curve_name_storage). */
+    uint32_t curve_name_storage;
     /** NumBytes inline compressed byte-stream length. */
     int32_t num_bytes;
     /** Nonzero when FortniteMainBranch >= FortMappedCookedAnimation flag was read. */
@@ -255,6 +273,14 @@ typedef struct lu_anim_compressed_header_info {
     uint8_t uses_bulk_data_for_load;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
+    /** Offset of the raw CompressedTrackToSkeletonMap entries. */
+    uint64_t track_map_offset;
+    /** Byte length of the raw CompressedTrackToSkeletonMap entries. */
+    uint64_t track_map_size;
+    /** Offset of the curve-name count (start of the curve-name section). */
+    uint64_t curve_names_offset;
+    /** Byte length of the curve-name count and entries. */
+    uint64_t curve_names_size;
     /** Offset where inline compressed byte stream starts (0 when bulk path). */
     uint64_t byte_stream_offset;
     /** Offset immediately after the decoded header fields (before stream/record). */
@@ -264,13 +290,15 @@ typedef struct lu_anim_compressed_header_info {
 /**
  * Decodes UAnimSequence compressed-data framing prefix.
  *
- * Requires the DDC curve-names form (ddc_curve_names nonzero: int32 count plus
- * lowercased FStrings). The non-DDC indexed-FName array form is rejected as
- * unsupported because its exact wire layout is not fully specified. Reads
- * CompressedRawDataSize, track map entries, curve names, NumBytes and the
- * optional load-only bUseBulkDataForLoad bool32 when has_bulk_flag_gate is set.
- * Inline byte stream bytes, codec headers and non-DDC forms remain opaque;
- * consumed reports header bytes before the byte stream/bulk record.
+ * Reads CompressedRawDataSize, raw track map entries, curve names, NumBytes
+ * and the optional load-only bUseBulkDataForLoad bool32 when
+ * has_bulk_flag_gate is set. When ddc_curve_names is nonzero, curve names are
+ * an int32 count plus lowercased FStrings; otherwise they are an int32 count
+ * plus indexed FName references. The track map is reported as a raw wire range
+ * and is not interpreted. Inline byte stream bytes, codec headers and
+ * type-dependent curve payloads remain opaque; consumed reports header bytes
+ * before the byte stream/bulk record. The added curve_name_storage and wire
+ * range fields are ABI-affecting layout changes.
  */
 LU_API lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data,
                                                   size_t size, uint8_t ddc_curve_names,

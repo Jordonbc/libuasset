@@ -44,6 +44,7 @@ inline constexpr std::int32_t kAddedChunkId = 278;
 inline constexpr std::int32_t kArrayPropertyInnerTags = 282;
 inline constexpr std::int32_t kChunkIdsArray = 326;
 inline constexpr std::int32_t kEngineVersionObject = 336;
+inline constexpr std::int32_t kSerializeInterfacesAfterLinking = 361;
 inline constexpr std::int32_t kLoadForEditorGame = 365;
 inline constexpr std::int32_t kTextHistory = 368;
 inline constexpr std::int32_t kSoftPackageReferences = 384;
