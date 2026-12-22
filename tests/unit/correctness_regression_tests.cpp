@@ -9,7 +9,7 @@
 
 #include "binary_io.h"
 #include "error.h"
-#include "limits.h"
+#include "parse_limits.h"
 #include "package.h"
 #include "package_sections.h"
 #include "package_summary.h"
