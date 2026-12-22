@@ -30,6 +30,47 @@ constexpr std::uint64_t kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
 constexpr std::uint32_t kCompressedBufferMagic = 0xB7756362U;
 constexpr std::uint32_t kPackageTag = 0x9E2A83C1U;
 constexpr std::size_t kPayloadTocFieldOffset = 296U;
+constexpr std::size_t kSavedHashOffset = 24U;
+constexpr std::size_t kSavedHashSize = 20U;
+constexpr std::size_t kHashFieldEndOffset = kSavedHashOffset + kSavedHashSize;
+constexpr std::size_t kPayloadHeaderSize = 64U;
+constexpr std::size_t kPayloadCrcFieldOffset = 4U;
+constexpr std::size_t kPayloadCrcCoveredOffset = 8U;
+constexpr std::size_t kPayloadCrcCoveredSize = 56U;
+constexpr std::size_t kTrailerHeaderFixedSize = 28U;
+constexpr std::size_t kTrailerEntryV1Size = 45U;
+constexpr std::size_t kTrailerEntryV2Size = 49U;
+constexpr std::size_t kTrailerFooterSize = 20U;
+constexpr std::size_t kFooterLengthFieldOffset = 8U;
+constexpr std::size_t kFooterTagOffset = 16U;
+constexpr std::size_t kTrailerVersionFieldOffset = 8U;
+constexpr std::size_t kTrailerHeaderLengthFieldOffset = 12U;
+constexpr std::size_t kTrailerPayloadCountFieldOffset = 24U;
+constexpr std::size_t kTrailerEntryOffsetFieldOffset = 20U;
+constexpr std::size_t kTrailerEntryCompressedSizeFieldOffset = 28U;
+constexpr std::size_t kTrailerEntryRawSizeFieldOffset = 36U;
+constexpr std::size_t kTrailerEntryAccessModeV1Offset = 44U;
+constexpr std::size_t kTrailerEntryAccessModeV2Offset = 48U;
+constexpr std::size_t kSingleEntryV2HeaderSize =
+    kTrailerHeaderFixedSize + kTrailerEntryV2Size;
+constexpr std::size_t kLocalRawSize = 2U;
+constexpr std::size_t kLocalBufferSize = kPayloadHeaderSize + kLocalRawSize;
+constexpr std::size_t kLastLocalPayloadByteOffset = kLocalBufferSize - 1U;
+constexpr std::size_t kSingleEntryV2TrailerLength =
+    kTrailerFooterSize + kTrailerEntryV2Size + kLocalBufferSize;
+constexpr std::size_t kPayloadTotalCompressedSizeFieldOffset = 24U;
+constexpr std::size_t kBigEndianU64LastByteOffset = 7U;
+constexpr std::size_t kEndTagSize = 4U;
+constexpr std::int64_t kF6ScriptSerializationEnd = 44;
+constexpr std::size_t kPayloadGrowth = 3U;
+constexpr std::uint32_t kStoredHashCoverageMask = 0x01U;
+constexpr std::uint64_t kVirtualRawSize = 1234U;
+constexpr std::uint32_t kCrc32Initial = 0xFFFFFFFFU;
+constexpr std::uint32_t kCrc32Polynomial = 0x04C11DB7U;
+constexpr std::uint32_t kCrc32TopBit = 0x80000000U;
+constexpr std::size_t kBitsPerByte = 8U;
+constexpr std::size_t kBitsPerU64 = 64U;
+constexpr std::uint32_t kByteMask = 0xFFU;
 
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
@@ -105,23 +146,23 @@ std::uint32_t read_u32(const std::vector<std::uint8_t>& data, std::size_t offset
 }
 
 void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
-    for (std::size_t index = 24U; index < 44U; ++index) {
+    for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
         bytes[index] = 0;
     }
-    const std::array<std::uint8_t, 20> digest = libuasset::blake3_20(
+    const std::array<std::uint8_t, kSavedHashSize> digest = libuasset::blake3_20(
         std::span<const std::uint8_t>(bytes.data(), hash_end));
-    for (std::size_t index = 0; index < 20U; ++index) {
-        bytes[24U + index] = digest[index];
+    for (std::size_t index = 0; index < kSavedHashSize; ++index) {
+        bytes[kSavedHashOffset + index] = digest[index];
     }
 }
 
 std::uint32_t crc32_mpeg(std::span<const std::uint8_t> data) {
-    std::uint32_t crc = 0xFFFFFFFFU;
+    std::uint32_t crc = kCrc32Initial;
     for (std::uint8_t byte : data) {
         crc ^= static_cast<std::uint32_t>(byte) << 24U;
-        for (unsigned int bit = 0; bit < 8U; ++bit) {
-            if ((crc & 0x80000000U) != 0U) {
-                crc = (crc << 1U) ^ 0x04C11DB7U;
+        for (unsigned int bit = 0; bit < kBitsPerByte; ++bit) {
+            if ((crc & kCrc32TopBit) != 0U) {
+                crc = (crc << 1U) ^ kCrc32Polynomial;
             } else {
                 crc <<= 1U;
             }
@@ -133,7 +174,7 @@ std::uint32_t crc32_mpeg(std::span<const std::uint8_t> data) {
 std::vector<std::uint8_t> build_uncompressed_buffer(
     const std::vector<std::uint8_t>& raw) {
     std::vector<std::uint8_t> buffer;
-    buffer.reserve(64U + raw.size());
+    buffer.reserve(kPayloadHeaderSize + raw.size());
     append_be_u32(buffer, kCompressedBufferMagic);
     append_be_u32(buffer, 0U); // Crc32 placeholder, patched below.
     append_u8(buffer, 0U);     // Method: None
@@ -142,18 +183,20 @@ std::vector<std::uint8_t> build_uncompressed_buffer(
     append_u8(buffer, 0U);     // BlockSizeExponent
     append_be_u32(buffer, 1U); // BlockCount
     append_be_u64(buffer, static_cast<std::uint64_t>(raw.size()));
-    append_be_u64(buffer, static_cast<std::uint64_t>(64U + raw.size()));
+    append_be_u64(buffer, static_cast<std::uint64_t>(kPayloadHeaderSize + raw.size()));
     const std::array<std::uint8_t, 32> raw_hash = libuasset::blake3_32(
         std::span<const std::uint8_t>(raw.data(), raw.size()));
     for (std::uint8_t byte : raw_hash) {
         buffer.push_back(byte);
     }
     const std::uint32_t crc = crc32_mpeg(
-        std::span<const std::uint8_t>(buffer.data() + 8U, 56U));
-    buffer[4] = static_cast<std::uint8_t>((crc >> 24U) & 0xFFU);
-    buffer[5] = static_cast<std::uint8_t>((crc >> 16U) & 0xFFU);
-    buffer[6] = static_cast<std::uint8_t>((crc >> 8U) & 0xFFU);
-    buffer[7] = static_cast<std::uint8_t>(crc & 0xFFU);
+        std::span<const std::uint8_t>(buffer.data() + kPayloadCrcCoveredOffset,
+                                      kPayloadCrcCoveredSize));
+    buffer[kPayloadCrcFieldOffset] = static_cast<std::uint8_t>((crc >> 24U) & kByteMask);
+    buffer[kPayloadCrcFieldOffset + 1U] =
+        static_cast<std::uint8_t>((crc >> 16U) & kByteMask);
+    buffer[kPayloadCrcFieldOffset + 2U] = static_cast<std::uint8_t>((crc >> 8U) & kByteMask);
+    buffer[kPayloadCrcFieldOffset + 3U] = static_cast<std::uint8_t>(crc & kByteMask);
     buffer.insert(buffer.end(), raw.begin(), raw.end());
     return buffer;
 }
@@ -171,9 +214,10 @@ struct TrailerEntry {
 std::vector<std::uint8_t> build_trailer(
     std::int32_t version, const std::vector<TrailerEntry>& entries,
     const std::vector<std::uint8_t>& payload_data) {
-    const std::uint64_t entry_width = version == 1 ? 45U : 49U;
-    const std::uint32_t header_length =
-        static_cast<std::uint32_t>(28U + entry_width * entries.size());
+    const std::uint64_t entry_width =
+        version == 1 ? kTrailerEntryV1Size : kTrailerEntryV2Size;
+    const std::uint32_t header_length = static_cast<std::uint32_t>(
+        kTrailerHeaderFixedSize + entry_width * entries.size());
     std::vector<std::uint8_t> trailer;
     append_u64(trailer, kTrailerHeaderMagic);
     append_i32(trailer, version);
@@ -196,7 +240,8 @@ std::vector<std::uint8_t> build_trailer(
     trailer.insert(trailer.end(), payload_data.begin(), payload_data.end());
     append_u64(trailer, kTrailerFooterMagic);
     append_u64(trailer, static_cast<std::uint64_t>(header_length) +
-                            static_cast<std::uint64_t>(payload_data.size()) + 20U);
+                            static_cast<std::uint64_t>(payload_data.size()) +
+                            kTrailerFooterSize);
     append_u32(trailer, kPackageTag);
     return trailer;
 }
@@ -265,10 +310,11 @@ void test_empty_v2_trailer() {
     CHECK(loaded->trailer.present);
     CHECK(loaded->trailer.offset == expected_offset);
     CHECK(loaded->trailer.version == 2);
-    CHECK(loaded->trailer.header_length == 28U);
+    CHECK(loaded->trailer.header_length == kTrailerHeaderFixedSize);
     CHECK(loaded->trailer.payloads_data_length == 0U);
     CHECK(loaded->trailer.num_payloads == 0);
-    CHECK(loaded->trailer.trailer_length == 48U);
+    CHECK(loaded->trailer.trailer_length ==
+          kTrailerHeaderFixedSize + kTrailerFooterSize);
     CHECK(loaded->trailer.entries.empty());
 
     libuasset::WriteOptions options;
@@ -293,8 +339,9 @@ void test_empty_v1_trailer() {
     }
     CHECK(loaded->has_trailer);
     CHECK(loaded->trailer.version == 1);
-    CHECK(loaded->trailer.header_length == 28U);
-    CHECK(loaded->trailer.trailer_length == 48U);
+    CHECK(loaded->trailer.header_length == kTrailerHeaderFixedSize);
+    CHECK(loaded->trailer.trailer_length ==
+          kTrailerHeaderFixedSize + kTrailerFooterSize);
     CHECK(loaded->trailer.entries.empty());
 
     libuasset::WriteOptions options;
@@ -314,7 +361,7 @@ void test_v1_virtualized_trailer() {
     entry.identifier = make_identifier(0x40U);
     entry.offset_in_file = -1;
     entry.compressed_size = std::numeric_limits<std::uint64_t>::max();
-    entry.raw_size = 1234U;
+    entry.raw_size = kVirtualRawSize;
     entry.access_mode = 2;
     const std::vector<std::uint8_t> bytes = attach_trailer(
         test_fixtures::build_f1_package(), build_trailer(1, {entry}, {}));
@@ -324,15 +371,17 @@ void test_v1_virtualized_trailer() {
         return;
     }
     CHECK(loaded->trailer.version == 1);
-    CHECK(loaded->trailer.header_length == 73U);
-    CHECK(loaded->trailer.trailer_length == 93U);
+    CHECK(loaded->trailer.header_length ==
+          kTrailerHeaderFixedSize + kTrailerEntryV1Size);
+    CHECK(loaded->trailer.trailer_length ==
+          kTrailerHeaderFixedSize + kTrailerEntryV1Size + kTrailerFooterSize);
     CHECK(loaded->trailer.entries.size() == 1U);
     if (loaded->trailer.entries.size() == 1U) {
         const libuasset::TrailerLookupEntry& parsed = loaded->trailer.entries[0];
         CHECK(parsed.identifier == entry.identifier);
         CHECK(parsed.offset_in_file == -1);
         CHECK(parsed.compressed_size == std::numeric_limits<std::uint64_t>::max());
-        CHECK(parsed.raw_size == 1234U);
+        CHECK(parsed.raw_size == kVirtualRawSize);
         CHECK(parsed.flags == 0U);
         CHECK(parsed.filter_flags == 0U);
         CHECK(parsed.access_mode == 2U);
@@ -365,7 +414,8 @@ void test_v1_local_trailer() {
         return;
     }
     CHECK(loaded->trailer.version == 1);
-    CHECK(loaded->trailer.header_length == 73U);
+    CHECK(loaded->trailer.header_length ==
+          kTrailerHeaderFixedSize + kTrailerEntryV1Size);
     CHECK(loaded->trailer.payloads_data_length == buffer.size());
     CHECK(loaded->trailer.entries.size() == 1U);
     if (loaded->trailer.entries.size() == 1U) {
@@ -405,17 +455,17 @@ void test_v2_local_trailer_and_saved_hash_coverage() {
           static_cast<std::int64_t>(trailer_offset));
     CHECK(loaded->trailer.offset == trailer_offset);
     CHECK(loaded->trailer.version == 2);
-    CHECK(loaded->trailer.header_length == 77U);
-    CHECK(loaded->trailer.payloads_data_length == 66U);
+    CHECK(loaded->trailer.header_length == kSingleEntryV2HeaderSize);
+    CHECK(loaded->trailer.payloads_data_length == kLocalBufferSize);
     CHECK(loaded->trailer.num_payloads == 1);
-    CHECK(loaded->trailer.trailer_length == 163U);
+    CHECK(loaded->trailer.trailer_length == kSingleEntryV2TrailerLength);
     CHECK(loaded->trailer.entries.size() == 1U);
     if (loaded->trailer.entries.size() == 1U) {
         const libuasset::TrailerLookupEntry& parsed = loaded->trailer.entries[0];
         CHECK(parsed.identifier == make_identifier(0x10U));
         CHECK(parsed.offset_in_file == 0);
-        CHECK(parsed.compressed_size == 66U);
-        CHECK(parsed.raw_size == 2U);
+        CHECK(parsed.compressed_size == kLocalBufferSize);
+        CHECK(parsed.raw_size == kLocalRawSize);
         CHECK(parsed.flags == 0U);
         CHECK(parsed.filter_flags == 1U);
         CHECK(parsed.access_mode == 0U);
@@ -426,13 +476,13 @@ void test_v2_local_trailer_and_saved_hash_coverage() {
     std::vector<std::uint8_t> hash_input(bytes.begin(),
                                          bytes.begin() +
                                              static_cast<std::ptrdiff_t>(trailer_offset));
-    for (std::size_t index = 24U; index < 44U; ++index) {
+    for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
         hash_input[index] = 0;
     }
-    const std::array<std::uint8_t, 20> expected_hash = libuasset::blake3_20(
+    const std::array<std::uint8_t, kSavedHashSize> expected_hash = libuasset::blake3_20(
         std::span<const std::uint8_t>(hash_input.data(), hash_input.size()));
-    for (std::size_t index = 0; index < 20U; ++index) {
-        CHECK(bytes[24U + index] == expected_hash[index]);
+    for (std::size_t index = 0; index < kSavedHashSize; ++index) {
+        CHECK(bytes[kSavedHashOffset + index] == expected_hash[index]);
     }
 
     libuasset::WriteOptions options;
@@ -448,9 +498,12 @@ void test_v2_local_trailer_and_saved_hash_coverage() {
 
     // Changing trailer payload bytes must not invalidate SavedHash.
     std::vector<std::uint8_t> trailer_changed = bytes;
-    const std::size_t payload_data_offset = trailer_offset + 77U;
-    trailer_changed[payload_data_offset + 65U] =
-        static_cast<std::uint8_t>(trailer_changed[payload_data_offset + 65U] ^ 0x01U);
+    const std::size_t payload_data_offset =
+        trailer_offset + kSingleEntryV2HeaderSize;
+    trailer_changed[payload_data_offset + kLastLocalPayloadByteOffset] =
+        static_cast<std::uint8_t>(
+            trailer_changed[payload_data_offset + kLastLocalPayloadByteOffset] ^
+            kStoredHashCoverageMask);
     libuasset::ValueResult<libuasset::Package> trailer_reloaded =
         load_package(trailer_changed, true);
     CHECK(trailer_reloaded.has_value());
@@ -461,7 +514,8 @@ void test_v2_local_trailer_and_saved_hash_coverage() {
     // Changing bytes inside [0, PayloadTocOffset) must invalidate SavedHash.
     std::vector<std::uint8_t> package_changed = bytes;
     package_changed[test_fixtures::kF1PayloadOffset] =
-        static_cast<std::uint8_t>(package_changed[test_fixtures::kF1PayloadOffset] ^ 0x01U);
+        static_cast<std::uint8_t>(package_changed[test_fixtures::kF1PayloadOffset] ^
+                                  kStoredHashCoverageMask);
     libuasset::ValueResult<libuasset::Package> package_reloaded =
         load_package(package_changed, true);
     CHECK(!package_reloaded.has_value());
@@ -482,7 +536,7 @@ void test_payload_shifted_trailer_rewrite() {
     const std::vector<std::uint8_t> new_payload =
         test_fixtures::build_f6_payload_hello();
     const libuasset::Status mutation =
-        loaded->set_export_payload(0, new_payload, 0, 44);
+        loaded->set_export_payload(0, new_payload, 0, kF6ScriptSerializationEnd);
     CHECK(mutation.has_value());
     libuasset::WriteOptions options;
     options.verify_after_write = true;
@@ -494,10 +548,10 @@ void test_payload_shifted_trailer_rewrite() {
         return;
     }
     CHECK(!written->byte_identical_to_source);
-    CHECK(written->bytes.size() == original.size() + 3U);
-    const std::size_t new_trailer_offset = old_trailer_offset + 3U;
+    CHECK(written->bytes.size() == original.size() + kPayloadGrowth);
+    const std::size_t new_trailer_offset = old_trailer_offset + kPayloadGrowth;
     CHECK(written->bytes.size() > new_trailer_offset);
-    CHECK(read_u32(written->bytes, new_trailer_offset - 4U) == kPackageTag);
+    CHECK(read_u32(written->bytes, new_trailer_offset - kEndTagSize) == kPackageTag);
     const std::vector<std::uint8_t> expected_trailer(
         original.begin() + static_cast<std::ptrdiff_t>(old_trailer_offset),
         original.end());
@@ -519,7 +573,7 @@ void test_payload_shifted_trailer_rewrite() {
     CHECK(reopened->trailer.entries.size() == 1U);
     if (reopened->trailer.entries.size() == 1U) {
         CHECK(reopened->trailer.entries[0].offset_in_file == 0);
-        CHECK(reopened->trailer.entries[0].compressed_size == 66U);
+        CHECK(reopened->trailer.entries[0].compressed_size == kLocalBufferSize);
         CHECK(reopened->trailer.entries[0].access_mode == 0U);
     }
     std::span<const std::uint8_t> obtained_payload;
@@ -530,20 +584,22 @@ void test_payload_shifted_trailer_rewrite() {
     std::vector<std::uint8_t> hash_input(
         written->bytes.begin(),
         written->bytes.begin() + static_cast<std::ptrdiff_t>(new_trailer_offset));
-    for (std::size_t index = 24U; index < 44U; ++index) {
+    for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
         hash_input[index] = 0;
     }
-    const std::array<std::uint8_t, 20> expected_hash = libuasset::blake3_20(
+    const std::array<std::uint8_t, kSavedHashSize> expected_hash = libuasset::blake3_20(
         std::span<const std::uint8_t>(hash_input.data(), hash_input.size()));
-    for (std::size_t index = 0; index < 20U; ++index) {
-        CHECK(written->bytes[24U + index] == expected_hash[index]);
+    for (std::size_t index = 0; index < kSavedHashSize; ++index) {
+        CHECK(written->bytes[kSavedHashOffset + index] == expected_hash[index]);
     }
 
     // Flipping a shifted trailer byte still verifies because trailer is excluded.
     std::vector<std::uint8_t> trailer_changed = written->bytes;
-    trailer_changed[new_trailer_offset + 77U + 65U] =
-        static_cast<std::uint8_t>(
-            trailer_changed[new_trailer_offset + 77U + 65U] ^ 0x01U);
+    const std::size_t last_payload_byte =
+        new_trailer_offset + kSingleEntryV2HeaderSize + kLastLocalPayloadByteOffset;
+    trailer_changed[last_payload_byte] =
+        static_cast<std::uint8_t>(trailer_changed[last_payload_byte] ^
+                                  kStoredHashCoverageMask);
     libuasset::ValueResult<libuasset::Package> trailer_reloaded =
         load_package(trailer_changed, true);
     CHECK(trailer_reloaded.has_value());
