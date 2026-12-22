@@ -11,6 +11,14 @@ namespace {
 
 /** Size of an int32 field in bytes. */
 constexpr std::uint64_t kInt32Size = 4U;
+/** Size of an FName reference in bytes. */
+constexpr std::uint64_t kNameRefSize = 8U;
+/** Minimum legacy static soft-path size: one FString length prefix. */
+constexpr std::uint64_t kLegacyStaticSoftPathMinSize = kInt32Size;
+/** Minimum legacy UE4 soft-path size: FName reference plus FString prefix. */
+constexpr std::uint64_t kLegacySoftPathMinSize = kNameRefSize + kInt32Size;
+/** Minimum modern soft-path size: two FName references plus UTF-8 length prefix. */
+constexpr std::uint64_t kModernSoftPathMinSize = 2U * kNameRefSize + kInt32Size;
 
 } // namespace
 
@@ -209,6 +217,18 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
                                    "soft-object-path-list", kInt32Size, table_reader);
     if (!reader_status) {
         return reader_status;
+    }
+    const std::uint64_t minimum_path_size =
+        versions.soft_object_path_utf8_subpaths()
+            ? kModernSoftPathMinSize
+            : (versions.ue4_at_least(ue4_version::kSoftObjectPath) ? kLegacySoftPathMinSize
+                                                                   : kLegacyStaticSoftPathMinSize);
+    if (static_cast<std::uint64_t>(count) >
+        table_reader.remaining() / minimum_path_size) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Soft object path count exceeds remaining input", "soft-object-path-list",
+            table_reader.position()));
     }
     entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {

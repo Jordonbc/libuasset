@@ -130,6 +130,12 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
     if (!reader_status) {
         return reader_status;
     }
+    if (static_cast<std::uint64_t>(name_count) >
+        table_reader.remaining() / kNameEntryMinimumSize) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Name table count exceeds remaining input", "name-table",
+                                          table_reader.position()));
+    }
     const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
     entries_.reserve(static_cast<std::size_t>(name_count));
     for (std::int32_t index = 0; index < name_count; ++index) {
