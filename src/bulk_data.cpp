@@ -1,0 +1,350 @@
+#include "bulk_data.h"
+
+#include <bit>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <string_view>
+
+#include "versioning.h"
+
+namespace libuasset {
+
+namespace {
+
+/** Byte widths for wire fields. */
+constexpr std::size_t kUint8Size = 1U;
+constexpr std::size_t kUint16Size = 2U;
+constexpr std::size_t kUint32Size = 4U;
+constexpr std::size_t kUint64Size = 8U;
+constexpr std::size_t kGuidWordCount = 4U;
+constexpr std::size_t kIoHashSize = 20U;
+
+/** Bits per byte for little-endian assembly. */
+constexpr unsigned kBitsPerByte = 8U;
+
+/** Checks a field range and provides a deterministic truncation error. */
+class ByteCursor {
+public:
+    ByteCursor(std::span<const std::uint8_t> data, bool swapped) noexcept
+        : data_(data), swapped_(swapped) {}
+
+    std::size_t position() const noexcept { return position_; }
+
+    bool read_u8(std::uint8_t& out) noexcept {
+        if (!require(kUint8Size)) {
+            return false;
+        }
+        out = data_[position_];
+        position_ += kUint8Size;
+        return true;
+    }
+
+    bool read_u16(std::uint16_t& out) noexcept {
+        if (!require(kUint16Size)) {
+            return false;
+        }
+        const std::uint16_t raw =
+            static_cast<std::uint16_t>(data_[position_]) |
+            static_cast<std::uint16_t>(static_cast<std::uint16_t>(data_[position_ + 1U])
+                                       << kBitsPerByte);
+        out = swapped_ ? std::byteswap(raw) : raw;
+        position_ += kUint16Size;
+        return true;
+    }
+
+    bool read_u32(std::uint32_t& out) noexcept {
+        if (!require(kUint32Size)) {
+            return false;
+        }
+        std::uint32_t raw = 0U;
+        for (std::size_t index = 0U; index < kUint32Size; ++index) {
+            raw |= static_cast<std::uint32_t>(data_[position_ + index])
+                   << static_cast<unsigned>(index * kBitsPerByte);
+        }
+        out = swapped_ ? std::byteswap(raw) : raw;
+        position_ += kUint32Size;
+        return true;
+    }
+
+    bool read_u64(std::uint64_t& out) noexcept {
+        if (!require(kUint64Size)) {
+            return false;
+        }
+        std::uint64_t raw = 0U;
+        for (std::size_t index = 0U; index < kUint64Size; ++index) {
+            raw |= static_cast<std::uint64_t>(data_[position_ + index])
+                   << static_cast<unsigned>(index * kBitsPerByte);
+        }
+        out = swapped_ ? std::byteswap(raw) : raw;
+        position_ += kUint64Size;
+        return true;
+    }
+
+    bool read_i32(std::int32_t& out) noexcept {
+        std::uint32_t raw = 0U;
+        if (!read_u32(raw)) {
+            return false;
+        }
+        out = std::bit_cast<std::int32_t>(raw);
+        return true;
+    }
+
+    bool read_i64(std::int64_t& out) noexcept {
+        std::uint64_t raw = 0U;
+        if (!read_u64(raw)) {
+            return false;
+        }
+        out = std::bit_cast<std::int64_t>(raw);
+        return true;
+    }
+
+    bool read_bytes(std::size_t count, std::uint8_t* out) noexcept {
+        if (!require(count)) {
+            return false;
+        }
+        if (count != 0U && out != nullptr) {
+            std::memcpy(out, data_.data() + position_, count);
+        }
+        position_ += count;
+        return true;
+    }
+
+private:
+    bool require(std::size_t count) const noexcept {
+        return count <= data_.size() - position_;
+    }
+
+    std::span<const std::uint8_t> data_;
+    std::size_t position_ = 0U;
+    bool swapped_ = false;
+};
+
+/** Builds a truncation error at a record-relative offset. */
+Error truncated_error(std::string_view field, std::size_t offset) {
+    return make_error(ErrorCategory::malformed_structure,
+                      std::string("Truncated bulk record while reading ") + std::string(field),
+                      "bulk-data", offset);
+}
+
+/** Derives placement from raw flag bits with fixed precedence. */
+BulkPlacement derive_placement(std::uint32_t flags) noexcept {
+    if (flags == 0U) {
+        return BulkPlacement::none;
+    }
+    if ((flags & bulk_flags::kForceInlinePayload) != 0U) {
+        return BulkPlacement::inline_payload;
+    }
+    if ((flags & bulk_flags::kPayloadInSeparateFile) != 0U) {
+        return BulkPlacement::separate_file;
+    }
+    if ((flags & bulk_flags::kWorkspaceDomainPayload) != 0U) {
+        return BulkPlacement::workspace_domain;
+    }
+    if ((flags & bulk_flags::kPayloadAtEndOfFile) != 0U) {
+        return BulkPlacement::end_of_package;
+    }
+    return BulkPlacement::unknown;
+}
+
+} // namespace
+
+ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, bool swapped,
+                                            BulkRecordInfo& out) {
+    ByteCursor cursor(data, swapped);
+    BulkRecordInfo decoded{};
+
+    std::uint32_t flags = 0U;
+    if (!cursor.read_u32(flags)) {
+        return std::unexpected(truncated_error("Flags", cursor.position()));
+    }
+    decoded.flags = flags;
+
+    const bool size64 = (flags & bulk_flags::kSize64Bit) != 0U;
+    std::int64_t element_count = 0;
+    std::int64_t size_on_disk = 0;
+    if (size64) {
+        if (!cursor.read_i64(element_count)) {
+            return std::unexpected(truncated_error("ElementCount", cursor.position()));
+        }
+        if (!cursor.read_i64(size_on_disk)) {
+            return std::unexpected(truncated_error("SizeOnDisk", cursor.position()));
+        }
+    } else {
+        std::int32_t element_count32 = 0;
+        std::int32_t size_on_disk32 = 0;
+        if (!cursor.read_i32(element_count32)) {
+            return std::unexpected(truncated_error("ElementCount", cursor.position()));
+        }
+        if (!cursor.read_i32(size_on_disk32)) {
+            return std::unexpected(truncated_error("SizeOnDisk", cursor.position()));
+        }
+        element_count = element_count32;
+        size_on_disk = size_on_disk32;
+    }
+    std::int64_t offset = 0;
+    if (!cursor.read_i64(offset)) {
+        return std::unexpected(truncated_error("Offset", cursor.position()));
+    }
+    decoded.element_count = element_count;
+    decoded.size_on_disk = size_on_disk;
+    decoded.offset = offset;
+
+    if ((flags & bulk_flags::kBadDataVersion) != 0U) {
+        std::uint16_t bad_version = 0U;
+        if (!cursor.read_u16(bad_version)) {
+            return std::unexpected(truncated_error("BadDataVersionDummy", cursor.position()));
+        }
+        decoded.has_bad_data_version = true;
+        decoded.bad_data_version = bad_version;
+    }
+    if ((flags & bulk_flags::kDuplicateNonOptionalPayload) != 0U) {
+        std::uint32_t duplicate_flags = 0U;
+        std::int32_t duplicate_size = 0;
+        std::int64_t duplicate_offset = 0;
+        if (!cursor.read_u32(duplicate_flags)) {
+            return std::unexpected(truncated_error("DuplicateFlags", cursor.position()));
+        }
+        if (!cursor.read_i32(duplicate_size)) {
+            return std::unexpected(truncated_error("DuplicateSizeOnDisk", cursor.position()));
+        }
+        if (!cursor.read_i64(duplicate_offset)) {
+            return std::unexpected(truncated_error("DuplicateOffset", cursor.position()));
+        }
+        decoded.has_duplicate = true;
+        decoded.duplicate_flags = duplicate_flags;
+        decoded.duplicate_size_on_disk = duplicate_size;
+        decoded.duplicate_offset = duplicate_offset;
+    }
+
+    if (decoded.element_count < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Bulk record ElementCount is negative", "bulk-data",
+                                          cursor.position()));
+    }
+    if (decoded.size_on_disk < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Bulk record SizeOnDisk is negative", "bulk-data",
+                                          cursor.position()));
+    }
+
+    decoded.placement = derive_placement(flags);
+    decoded.is_compressed = (flags & bulk_flags::kSerializeCompressedZLIB) != 0U;
+    decoded.has_unknown_flags = (flags & ~bulk_flags::kKnownMask) != 0U;
+    out = decoded;
+    return cursor.position();
+}
+
+ValueResult<std::size_t> decode_editor_bulk_data(std::span<const std::uint8_t> data, bool swapped,
+                                                 EditorBulkDataInfo& out) {
+    ByteCursor cursor(data, swapped);
+    EditorBulkDataInfo decoded{};
+
+    std::uint32_t flags = 0U;
+    if (!cursor.read_u32(flags)) {
+        return std::unexpected(truncated_error("EditorFlags", cursor.position()));
+    }
+    decoded.flags = flags;
+
+    std::array<std::uint32_t, kGuidWordCount> words{};
+    for (std::size_t index = 0U; index < words.size(); ++index) {
+        if (!cursor.read_u32(words[index])) {
+            return std::unexpected(truncated_error("BulkDataId", cursor.position()));
+        }
+    }
+    decoded.bulk_data_id_words = words;
+
+    std::array<std::uint8_t, kIoHashSize> content_id{};
+    if (!cursor.read_bytes(content_id.size(), content_id.data())) {
+        return std::unexpected(truncated_error("PayloadContentId", cursor.position()));
+    }
+    decoded.payload_content_id = content_id;
+
+    std::int64_t payload_size = 0;
+    if (!cursor.read_i64(payload_size)) {
+        return std::unexpected(truncated_error("PayloadSize", cursor.position()));
+    }
+    decoded.payload_size = payload_size;
+
+    const bool has_offset = (flags & editor_bulk_flags::kStoredInPackageTrailer) == 0U &&
+                            (flags & editor_bulk_flags::kIsVirtualized) == 0U &&
+                            (flags & editor_bulk_flags::kIsCooked) == 0U;
+    if (has_offset) {
+        std::int64_t offset_in_file = 0;
+        if (!cursor.read_i64(offset_in_file)) {
+            return std::unexpected(truncated_error("OffsetInFile", cursor.position()));
+        }
+        decoded.has_offset_in_file = true;
+        decoded.offset_in_file = offset_in_file;
+    }
+
+    if (decoded.payload_size < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Editor bulk data PayloadSize is negative", "bulk-data",
+                                          cursor.position()));
+    }
+    decoded.has_unknown_flags = (flags & ~editor_bulk_flags::kKnownMask) != 0U;
+    decoded.is_transient_flags_present = (flags & editor_bulk_flags::kTransientMask) != 0U;
+    out = decoded;
+    return cursor.position();
+}
+
+Status validate_bulk_payload_support(const BulkRecordInfo& record) {
+    if ((record.flags & bulk_flags::kSerializeCompressedZLIB) != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_compression,
+            "Compressed bulk payloads are not decoded by this module", "bulk-data"));
+    }
+    return {};
+}
+
+ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& record,
+                                                       std::int64_t bulk_data_start_offset,
+                                                       std::int32_t file_version_ue5) {
+    const std::uint32_t flags = record.flags;
+    if ((flags & bulk_flags::kForceInlinePayload) != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Inline bulk payload has no package-file bulk-region offset", "bulk-data"));
+    }
+    if ((flags & bulk_flags::kPayloadInSeparateFile) != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Separate-file bulk payload offsets are not resolved from the package bulk region",
+            "bulk-data"));
+    }
+    if ((flags & bulk_flags::kWorkspaceDomainPayload) != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Workspace-domain bulk payload offsets are not resolved from the package bulk region",
+            "bulk-data"));
+    }
+    if ((flags & bulk_flags::kPayloadAtEndOfFile) == 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Bulk record is not marked as an end-of-package payload", "bulk-data"));
+    }
+    if (record.offset < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Bulk payload offset is negative", "bulk-data"));
+    }
+
+    const bool no_fix_up = (flags & bulk_flags::kNoOffsetFixUp) != 0U;
+    const bool absolute_offset =
+        no_fix_up && file_version_ue5 < ue5_version::kDataResources;
+    if (absolute_offset) {
+        return static_cast<std::uint64_t>(record.offset);
+    }
+    if (bulk_data_start_offset <= 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package has no bulk data start offset", "bulk-data"));
+    }
+    if (record.offset >
+        std::numeric_limits<std::int64_t>::max() - bulk_data_start_offset) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Bulk payload offset exceeds int64 range", "bulk-data"));
+    }
+    return static_cast<std::uint64_t>(bulk_data_start_offset + record.offset);
+}
+
+} // namespace libuasset

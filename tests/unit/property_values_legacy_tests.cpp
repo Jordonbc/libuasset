@@ -1,0 +1,400 @@
+#include <libuasset/libuasset_custom_versions.h>
+#include <libuasset/libuasset_values.h>
+
+#include <cstdio>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "c_api_internal.h"
+
+namespace {
+
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition);                           \
+            return false;                                                                          \
+        }                                                                                          \
+    } while (false)
+
+using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+
+/** Independent big/little-endian word writer. */
+void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
+    for (std::uint32_t index = 0; index < 4U; ++index) {
+        const std::uint32_t byte = swapped ? 3U - index : index;
+        out.push_back(static_cast<std::uint8_t>(word >> (8U * byte)));
+    }
+}
+
+void put_u64(std::vector<std::uint8_t>& out, std::uint64_t word, bool swapped) {
+    for (std::uint32_t index = 0; index < 8U; ++index) {
+        const std::uint32_t byte = swapped ? 7U - index : index;
+        out.push_back(static_cast<std::uint8_t>(word >> (8U * byte)));
+    }
+}
+
+void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped) {
+    put_word(out, index, swapped);
+    put_word(out, 0U, swapped);
+}
+
+void put_type(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t children,
+              bool swapped) {
+    put_name(out, name, swapped);
+    put_word(out, children, swapped);
+}
+
+void put_ansi(std::vector<std::uint8_t>& out, const char* text, bool swapped) {
+    const std::uint32_t length = static_cast<std::uint32_t>(std::strlen(text) + 1U);
+    put_word(out, length, swapped);
+    out.insert(out.end(), text, text + length);
+}
+
+void put_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t type,
+                    std::uint32_t size, bool swapped, std::uint32_t extra_kind,
+                    std::uint32_t extra_name = 0U, bool has_extension = true) {
+    put_name(out, name, swapped);
+    put_name(out, type, swapped);
+    put_word(out, size, swapped);
+    put_word(out, 0U, swapped);
+    if (extra_kind == 1U) {
+        put_name(out, extra_name, swapped);
+    } else if (extra_kind == 2U) {
+        put_name(out, extra_name, swapped);
+        for (std::uint32_t index = 0; index < 4U; ++index) {
+            put_word(out, 0U, swapped);
+        }
+    } else if (extra_kind == 3U) {
+        put_name(out, extra_name, swapped);
+    }
+    out.push_back(0U);
+    if (has_extension) {
+        out.push_back(0U);
+    }
+}
+
+struct Fixture {
+    PackageOwner owner{nullptr, lu_package_release};
+    std::vector<std::uint8_t> payload;
+    lu_tagged_stream_range range{};
+};
+
+Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
+    Fixture fixture;
+    fixture.owner.reset(lu_package_create(nullptr));
+    if (fixture.owner == nullptr) {
+        return fixture;
+    }
+    const char* const names[] = {
+        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Count",
+        "IntProperty", "BoolProperty", "bFlag", "ByteProperty", "Raw", "EnumProperty", "EValue",
+        "NameProperty", "OptionalProperty", "StructProperty", "Vector", "ArrayProperty",
+        "MapProperty", "SetProperty", "TextProperty", "Caption", "DelegateProperty",
+        "FunctionName", "MulticastInlineDelegateProperty", "FieldPathProperty", "UnknownProperty"
+    };
+    std::uint32_t index = 0U;
+    for (const char* name : names) {
+        if (lu_package_add_name(fixture.owner.get(), name, &index, nullptr) != LU_OK) {
+            return fixture;
+        }
+    }
+    lu_import_info import;
+    std::memset(&import, 0, sizeof(import));
+    import.class_package.index = 1;
+    import.class_name.index = 2;
+    import.object_name.index = 1;
+    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+        return fixture;
+    }
+    import.class_name.index = 3;
+    import.outer_index = -1;
+    import.object_name.index = 4;
+    if (lu_package_add_import(fixture.owner.get(), &import, &index, nullptr) != LU_OK) {
+        return fixture;
+    }
+    fixture.payload = std::move(stream);
+    const std::size_t stream_length = fixture.payload.size();
+    fixture.payload.push_back(0xE5U);
+    lu_export_info entry;
+    std::memset(&entry, 0, sizeof(entry));
+    entry.class_index = -2;
+    entry.object_name.index = 5;
+    entry.first_export_dependency = -1;
+    entry.script_serialization_start_offset = 0;
+    entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
+    if (lu_package_add_export(fixture.owner.get(), &entry, fixture.payload.data(),
+                              fixture.payload.size(), &index, nullptr) != LU_OK) {
+        return fixture;
+    }
+    fixture.owner->package.byte_swapped = swapped;
+    fixture.range.offset = 0U;
+    fixture.range.length = stream_length;
+    fixture.range.export_index = 0U;
+    fixture.range.class_stream = 0U;
+    return fixture;
+}
+
+lu_status decode(const Fixture& fixture, std::uint32_t ordinal, lu_property_value** out) {
+    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, ordinal, out,
+                                            nullptr);
+}
+
+bool node_matches(const lu_property_value* value, std::uint32_t index, std::uint32_t kind,
+                  std::uint32_t role) {
+    lu_value_node_info info{};
+    return lu_property_value_get_node(value, index, &info, nullptr) == LU_OK &&
+           info.kind == kind && info.role == role;
+}
+
+bool test_legacy_scalars() {
+    const bool swapped = false;
+    std::vector<std::uint8_t> stream;
+    put_legacy_tag(stream, 6U, 7U, 4U, swapped, 0U);
+    put_word(stream, 42U, swapped);
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    fixture.owner->package.summary.versions.ue5 = 1011;
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 42 &&
+          (info.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
+    lu_property_value_release(value);
+
+    std::vector<std::uint8_t> bool_stream;
+    put_name(bool_stream, 9U, swapped);
+    put_name(bool_stream, 8U, swapped);
+    put_word(bool_stream, 0U, swapped);
+    put_word(bool_stream, 0U, swapped);
+    bool_stream.push_back(1U);
+    bool_stream.push_back(0U);
+    put_name(bool_stream, 0U, swapped);
+    Fixture bool_fixture = make_fixture(std::move(bool_stream), swapped);
+    CHECK(bool_fixture.owner != nullptr);
+    bool_fixture.owner->package.summary.versions.ue5 = 1010;
+    value = nullptr;
+    CHECK(decode(bool_fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 1U && info.value_size == 0U);
+    lu_property_value_release(value);
+
+    std::vector<std::uint8_t> byte_stream;
+    put_legacy_tag(byte_stream, 11U, 10U, 1U, swapped, 1U, 0U);
+    byte_stream.push_back(0x7FU);
+    put_name(byte_stream, 0U, swapped);
+    Fixture byte_fixture = make_fixture(std::move(byte_stream), swapped);
+    CHECK(byte_fixture.owner != nullptr);
+    byte_fixture.owner->package.summary.versions.ue5 = 1011;
+    value = nullptr;
+    CHECK(decode(byte_fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_UINT8 && info.byte_value == 0x7FU &&
+          (info.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U);
+    lu_property_value_release(value);
+    return true;
+}
+
+bool test_legacy_optional_and_array_struct() {
+    const bool swapped = false;
+    std::vector<std::uint8_t> inner;
+    put_legacy_tag(inner, 13U, 7U, 4U, swapped, 0U);
+    put_word(inner, 42U, swapped);
+    std::vector<std::uint8_t> stream;
+    put_legacy_tag(stream, 12U, 15U, static_cast<std::uint32_t>(4U + inner.size()), swapped, 3U, 7U);
+    put_word(stream, 1U, swapped);
+    stream.insert(stream.end(), inner.begin(), inner.end());
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    fixture.owner->package.summary.versions.ue5 = 1011;
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(lu_property_value_node_count(value) == 2U);
+    CHECK(node_matches(value, 0U, LU_VALUE_OPTIONAL, LU_VALUE_ROLE_ROOT));
+    CHECK(node_matches(value, 1U, LU_VALUE_INT32, LU_VALUE_ROLE_OPTIONAL_VALUE));
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 42);
+    lu_property_value_release(value);
+
+    std::vector<std::uint8_t> inner_tag;
+    put_legacy_tag(inner_tag, 13U, 16U, 24U, swapped, 2U, 17U);
+    std::vector<std::uint8_t> array_stream;
+    const std::uint32_t array_value_size =
+        static_cast<std::uint32_t>(4U + inner_tag.size() + 24U);
+    put_legacy_tag(array_stream, 18U, 18U, array_value_size, swapped, 3U, 16U);
+    put_word(array_stream, 1U, swapped);
+    array_stream.insert(array_stream.end(), inner_tag.begin(), inner_tag.end());
+    put_u64(array_stream, 0x3FF0000000000000ULL, swapped);
+    put_u64(array_stream, 0x4000000000000000ULL, swapped);
+    put_u64(array_stream, 0x4008000000000000ULL, swapped);
+    put_name(array_stream, 0U, swapped);
+    Fixture array_fixture = make_fixture(std::move(array_stream), swapped);
+    CHECK(array_fixture.owner != nullptr);
+    array_fixture.owner->package.summary.versions.ue5 = 1011;
+    value = nullptr;
+    CHECK(decode(array_fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(node_matches(value, 0U, LU_VALUE_ARRAY, LU_VALUE_ROLE_ROOT));
+    CHECK(node_matches(value, 1U, LU_VALUE_STRUCT, LU_VALUE_ROLE_ELEMENT));
+    CHECK(node_matches(value, 2U, LU_VALUE_DOUBLE, LU_VALUE_ROLE_FIELD));
+    CHECK(lu_property_value_node_count(value) == 5U);
+    lu_property_value_release(value);
+    return true;
+}
+
+bool test_override_records() {
+    const bool swapped = false;
+    std::vector<std::uint8_t> stream;
+    put_name(stream, 6U, swapped);       // Count
+    put_type(stream, 18U, 1U, swapped);  // ArrayProperty, one child
+    put_type(stream, 7U, 0U, swapped);   // IntProperty
+    put_word(stream, 28U, swapped);      // value size: seven words
+    stream.push_back(0x04U);             // HasExtensions
+    stream.push_back(0x02U);             // OverridableInformation
+    stream.push_back(0U);                // None operation
+    put_word(stream, 1U, swapped);       // ExperimentalOverridableLogic
+    put_word(stream, 0xFFFFFFFFU, swapped);
+    put_word(stream, 1U, swapped);
+    put_word(stream, 1U, swapped);
+    put_word(stream, 0U, swapped);
+    put_word(stream, 0U, swapped);
+    put_word(stream, 1U, swapped);
+    put_word(stream, 2U, swapped);
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_ARRAY &&
+          (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 4U);
+    CHECK(lu_property_value_node_count(value) == 7U);
+    CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
+    CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
+    CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 1);
+    CHECK(node_matches(value, 3U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
+    CHECK(node_matches(value, 4U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_SHADOWED));
+    CHECK(node_matches(value, 5U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_ADDED));
+    CHECK(node_matches(value, 6U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
+    CHECK(lu_property_value_get_node(value, 6U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 2);
+    lu_property_value_release(value);
+    return true;
+}
+
+bool test_swapped_and_unresolved_values() {
+    const bool swapped = true;
+    std::vector<std::uint8_t> stream;
+    put_name(stream, 6U, swapped);
+    put_type(stream, 18U, 1U, swapped);
+    put_type(stream, 7U, 0U, swapped);
+    put_word(stream, 12U, swapped);
+    stream.push_back(0U);
+    put_word(stream, 2U, swapped);
+    put_word(stream, 1U, swapped);
+    put_word(stream, 2U, swapped);
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(node_matches(value, 0U, LU_VALUE_ARRAY, LU_VALUE_ROLE_ROOT));
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
+          info.element_count == 2U);
+    CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
+          info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 1);
+    CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 2);
+    lu_property_value_release(value);
+
+    const bool plain = false;
+    std::vector<std::uint8_t> unknown_stream;
+    put_name(unknown_stream, 27U, plain);
+    put_type(unknown_stream, 27U, 0U, plain);
+    put_word(unknown_stream, 3U, plain);
+    unknown_stream.push_back(0U);
+    unknown_stream.push_back(0xAAU);
+    unknown_stream.push_back(0xBBU);
+    unknown_stream.push_back(0xCCU);
+    put_name(unknown_stream, 0U, plain);
+    Fixture unknown_fixture = make_fixture(std::move(unknown_stream), plain);
+    CHECK(unknown_fixture.owner != nullptr);
+    value = nullptr;
+    CHECK(decode(unknown_fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
+          info.kind == LU_VALUE_UNKNOWN && info.value_size == 3U);
+    lu_property_value_release(value);
+
+    std::vector<std::uint8_t> text_stream;
+    put_name(text_stream, 22U, plain);
+    put_type(text_stream, 21U, 0U, plain);
+    put_word(text_stream, 14U, plain);
+    text_stream.push_back(0U);
+    put_word(text_stream, 0U, plain);
+    text_stream.push_back(1U);
+    put_word(text_stream, 0U, plain);
+    text_stream.push_back(0xFFU);
+    put_word(text_stream, 1U, plain);
+    put_name(text_stream, 0U, plain);
+    Fixture text_fixture = make_fixture(std::move(text_stream), plain);
+    CHECK(text_fixture.owner != nullptr);
+    value = nullptr;
+    CHECK(decode(text_fixture, 0U, &value) == LU_OK && value != nullptr);
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
+          info.kind == LU_VALUE_UNKNOWN && info.value_size == 14U);
+    lu_property_value_release(value);
+    return true;
+}
+
+bool test_delegate_payload_fallback() {
+    const bool swapped = false;
+    std::vector<std::uint8_t> stream;
+    put_name(stream, 23U, swapped);
+    put_type(stream, 23U, 0U, swapped);
+    put_word(stream, 16U, swapped);
+    stream.push_back(0U);
+    put_word(stream, 1U, swapped);
+    put_name(stream, 24U, swapped);
+    put_word(stream, 1U, swapped);
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    fixture.owner->package.summary.custom_versions.set(
+        libuasset::kFortniteMainBranchObjectVersionKey, 262);
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 16U);
+    lu_property_value_release(value);
+    return true;
+}
+
+} // namespace
+
+int main() {
+    if (!test_legacy_scalars()) {
+        return 1;
+    }
+    if (!test_legacy_optional_and_array_struct()) {
+        return 1;
+    }
+    if (!test_override_records()) {
+        return 1;
+    }
+    if (!test_swapped_and_unresolved_values()) {
+        return 1;
+    }
+    if (!test_delegate_payload_fallback()) {
+        return 1;
+    }
+    return 0;
+}
