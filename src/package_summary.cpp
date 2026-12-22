@@ -63,6 +63,16 @@ constexpr unsigned kHexNibbleBits = 4U;
 /** Mask extracting one hexadecimal digit. */
 constexpr std::uint32_t kHexNibbleMask = 0xFU;
 
+/**
+ * Reads a bounded array count and verifies its minimum byte span fits.
+ *
+ * @param reader Reader positioned at the count field.
+ * @param count Receives the parsed signed count.
+ * @param element_size Minimum serialized bytes per element, or zero to skip span check.
+ * @param limits Parsing limits bound the maximum entry count.
+ * @param section Section name used in diagnostics.
+ * @return Empty Status on success, or malformed_structure Error.
+ */
 Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t element_size,
                         const ParseLimits& limits, std::string_view section) {
     const Status status = reader.read_i32(count);
@@ -92,6 +102,12 @@ Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t
     return {};
 }
 
+/**
+ * Applies the historical 4.26 licensee-bit correction to interpreted versions.
+ *
+ * @param version Engine version to normalize in place.
+ * @param ue4_version Package FileVersionUE4 controlling the correction gate.
+ */
 void apply_historical_engine_version_correction(EngineVersion& version, std::int32_t ue4_version) {
     if (ue4_version < ue4_version::kCorrectLicenseeFlag &&
         version.major == kHistoricalCorrectionMajor &&
@@ -102,6 +118,12 @@ void apply_historical_engine_version_correction(EngineVersion& version, std::int
     }
 }
 
+/**
+ * Formats an unsigned 32-bit value as eight lowercase hexadecimal digits.
+ *
+ * @param value Value to format.
+ * @return Lowercase hexadecimal string without a prefix.
+ */
 std::string hex_u32(std::uint32_t value) {
     static constexpr char kDigits[] = "0123456789abcdef";
     std::string out(static_cast<std::size_t>(kHexU32DigitCount), '0');
@@ -232,31 +254,37 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "summary", kUE4VersionFieldOffset));
     }
     if (summary.versions.ue4 < ue4_version::kOldestLoadable) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                          "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
-                                              " is below oldest loadable version 214",
-                                          "summary", kUE4VersionFieldOffset));
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_version,
+            "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
+                " is below oldest loadable version " +
+                std::to_string(ue4_version::kOldestLoadable),
+            "summary", kUE4VersionFieldOffset));
     }
     if (summary.versions.ue4 > kMaxSupportedUE4Version) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                          "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
-                                              " is newer than supported 522",
-                                          "summary", kUE4VersionFieldOffset));
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_version,
+            "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
+                " is newer than supported " + std::to_string(kMaxSupportedUE4Version),
+            "summary", kUE4VersionFieldOffset));
     }
     if (summary.versions.ue5_field_present &&
         ((summary.versions.ue5 != 0 && summary.versions.ue5 < kFirstUE5Version) ||
          summary.versions.ue5 > kMaxSupportedUE5Version)) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                          "FileVersionUE5 " + std::to_string(summary.versions.ue5) +
-                                              " is outside supported range 1000..1018",
-                                          "summary", kUE5VersionFieldOffset));
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_version,
+            "FileVersionUE5 " + std::to_string(summary.versions.ue5) +
+                " is outside supported range " + std::to_string(kFirstUE5Version) + ".." +
+                std::to_string(kMaxSupportedUE5Version),
+            "summary", kUE5VersionFieldOffset));
     }
     if (summary.versions.licensee > kMaxSupportedLicenseeVersion) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                          "FileVersionLicenseeUE " +
-                                              std::to_string(summary.versions.licensee) +
-                                              " is newer than supported stock version 0",
-                                          "summary"));
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_version,
+            "FileVersionLicenseeUE " + std::to_string(summary.versions.licensee) +
+                " is newer than supported stock version " +
+                std::to_string(kMaxSupportedLicenseeVersion),
+            "summary"));
     }
 
     const bool saved_hash_gate = summary.versions.ue5 >= ue5_version::kPackageSavedHash;

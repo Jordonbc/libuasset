@@ -39,7 +39,7 @@ void print_usage(std::ostream& out) {
         << "  roundtrip <input> <output>     Reserialize to output and verify reopening\n"
         << "\n"
         << "Options:\n"
-        << "  --json                         Machine-readable JSON output where supported\n"
+        << "  -j, --json                     Machine-readable JSON output where supported\n"
         << "  --verify-hash                  Verify stored SavedHash when present\n"
         << "  --require-identical            roundtrip: fail if output bytes differ from input\n"
         << "  -h, --help                     Show this help message\n"
@@ -108,16 +108,6 @@ std::string json_escape(std::string_view input) {
     return out;
 }
 
-bool get_lu_string(lu_status status, lu_string& value, lu_error& error, std::string& out) {
-    if (status != LU_OK) {
-        print_error(error);
-        return false;
-    }
-    out.assign(value.data == nullptr ? "" : value.data, value.length);
-    lu_string_release(&value);
-    return true;
-}
-
 bool resolve_name(lu_package* package, lu_name_ref name, std::string& out) {
     lu_string string;
     string.data = nullptr;
@@ -143,38 +133,6 @@ bool open_package(const std::string& path, bool verify_hash, lu_package*& packag
     if (package == nullptr) {
         print_error(error);
         return false;
-    }
-    return true;
-}
-
-bool print_diagnostics(lu_package* package, bool json, std::ostream& out) {
-    const uint32_t count = lu_package_diagnostic_count(package);
-    if (!json) {
-        for (uint32_t index = 0; index < count; ++index) {
-            lu_severity severity = LU_SEVERITY_INFO;
-            lu_string message;
-            message.data = nullptr;
-            message.length = 0;
-            lu_error error;
-            const lu_status status =
-                lu_package_get_diagnostic(package, index, &severity, &message, &error);
-            if (status != LU_OK) {
-                print_error(error);
-                return false;
-            }
-            const char* label = "info";
-            if (severity == LU_SEVERITY_WARNING) {
-                label = "warning";
-            } else if (severity == LU_SEVERITY_ERROR) {
-                label = "error";
-            }
-            out << label << ": ";
-            if (message.length > 0 && message.data != nullptr) {
-                out.write(message.data, static_cast<std::streamsize>(message.length));
-            }
-            out << "\n";
-            lu_string_release(&message);
-        }
     }
     return true;
 }
@@ -393,7 +351,7 @@ int cmd_exports(const std::string& path, bool json, bool verify_hash) {
                       << " super=" << info.super_index << " template=" << info.template_index
                       << " outer=" << info.outer_index << " flags=0x" << std::hex
                       << info.object_flags << std::dec << " offset=" << info.serial_offset
-                      << " size=" << info.serial_size << " script=[" 
+                      << " size=" << info.serial_size << " script=["
                       << info.script_serialization_start_offset << ","
                       << info.script_serialization_end_offset << ")\n";
         }
@@ -576,10 +534,20 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
     if (!diagnostics_ok) {
         return kExitFailure;
     }
-    return validation == LU_OK ? 0 : 1;
+    return validation == LU_OK ? kExitSuccess : kExitFailure;
 }
 
 bool same_path(const std::filesystem::path& left, const std::filesystem::path& right) {
+    std::error_code equivalent_error;
+    if (std::filesystem::exists(left, equivalent_error) && !equivalent_error) {
+        equivalent_error.clear();
+        if (std::filesystem::exists(right, equivalent_error) && !equivalent_error) {
+            equivalent_error.clear();
+            if (std::filesystem::equivalent(left, right, equivalent_error) && !equivalent_error) {
+                return true;
+            }
+        }
+    }
     std::error_code left_error;
     std::error_code right_error;
     const std::filesystem::path canonical_left = std::filesystem::weakly_canonical(left, left_error);
@@ -653,7 +621,7 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     const bool identical = input_read && output_read && input_bytes == output_bytes;
 
     if (json) {
-        std::cout << "{\"read\":true,\"write\":true,\"reopen\":" 
+        std::cout << "{\"read\":true,\"write\":true,\"reopen\":"
                   << (reopen_ok ? "true" : "false")
                   << ",\"byte_identical\":" << (identical ? "true" : "false")
                   << ",\"verify_hash\":" << (verify_hash ? "true" : "false") << "}\n";

@@ -474,12 +474,6 @@ ValueResult<std::vector<std::uint8_t>> replace_tagged_property_value(
                   stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.tag_offset));
     const std::size_t tag_bytes_start = result.size();
     result.insert(result.end(),
-                  stream.raw.begin() +
-                      static_cast<std::ptrdiff_t>(tag.tag_offset + tag.tag_size),
-                  stream.raw.begin() +
-                      static_cast<std::ptrdiff_t>(tag.tag_offset + tag.tag_size));
-    result.resize(tag_bytes_start);
-    result.insert(result.end(),
                   stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.tag_offset),
                   stream.raw.begin() + static_cast<std::ptrdiff_t>(tag.value_offset));
     BinaryWriter size_writer(stream.byte_swapped);

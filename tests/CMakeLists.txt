@@ -134,8 +134,9 @@ endif()
 
 # --- Automatic regression/integration CMake script discovery ----------------
 # Convention: tests/regression/*.cmake and tests/integration/*.cmake scripts
-# receive -DCLI, -DBINARY_DIR and -DPACKAGE_INPUT. CLI-dependent scripts are
-# registered only when the CLI is built.
+# receive -DCLI, -DBINARY_DIR, -DINPUT_PACKAGE, -DPACKAGE_INPUT and
+# -DOUTPUT_PACKAGE. CLI-dependent scripts are registered only when the CLI is
+# built.
 if(TARGET libuasset_cli)
     file(GLOB_RECURSE LIBUASSET_REGRESSION_SCRIPTS CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/regression/*.cmake"

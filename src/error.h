@@ -83,7 +83,6 @@ struct Error {
 /** Success-or-Error result for operations that produce no value. */
 using Status = std::expected<void, Error>;
 /** Alias for Status for call sites that name the result explicitly. */
-using Result = Status;
 
 /** Success-or-Error result carrying a value of type T. */
 template <typename T> using ValueResult = std::expected<T, Error>;

@@ -14,6 +14,30 @@ namespace libuasset {
 
 namespace {
 
+/**
+ * Describes a cooked split-segment suffix for classification and sibling checks.
+ */
+struct SplitSegmentSuffix {
+    /** Lowercase filename suffix. */
+    const char* suffix;
+    /** Human-readable segment kind used in error messages. */
+    const char* description;
+};
+
+/** All recognized cooked split-segment suffixes. */
+constexpr SplitSegmentSuffix kSplitSegmentSuffixes[] = {
+    {".m.ubulk", "cooked split bulk segment"},
+    {".uexp", "cooked split package segment"},
+    {".ubulk", "cooked split package segment"},
+    {".uptnl", "cooked split package segment"},
+};
+
+/**
+ * Lowercases ASCII bytes of a string.
+ *
+ * @param text Input text.
+ * @return Lowercased copy.
+ */
 std::string lowercase_ascii(std::string_view text) {
     std::string result;
     result.reserve(text.size());
@@ -23,6 +47,13 @@ std::string lowercase_ascii(std::string_view text) {
     return result;
 }
 
+/**
+ * Checks whether text ends with suffix ignoring ASCII case.
+ *
+ * @param text Text to inspect.
+ * @param suffix Candidate suffix.
+ * @return True when suffix matches the end of text case-insensitively.
+ */
 bool ends_with_ci(std::string_view text, std::string_view suffix) {
     if (suffix.size() > text.size()) {
         return false;
@@ -35,10 +66,13 @@ bool ends_with_ci(std::string_view text, std::string_view suffix) {
 
 Status classify_package_path(const std::filesystem::path& path) {
     const std::string filename = lowercase_ascii(path.filename().string());
-    if (ends_with_ci(filename, ".m.ubulk")) {
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_segment,
-                       "Input extension .m.ubulk identifies a cooked split bulk segment"));
+    for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
+        if (ends_with_ci(filename, segment.suffix)) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_segment,
+                "Input extension " + std::string(segment.suffix) + " identifies a " +
+                    segment.description));
+        }
     }
     const std::string extension = lowercase_ascii(path.extension().string());
     if (extension == ".utxt" || extension == ".utxtmap") {
@@ -47,11 +81,6 @@ Status classify_package_path(const std::filesystem::path& path) {
             "Input extension " + extension +
                 " identifies a text structured-archive package; its grammar is unresolved in the "
                 "supplied specification"));
-    }
-    if (extension == ".uexp" || extension == ".ubulk" || extension == ".uptnl") {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_segment,
-            "Input extension " + extension + " identifies a cooked split package segment"));
     }
     if (extension == ".pak" || extension == ".utoc" || extension == ".ucas") {
         return std::unexpected(make_error(
@@ -69,10 +98,9 @@ Status classify_package_path(const std::filesystem::path& path) {
 Status check_split_segments(const std::filesystem::path& path) {
     std::filesystem::path stem = path;
     stem.replace_extension();
-    const char* suffixes[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk"};
-    for (const char* suffix : suffixes) {
+    for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
         std::filesystem::path sibling = stem;
-        sibling += suffix;
+        sibling += segment.suffix;
         std::error_code error;
         if (std::filesystem::exists(sibling, error) && !error) {
             return std::unexpected(make_error(
