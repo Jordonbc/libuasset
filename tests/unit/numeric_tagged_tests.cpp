@@ -100,6 +100,16 @@ void valid_case(int32_t version, bool swapped) {
     const lu_tagged_stream_range range{0, wire.size(), 0, 0};
     lu_numeric_value v{};
     lu_error e{};
+    lu_tagged_property_list* discovered = nullptr;
+    CHECK(lu_package_read_tagged_properties(p.get(), &range, &discovered, &e) == LU_OK);
+    CHECK(lu_tagged_property_list_count(discovered) == 1);
+    lu_tagged_property_info info{};
+    CHECK(lu_tagged_property_list_get(discovered, 0, &info, &e) == LU_OK);
+    CHECK(info.name.index == 6 && info.root_type.index == 7 && info.tag_offset == 0 &&
+          info.modern == (version == kModern) && info.value_size == kWidth &&
+          info.value_offset == wire.size() - sizeof(int32_t) - 2 * sizeof(uint32_t) &&
+          info.has_array_index == (version == kLegacy) && info.array_index == 0);
+    lu_tagged_property_list_release(discovered);
     CHECK(lu_package_get_numeric_property(p.get(), &range, 0, &v, &e) == LU_OK);
     CHECK(v.kind == LU_NUMERIC_INT32 && v.value.i32 == 2);
     v.value.i32 = 0x12345678;

@@ -87,8 +87,21 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   in an export with `lu_package_get_numeric_property` /
   `lu_package_set_numeric_property`. Supply the exact tagged-stream range and
   zero-based ordinal; do not guess offsets inside native object data. Writes
-  preserve the tag and all unrelated bytes. This is not general property
-  enumeration, type conversion, container traversal or object layout discovery.
+  preserve the tag and all unrelated bytes. There is no type conversion,
+  container traversal or native object layout discovery.
+
+- To find a top-level property in an already known tagged stream, include
+  `<libuasset/libuasset_tagged.h>` and call `lu_package_read_tagged_properties`.
+  It validates the whole range once. Use `lu_tagged_property_list_count` and
+  `lu_tagged_property_list_get` to get each ordinal, name, root type, array
+  index, flags and export-relative byte offsets. Resolve name references with
+  `lu_package_resolve_name`, or compare both stored FName components against
+  an existing reference. Select a unique match before passing its ordinal to
+  the numeric setters; multiple tags can share a name or even the same name
+  and array index. Unsupported values are listed, not decoded. Release the
+  immutable list with `lu_tagged_property_list_release` and rediscover after
+  changing the export layout. Malformed/truncated streams and streams above
+  65,536 tags fail without returning a partial list.
 
 Structurally, export payloads are treated as opaque bytes unless the caller
 explicitly replaces them or selects a numeric property edit. Object/struct-specific native blocks and Blueprint

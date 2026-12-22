@@ -45,7 +45,9 @@ All agents must obey these principles.
   dashboard, `--verbose` comprehensive text, `--json` complete structured
   metadata). Metadata inspection is read-only; presentation stays in the CLI
   and all parsing/validation stays in the library.
-- Tagged-property framing is internal. The public numeric-property C API
+- Tagged-property framing stays internal. Public top-level tag discovery takes
+  a caller-verified range and returns a metadata snapshot; it does not search
+  native data or inspect nested schemas. The public numeric-property C API
   supports exact-width integer/IEEE scalar values and same-size tagged edits;
   general property enumeration and arbitrary asset/object serialization remain
   unimplemented. Loaded packages cannot add/remove/reindex names, imports or

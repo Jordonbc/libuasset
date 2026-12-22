@@ -1,7 +1,7 @@
 #ifndef LIBUASSET_NUMERIC_PROPERTIES_H
 #define LIBUASSET_NUMERIC_PROPERTIES_H
 
-#include "libuasset.h"
+#include "libuasset_tagged.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -36,18 +36,6 @@ typedef struct lu_numeric_value {
         double f64;
     } value;
 } lu_numeric_value;
-
-/** A caller-identified tagged stream in one export. No searching for tags in
- * native/opaque data is performed. offset is relative to the export payload;
- * length must include exactly the tagged stream including its None terminator.
- * Set class_stream to 1 only for a root class stream, otherwise 0. Use the
- * export's script serialization offsets when they bound the tagged stream. */
-typedef struct lu_tagged_stream_range {
-    uint64_t offset;
-    uint64_t length;
-    uint32_t export_index;
-    uint8_t class_stream;
-} lu_tagged_stream_range;
 
 /** Decode exactly one known scalar value (also usable for direct container
  * elements). swapped=0 for little endian, 1 for big endian. No tag is consumed.
