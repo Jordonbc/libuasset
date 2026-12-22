@@ -159,17 +159,29 @@ inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{
  * Selected custom-version numeric values consulted by parsing and writing.
  */
 namespace custom_version {
+inline constexpr std::int32_t kEditorRootMetaDataSupport = 3;
+inline constexpr std::int32_t kEditorCultureInvariantTextSerializationKeyStability = 32;
 inline constexpr std::int32_t kCoreMaterialInputNativeSerialize = 1;
 inline constexpr std::int32_t kCoreEnumProperties = 2;
 inline constexpr std::int32_t kCoreFProperties = 4;
 inline constexpr std::int32_t kWorldSettingLatest = 1;
-inline constexpr std::int32_t kFortniteMainFieldPathOwnerSerialization = 33;
+inline constexpr std::int32_t kReleaseLevelTransArrayConvertedToTArray = 3;
+inline constexpr std::int32_t kReleaseConvertHlodScreenSize = 6;
+inline constexpr std::int32_t kReleasePropertiesSerializeRepCondition = 21;
 inline constexpr std::int32_t kReleaseFieldPathOwnerSerialization = 30;
+inline constexpr std::int32_t kReleasePinTypeIncludesUObjectWrapperFlag = 32;
+inline constexpr std::int32_t kBlueprintsEdGraphPinOptimized = 4;
+inline constexpr std::int32_t kBlueprintsAdvancedContainerSupport = 6;
+inline constexpr std::int32_t kFortniteMainWidgetStopDuplicatingAnimations = 21;
+inline constexpr std::int32_t kFortniteMainFieldPathOwnerSerialization = 33;
+inline constexpr std::int32_t kFortniteMainBpgcCookedEditorTags = 57;
+inline constexpr std::int32_t kFortniteMainLevelInstanceActorGuidSerialize = 66;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathUtf8SubPaths = 192;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathTrailingNulsMaintained = 193;
 inline constexpr std::int32_t kFortniteMainAddDevNotesToFText = 260;
 inline constexpr std::int32_t kFortniteMainDynamicDelegatePayloads = 262;
 inline constexpr std::int32_t kFortniteMainCompactDynamicDelegatePayloads = 263;
+inline constexpr std::int32_t kFortniteMainEnumUnderlyingType = 255;
 inline constexpr std::int32_t kFortniteMainLatest = 273;
 } // namespace custom_version
 
@@ -394,6 +406,22 @@ struct VersionView {
     /** Returns true when the FortniteMain custom version is at least threshold. */
     bool fortnite_main_at_least(std::int32_t threshold) const noexcept {
         return custom_at_least(kFortniteMainBranchObjectVersionKey, threshold);
+    }
+    /** Returns true when FEditorObjectVersion is at least threshold. */
+    bool editor_at_least(std::int32_t threshold) const noexcept {
+        return custom_at_least(kEditorObjectVersionKey, threshold);
+    }
+    /** Returns true when FCoreObjectVersion is at least threshold. */
+    bool core_at_least(std::int32_t threshold) const noexcept {
+        return custom_at_least(kCoreObjectVersionKey, threshold);
+    }
+    /** Returns true when FReleaseObjectVersion is at least threshold. */
+    bool release_at_least(std::int32_t threshold) const noexcept {
+        return custom_at_least(kReleaseObjectVersionKey, threshold);
+    }
+    /** Returns true when FBlueprintsObjectVersion is at least threshold. */
+    bool blueprints_at_least(std::int32_t threshold) const noexcept {
+        return custom_at_least(kBlueprintsObjectVersionKey, threshold);
     }
     /** True when field paths are serialized with their owner. */
     bool field_path_owner_serialized() const noexcept;

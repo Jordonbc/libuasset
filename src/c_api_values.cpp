@@ -7,6 +7,7 @@
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "libuasset/libuasset_object_properties.h"
 #include "property_values.h"
 
 /** Owned immutable decoded property value snapshot. */
@@ -90,6 +91,15 @@ void fill_node_info(const DecodedValueNode& node, lu_value_node_info& info) noex
     info.has_package_index = node.has_package_index ? 1U : 0U;
     info.has_text_history = node.has_text_history ? 1U : 0U;
     info.has_soft_path_names = node.has_soft_path_names ? 1U : 0U;
+    info.modern_tag = node.modern_tag;
+    info.raw_tag_flags = node.raw_tag_flags;
+    info.has_tag_extensions = node.has_tag_extensions;
+    info.extension_mask = node.extension_mask;
+    info.has_overridable_information = node.has_overridable_information;
+    info.overridden_property_operation = node.overridden_property_operation;
+    info.experimental_overridable_logic = node.experimental_overridable_logic;
+    info.has_external_objects = node.has_external_objects;
+    info.experimental_external_objects = node.experimental_external_objects;
     info.soft_package_name = {node.soft_package_name.index, node.soft_package_name.number};
     info.soft_asset_name = {node.soft_asset_name.index, node.soft_asset_name.number};
 }
@@ -148,6 +158,31 @@ lu_status lu_package_decode_property_value(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected property value decoding failure");
+}
+
+lu_status lu_package_decode_export_property_value(lu_package* package, uint32_t export_index,
+                                                  uint32_t property_ordinal,
+                                                  lu_property_value** out_value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_value == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            lu_object_property_frame frame;
+            std::memset(&frame, 0, sizeof(frame));
+            lu_tagged_property_list* list = nullptr;
+            lu_status discovered =
+                lu_package_read_export_properties(package, export_index, &frame, &list, error);
+            if (discovered != LU_OK) {
+                return discovered;
+            }
+            lu_tagged_property_list_release(list);
+            return lu_package_decode_property_value(package, &frame.stream, property_ordinal,
+                                                    out_value, error);
+        },
+        GSection, "Unexpected export property decode failure");
 }
 
 uint32_t lu_property_value_node_count(const lu_property_value* value) {

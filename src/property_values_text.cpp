@@ -11,7 +11,8 @@ namespace {
 constexpr const char* GTextSection = "ftext-value";
 constexpr std::uint32_t GTextKnownFlags = 0x1fU;
 constexpr std::uint32_t GTextCultureInvariantFlag = 0x02U;
-constexpr int32_t GEditorInvariantKeyStability = 32;
+constexpr int32_t GEditorInvariantKeyStability =
+    custom_version::kEditorCultureInvariantTextSerializationKeyStability;
 constexpr std::int8_t GHistoryNone = -1;
 constexpr std::int8_t GHistoryBase = 0;
 constexpr std::int8_t GHistoryNamedFormat = 1;

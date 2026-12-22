@@ -1,0 +1,67 @@
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <span>
+
+#include "error.h"
+
+namespace libuasset {
+
+/** Decoded FCompressedBuffer header after structural and CRC validation. */
+struct CompressedBufferHeader {
+    /** Stored header magic (validated as kCompressedBufferMagic). */
+    std::uint32_t magic = 0;
+    /** Stored big-endian CRC-32. */
+    std::uint32_t crc32 = 0;
+    /** Compression method byte (0 None, 3 Oodle, 4 LZ4). */
+    std::uint8_t method = 0;
+    /** Method-specific compressor selector. */
+    std::uint8_t compressor = 0;
+    /** Compression level byte. */
+    std::uint8_t compression_level = 0;
+    /** Block size exponent byte. */
+    std::uint8_t block_size_exponent = 0;
+    /** Number of stored blocks. */
+    std::uint32_t block_count = 0;
+    /** Uncompressed payload byte count. */
+    std::uint64_t total_raw_size = 0;
+    /** Whole stored buffer size including the header. */
+    std::uint64_t total_compressed_size = 0;
+    /** Stored Blake3 raw hash bytes. */
+    std::array<std::uint8_t, 32> raw_hash{};
+};
+
+/** Header magic value for FCompressedBuffer. */
+inline constexpr std::uint32_t kCompressedBufferMagic = 0xB7756362U;
+/** Fixed header byte size. */
+inline constexpr std::size_t kCompressedBufferHeaderBytes = 64U;
+/** Maximum stored compressed size accepted by the format specification. */
+inline constexpr std::uint64_t kCompressedBufferMaxBytes = 1ULL << 48;
+
+/**
+ * Computes the FCompressedBuffer CRC variant over bytes.
+ *
+ * Polynomial 0x04C11DB7 applied MSB-first over each byte, starting register
+ * initial, with no reflection and no final XOR; passing 0xFFFFFFFF yields
+ * CRC-32/MPEG-2 (check value 0x0376E6E7 for "123456789").
+ *
+ * @param data Input bytes.
+ * @param size Byte length.
+ * @param initial Initial CRC register value.
+ * @return Final CRC register value.
+ */
+std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
+                                        std::uint32_t initial = 0xFFFFFFFFU) noexcept;
+
+/**
+ * Decodes and validates one complete FCompressedBuffer header and structure.
+ *
+ * @param bytes Input buffer containing at least TotalCompressedSize bytes.
+ * @param out_consumed Receives TotalCompressedSize on success.
+ * @return Parsed header or structural/unsupported error.
+ */
+ValueResult<CompressedBufferHeader> decode_compressed_buffer(
+    std::span<const std::uint8_t> bytes, std::size_t& out_consumed);
+
+} // namespace libuasset

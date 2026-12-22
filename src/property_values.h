@@ -67,6 +67,15 @@ struct DecodedValueNode {
     bool has_package_index = false;
     bool has_text_history = false;
     bool has_soft_path_names = false;
+    std::uint8_t modern_tag = 0;
+    std::uint8_t raw_tag_flags = 0;
+    std::uint8_t has_tag_extensions = 0;
+    std::uint8_t extension_mask = 0;
+    std::uint8_t has_overridable_information = 0;
+    std::uint8_t overridden_property_operation = 0;
+    std::uint8_t experimental_overridable_logic = 0;
+    std::uint8_t has_external_objects = 0;
+    std::uint8_t experimental_external_objects = 0;
     NameRef soft_package_name{};
     NameRef soft_asset_name{};
     ValueTextSpan property_name_text{};

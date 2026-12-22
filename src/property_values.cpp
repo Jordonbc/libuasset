@@ -835,6 +835,15 @@ Status DecodeState::apply_tag_metadata(std::uint32_t node_index, const TaggedPro
             }
         }
     }
+    node.modern_tag = tag.modern ? 1U : 0U;
+    node.raw_tag_flags = tag.flags;
+    node.has_tag_extensions = tag.has_extensions ? 1U : 0U;
+    node.extension_mask = tag.extension_mask;
+    node.has_overridable_information = tag.has_overridable_information ? 1U : 0U;
+    node.overridden_property_operation = tag.overridden_property_operation;
+    node.experimental_overridable_logic = tag.experimental_overridable_logic ? 1U : 0U;
+    node.has_external_objects = tag.has_external_objects ? 1U : 0U;
+    node.experimental_external_objects = tag.experimental_external_objects ? 1U : 0U;
     if (!tag.modern) {
         node.flags |= LU_VALUE_FLAG_LEGACY_TAG;
     }

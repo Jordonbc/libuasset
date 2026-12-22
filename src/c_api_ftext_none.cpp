@@ -18,7 +18,8 @@ namespace {
 constexpr const char* GSection = "ftext-none";
 constexpr int8_t GHistoryNone = -1;
 /** FEditorObjectVersion::CultureInvariantTextSerializationKeyStability. */
-constexpr int32_t GInvariantKeyStability = 32;
+constexpr int32_t GInvariantKeyStability =
+    custom_version::kEditorCultureInvariantTextSerializationKeyStability;
 constexpr uint32_t GNoString = 0;
 constexpr uint32_t GPresentString = 1;
 

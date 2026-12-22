@@ -171,6 +171,25 @@ static inline pv_package pv_make_package(const char* const* extra_names, size_t 
     return result;
 }
 
+static inline pv_package pv_make_framed_package(const char* const* extra_names,
+                                                size_t extra_count,
+                                                const uint8_t* tag_stream,
+                                                size_t stream_length) {
+    uint8_t payload[2048] = {0};
+    if (stream_length + 5U > sizeof(payload)) {
+        pv_package empty;
+        memset(&empty, 0, sizeof(empty));
+        return empty;
+    }
+    payload[0] = 0U; /* UClass root class-control mask */
+    memcpy(payload + 1U, tag_stream, stream_length);
+    /* Trailing lazy GUID marker with bHasGuid = 0. */
+    const size_t total = stream_length + 5U;
+    pv_package result = pv_make_package(extra_names, extra_count, payload, total,
+                                        stream_length + 1U);
+    return result;
+}
+
 static inline void pv_release(pv_package* fixture) {
     lu_package_release(fixture->package);
     free(fixture->payload);

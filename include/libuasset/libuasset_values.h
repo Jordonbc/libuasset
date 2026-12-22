@@ -211,12 +211,30 @@ typedef struct lu_value_node_info {
     uint8_t has_text_history;
     /** Nonzero when a soft path carries package/asset name references. */
     uint8_t has_soft_path_names;
+    /** Nonzero when the node came from a modern complete-type tag. */
+    uint8_t modern_tag;
+    /** Uninterpreted stored tag flags byte (zero for untagged/native fields). */
+    uint8_t raw_tag_flags;
+    /** Nonzero when the source tag carried an extension block. */
+    uint8_t has_tag_extensions;
+    /** Stored extension mask when has_tag_extensions is nonzero. */
+    uint8_t extension_mask;
+    /** Nonzero when OverridableInformation was present. */
+    uint8_t has_overridable_information;
+    /** Stored OverriddenPropertyOperation when present. */
+    uint8_t overridden_property_operation;
+    /** Nonzero when experimental override logic was enabled. */
+    uint8_t experimental_overridable_logic;
+    /** Nonzero when HasExternalsObjects was present. */
+    uint8_t has_external_objects;
+    /** Nonzero when experimental external-object logic was enabled. */
+    uint8_t experimental_external_objects;
     /** Package name reference for a soft path node. */
     lu_name_ref soft_package_name;
     /** Asset name reference for a soft path node. */
     lu_name_ref soft_asset_name;
     /** Reserved padding. */
-    uint8_t reserved[3];
+    uint8_t reserved[2];
 } lu_value_node_info;
 
 /** Borrowed view of exact serialized value bytes inside a decoded snapshot. */
@@ -250,6 +268,20 @@ LU_API lu_status lu_package_decode_property_value(const lu_package* package,
                                                    uint32_t property_ordinal,
                                                    lu_property_value** out_value,
                                                    lu_error* error);
+
+/**
+ * Decodes one top-level exported property value after automatic frame discovery.
+ *
+ * This convenience entry point discovers the supported UObject script range
+ * and property list using lu_package_read_export_properties, then decodes the
+ * selected ordinal into an owned snapshot. It applies the same frame and value
+ * limits, error invariants and output ownership as the two explicit calls.
+ */
+LU_API lu_status lu_package_decode_export_property_value(lu_package* package,
+                                                         uint32_t export_index,
+                                                         uint32_t property_ordinal,
+                                                         lu_property_value** out_value,
+                                                         lu_error* error);
 
 /** Number of nodes in the decoded tree, including the root. NULL returns 0. */
 LU_API uint32_t lu_property_value_node_count(const lu_property_value* value);

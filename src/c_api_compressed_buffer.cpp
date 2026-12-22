@@ -1,0 +1,160 @@
+#include "libuasset/libuasset_compressed_buffer.h"
+
+#include <array>
+#include <span>
+
+#include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
+#include "compressed_buffer.h"
+#include "libuasset/libuasset_trailer.h"
+
+namespace {
+
+using libuasset::CompressedBufferHeader;
+using libuasset::Error;
+using libuasset::ErrorCategory;
+using libuasset::ValueResult;
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
+
+constexpr const char* GSection = "compressed-buffer";
+constexpr std::uint8_t GMethodNone = 0U;
+constexpr std::uint8_t GMethodOodle = 3U;
+constexpr std::uint8_t GMethodLz4 = 4U;
+
+} // namespace
+
+lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
+                                      lu_compressed_buffer_info* out, size_t* out_consumed,
+                                      lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr || out_consumed == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Input, output and consumed pointers are required",
+                                    GSection);
+            }
+            std::size_t consumed = 0U;
+            ValueResult<CompressedBufferHeader> decoded = libuasset::decode_compressed_buffer(
+                std::span<const std::uint8_t>(data, size), consumed);
+            if (!decoded) {
+                const Error converted = decoded.error();
+                return set_error(error, converted);
+            }
+            lu_compressed_buffer_info result;
+            result.struct_size = sizeof(result);
+            result.magic = decoded->magic;
+            result.crc32 = decoded->crc32;
+            result.method = decoded->method;
+            result.compressor = decoded->compressor;
+            result.compression_level = decoded->compression_level;
+            result.block_size_exponent = decoded->block_size_exponent;
+            result.block_count = decoded->block_count;
+            result.total_raw_size = decoded->total_raw_size;
+            result.total_compressed_size = decoded->total_compressed_size;
+            for (std::size_t index = 0; index < sizeof(result.raw_hash); ++index) {
+                result.raw_hash[index] = decoded->raw_hash[index];
+            }
+            result.method_known =
+                (decoded->method == GMethodNone || decoded->method == GMethodOodle ||
+                 decoded->method == GMethodLz4)
+                    ? 1U
+                    : 0U;
+            result.crc_matches = 1U;
+            result.reserved[0] = 0U;
+            result.reserved[1] = 0U;
+            *out = result;
+            *out_consumed = consumed;
+            return LU_OK;
+        },
+        GSection, "Unexpected compressed buffer decode failure");
+}
+
+lu_status lu_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
+                        lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if ((data == nullptr && size != 0U) || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "CRC input or output pointer is invalid", GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            *out = libuasset::compute_crc32_fcompressed(bytes, initial);
+            return LU_OK;
+        },
+        GSection, "Unexpected CRC computation failure");
+}
+
+lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* package,
+                                                      uint32_t entry_index,
+                                                      lu_compressed_buffer_info* out,
+                                                      lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (!source.trailer.present || entry_index >= source.trailer.entries.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Trailer entry index is out of range or trailer is absent",
+                                    GSection);
+            }
+            const libuasset::TrailerLookupEntry& entry =
+                source.trailer.entries[entry_index];
+            if (!entry.is_local()) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Trailer entry has no local encoded payload", GSection);
+            }
+            const std::span<const std::uint8_t> payload =
+                source.trailer.local_payload_view(source.original_bytes, entry);
+            if (payload.empty()) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Local trailer payload range is invalid", GSection);
+            }
+            std::size_t consumed = 0U;
+            ValueResult<CompressedBufferHeader> decoded =
+                libuasset::decode_compressed_buffer(payload, consumed);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            if (decoded->total_compressed_size != entry.compressed_size ||
+                decoded->total_raw_size != entry.raw_size) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Trailer entry sizes disagree with its compressed buffer",
+                                    GSection);
+            }
+            lu_compressed_buffer_info result;
+            result.struct_size = sizeof(result);
+            result.magic = decoded->magic;
+            result.crc32 = decoded->crc32;
+            result.method = decoded->method;
+            result.compressor = decoded->compressor;
+            result.compression_level = decoded->compression_level;
+            result.block_size_exponent = decoded->block_size_exponent;
+            result.block_count = decoded->block_count;
+            result.total_raw_size = decoded->total_raw_size;
+            result.total_compressed_size = decoded->total_compressed_size;
+            for (std::size_t index = 0; index < sizeof(result.raw_hash); ++index) {
+                result.raw_hash[index] = decoded->raw_hash[index];
+            }
+            result.method_known =
+                (decoded->method == GMethodNone || decoded->method == GMethodOodle ||
+                 decoded->method == GMethodLz4)
+                    ? 1U
+                    : 0U;
+            result.crc_matches = 1U;
+            result.reserved[0] = 0U;
+            result.reserved[1] = 0U;
+            *out = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected trailer compressed buffer failure");
+}

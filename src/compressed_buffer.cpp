@@ -1,0 +1,167 @@
+#include "compressed_buffer.h"
+
+#include <limits>
+
+namespace libuasset {
+namespace {
+
+constexpr const char* GSection = "compressed-buffer";
+constexpr std::size_t GMagicOffset = 0U;
+constexpr std::size_t GCrcOffset = 4U;
+constexpr std::size_t GMethodOffset = 8U;
+constexpr std::size_t GCompressorOffset = 9U;
+constexpr std::size_t GLevelOffset = 10U;
+constexpr std::size_t GBlockExponentOffset = 11U;
+constexpr std::size_t GBlockCountOffset = 12U;
+constexpr std::size_t GRawSizeOffset = 16U;
+constexpr std::size_t GCompressedSizeOffset = 24U;
+constexpr std::size_t GRawHashOffset = 32U;
+constexpr std::uint8_t GMethodNone = 0U;
+constexpr std::uint8_t GMethodOodle = 3U;
+constexpr std::uint8_t GMethodLz4 = 4U;
+constexpr std::uint32_t GCrcInitial = 0xFFFFFFFFU;
+constexpr std::uint8_t GBlockTableEntryBytes = 4U;
+
+/** Reads a big-endian 32-bit integer at a fixed offset. */
+std::uint32_t read_be32(std::span<const std::uint8_t> bytes, std::size_t offset) noexcept {
+    std::uint32_t value = 0U;
+    for (std::size_t index = 0; index < 4U; ++index) {
+        value = (value << 8U) | bytes[offset + index];
+    }
+    return value;
+}
+
+/** Reads a big-endian 64-bit integer at a fixed offset. */
+std::uint64_t read_be64(std::span<const std::uint8_t> bytes, std::size_t offset) noexcept {
+    std::uint64_t value = 0U;
+    for (std::size_t index = 0; index < 8U; ++index) {
+        value = (value << 8U) | bytes[offset + index];
+    }
+    return value;
+}
+
+/** True when method is one recognized by the specification. */
+bool known_method(std::uint8_t method) noexcept {
+    return method == GMethodNone || method == GMethodOodle || method == GMethodLz4;
+}
+
+/** Validates the method-specific block-size table and block byte accounting. */
+Status validate_block_table(std::span<const std::uint8_t> bytes, std::uint8_t method,
+                            std::uint32_t block_count, std::uint64_t compressed_size) {
+    const std::uint64_t payload_bytes = compressed_size - kCompressedBufferHeaderBytes;
+    if (method == GMethodNone) {
+        return {};
+    }
+    if (block_count > std::numeric_limits<std::uint32_t>::max() ||
+        static_cast<std::uint64_t>(block_count) >
+            payload_bytes / GBlockTableEntryBytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed block table exceeds buffer size", GSection,
+                                          kCompressedBufferHeaderBytes));
+    }
+    const std::uint64_t table_bytes =
+        static_cast<std::uint64_t>(block_count) * GBlockTableEntryBytes;
+    if (table_bytes > payload_bytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed block table exceeds payload region",
+                                          GSection, kCompressedBufferHeaderBytes));
+    }
+    std::uint64_t block_sum = 0U;
+    for (std::uint64_t index = 0; index < block_count; ++index) {
+        const std::size_t offset = static_cast<std::size_t>(
+            kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
+        const std::uint32_t block_size = read_be32(bytes, offset);
+        if (block_size > payload_bytes - table_bytes - block_sum) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Compressed block sizes exceed payload region",
+                                              GSection, offset));
+        }
+        block_sum += block_size;
+    }
+    if (block_sum != payload_bytes - table_bytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed block sizes do not cover payload data",
+                                          GSection, kCompressedBufferHeaderBytes));
+    }
+    return {};
+}
+
+} // namespace
+
+std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
+                                        std::uint32_t initial) noexcept {
+    constexpr std::uint32_t GPolynomial = 0x04C11DB7U;
+    constexpr std::uint32_t GTopBit = 0x80000000U;
+    std::uint32_t crc = initial;
+    for (const std::uint8_t byte : data) {
+        crc ^= static_cast<std::uint32_t>(byte) << 24U;
+        for (std::size_t bit = 0; bit < 8U; ++bit) {
+            crc = (crc & GTopBit) != 0U ? (crc << 1U) ^ GPolynomial : (crc << 1U);
+        }
+    }
+    return crc;
+}
+
+ValueResult<CompressedBufferHeader> decode_compressed_buffer(
+    std::span<const std::uint8_t> bytes, std::size_t& out_consumed) {
+    if (bytes.size() < kCompressedBufferHeaderBytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed buffer is shorter than its 64-byte header",
+                                          GSection));
+    }
+    CompressedBufferHeader header;
+    header.magic = read_be32(bytes, GMagicOffset);
+    if (header.magic != kCompressedBufferMagic) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed buffer magic is invalid", GSection,
+                                          GMagicOffset));
+    }
+    header.crc32 = read_be32(bytes, GCrcOffset);
+    header.method = bytes[GMethodOffset];
+    header.compressor = bytes[GCompressorOffset];
+    header.compression_level = bytes[GLevelOffset];
+    header.block_size_exponent = bytes[GBlockExponentOffset];
+    header.block_count = read_be32(bytes, GBlockCountOffset);
+    header.total_raw_size = read_be64(bytes, GRawSizeOffset);
+    header.total_compressed_size = read_be64(bytes, GCompressedSizeOffset);
+    for (std::size_t index = 0; index < header.raw_hash.size(); ++index) {
+        header.raw_hash[index] = bytes[GRawHashOffset + index];
+    }
+    if (!known_method(header.method)) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_compression,
+                                          "Compressed buffer method is unsupported", GSection,
+                                          GMethodOffset));
+    }
+    if (header.total_compressed_size < kCompressedBufferHeaderBytes ||
+        header.total_compressed_size > kCompressedBufferMaxBytes ||
+        header.total_compressed_size > bytes.size()) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Compressed buffer TotalCompressedSize is outside the input bounds", GSection,
+            GCompressedSizeOffset));
+    }
+    if (header.method == GMethodNone &&
+        header.total_compressed_size != header.total_raw_size + kCompressedBufferHeaderBytes) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Uncompressed FCompressedBuffer sizes do not satisfy raw + header = compressed",
+            GSection, GCompressedSizeOffset));
+    }
+    const Status table = validate_block_table(bytes, header.method, header.block_count,
+                                              header.total_compressed_size);
+    if (!table) {
+        return std::unexpected(table.error());
+    }
+    const std::span<const std::uint8_t> covered =
+        bytes.subspan(GMethodOffset, kCompressedBufferHeaderBytes - GMethodOffset);
+    const std::uint32_t computed = compute_crc32_fcompressed(covered, GCrcInitial);
+    if (computed != header.crc32) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compressed buffer CRC-32 does not match header",
+                                          GSection, GCrcOffset));
+    }
+    out_consumed = static_cast<std::size_t>(header.total_compressed_size);
+    return header;
+}
+
+} // namespace libuasset

@@ -209,9 +209,42 @@ static void test_scalar_and_reference_values(void) {
     pv_release(&fixture);
 }
 
+static void test_export_discovery_value(void) {
+    uint8_t stream[64] = {0};
+    size_t n = 0;
+    uint8_t value[4] = {0};
+    const pv_type_node int_type[] = {{N_INT, 0}};
+    const size_t size = pv_word(value, 0, 99U);
+    n = pv_tag(stream, n, N_COUNT, int_type, 1, 0, value, size);
+    n = pv_terminator(stream, n);
+    pv_package fixture = pv_make_framed_package(GNames, sizeof(GNames) / sizeof(GNames[0]),
+                                                stream, n);
+    CHECK(fixture.package != NULL);
+    if (fixture.package == NULL) {
+        pv_release(&fixture);
+        return;
+    }
+    lu_property_value* decoded = NULL;
+    CHECK(lu_package_decode_export_property_value(fixture.package, 0U, 0U, &decoded, NULL) ==
+              LU_OK &&
+          decoded != NULL);
+    lu_value_node_info info;
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 99 &&
+          info.modern_tag == 1U);
+    lu_property_value_release(decoded);
+    lu_property_value* unchanged = NULL;
+    CHECK(lu_package_decode_export_property_value(fixture.package, 1U, 0U, &unchanged, NULL) !=
+              LU_OK &&
+          unchanged == NULL);
+    pv_release(&fixture);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     test_scalar_and_reference_values();
+    test_export_discovery_value();
     return GFailures == 0 ? 0 : 1;
 }
