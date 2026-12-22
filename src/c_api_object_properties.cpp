@@ -1,0 +1,188 @@
+#include <libuasset/libuasset_object_properties.h>
+
+#include <algorithm>
+#include <string_view>
+
+#include "binary_io.h"
+#include "c_api_tagged_internal.h"
+
+namespace {
+using namespace libuasset;
+using namespace libuasset::c_api_detail;
+
+// UObject object flags; only this persisted flag distinguishes the two
+// supported wrapper sequences. This does not mask or change stored flags.
+constexpr std::uint32_t kClassDefaultObject = 0x00000010U;
+constexpr char kSection[] = "object-properties";
+constexpr std::string_view kCoreUObject = "/Script/CoreUObject";
+constexpr std::string_view kEngine = "/Script/Engine";
+constexpr std::string_view kNativeClassPath = "/Script/CoreUObject.Class";
+constexpr std::string_view kBlueprintClassPath = "/Script/Engine.BlueprintGeneratedClass";
+
+enum class ClassFrame { reflected_object, exact_uclass, unknown };
+
+constexpr char lower_ascii(char byte) noexcept {
+    return byte >= 'A' && byte <= 'Z' ? static_cast<char>(byte + ('a' - 'A')) : byte;
+}
+
+bool matches(std::string_view found, std::string_view expected) noexcept {
+    return std::ranges::equal(found, expected, {}, lower_ascii, lower_ascii);
+}
+
+ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t class_index) {
+    // A null class index is the format's representation of an exact UClass,
+    // not an ordinary object whose stream can be attempted.
+    if (class_index == 0) {
+        return ClassFrame::exact_uclass;
+    }
+    const auto& imports = package.imports.entries();
+    const auto& exports = package.exports.entries();
+    const auto reference = classify_package_index(
+        class_index, static_cast<std::int32_t>(exports.size()),
+        static_cast<std::int32_t>(imports.size()));
+    if (!reference.valid) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Export ClassIndex is out of range", kSection));
+    }
+    const auto path = resolve_object_path(package, class_index, {});
+    if (!path) {
+        return std::unexpected(path.error());
+    }
+    if (matches(*path, kNativeClassPath)) {
+        return ClassFrame::exact_uclass;
+    }
+    if (reference.kind == PackageIndexKind::imported_reference) {
+        const ImportEntry& imported_class = imports[static_cast<std::size_t>(reference.resolved_index)];
+        const auto metaclass_package = resolve_name_ref(package, imported_class.class_package);
+        const auto metaclass_name = resolve_name_ref(package, imported_class.class_name);
+        if (!metaclass_package) {
+            return std::unexpected(metaclass_package.error());
+        }
+        if (!metaclass_name) {
+            return std::unexpected(metaclass_name.error());
+        }
+        if (path->empty() || path->front() != '/' || path->find('.') == std::string::npos ||
+            package.names.is_none(imported_class.object_name)) {
+            return ClassFrame::unknown;
+        }
+        if ((matches(*metaclass_package, kCoreUObject) && matches(*metaclass_name, "Class")) ||
+            (matches(*metaclass_package, kEngine) &&
+             matches(*metaclass_name, "BlueprintGeneratedClass"))) {
+            return ClassFrame::reflected_object;
+        }
+    } else if (reference.kind == PackageIndexKind::local_export) {
+        const ExportEntry& local_class = exports[static_cast<std::size_t>(reference.resolved_index)];
+        if (path->empty() || package.names.is_none(local_class.object_name)) {
+            return ClassFrame::unknown;
+        }
+        if (local_class.class_index == 0) {
+            return ClassFrame::reflected_object;
+        }
+        if (local_class.class_index < 0) {
+            const auto metaclass = resolve_object_path(package, local_class.class_index, {});
+            if (!metaclass) {
+                return std::unexpected(metaclass.error());
+            }
+            if (matches(*metaclass, kNativeClassPath) || matches(*metaclass, kBlueprintClassPath)) {
+                return ClassFrame::reflected_object;
+            }
+        }
+    }
+    return ClassFrame::unknown;
+}
+
+lu_status bad_frame(lu_error* error, const char* reason) noexcept {
+    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, reason, kSection);
+}
+
+} // namespace
+
+lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t export_index,
+                                            lu_object_property_frame* out_frame,
+                                            lu_tagged_property_list** out_list, lu_error* error) {
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (!package || !out_frame || !out_list) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "Package, frame output and list output are required", kSection);
+        }
+        const Package& source = package->package;
+        const auto& exports = source.exports.entries();
+        if (export_index >= exports.size()) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range",
+                                kSection);
+        }
+        const ExportEntry& entry = exports[export_index];
+        if (!entry.has_script_offsets ||
+            !source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
+            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                "Package version has no authoritative export script offsets", kSection);
+        }
+        const auto start = entry.script_serialization_start_offset;
+        const auto end = entry.script_serialization_end_offset;
+        if (start == 0 && end == 0) {
+            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                "Export has no authoritative tagged script range", kSection);
+        }
+        std::span<const std::uint8_t> payload;
+        if (!source.get_export_payload(export_index, payload) || start < 0 || end <= start ||
+            static_cast<std::uint64_t>(end) > payload.size()) {
+            return bad_frame(error, "Export script bounds do not define a nonempty payload range");
+        }
+        const auto class_frame = resolve_class_frame(source, entry.class_index);
+        if (!class_frame) {
+            return set_error(error, class_frame.error());
+        }
+        if (*class_frame != ClassFrame::reflected_object) {
+            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                *class_frame == ClassFrame::exact_uclass
+                                    ? "Exact UClass exports do not have a UObject tagged script body"
+                                    : "The export class cannot be proven to use reflected UObject framing",
+                                kSection);
+        }
+        lu_object_property_frame frame{};
+        frame.struct_size = sizeof(frame);
+        frame.stream.offset = static_cast<std::uint64_t>(start);
+        frame.stream.length = static_cast<std::uint64_t>(end - start);
+        frame.stream.export_index = export_index;
+        // UObject scripts are owned by a UClass even when the export is not a
+        // UClass object. The existing parser applies the 1011 root-byte gate.
+        frame.stream.class_stream = 1;
+        frame.native_tail_offset = static_cast<std::uint64_t>(end);
+        const auto is_cdo = (entry.object_flags & kClassDefaultObject) != 0;
+        frame.is_class_default_object = is_cdo;
+        if (!is_cdo) {
+            BinaryReader annotation(payload.subspan(static_cast<std::size_t>(end)),
+                                    source.byte_swapped);
+            bool has_guid = false;
+            if (!annotation.read_bool32(has_guid)) {
+                return bad_frame(error, "Missing or invalid 32-bit UObject lazy GUID marker");
+            }
+            frame.has_lazy_guid_marker = 1;
+            if (has_guid) {
+                Guid guid;
+                if (!annotation.read_guid(guid)) {
+                    return bad_frame(error, "Truncated UObject lazy GUID annotation");
+                }
+                if (guid == Guid{}) {
+                    return bad_frame(error, "UObject lazy GUID annotation is zero");
+                }
+                frame.has_lazy_guid = 1;
+                frame.lazy_guid_words[0] = guid.a;
+                frame.lazy_guid_words[1] = guid.b;
+                frame.lazy_guid_words[2] = guid.c;
+                frame.lazy_guid_words[3] = guid.d;
+            }
+            frame.native_tail_offset += annotation.position();
+        }
+        lu_tagged_property_list* list = nullptr;
+        // Parse exactly once through the same exact-None validator used by
+        // existing enumeration. Do not search or try another stream shape.
+        if (const auto rc = lu_package_read_tagged_properties(package, &frame.stream, &list, error);
+            rc != LU_OK) {
+            return rc;
+        }
+        *out_frame = frame;
+        *out_list = list;
+        return LU_OK;
+    }, kSection, "Unexpected object framing error");
+}
