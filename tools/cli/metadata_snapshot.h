@@ -328,7 +328,7 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
  * @param error Receives diagnostic detail on failure.
  * @return True on success, false on error.
  */
-bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error& error);
+bool collect_section_snapshots(lu_package* package, PackageSnapshot& out, lu_error& error);
 
 /**
  * Collects raw asset registry dependency bitset words.

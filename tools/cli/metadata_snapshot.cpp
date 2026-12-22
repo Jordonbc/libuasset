@@ -766,7 +766,8 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
             !collect_metadata_entries(package, out, error) ||
             !collect_searchable_names(package, out, error) ||
             !collect_thumbnails(package, out, error) || !collect_world_tile(package, out, error) ||
-            !collect_trailer(package, out, error) || !collect_extra_sections(package, out, error) ||
+            !collect_trailer(package, out, error) ||
+            !collect_section_snapshots(package, out, error) ||
             !collect_diagnostics(package, out, error)) {
             return false;
         }

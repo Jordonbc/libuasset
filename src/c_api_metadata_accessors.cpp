@@ -26,8 +26,8 @@ constexpr std::int32_t kLocMetadataTypeObject = 4;
  * @param out Receives the resolved text.
  * @return Empty Status or malformed_structure Error.
  */
-libuasset::Status resolve_extra_name(const libuasset::Package& package,
-                                     const libuasset::NameRef& reference, std::string& out) {
+libuasset::Status resolve_metadata_name(const libuasset::Package& package,
+                                        const libuasset::NameRef& reference, std::string& out) {
     libuasset::ValueResult<std::string> resolved = libuasset::resolve_name_ref(package, reference);
     if (!resolved) {
         return std::unexpected(resolved.error());
@@ -248,22 +248,24 @@ lu_status lu_package_get_import_type_resource(lu_package* package, uint32_t entr
     std::string package_name;
     std::string class_name;
     std::string class_package_name;
-    libuasset::Status status = resolve_extra_name(package->package, resource.type_name, type_name);
+    libuasset::Status status =
+        resolve_metadata_name(package->package, resource.type_name, type_name);
     if (!status) {
         set_error(error, status.error());
         return status_from_category(status.error().category);
     }
-    status = resolve_extra_name(package->package, resource.package_name, package_name);
+    status = resolve_metadata_name(package->package, resource.package_name, package_name);
     if (!status) {
         set_error(error, status.error());
         return status_from_category(status.error().category);
     }
-    status = resolve_extra_name(package->package, resource.class_name, class_name);
+    status = resolve_metadata_name(package->package, resource.class_name, class_name);
     if (!status) {
         set_error(error, status.error());
         return status_from_category(status.error().category);
     }
-    status = resolve_extra_name(package->package, resource.class_package_name, class_package_name);
+    status =
+        resolve_metadata_name(package->package, resource.class_package_name, class_package_name);
     if (!status) {
         set_error(error, status.error());
         return status_from_category(status.error().category);

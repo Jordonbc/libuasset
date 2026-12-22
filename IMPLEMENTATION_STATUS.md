@@ -195,14 +195,15 @@ end-to-end capability), and public API exposure is assessed independently in the
 reading/writing capability unavailable through the public C ABI.
 
 ### 1.8 Audited revision and date
-- **Audited Git commit:** `9429a91` (`More Improvements`), with uncommitted
-  working-tree status/renaming/cleanup changes (public headers/sources/tests for
-  property value conversion/struct schema/diagnostics, property lookup/delta/
-  class schema/enum reflection, FText histories/references/delegates and caller
-  hooks, Blueprint objects/graphs/validation/Kismet, object payload/graph/schema
+- **Audited Git commit:** `9429a91` (`More Improvements`), plus uncommitted
+  working-tree checklist updates and metadata accessor/snapshot source renames.
+  This refresh covers the full pre-release deserialisation expansion: property
+  value conversion/struct schema/diagnostics, property lookup/delta/class
+  schema/enum reflection, FText histories/references/delegates and caller hooks,
+  Blueprint objects/graphs/validation/Kismet, object payload/graph/schema
   registry, worlds/World Partition/OFPA/levels/asset types, bulk/editor-bulk/
   trailer validation, memory-mapped input, unknown-range descriptors and
-  dependency aggregation).
+  dependency aggregation.
 - **Audit date:** 2026-12-22.
 - **Latest documented main snapshot:** `9429a91`.
 - **Scope of this refresh:** the pre-existing audit plus all completed

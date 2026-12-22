@@ -274,7 +274,7 @@ struct BitsetTarget {
 
 } // namespace
 
-bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error& error) {
+bool collect_section_snapshots(lu_package* package, PackageSnapshot& out, lu_error& error) {
     return collect_gatherable_text(package, out, error) &&
            collect_import_type_hierarchies(package, out, error) &&
            collect_offset_table(package, out, error) &&
