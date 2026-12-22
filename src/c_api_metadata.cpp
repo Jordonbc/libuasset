@@ -63,7 +63,7 @@ const std::array<FlagDescriptor, 27>& package_flag_descriptors() {
         {libuasset::package_flags::kRuntimeGenerated, "PKG_RuntimeGenerated"},
         {libuasset::package_flags::kReloadingForCooker, "PKG_ReloadingForCooker"},
         {libuasset::package_flags::kFilterEditorOnly, "PKG_FilterEditorOnly"},
-        {libuasset::package_flags::0U, "PKG_None"},
+        {libuasset::package_flags::kNone, "PKG_None"},
     }};
     return kFlags;
 }
@@ -328,7 +328,7 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
     out_details->has_saved_hash = summary.has_saved_hash ? 1U : 0U;
     out_details->saved_hash_verified = p.saved_hash_verified ? 1U : 0U;
     out_details->has_saved_engine_version = summary.has_saved_by_engine_version ? 1U : 0U;
-    out_details->has_compatible_with_engine_version =
+    out_details->has_compatible_engine_version =
         summary.has_compatible_with_engine_version ? 1U : 0U;
     return LU_OK;
 }

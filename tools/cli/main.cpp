@@ -12,25 +12,30 @@
 #include <windows.h>
 #endif
 
+#include "errors.h"
+#include "format.h"
+#include "metadata_snapshot.h"
+
 namespace {
+
+using cli::json_escape;
 
 constexpr int kExitSuccess = 0;
 constexpr int kExitFailure = 1;
 constexpr int kExitUsageError = 2;
 constexpr int kExitNotIdentical = 3;
-constexpr std::size_t kJsonEscapeReserveExtra = 8;
-constexpr unsigned char kJsonEscapeControlLimit = 0x20U;
-constexpr unsigned int kHexNibbleShift = 4U;
-constexpr unsigned int kHexNibbleMask = 0x0FU;
 constexpr std::size_t kFileReadBufferSize = 16384;
 constexpr std::size_t kSinglePathPositionalCount = 2;
 constexpr std::size_t kRoundtripPositionalCount = 3;
 
 void print_usage(std::ostream& out) {
-    out << "Usage: libuasset-cli <command> [options] <arguments>\n"
+    out << "Usage: libuasset-cli [options] <package>\n"
+        << "       libuasset-cli <command> [options] <arguments>\n"
+        << "\n"
+        << "Supplying a package path directly is equivalent to the info command.\n"
         << "\n"
         << "Commands:\n"
-        << "  info <package>                 Show package summary metadata\n"
+        << "  info <package>                 Show package metadata (default dashboard)\n"
         << "  names <package>                List name table entries\n"
         << "  imports <package>              List import table entries\n"
         << "  exports <package>              List export table entries\n"
@@ -40,6 +45,7 @@ void print_usage(std::ostream& out) {
         << "\n"
         << "Options:\n"
         << "  -j, --json                     Machine-readable JSON output where supported\n"
+        << "  --verbose                      Show comprehensive metadata details\n"
         << "  --verify-hash                  Verify stored SavedHash when present\n"
         << "  --require-identical            roundtrip: fail if output bytes differ from input\n"
         << "  -h, --help                     Show this help message\n"
@@ -52,61 +58,7 @@ void print_usage(std::ostream& out) {
            "API.\n";
 }
 
-void print_error(const lu_error& error) {
-    std::cerr << "error [" << lu_status_name(error.code) << "]";
-    if (error.category[0] != '\0') {
-        std::cerr << " " << error.category;
-    }
-    if (error.section[0] != '\0') {
-        std::cerr << " (" << error.section << ")";
-    }
-    if (error.has_offset != 0U) {
-        std::cerr << " at offset " << error.offset;
-    }
-    std::cerr << ": " << error.message << "\n";
-}
-
-std::string json_escape(std::string_view input) {
-    std::string out;
-    out.reserve(input.size() + kJsonEscapeReserveExtra);
-    for (char raw : input) {
-        const unsigned char byte = static_cast<unsigned char>(raw);
-        switch (byte) {
-        case '"':
-            out += "\\\"";
-            break;
-        case '\\':
-            out += "\\\\";
-            break;
-        case '\b':
-            out += "\\b";
-            break;
-        case '\f':
-            out += "\\f";
-            break;
-        case '\n':
-            out += "\\n";
-            break;
-        case '\r':
-            out += "\\r";
-            break;
-        case '\t':
-            out += "\\t";
-            break;
-        default:
-            if (byte < kJsonEscapeControlLimit) {
-                static constexpr char kHex[] = "0123456789abcdef";
-                out += "\\u00";
-                out.push_back(kHex[(byte >> kHexNibbleShift) & kHexNibbleMask]);
-                out.push_back(kHex[byte & kHexNibbleMask]);
-            } else {
-                out.push_back(raw);
-            }
-            break;
-        }
-    }
-    return out;
-}
+void print_error(const lu_error& error) { cli::print_lu_error(error, std::cerr); }
 
 bool resolve_name(lu_package* package, lu_name_ref name, std::string& out) {
     lu_string string;
@@ -141,72 +93,6 @@ int finish_usage_error(const std::string& message) {
     std::cerr << message << "\n\n";
     print_usage(std::cerr);
     return kExitUsageError;
-}
-
-int cmd_info(const std::string& path, bool json, bool verify_hash) {
-    lu_package* package = nullptr;
-    if (!open_package(path, verify_hash, package)) {
-        return kExitFailure;
-    }
-    lu_package_info info;
-    lu_error error;
-    const lu_status status = lu_package_get_info(package, &info, &error);
-    if (status != LU_OK) {
-        print_error(error);
-        lu_package_release(package);
-        return kExitFailure;
-    }
-    if (json) {
-        std::cout << "{\n"
-                  << "  \"legacy_file_version\": " << info.legacy_file_version << ",\n"
-                  << "  \"legacy_ue3_version\": " << info.legacy_ue3_version << ",\n"
-                  << "  \"file_version_ue4\": " << info.file_version_ue4 << ",\n"
-                  << "  \"file_version_ue5\": " << info.file_version_ue5 << ",\n"
-                  << "  \"file_version_licensee\": " << info.file_version_licensee << ",\n"
-                  << "  \"package_flags\": " << info.package_flags << ",\n"
-                  << "  \"effective_package_flags\": " << info.effective_package_flags << ",\n"
-                  << "  \"custom_version_count\": " << info.custom_version_count << ",\n"
-                  << "  \"name_count\": " << info.name_count << ",\n"
-                  << "  \"import_count\": " << info.import_count << ",\n"
-                  << "  \"export_count\": " << info.export_count << ",\n"
-                  << "  \"total_header_size\": " << info.total_header_size << ",\n"
-                  << "  \"bulk_data_start_offset\": " << info.bulk_data_start_offset << ",\n"
-                  << "  \"payload_toc_offset\": " << info.payload_toc_offset << ",\n"
-                  << "  \"data_resource_offset\": " << info.data_resource_offset << ",\n"
-                  << "  \"has_trailer\": " << (info.has_trailer != 0U ? "true" : "false") << ",\n"
-                  << "  \"byte_swapped\": " << (info.byte_swapped != 0U ? "true" : "false") << ",\n"
-                  << "  \"has_saved_hash\": " << (info.has_saved_hash != 0U ? "true" : "false")
-                  << ",\n"
-                  << "  \"saved_hash_verified\": "
-                  << (info.saved_hash_verified != 0U ? "true" : "false") << ",\n"
-                  << "  \"diagnostic_count\": " << info.diagnostic_count << "\n"
-                  << "}\n";
-    } else {
-        std::cout << "LegacyFileVersion: " << info.legacy_file_version << "\n"
-                  << "LegacyUE3Version: " << info.legacy_ue3_version << "\n"
-                  << "FileVersionUE4: " << info.file_version_ue4 << "\n"
-                  << "FileVersionUE5: " << info.file_version_ue5 << "\n"
-                  << "FileVersionLicenseeUE: " << info.file_version_licensee << "\n"
-                  << "PackageFlags: 0x" << std::hex << info.package_flags << std::dec << "\n"
-                  << "EffectivePackageFlags: 0x" << std::hex << info.effective_package_flags
-                  << std::dec << "\n"
-                  << "CustomVersions: " << info.custom_version_count << "\n"
-                  << "Names: " << info.name_count << "\n"
-                  << "Imports: " << info.import_count << "\n"
-                  << "Exports: " << info.export_count << "\n"
-                  << "TotalHeaderSize: " << info.total_header_size << "\n"
-                  << "BulkDataStartOffset: " << info.bulk_data_start_offset << "\n"
-                  << "PayloadTocOffset: " << info.payload_toc_offset << "\n"
-                  << "DataResourceOffset: " << info.data_resource_offset << "\n"
-                  << "HasTrailer: " << (info.has_trailer != 0U ? "yes" : "no") << "\n"
-                  << "ByteSwapped: " << (info.byte_swapped != 0U ? "yes" : "no") << "\n"
-                  << "HasSavedHash: " << (info.has_saved_hash != 0U ? "yes" : "no") << "\n"
-                  << "SavedHashVerified: " << (info.saved_hash_verified != 0U ? "yes" : "no")
-                  << "\n"
-                  << "Diagnostics: " << info.diagnostic_count << "\n";
-    }
-    lu_package_release(package);
-    return kExitSuccess;
 }
 
 int cmd_names(const std::string& path, bool json, bool verify_hash) {
@@ -641,11 +527,30 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     return kExitSuccess;
 }
 
+bool looks_like_package_path(const std::string& value) {
+    if (value.find('/') != std::string::npos || value.find('\\') != std::string::npos ||
+        value.find('.') != std::string::npos) {
+        return true;
+    }
+    std::error_code exists_error;
+    return std::filesystem::exists(value, exists_error) && !exists_error;
+}
+
+int run_info_cli(const std::string& path, bool json, bool verify_hash, bool verbose) {
+    cli::InfoCommandOptions options;
+    options.path = path;
+    options.json = json;
+    options.verify_hash = verify_hash;
+    options.verbose = verbose;
+    return cli::run_info_command(options);
+}
+
 int run(int argc, char** argv) {
     std::vector<std::string> positionals;
     bool json = false;
     bool verify_hash = false;
     bool require_identical = false;
+    bool verbose = false;
 
     for (int index = 1; index < argc; ++index) {
         const std::string argument(argv[index]);
@@ -659,6 +564,10 @@ int run(int argc, char** argv) {
         }
         if (argument == "--json" || argument == "-j") {
             json = true;
+            continue;
+        }
+        if (argument == "--verbose") {
+            verbose = true;
             continue;
         }
         if (argument == "--verify-hash") {
@@ -686,7 +595,7 @@ int run(int argc, char** argv) {
         if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("info requires exactly one package path");
         }
-        return cmd_info(positionals[1], json, verify_hash);
+        return run_info_cli(positionals[1], json, verify_hash, verbose);
     }
     if (command == "names") {
         if (positionals.size() != kSinglePathPositionalCount) {
@@ -724,6 +633,12 @@ int run(int argc, char** argv) {
         }
         return cmd_roundtrip(positionals[1], positionals[2], json, verify_hash,
                              require_identical);
+    }
+    if (looks_like_package_path(command)) {
+        if (positionals.size() != 1U) {
+            return finish_usage_error("info requires exactly one package path");
+        }
+        return run_info_cli(command, json, verify_hash, verbose);
     }
     std::cerr << "Unknown command: " << command << "\n\n";
     print_usage(std::cerr);
