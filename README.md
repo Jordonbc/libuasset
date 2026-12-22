@@ -333,6 +333,36 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
 
+#### Reconstruct an existing tagged value
+
+Discover the authoritative ordinary UObject export with
+`lu_package_read_export_properties` and identify the target's zero-based
+ordinal. Include `<libuasset/libuasset_tagged_edit.h>` and call
+`lu_package_prepare_tagged_value_edit` to capture its exact original tag and
+value in an owned snapshot. The optional
+`lu_tagged_value_edit_get_original_value` accessor returns the old value
+without its tag. Pass complete replacement value bytes in the package's byte
+order to `lu_package_apply_tagged_value_edit` on the originating live package.
+For an Array/Optional value, `lu_encode_container_value` can supply the detached
+bytes; the apply step still checks them against the real tag schema. Closing and reopening invalidates the edit even if the same address is reused;
+the captured bytes remain readable. Release the snapshot with `lu_tagged_value_edit_release` and rediscover.
+Use the normal writer to save.
+
+The library verifies the actual type and old bytes, updates the tag Size and
+export script end, and preserves sibling, None and lazy GUID bytes. Current
+targets are plain FString, numeric and FName values in UE5 >= 1010, plus modern
+bare Array/Optional trees with FString, numeric, Bool or FName leaves. This
+does not add or retype tags, author Set/Map/Struct values, infer unresolved
+schemas, or edit opaque prefixes, native tails and unknown siblings. A changed
+snapshot or unsafe writer plan is refused without changing the package; an
+edit never writes a file itself. Safe placements depend on existing writer
+preservation rules, not permission to shift opaque exports.
+
+The C11 file regression and opposite-byte-order wire regression use synthetic
+fixtures. They cover growth/shrink, stale-value and type guards, exact
+siblings/annotation, hash-checked reopen and refusal to move a later opaque
+export. Unreal Editor interoperability is not established by these tests.
+
 #### Opt in to a primary SPOT on a fresh package
 
 To emit the optional offset index on a new stock UE5.9 editor package, include
@@ -448,6 +478,26 @@ with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
 `LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
 members are not treated as zero. This is read-only; no time scaling,
 defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
+
+#### Encode a detached modern tagged struct value
+
+Include `<libuasset/libuasset_tagged_struct_writer.h>`. Provide the package's
+exact None FName and the selected, ordered `lu_tagged_struct_field` records to
+`lu_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
+Release the returned bytes with `lu_buffer_release`. This produces the value
+stream for UE5 1012+ versioned editor packages, with no outer property tag or
+root class-control byte. Nested fields include their explicit struct path,
+optional canonical type GUID FName, and correct recursive value sizes.
+
+The caller must already know the reflected tagged schema. The writer accepts
+verified fixed numeric, Bool, Name and non-native nested StructProperty
+values. It emits only the fields supplied, without guessing omitted defaults,
+the skipped state, legacy/immutable/native/unversioned layouts, or container
+and other property shapes. Duplicate field occurrences are checked by stored
+spelling (with ASCII case folding), FName number and array index. The caller
+must supply the exact reflected name identities without any other Unicode
+casing aliases. Invalid identity, detected duplicates, cycles and resource-limit
+failures do not change the package or either output.
 
 #### Inspect a modern tagged struct value
 

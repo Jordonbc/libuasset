@@ -1,5 +1,6 @@
 #include "libuasset/libuasset_tagged_struct_reader.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <memory>
 #include <vector>
@@ -108,8 +109,8 @@ std::vector<uint8_t> nested_empty(uint32_t levels) {
 }
 
 void strict_identity_and_be() {
-    auto package = std::unique_ptr<lu_package, decltype(&lu_package_release)>(
-        lu_package_create(nullptr), lu_package_release);
+    std::unique_ptr<lu_package, decltype(&lu_package_release)> package(lu_package_create(nullptr),
+                                                                       lu_package_release);
     CHECK(package != nullptr);
     if (!package)
         return;
@@ -122,51 +123,54 @@ void strict_identity_and_be() {
     }
     package->package.byte_swapped = true;
     package->package.summary.versions.ue5 = ue5_version::kPropertyTagCompleteTypeName;
-    const auto authoritative = authority();
-    const auto original = body(false, UINT32_C(0xffffffd6), false, false, false);
-    const auto changed = body(true, 253, false, false, false);
-    const auto changed_array = body(false, 42, true, false, false);
-    const auto skipped = body(false, 42, false, true, false);
-    const auto unknown = body(false, 42, false, false, true);
-    const auto old_shape =
+    const TypeNameNode authoritative = authority();
+    const std::vector<uint8_t> original = body(false, UINT32_C(0xffffffd6), false, false, false);
+    const std::vector<uint8_t> changed = body(true, 253, false, false, false);
+    const std::vector<uint8_t> changed_array = body(false, 42, true, false, false);
+    const std::vector<uint8_t> skipped = body(false, 42, false, true, false);
+    const std::vector<uint8_t> unknown = body(false, 42, false, false, true);
+    const ValueResult<KnownTaggedStructShape> old_shape =
         inspect_known_tagged_struct_value(package->package, authoritative, original);
-    const auto new_shape =
+    const ValueResult<KnownTaggedStructShape> new_shape =
         inspect_known_tagged_struct_value(package->package, authoritative, changed);
-    const auto different =
+    const ValueResult<KnownTaggedStructShape> different =
         inspect_known_tagged_struct_value(package->package, authoritative, changed_array);
     CHECK(old_shape && new_shape && different && *old_shape == *new_shape &&
           *old_shape != *different);
-    // Independent fixture uses 25 bytes for the first Bool and 29 for the Int.
-    auto reversed = std::vector<uint8_t>(original.begin() + 25, original.begin() + 54);
-    reversed.insert(reversed.end(), original.begin(), original.begin() + 25);
-    reversed.insert(reversed.end(), original.end() - 8, original.end());
-    const auto reversed_shape =
+    constexpr std::ptrdiff_t GBoolTagBytes = 25;
+    constexpr std::ptrdiff_t GIntTagAndValueBytes = 29;
+    constexpr std::ptrdiff_t GNoneNameBytes = 8;
+    std::vector<uint8_t> reversed(original.begin() + GBoolTagBytes,
+                                  original.begin() + GBoolTagBytes + GIntTagAndValueBytes);
+    reversed.insert(reversed.end(), original.begin(), original.begin() + GBoolTagBytes);
+    reversed.insert(reversed.end(), original.end() - GNoneNameBytes, original.end());
+    const ValueResult<KnownTaggedStructShape> reversed_shape =
         inspect_known_tagged_struct_value(package->package, authoritative, reversed);
     CHECK(old_shape && reversed_shape && *old_shape != *reversed_shape);
-    const auto old_guid = inspect_known_tagged_struct_value(package->package, authoritative,
-                                                            body(false, 7, false, false, false, 9));
-    const auto new_guid = inspect_known_tagged_struct_value(
+    const ValueResult<KnownTaggedStructShape> old_guid = inspect_known_tagged_struct_value(
+        package->package, authoritative, body(false, 7, false, false, false, 9));
+    const ValueResult<KnownTaggedStructShape> new_guid = inspect_known_tagged_struct_value(
         package->package, authoritative, body(false, 7, false, false, false, 10));
     CHECK(old_shape && old_guid && new_guid && *old_shape != *old_guid && *old_guid != *new_guid);
-    auto other_path = authoritative;
-    auto& alternate = other_path.children.front().children.front();
+    TypeNameNode other_path = authoritative;
+    TypeNameNode& alternate = other_path.children.front().children.front();
     alternate.name = {NAlternateOuter, 0};
     alternate.name_text = "/Game/Alternate";
-    const auto other_shape =
+    const ValueResult<KnownTaggedStructShape> other_shape =
         inspect_known_tagged_struct_value(package->package, other_path, original);
     CHECK(other_shape && old_shape && *other_shape != *old_shape);
     CHECK(old_shape && old_shape->ordered_fields.size() == 2 &&
           old_shape->authoritative_outer_type.size() == 3);
-    const auto refused_skip =
+    const ValueResult<KnownTaggedStructShape> refused_skip =
         inspect_known_tagged_struct_value(package->package, authoritative, skipped);
     CHECK(!refused_skip && refused_skip.error().category == ErrorCategory::unsupported_operation);
-    const auto refused_opaque =
+    const ValueResult<KnownTaggedStructShape> refused_opaque =
         inspect_known_tagged_struct_value(package->package, authoritative, unknown);
     CHECK(!refused_opaque &&
           refused_opaque.error().category == ErrorCategory::unsupported_operation);
-    auto forged = authoritative;
+    TypeNameNode forged = authoritative;
     forged.name = {NInt, 0}; /* cached name_text must not override real FName */
-    const auto refused_identity =
+    const ValueResult<KnownTaggedStructShape> refused_identity =
         inspect_known_tagged_struct_value(package->package, forged, original);
     CHECK(!refused_identity &&
           refused_identity.error().category == ErrorCategory::unsupported_operation);
@@ -180,8 +184,8 @@ void strict_identity_and_be() {
     lu_tagged_struct_snapshot_node field{};
     CHECK(lu_tagged_struct_snapshot_get(raw, 1, &field, nullptr) == LU_OK &&
           field.value.numeric.kind == LU_NUMERIC_INT32 && field.value.numeric.value.i32 == -42);
-    const auto within_depth = nested_empty(64);
-    const auto too_deep = nested_empty(65);
+    const std::vector<uint8_t> within_depth = nested_empty(64);
+    const std::vector<uint8_t> too_deep = nested_empty(65);
     lu_tagged_struct_snapshot* deep = nullptr;
     CHECK(lu_package_decode_tagged_struct_value(package.get(), within_depth.data(),
                                                 within_depth.size(), &deep, nullptr) == LU_OK &&

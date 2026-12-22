@@ -72,7 +72,7 @@ bool metadata_name(const Package& package, const TypeNameNode& node) {
         node.name_text.find('\0') != std::string::npos || node.inner_count < 0 ||
         static_cast<size_t>(node.inner_count) != node.children.size())
         return false;
-    const auto stored = package.names.resolve_utf8(node.name);
+    const ValueResult<std::string> stored = package.names.resolve_utf8(node.name);
     return stored && *stored == node.name_text;
 }
 
@@ -83,14 +83,14 @@ bool known_struct_type(const Package& package, const TypeNameNode& root) {
     if (!metadata_name(package, root) || root.name.number != 0 ||
         root.name_text != "StructProperty" || root.children.empty() || root.children.size() > 2)
         return false;
-    const auto& name = root.children.front();
+    const TypeNameNode& name = root.children.front();
     if (!metadata_name(package, name) || name.children.empty() || name.children.size() > GMaxDepth)
         return false;
-    for (const auto& outer : name.children)
+    for (const TypeNameNode& outer : name.children)
         if (!metadata_name(package, outer) || !outer.children.empty())
             return false;
     if (root.children.size() == 2) {
-        const auto& guid = root.children[1];
+        const TypeNameNode& guid = root.children[1];
         if (!metadata_name(package, guid) || !guid_type_name(guid))
             return false;
     }
@@ -106,7 +106,7 @@ bool append_type(const TypeNameNode& type, std::vector<TaggedStructTypeAtom>& ou
     if (output.size() >= GMaxTypeAtoms)
         return false;
     output.push_back({type.name, type.inner_count});
-    for (const auto& child : type.children)
+    for (const TypeNameNode& child : type.children)
         if (!append_type(child, output))
             return false;
     return true;
@@ -118,6 +118,7 @@ char ascii_lower(char c) noexcept {
 
 using NameOccurrence = std::tuple<std::string, int32_t, int32_t>;
 
+/** Inspect an already fenced body without recursive probing of opaque fields. */
 class Inspector {
   public:
     explicit Inspector(const Package& pkg) : package(pkg) {}
@@ -129,13 +130,14 @@ class Inspector {
         if (body.size() > GMaxBytes)
             return std::unexpected(
                 reader_error(ErrorCategory::invalid_argument, "Tagged struct exceeds byte limit"));
-        const auto result = fields(body, 0, 0);
+        const ValueResult<uint32_t> result = fields(body, 0, 0);
         if (!result)
             return std::unexpected(result.error());
         return std::move(snapshot);
     }
 
   private:
+    /** Append validated fields in wire preorder, keeping value offsets relative to the root. */
     ValueResult<uint32_t> fields(std::span<const uint8_t> body, size_t offset, uint32_t depth) {
         if (depth > GMaxDepth)
             return std::unexpected(reader_error(ErrorCategory::malformed_property,
@@ -144,7 +146,7 @@ class Inspector {
         limits.max_property_tags = GMaxFields - snapshot.nodes.size();
         const VersionView versions(package.summary.versions, package.summary.custom_versions);
         Diagnostics diagnostics;
-        const auto parsed = parse_tagged_property_stream(
+        const ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
             body, false, versions, package.names, limits, diagnostics, package.byte_swapped, false);
         if (!parsed)
             return std::unexpected(framing_error(parsed.error()));
@@ -154,7 +156,7 @@ class Inspector {
 
         uint32_t immediate = 0;
         std::set<NameOccurrence> seen;
-        for (const auto& tag : parsed->properties) {
+        for (const TaggedPropertyTag& tag : parsed->properties) {
             if (tag.terminator)
                 break;
             if (tag.has_unknown_flags)
@@ -163,7 +165,7 @@ class Inspector {
             if (snapshot.nodes.size() >= GMaxFields || !tag.modern || tag.type_tree.size() != 1)
                 return std::unexpected(reader_error(ErrorCategory::malformed_property,
                                                     "Too many or unframed tagged struct fields"));
-            auto name = package.names.resolve_utf8({tag.name.index, 0});
+            ValueResult<std::string> name = package.names.resolve_utf8({tag.name.index, 0});
             if (!name)
                 return std::unexpected(framing_error(name.error()));
             if (tag.name.number < 0 || tag.array_index < 0 || name->empty() ||
@@ -177,7 +179,7 @@ class Inspector {
                                                     "Duplicate tagged struct field occurrence"));
 
             const size_t index = snapshot.nodes.size();
-            const auto& type = tag.type_tree.front();
+            const TypeNameNode& type = tag.type_tree.front();
             lu_tagged_struct_snapshot_node node{};
             node.name = {tag.name.index, tag.name.number};
             node.root_type = {type.name.index, type.name.number};
@@ -205,17 +207,17 @@ class Inspector {
                                                     "Tagged struct exceeds type-node limit"));
             node.type_node_count = static_cast<uint32_t>(snapshot.type_nodes.size()) - type_start;
 
-            const auto slice = tag.has_value_bytes
-                                   ? body.subspan(static_cast<size_t>(tag.value_offset),
-                                                  static_cast<size_t>(tag.value_size))
-                                   : std::span<const uint8_t>{};
+            const std::span<const uint8_t> slice =
+                tag.has_value_bytes ? body.subspan(static_cast<size_t>(tag.value_offset),
+                                                   static_cast<size_t>(tag.value_size))
+                                    : std::span<const uint8_t>{};
             const Status classified = classify(tag, type, slice, node);
             if (!classified)
                 return std::unexpected(classified.error());
             snapshot.nodes.push_back(node);
             snapshot.type_begin.push_back(type_start);
             if (node.kind == LU_TAGGED_STRUCT_NODE_STRUCT) {
-                const auto children =
+                const ValueResult<uint32_t> children =
                     fields(slice, offset + static_cast<size_t>(tag.value_offset), depth + 1);
                 if (!children)
                     return std::unexpected(children.error());
@@ -228,6 +230,7 @@ class Inspector {
         return immediate;
     }
 
+    /** Decode only the supported well-framed values and keep other fields opaque. */
     Status classify(const TaggedPropertyTag& tag, const TypeNameNode& type,
                     std::span<const uint8_t> value, lu_tagged_struct_snapshot_node& node) const {
         if (tag.skipped_serialize) {
@@ -253,7 +256,7 @@ class Inspector {
         if (tag.bool_true)
             return {};
         if (type.name_text == "NameProperty") {
-            const auto name = read_bare_name_property(package, value);
+            const ValueResult<NameRef> name = read_bare_name_property(package, value);
             if (!name)
                 return std::unexpected(framing_error(name.error()));
             node.kind = LU_TAGGED_STRUCT_NODE_NAME;
@@ -277,12 +280,14 @@ class Inspector {
     lu_tagged_struct_snapshot snapshot;
 };
 
+/** Publish ownership only after the complete recursive inspection succeeds. */
 lu_status publish(const Package& package, std::span<const uint8_t> body,
                   lu_tagged_struct_snapshot** out, lu_error* error) {
-    auto result = Inspector(package).read(body);
+    ValueResult<lu_tagged_struct_snapshot> result = Inspector(package).read(body);
     if (!result)
         return set_error(error, result.error());
-    auto owned = std::make_unique<lu_tagged_struct_snapshot>(std::move(*result));
+    std::unique_ptr<lu_tagged_struct_snapshot> owned =
+        std::make_unique<lu_tagged_struct_snapshot>(std::move(*result));
     *out = owned.release();
     return LU_OK;
 }
@@ -296,7 +301,7 @@ libuasset::c_api_detail::inspect_known_tagged_struct_value(const Package& packag
     if (!known_struct_type(package, authoritative_outer))
         return std::unexpected(reader_error(ErrorCategory::unsupported_operation,
                                             "Unproven authoritative outer struct identity"));
-    const auto snapshot = Inspector(package).read(body);
+    const ValueResult<lu_tagged_struct_snapshot> snapshot = Inspector(package).read(body);
     if (!snapshot)
         return std::unexpected(snapshot.error());
     KnownTaggedStructShape shape;
@@ -305,12 +310,13 @@ libuasset::c_api_detail::inspect_known_tagged_struct_value(const Package& packag
                                             "Outer struct identity exceeds type limits"));
     shape.ordered_fields.reserve(snapshot->nodes.size());
     for (size_t i = 0; i < snapshot->nodes.size(); ++i) {
-        const auto& node = snapshot->nodes[i];
+        const lu_tagged_struct_snapshot_node& node = snapshot->nodes[i];
         if (node.kind == LU_TAGGED_STRUCT_NODE_OPAQUE || node.kind == LU_TAGGED_STRUCT_NODE_SKIPPED)
             return std::unexpected(
                 reader_error(ErrorCategory::unsupported_operation,
                              "Cannot reconstruct opaque or skipped struct field"));
-        const auto first = snapshot->type_nodes.begin() + snapshot->type_begin[i];
+        const std::vector<TaggedStructTypeAtom>::const_iterator first =
+            snapshot->type_nodes.begin() + snapshot->type_begin[i];
         const uint8_t identity_flags = node.kind == LU_TAGGED_STRUCT_NODE_BOOL
                                            ? static_cast<uint8_t>(node.flags & ~GBoolTrue)
                                            : node.flags;
@@ -352,17 +358,18 @@ lu_status lu_package_read_tagged_struct_property(const lu_package* package,
             if (range->length > GMaxBytes)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Outer tagged stream exceeds byte limit");
-            const auto supported = supported_context(package->package);
+            const Status supported = supported_context(package->package);
             if (!supported)
                 return set_error(error, supported.error());
-            const auto parsed = parse_tagged_export(package->package, *range);
+            const ValueResult<ParsedTaggedExport> parsed =
+                parse_tagged_export(package->package, *range);
             if (!parsed)
                 return set_error(error, framing_error(parsed.error()));
-            const auto& properties = parsed->stream.properties;
+            const std::vector<TaggedPropertyTag>& properties = parsed->stream.properties;
             if (ordinal >= properties.size() || properties[ordinal].terminator)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Struct property ordinal is out of range");
-            const auto& tag = properties[ordinal];
+            const TaggedPropertyTag& tag = properties[ordinal];
             if (!tag.modern || !simple_tag(tag) || !tag.has_value_bytes || tag.array_index < 0 ||
                 tag.type_tree.size() != 1 ||
                 !known_struct_type(package->package, tag.type_tree.front()))
@@ -400,7 +407,8 @@ lu_status lu_tagged_struct_snapshot_get_type_node(const lu_tagged_struct_snapsho
     if (!snapshot || !out || field_index >= snapshot->nodes.size() ||
         type_index >= snapshot->nodes[field_index].type_node_count)
         return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid tagged struct type-node ordinal");
-    const auto& value = snapshot->type_nodes[snapshot->type_begin[field_index] + type_index];
+    const TaggedStructTypeAtom& value =
+        snapshot->type_nodes[snapshot->type_begin[field_index] + type_index];
     *out = {{value.name.index, value.name.number}, value.children};
     return LU_OK;
 }
