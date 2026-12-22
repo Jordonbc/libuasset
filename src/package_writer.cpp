@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <limits>
-#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -246,11 +245,14 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             }
         }
     }
-    const std::optional<std::size_t> pinned_shrink =
+    // Use the first out-of-range export index as an explicit no-plan sentinel.
+    const std::size_t no_pinned_shrink = payloads.size();
+    const std::size_t pinned_shrink =
         !can_preserve_tail && using_original_layout && !options.allow_opaque_export_relocation
-            ? find_pinned_export_shrink(package, payloads)
-            : std::nullopt;
-    preserve_tail_positions = can_preserve_tail || pinned_shrink.has_value();
+            ? find_pinned_export_shrink(package, payloads).value_or(no_pinned_shrink)
+            : no_pinned_shrink;
+    const bool use_pinned_shrink = pinned_shrink < no_pinned_shrink;
+    preserve_tail_positions = can_preserve_tail || use_pinned_shrink;
     const bool validate_resized_offset_table =
         package.offset_table.present && !preserve_tail_positions;
     if (validate_resized_offset_table) {
@@ -615,8 +617,8 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         }
     }
 
-    if (pinned_shrink) {
-        status = verify_pinned_shrink_header(package, final_exports, *pinned_shrink, header);
+    if (use_pinned_shrink) {
+        status = verify_pinned_shrink_header(package, final_exports, pinned_shrink, header);
         if (!status) {
             return std::unexpected(status.error());
         }
