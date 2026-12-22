@@ -631,14 +631,18 @@ just build                      # cmake --preset default && cmake --build --pres
 just build -r                   # Release configure/build via the release presets
 just test                       # build, then ctest --preset normal
 just format                     # clang-format include/ src/ tools/ tests/
+just sanitize                   # ASan+UBSan in dedicated build-sanitize-both-default/
+just sanitize asan gcc          # ASan only with GCC in build-sanitize-asan-gcc/
+just sanitize ubsan clang       # UBSan only with Clang in build-sanitize-ubsan-clang/
 ```
 
 Presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON` in `build/`;
 `release` configures Ninja + Release + `BUILD_TESTING=ON` in `build-release/`;
 `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` in
 `build-extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default `ON`),
-`LIBUASSET_ENABLE_SANITIZERS` (default `OFF`), `LIBUASSET_ENABLE_EXTENDED_TESTS`
-(default `OFF`), `BUILD_SHARED_LIBS` (default `OFF`), and `BUILD_TESTING`.
+`LIBUASSET_SANITIZERS` (default empty; values `address`, `undefined` or
+`address,undefined`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`),
+`BUILD_SHARED_LIBS` (default `OFF`), and `BUILD_TESTING`.
 
 Production-only build (no test or RapidCheck configuration):
 
@@ -710,9 +714,18 @@ RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_t
 RC_PARAMS="reproduce=<string printed by RapidCheck>" ./build/tests/libuasset_property_roundtrip_tests
 ```
 
-Sanitizers: add `-DLIBUASSET_ENABLE_SANITIZERS=ON` when configuring (ASan+UBSan
-on GCC/Clang non-Windows, ASan on MSVC; unsupported toolchains warn and ignore
-it). Sanitizer runtime libraries must be installed with the toolchain.
+Sanitizers are opt-in and instrument compilation and linking of the library,
+CLI and test targets. `just sanitize [asan|ubsan|both] [default|gcc|clang]`
+configures a dedicated Debug build directory
+(`build-sanitize-<kind>-<compiler>`), builds it, and runs the normal CTest
+suite with leak detection and UBSan halt-on-error enabled. Omit the arguments
+to use `both` and the default compiler. Direct CMake use accepts
+`-DLIBUASSET_SANITIZERS=address`, `=undefined` or `=address,undefined`
+(comma- or semicolon-separated). Requesting an unsupported sanitizer,
+toolchain or platform combination fails during configuration with an explicit
+diagnostic: MSVC supports `address` only, and GCC or Clang sanitizer runtimes
+(`libasan`/`libubsan` or compiler-rt) must be installed. Sanitizer builds do
+not change the normal Debug/Release presets or increase normal CI time.
 
 ## Verification and limitations
 
