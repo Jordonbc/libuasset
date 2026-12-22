@@ -111,6 +111,13 @@ struct DecodeState {
     Error unsupported(const char* message, std::uint64_t offset) const;
 };
 
+/** Builds the unified value type descriptor for a parsed property tag. */
+ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
+                                                       const TaggedPropertyTag& tag);
+
+/** Renders a type descriptor as its parenthesized type expression. */
+std::string render_property_type(const PropertyTypeSpec& type);
+
 /** Decodes one bare value of a type descriptor from the current reader position. */
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
                                               std::uint64_t base_offset,

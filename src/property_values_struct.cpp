@@ -414,8 +414,7 @@ struct StructIdentity {
     bool core_stock = false;
 };
 
-ValueResult<StructIdentity> extract_struct_identity(const DecodeState& state,
-                                                    const PropertyTypeSpec& type) {
+ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type) {
     StructIdentity identity;
     if (type.children.empty()) {
         return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -522,7 +521,7 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
                                                std::size_t depth, bool bare,
                                                const TaggedPropertyTag* source_tag) {
     (void)bare;
-    const ValueResult<StructIdentity> identity = extract_struct_identity(state, type);
+    const ValueResult<StructIdentity> identity = extract_struct_identity(type);
     if (!identity) {
         return std::unexpected(identity.error());
     }

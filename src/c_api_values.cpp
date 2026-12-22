@@ -194,7 +194,7 @@ lu_status lu_property_value_get_wire(const lu_property_value* value, uint32_t no
                                    ? nullptr
                                    : bytes.data() + static_cast<std::size_t>(node->value_offset);
     *out = {data, static_cast<std::size_t>(node->value_size),
-            value->document.byte_swapped ? 1U : 0U, {0, 0, 0}};
+            static_cast<std::uint8_t>(value->document.byte_swapped ? 1U : 0U), {0, 0, 0}};
     if (error != nullptr) {
         lu_error_clear(error);
     }

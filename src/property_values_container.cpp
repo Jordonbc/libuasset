@@ -396,7 +396,7 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
                                               GContainerSection, base_offset + reader.position()));
         }
         const std::uint64_t elements_offset = base_offset + reader.position();
-        const ValueResult<BinaryReader> elements =
+        ValueResult<BinaryReader> elements =
             reader.subreader(inner_tag->value_size);
         if (!elements) {
             return std::unexpected(normalize_value_error(elements.error()));
@@ -514,7 +514,9 @@ ValueResult<std::uint32_t> decode_map(DecodeState& state, BinaryReader& reader,
         return std::unexpected(removals.error());
     }
     const std::uint32_t flags =
-        *removals == GReplaceMapSentinel ? LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS : 0U;
+        *removals == GReplaceMapSentinel
+            ? static_cast<std::uint32_t>(LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS)
+            : 0U;
     const ValueResult<std::uint32_t> created =
         state.create_node(parent, LU_VALUE_MAP, role, flags);
     if (!created) {
@@ -645,7 +647,7 @@ ValueResult<std::uint32_t> decode_optional(DecodeState& state, BinaryReader& rea
         return std::unexpected(inner_type.error());
     }
     const std::uint64_t value_offset = base_offset + reader.position();
-    const ValueResult<BinaryReader> inner_reader = reader.subreader(inner_tag->value_size);
+    ValueResult<BinaryReader> inner_reader = reader.subreader(inner_tag->value_size);
     if (!inner_reader) {
         return std::unexpected(normalize_value_error(inner_reader.error()));
     }

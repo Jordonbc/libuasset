@@ -49,7 +49,7 @@ struct DecodedValueNode {
     NameRef property_name{};
     NameRef name_ref{};
     std::int32_t array_index = 0;
-    Guid property_guid{};
+    std::uint8_t property_guid[16] = {};
     std::int32_t table_index = -1;
     std::int32_t package_index = 0;
     lu_numeric_value numeric{};
@@ -101,18 +101,6 @@ struct PropertyTypeSpec {
     /** Legacy struct GUID when present. */
     Guid legacy_struct_guid{};
 };
-
-/**
- * Builds the unified value type descriptor for a parsed property tag.
- *
- * Modern tags copy their complete type tree; legacy tags reconstruct the
- * available shallow type identity, struct name/GUID and enum name.
- */
-ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
-                                                       const TaggedPropertyTag& tag);
-
-/** Renders a type descriptor as its parenthesized type expression. */
-std::string render_property_type(const PropertyTypeSpec& type);
 
 /**
  * Decodes one tagged property value from its exact stored value region.

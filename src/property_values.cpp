@@ -113,7 +113,8 @@ Status decode_package_reference(DecodeState& state, std::int32_t index, std::uin
     const PackageIndexClassification classified =
         classify_package_index(index, export_count, import_count);
     if (!classified.valid) {
-        return state.malformed("Property package index is outside the package tables", offset);
+        return std::unexpected(
+            state.malformed("Property package index is outside the package tables", offset));
     }
     const ValueResult<std::string> path = resolve_object_path(state.package, index, {});
     if (!path) {
@@ -614,16 +615,15 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
         segments.push_back({*reference, offset});
     }
     const bool owner_gate = state.versions.field_path_owner_serialized();
-    bool has_owner = false;
     std::int32_t owner = 0;
     if (owner_gate) {
         const Status owner_read = reader.read_i32(owner);
         if (!owner_read) {
             return std::unexpected(value_error(owner_read.error()));
         }
-        has_owner = true;
     }
-    std::uint32_t flags = owner_gate ? LU_VALUE_FLAG_OWNER_SERIALIZED : 0U;
+    std::uint32_t flags =
+        owner_gate ? static_cast<std::uint32_t>(LU_VALUE_FLAG_OWNER_SERIALIZED) : 0U;
     if (segments.size() == 1U && state.package.names.is_none(segments[0].reference)) {
         segments.clear();
         flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
@@ -885,11 +885,7 @@ ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
             stack.pop_back();
             targets.pop_back();
             target->name = source->name_text;
-            target->children.reserve(source->children.size());
-            for (const TypeNameNode& child : source->children) {
-                PropertyTypeSpec child_spec;
-                target->children.push_back(std::move(child_spec));
-            }
+            target->children.resize(source->children.size());
             for (std::size_t index = 0; index < source->children.size(); ++index) {
                 stack.push_back(&source->children[index]);
                 targets.push_back(&target->children[index]);
@@ -1243,33 +1239,38 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
     return *decoded;
 }
 
+} // namespace libuasset::value_detail
+
+namespace libuasset {
+
 ValueResult<DecodedPropertyValue> decode_tagged_property_value(
     const Package& package, const TaggedPropertyTag& tag,
     std::span<const std::uint8_t> value_bytes, const ParseLimits& limits) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot decode the None terminator as a property",
-                                          GValueSection));
+                                          "property-value"));
     }
     if (value_bytes.size() > GValueMaxBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Property value exceeds the decoded byte budget",
-                                          GValueSection));
+                                          "property-value"));
     }
-    const ValueResult<PropertyTypeSpec> type = build_property_type_spec(package, tag);
+    const ValueResult<PropertyTypeSpec> type =
+        value_detail::build_property_type_spec(package, tag);
     if (!type) {
         return std::unexpected(type.error());
     }
-    DecodeState state(package, limits);
+    value_detail::DecodeState state(package, limits);
     state.doc.byte_swapped = package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
-    const ValueResult<std::uint32_t> root =
-        decode_tagged_field(state, tag, *type, 0U, state.doc.value_bytes.size(),
-                            LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, true, 0U);
+    const ValueResult<std::uint32_t> root = value_detail::decode_tagged_field(
+        state, tag, *type, 0U, state.doc.value_bytes.size(), LU_VALUE_NO_INDEX,
+        LU_VALUE_ROLE_ROOT, true, 0U);
     if (!root) {
         return std::unexpected(root.error());
     }
     return std::move(state.doc);
 }
 
-} // namespace libuasset::value_detail
+} // namespace libuasset
