@@ -21,12 +21,12 @@
 
 namespace {
 
-int g_failures = 0;
+int G_failures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++G_failures;
     }
 }
 
@@ -60,10 +60,17 @@ constexpr std::size_t kNamesRefCountFieldOffset = 292, kPayloadTocFieldOffset = 
 constexpr std::size_t kDataResourceFieldOffset = 304;
 
 // Package table layout constants used by the F1-like fixtures.
+constexpr std::size_t kU16Size = 2, kU32Size = 4, kU64Size = 8;
 constexpr std::size_t kF1NameCount = 6, kF1ImportCount = 2, kF1ExportCount = 1;
+constexpr std::size_t kCustomVersionCount = 2;
 constexpr std::size_t kImportEntrySize = 40, kExportEntrySize = 112;
 constexpr std::size_t kNameTableMetadataSize = 8, kRegistryEntrySize = 28;
 constexpr std::size_t kRegistryWordCount = 5;
+constexpr std::size_t kExportScalarWordsBeforeSizes = 7;
+constexpr std::size_t kExportSerialSizeOffset = 28, kExportSerialOffsetOffset = 36;
+constexpr std::size_t kExportFlagsAndDepsOffset = 44, kExportFlagsAndDepsWords = 13;
+constexpr std::size_t kExportScriptStartOffset = 96, kExportScriptEndOffset = 104;
+constexpr std::size_t kFnameSize = 8, kFnameNumberOffset = 4, kPayloadRootSize = 1;
 
 // Synthetic summary/version test values.
 constexpr std::int32_t kLegacyMinus4 = -4, kLegacyTexture = -6;
@@ -212,8 +219,8 @@ std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& s
 std::vector<std::uint8_t> build_legacy_minus4_summary() {
     std::vector<std::uint8_t> out;
     append_u32(out, libuasset::kPackageFileTag);
-    append_i32(out, -4); // No LegacyUE3Version field.
-    append_i32(out, 400); // FileVersionUE4.
+    append_i32(out, kLegacyMinus4); // No LegacyUE3Version field.
+    append_i32(out, kLegacyTestUe4); // FileVersionUE4.
     append_i32(out, 0);   // FileVersionLicenseeUE; no UE5 field.
     append_i32(out, 1);   // CustomVersions.Count.
     append_guid(out, libuasset::kCoreObjectVersionKey);
@@ -229,73 +236,104 @@ std::vector<std::uint8_t> build_legacy_minus4_summary() {
     append_zeros(out, 4); // ThumbnailTableOffset.
     append_zeros(out, 16); // Legacy Guid.
     append_i32(out, 0);   // GenerationCount.
-    append_zeros(out, 14); // SavedByEngineVersion (empty, UE4 >= 336).
+    append_zeros(out, kEngineVersionSize); // SavedByEngineVersion (empty).
     append_zeros(out, 8);  // CompressionFlags, CompressedChunks count.
-    append_u32(out, 0xDEADBEEFU); // PackageSource.
+    append_u32(out, kLegacyPackageSource); // PackageSource.
     append_i32(out, 0);    // AdditionalPackagesToCook count.
     append_i32(out, 0);    // NumTextureAllocations (Legacy > -7).
-    append_i32(out, 0x1234); // AssetRegistryDataOffset.
-    append_u64(out, 0x1122334455667788ULL); // BulkDataStartOffset.
+    append_i32(out, kLegacyAssetRegistryOffset); // AssetRegistryDataOffset.
+    append_u64(out, static_cast<std::uint64_t>(kLegacyAltBulkStart)); // BulkDataStartOffset.
     append_zeros(out, 8); // WorldTileInfoDataOffset, ChunkIDs count.
     return out;
+}
+
+void swap_export_entry_fields(std::vector<std::uint8_t>& out, std::size_t base) {
+    for (std::size_t word = 0; word < kExportScalarWordsBeforeSizes; ++word) {
+        swap_u32_at(out, base + word * kU32Size);
+    }
+    swap_u64_at(out, base + kExportSerialSizeOffset);
+    swap_u64_at(out, base + kExportSerialOffsetOffset);
+    for (std::size_t word = 0; word < kExportFlagsAndDepsWords; ++word) {
+        swap_u32_at(out, base + kExportFlagsAndDepsOffset + word * kU32Size);
+    }
+    swap_u64_at(out, base + kExportScriptStartOffset);
+    swap_u64_at(out, base + kExportScriptEndOffset);
 }
 
 std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>& input) {
     CHECK(input.size() == test_fixtures::kF1Size);
     std::vector<std::uint8_t> out = input;
-    const std::size_t u32_offsets[] = {0, 4, 8, 12, 16, 20, 44, 48, 92, 248, 252, 256, 260,
-                                       264, 276, 280, 284, 288, 292, 304};
+    const std::size_t u32_offsets[] = {
+        kTagOffset, kLegacyVersionOffset, kUe3VersionOffset, kUe4VersionOffset,
+        kUe5VersionOffset, kLicenseeVersionOffset, kTotalHeaderSizeOffset,
+        kCustomVersionCountOffset, kPackageNameLengthOffset, kCompressionFlagsOffset,
+        kCompressedChunksCountOffset, kPackageSourceOffset, kAdditionalCookCountOffset,
+        kAssetRegistryFieldOffset, kWorldTileFieldOffset, kChunkIdsCountFieldOffset,
+        kPreloadCountFieldOffset, kPreloadOffsetFieldOffset, kNamesRefCountFieldOffset,
+        kDataResourceFieldOffset,
+    };
     for (std::size_t offset : u32_offsets) {
         swap_u32_at(out, offset);
     }
-    for (std::size_t entry = 0; entry < 2U; ++entry) {
-        const std::size_t base = 52U + entry * 20U;
-        for (std::size_t word = 0; word < 5U; ++word) {
-            swap_u32_at(out, base + word * 4U);
+    for (std::size_t entry = 0; entry < kCustomVersionCount; ++entry) {
+        const std::size_t base = kCustomVersionEntryOffset + entry * kCustomVersionEntrySize;
+        for (std::size_t word = 0; word < kCustomVersionEntryWords; ++word) {
+            swap_u32_at(out, base + word * kU32Size);
         }
     }
-    for (std::size_t offset = 96U; offset < 220U; offset += 4U) {
+    for (std::size_t offset = kPackageFlagsOffset; offset < kSummaryScalarWordsEnd;
+         offset += kU32Size) {
         swap_u32_at(out, offset);
     }
-    const std::size_t engine_offsets[] = {220, 222, 224, 226, 230, 234, 236, 238, 242, 246};
-    for (std::size_t index = 0; index < 10U; ++index) {
-        if (index % 5U == 0U || index % 5U == 1U || index % 5U == 2U) {
-            swap_u16_at(out, engine_offsets[index]);
-        } else {
-            swap_u32_at(out, engine_offsets[index]);
-        }
-    }
-    swap_u64_at(out, 268U);
-    swap_u64_at(out, 296U);
-    std::size_t position = 308U;
-    for (std::size_t entry = 0; entry < 6U; ++entry) {
+    swap_engine_version_fields(out, kSavedEngineVersionOffset);
+    swap_engine_version_fields(out, kCompatibleEngineVersionOffset);
+    swap_u64_at(out, kBulkDataStartFieldOffset);
+    swap_u64_at(out, kPayloadTocFieldOffset);
+    std::size_t position = test_fixtures::kF1NameTableOffset;
+    for (std::size_t entry = 0; entry < kF1NameCount; ++entry) {
         const std::int32_t length = read_i32_le(input, position);
         swap_u32_at(out, position);
-        const std::size_t hashes = position + 4U + static_cast<std::size_t>(length);
-        swap_u16_at(out, hashes); swap_u16_at(out, hashes + 2U);
-        position = hashes + 4U;
+        const std::size_t hashes = position + kU32Size + static_cast<std::size_t>(length);
+        swap_u16_at(out, hashes);
+        swap_u16_at(out, hashes + kU16Size);
+        position = hashes + kU32Size;
     }
-    CHECK(position == 407U);
-    for (std::size_t offset = 407U; offset < 415U; offset += 4U) { swap_u32_at(out, offset); }
-    for (std::size_t entry = 0; entry < 2U; ++entry) {
-        for (std::size_t offset = 0; offset < 40U; offset += 4U) {
-            swap_u32_at(out, 415U + entry * 40U + offset);
-        }
-        const std::size_t base = 495U + entry * 112U;
-        for (std::size_t offset = 0; offset < 28U; offset += 4U) {
-            swap_u32_at(out, base + offset);
-        }
-        swap_u64_at(out, base + 28U); swap_u64_at(out, base + 36U);
-        for (std::size_t offset = 44U; offset < 96U; offset += 4U) {
-            swap_u32_at(out, base + offset);
-        }
-        swap_u64_at(out, base + 96U); swap_u64_at(out, base + 104U);
+    CHECK(position == test_fixtures::kF1ImportOffset - kNameTableMetadataSize);
+    for (std::size_t offset = position; offset < test_fixtures::kF1ImportOffset;
+         offset += kU32Size) {
+        swap_u32_at(out, offset);
     }
-    swap_u32_at(out, 607U); swap_u32_at(out, 611U); swap_u32_at(out, 615U);
-    swap_u64_at(out, 619U);
-    for (std::size_t offset = 627U; offset < 647U; offset += 4U) { swap_u32_at(out, offset); }
-    swap_u32_at(out, 648U); swap_u32_at(out, 652U);
-    swap_u32_at(out, 656U); swap_u32_at(out, 660U);
+    position = test_fixtures::kF1ImportOffset;
+    for (std::size_t entry = 0; entry < kF1ImportCount; ++entry) {
+        for (std::size_t offset = 0; offset < kImportEntrySize; offset += kU32Size) {
+            swap_u32_at(out, position + offset);
+        }
+        position += kImportEntrySize;
+    }
+    CHECK(position == test_fixtures::kF1ExportOffset);
+    for (std::size_t entry = 0; entry < kF1ExportCount; ++entry) {
+        swap_export_entry_fields(out, position);
+        position += kExportEntrySize;
+    }
+    swap_u32_at(out, position); // Depends map count.
+    position += kU32Size;
+    swap_u32_at(out, position); // Searchable names count.
+    position += kU32Size;
+    swap_u32_at(out, position); // Import type hierarchies count.
+    position += kU32Size;
+    swap_u64_at(out, position); // Registry dependency offset.
+    position += kU64Size;
+    for (std::size_t word = 0; word < kRegistryWordCount; ++word) {
+        swap_u32_at(out, position + word * kU32Size);
+    }
+    position += kRegistryEntrySize;
+    CHECK(position == test_fixtures::kF1PayloadOffset);
+    swap_u32_at(out, position + kPayloadRootSize);
+    swap_u32_at(out, position + kPayloadRootSize + kFnameNumberOffset);
+    swap_u32_at(out, position + kPayloadRootSize + kFnameSize);
+    position += test_fixtures::kF1PayloadSize;
+    CHECK(position == test_fixtures::kF1EndTagOffset);
+    swap_u32_at(out, position);
     return out;
 }
 
@@ -773,10 +811,10 @@ int main(int argc, char** argv) {
     test_f2_map_header_skeleton();
     test_path_classification_and_split_segments(work_dir);
     test_truncated_summaries();
-    if (g_failures == 0) {
+    if (G_failures == 0) {
         std::cout << "[PASS] unit.package_format_matrix\n";
         return 0;
     }
-    std::cerr << g_failures << " package format matrix check(s) failed\n";
+    std::cerr << G_failures << " package format matrix check(s) failed\n";
     return 1;
 }

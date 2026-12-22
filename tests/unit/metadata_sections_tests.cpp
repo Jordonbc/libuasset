@@ -18,12 +18,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -529,12 +529,12 @@ void expect_load_failure(const std::vector<std::uint8_t>& bytes,
     libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
     if (loaded.has_value()) {
         std::cerr << "FAIL expected load failure: " << label << "\n";
-        ++g_failures;
+        ++GFailures;
         return;
     }
     if (loaded.error().category != expected) {
         std::cerr << "FAIL wrong error category for: " << label << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -655,7 +655,7 @@ void test_metadata_section() {
     check_registry_fields(*loaded, fixture.layout);
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         check_metadata_fields(reloaded, fixture.layout);
         check_registry_fields(reloaded, fixture.layout);
     }
@@ -674,7 +674,7 @@ void test_asset_registry_section() {
     check_registry_fields(*loaded, fixture.layout);
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         check_registry_fields(reloaded, fixture.layout);
     }
 }
@@ -708,7 +708,7 @@ void test_world_tile_section() {
     check_world_tile_package(*loaded, fixture.layout);
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         check_world_tile_package(reloaded, fixture.layout);
     }
 }
@@ -733,7 +733,6 @@ void test_world_tile_version_gates() {
                   libuasset::ErrorCategory::unsupported_version);
         }
     }
-
     const std::vector<std::uint8_t> world = build_world_tile();
     std::vector<std::uint8_t> data(8U, 0U);
     data.insert(data.end(), world.begin(), world.end());
@@ -792,10 +791,10 @@ int main() {
     test_world_tile_section();
     test_world_tile_version_gates();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.metadata_sections\n";
         return 0;
     }
-    std::cerr << g_failures << " metadata section check(s) failed\n";
+    std::cerr << GFailures << " metadata section check(s) failed\n";
     return 1;
 }
