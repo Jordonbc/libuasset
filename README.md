@@ -294,6 +294,8 @@ development CLI are not consumer interfaces. The API includes:
   format, version and byte order. Explicit float variants stay binary32.
 - New uncooked writes reject non-default preload metadata before producing
   bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
+- Nonempty preload ranges for different exports in a loaded package must not
+  overlap. Adjacent or unordered disjoint ranges and empty ranges remain valid.
 
 Returned `lu_string` values own library-allocated memory and must be released
 with `lu_string_release`. Export payload pointers point into package storage
