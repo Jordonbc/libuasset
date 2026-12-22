@@ -54,7 +54,7 @@ constexpr std::size_t kLocalRawSize = 2U;
 constexpr std::size_t kLocalBufferSize = kPayloadHeaderSize + kLocalRawSize;
 constexpr std::size_t kLastLocalPayloadByteOffset = kLocalBufferSize - 1U;
 constexpr std::size_t kSingleEntryV2TrailerLength =
-    kTrailerFooterSize + kTrailerEntryV2Size + kLocalBufferSize;
+    kSingleEntryV2HeaderSize + kLocalBufferSize + kTrailerFooterSize;
 constexpr std::size_t kPayloadTotalCompressedSizeFieldOffset = 24U;
 constexpr std::size_t kBigEndianU64LastByteOffset = 7U;
 constexpr std::size_t kEndTagSize = 4U;
