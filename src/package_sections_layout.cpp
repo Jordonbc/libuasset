@@ -365,6 +365,11 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                                   "offset-table", current));
             }
         }
+        if (current >= reader.size()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Offset table offset is outside file", "offset-table",
+                                              current));
+        }
         visited.push_back(current);
         BinaryReader table_reader;
         const Status status = make_reader_at(reader, current, reader.size() - current,
@@ -425,6 +430,13 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                               "Offset table entry size is below 16",
                                               "offset-table", current));
         }
+        if (entry_size != kOffsetTableMinEntrySize) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_version,
+                "Offset table entry size " + std::to_string(entry_size) +
+                    " is unsupported; only 16-byte entries are specified",
+                "offset-table", current));
+        }
         if (primary) {
             table_version = version;
             table_entry_size = entry_size;
@@ -443,7 +455,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                               "offset-table", current));
         }
         const std::uint64_t table_bytes = static_cast<std::uint64_t>(size_low);
-        if (table_bytes > table_reader.remaining()) {
+        if (table_bytes > reader.size() - current) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Offset table extends beyond file", "offset-table",
                                               current));
@@ -481,13 +493,6 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             read_status = table_reader.read_u32(row_size_low);
             if (!read_status) {
                 return read_status;
-            }
-            if (entry_size > kOffsetTableMinEntrySize) {
-                read_status = table_reader.skip(
-                    static_cast<std::uint64_t>(entry_size - kOffsetTableMinEntrySize));
-                if (!read_status) {
-                    return read_status;
-                }
             }
             const bool empty_fourcc = row_fourcc[0] == 0 && row_fourcc[1] == 0 &&
                                       row_fourcc[2] == 0 && row_fourcc[3] == 0;
@@ -646,8 +651,10 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             ErrorCategory::malformed_structure, "Package trailer HeaderLength cannot contain entries",
             "trailer-header", trailer_offset + kTrailerHeaderLengthOffset));
     }
-    if (static_cast<std::uint64_t>(header_length) + payloads_data_length + kTrailerFooterSize !=
-        trailer_length) {
+    if (trailer_length < kTrailerFooterSize ||
+        static_cast<std::uint64_t>(header_length) > trailer_length - kTrailerFooterSize ||
+        payloads_data_length !=
+            trailer_length - kTrailerFooterSize - static_cast<std::uint64_t>(header_length)) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure,
             "Package trailer HeaderLength + PayloadsDataLength + footer does not equal "
@@ -698,6 +705,12 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                     std::to_string(entry.access_mode),
                 "trailer-entry", trailer_offset));
         }
+        if (entry.access_mode != kTrailerAccessModeVirtualized && entry.offset_in_file < 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Package trailer non-virtualized entry has negative OffsetInFile",
+                "trailer-entry", trailer_offset));
+        }
         if (entry.access_mode == kTrailerAccessModeInline) {
             if (entry.offset_in_file < 0 ||
                 static_cast<std::uint64_t>(entry.offset_in_file) > payloads_data_length ||
@@ -706,6 +719,13 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
                     "Package trailer local payload range exceeds PayloadsDataLength",
+                    "trailer-entry", trailer_offset));
+            }
+            if (entry.compressed_size < kCompressedBufferHeaderSize) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Package trailer local payload CompressedSize is smaller than the 64-byte "
+                    "FCompressedBuffer header",
                     "trailer-entry", trailer_offset));
             }
             const std::uint64_t local_start = static_cast<std::uint64_t>(entry.offset_in_file);
@@ -721,41 +741,44 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 }
                 local_ranges.emplace_back(local_start, local_end);
             }
-            const std::uint64_t payload_file_offset =
-                trailer_offset + static_cast<std::uint64_t>(header_length) +
-                static_cast<std::uint64_t>(entry.offset_in_file);
-            if (entry.compressed_size >= kCompressedBufferHeaderSize &&
-                payload_file_offset + kCompressedBufferHeaderSize <= file_size) {
-                BinaryReader buffer_reader;
-                const Status buffer_status = make_reader_at(
-                    reader, payload_file_offset, kCompressedBufferHeaderSize, "compressed-buffer",
-                    buffer_reader);
-                if (!buffer_status) {
-                    return buffer_status;
-                }
-                const ValueResult<std::span<const std::uint8_t>> header_bytes =
-                    buffer_reader.read_span(kCompressedBufferHeaderSize);
-                if (!header_bytes) {
-                    return std::unexpected(header_bytes.error());
-                }
-                const std::uint32_t magic =
-                    read_big_u32(*header_bytes, kCompressedBufferMagicOffset);
-                if (magic != kCompressedBufferMagic) {
-                    return std::unexpected(make_error(
-                        ErrorCategory::malformed_structure,
-                        "Trailer local payload FCompressedBuffer magic mismatch", "trailer-payload",
-                        payload_file_offset));
-                }
-                const std::uint64_t total_compressed =
-                    read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
-                if (total_compressed != entry.compressed_size ||
-                    total_compressed < kCompressedBufferHeaderSize ||
-                    total_compressed > kCompressedBufferMaxSize) {
-                    return std::unexpected(make_error(
-                        ErrorCategory::malformed_structure,
-                        "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
-                        "trailer-payload", payload_file_offset));
-                }
+            const std::uint64_t header_length_u64 = static_cast<std::uint64_t>(header_length);
+            const std::uint64_t payload_file_offset = trailer_offset + header_length_u64 + local_start;
+            if (payload_file_offset > file_size ||
+                kCompressedBufferHeaderSize > file_size - payload_file_offset) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Package trailer local payload exceeds file bounds", "trailer-payload",
+                    trailer_offset));
+            }
+            BinaryReader buffer_reader;
+            const Status buffer_status = make_reader_at(
+                reader, payload_file_offset, kCompressedBufferHeaderSize, "compressed-buffer",
+                buffer_reader);
+            if (!buffer_status) {
+                return buffer_status;
+            }
+            const ValueResult<std::span<const std::uint8_t>> header_bytes =
+                buffer_reader.read_span(kCompressedBufferHeaderSize);
+            if (!header_bytes) {
+                return std::unexpected(header_bytes.error());
+            }
+            const std::uint32_t magic =
+                read_big_u32(*header_bytes, kCompressedBufferMagicOffset);
+            if (magic != kCompressedBufferMagic) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Trailer local payload FCompressedBuffer magic mismatch", "trailer-payload",
+                    payload_file_offset));
+            }
+            const std::uint64_t total_compressed =
+                read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
+            if (total_compressed != entry.compressed_size ||
+                total_compressed < kCompressedBufferHeaderSize ||
+                total_compressed > kCompressedBufferMaxSize) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
+                    "trailer-payload", payload_file_offset));
             }
         } else if (entry.access_mode == kTrailerAccessModeVirtualized) {
             if (entry.offset_in_file != -1 ||

@@ -524,6 +524,8 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         }
         summary.has_saved_by_engine_version = true;
         summary.saved_by_engine_version = std::move(*saved);
+        summary.has_raw_saved_by_engine_version = true;
+        summary.raw_saved_by_engine_version = summary.saved_by_engine_version;
         apply_historical_engine_version_correction(summary.saved_by_engine_version,
                                                    summary.versions.ue4);
         if (versions.ue4_at_least(ue4_version::kCompatibleEngineVersion)) {
@@ -533,11 +535,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             }
             summary.has_compatible_with_engine_version = true;
             summary.compatible_with_engine_version = std::move(*compatible);
+            summary.has_raw_compatible_with_engine_version = true;
+            summary.raw_compatible_with_engine_version = summary.compatible_with_engine_version;
             apply_historical_engine_version_correction(summary.compatible_with_engine_version,
                                                        summary.versions.ue4);
         } else {
             summary.has_compatible_with_engine_version = true;
             summary.compatible_with_engine_version = summary.saved_by_engine_version;
+            summary.has_raw_compatible_with_engine_version = false;
         }
     } else {
         summary.has_legacy_engine_changelist = true;

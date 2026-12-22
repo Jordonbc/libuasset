@@ -269,7 +269,7 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
                     "export-table"));
             }
         }
-        if (size > 0 || offset != 0) {
+        if (size > 0) {
             ranges.push_back(Range{offset, end, index});
         }
     }
@@ -279,18 +279,23 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
         }
         return left.end < right.end;
     });
+    std::uint64_t max_end = 0;
+    std::size_t max_end_index = 0;
     for (std::size_t index = 0; index < ranges.size(); ++index) {
         if (ranges[index].end < ranges[index].offset) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Export range overflow", "export-table"));
         }
-        if (index > 0 && ranges[index].offset < ranges[index - 1].end &&
-            ranges[index].end > ranges[index].offset) {
+        if (index > 0 && ranges[index].offset < max_end) {
             return std::unexpected(make_error(
                 ErrorCategory::malformed_structure,
-                "Export payloads overlap (exports " + std::to_string(ranges[index - 1].index) +
-                    " and " + std::to_string(ranges[index].index) + ")",
+                "Export payloads overlap (exports " + std::to_string(max_end_index) + " and " +
+                    std::to_string(ranges[index].index) + ")",
                 "export-table", ranges[index].offset));
+        }
+        if (ranges[index].end > max_end) {
+            max_end = ranges[index].end;
+            max_end_index = ranges[index].index;
         }
     }
     return {};

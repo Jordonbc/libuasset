@@ -127,9 +127,16 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
     }
 
     if (versions.ue4_at_least(ue4_version::kEngineVersionObject)) {
-        writer.write_engine_version(summary.saved_by_engine_version);
+        const EngineVersion& saved_version = summary.has_raw_saved_by_engine_version
+                                                 ? summary.raw_saved_by_engine_version
+                                                 : summary.saved_by_engine_version;
+        writer.write_engine_version(saved_version);
         if (versions.ue4_at_least(ue4_version::kCompatibleEngineVersion)) {
-            writer.write_engine_version(summary.compatible_with_engine_version);
+            const EngineVersion& compatible_version =
+                summary.has_raw_compatible_with_engine_version
+                    ? summary.raw_compatible_with_engine_version
+                    : summary.compatible_with_engine_version;
+            writer.write_engine_version(compatible_version);
         }
     } else {
         writer.write_i32(summary.engine_changelist);

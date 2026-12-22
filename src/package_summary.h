@@ -153,6 +153,14 @@ struct PackageSummary {
     bool has_compatible_with_engine_version = false;
     /** Engine version the package is compatible with. */
     EngineVersion compatible_with_engine_version;
+    /** True when the raw saved-by engine version was captured from source bytes. */
+    bool has_raw_saved_by_engine_version = false;
+    /** Stored saved-by engine version before historical licensee-bit correction. */
+    EngineVersion raw_saved_by_engine_version;
+    /** True when the raw compatible engine version was captured from source bytes. */
+    bool has_raw_compatible_with_engine_version = false;
+    /** Stored compatible engine version before historical licensee-bit correction. */
+    EngineVersion raw_compatible_with_engine_version;
 
     /** Legacy compression flags; nonzero is unsupported for writing. */
     std::uint32_t compression_flags = 0;
