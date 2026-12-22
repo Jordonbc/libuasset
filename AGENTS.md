@@ -15,6 +15,29 @@
 - Do not use `@brief` tags.
 - Always keep `IMPLEMENTATION_STATUS.md` up to date.
 
+## Naming and documentation hygiene
+- Never name files, directories, functions, classes, structures, variables,
+  namespaces, macros, build targets, test targets or other identifiers after
+  agents, subagents, implementation waves, development sessions or temporary
+  task assignments.
+- Do not include temporary development terminology in identifiers, comments,
+  diagnostics, tests or documentation, including agent/worker numbers, wave,
+  phase or batch numbers used as development phases, temporary task
+  identifiers, AI model names, or delegation/orchestration references.
+- Name every file, symbol and test according to its actual technical
+  responsibility, following existing repository conventions. Avoid meaningless
+  suffixes such as `_extra`, `_more`, `_additional`, `_new`, `_extended2` or
+  `_part2`; consolidate overlapping test suites where appropriate without
+  losing coverage or creating excessively large files.
+- Permanent comments and documentation must explain technical behaviour, design
+  decisions, invariants, compatibility requirements and non-obvious reasoning,
+  not development history or who implemented/collaborated on a change.
+- Do not modify vendored third-party source code or rewrite Git history when
+  correcting naming.
+- Keep all include paths, build/test registrations, references, documentation
+  and `IMPLEMENTATION_STATUS.md` evidence synchronized with renames, and verify
+  that every test remains registered, discoverable and passing.
+
 ## File and encoding conventions
 - Use LF line endings and UTF-8 for all source files.
 - Public headers live under `include/libuasset/` as `.h` extension; internal
