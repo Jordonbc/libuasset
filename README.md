@@ -84,10 +84,10 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   IEEE-754 float/double properties. Read/write direct values with
   `lu_numeric_decode` / `lu_numeric_encode`, or edit an existing numeric tag
   in an export with `lu_package_get_numeric_property` /
-  `lu_package_set_numeric_property`. Supply the exact tagged-stream range and
-  zero-based ordinal; do not guess offsets inside native object data. Writes
-  preserve the tag and all unrelated bytes. There is no type conversion,
-  container traversal or native object layout discovery.
+  `lu_package_set_numeric_property`. These APIs take an exact tagged-stream
+  range and zero-based ordinal; they can use the frame returned by export
+  discovery below. Writes preserve the tag and all unrelated bytes. There
+  is no type conversion or arbitrary native layout discovery.
 
 - To find a top-level property in an already known tagged stream, include
   `<libuasset/libuasset_tagged.h>` and call `lu_package_read_tagged_properties`.
@@ -102,7 +102,19 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   changing the export layout. Malformed/truncated streams and streams above
   65,536 tags fail without returning a partial list.
 
-
+- `<libuasset/libuasset_bool.h>` reads and writes direct one-byte booleans and
+  existing modern or legacy tagged `BoolProperty` values. A same-size edit
+  changes just `BoolTrue` or the legacy `BoolVal`; a skipped tag is not false.
+- `<libuasset/libuasset_name_property.h>` reads and writes exact eight-byte
+  `NameProperty` values through the existing package name table. `None` and
+  the signed instance number are preserved; edits never insert or reindex
+  names or resize the value.
+- `<libuasset/libuasset_fstring.h>` decodes and encodes a single exact
+  FString value without character set conversion. It preserves ANSI bytes,
+  UTF-16 code units and legacy empty forms; new empty values are canonical.
+  Use `lu_package_get_fstring_property` and `lu_package_set_fstring_property`
+  for a tagged `StrProperty`. An edit requires the same encoded byte length
+  and preserves the enclosing tag and neighboring bytes.
 - `<libuasset/libuasset_array.h>` reads and writes standard arrays of the
   nine supported numeric scalar types. For a standalone value, the caller
   supplies the element kind and byte order. For a tagged export the library
@@ -113,11 +125,45 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   unsupported tag encodings are rejected. A tagged-array edit can replace
   elements in place, but not change count or kind, so unrelated bytes and
   script offsets stay unchanged. Override records, nested and nonnumeric
-  arrays are outside this scope; no type guessing is performed.
+  arrays are outside this API's scope; no type guessing is performed.
+- `<libuasset/libuasset_containers.h>` reads an immutable ordered tree for
+  modern tagged arrays, sets, maps and optionals with supported numeric
+  leaves. Call `lu_package_read_numeric_container` with a verified stream
+  range and tag ordinal. `lu_package_set_numeric_container_leaf` can change a
+  same-width leaf not used as a key, set element or removal. Legacy and
+  override forms, nonnumeric leaves and topology changes are not supported.
+- `<libuasset/libuasset_transform.h>` reads present `Rotation`, `Translation`
+  and `Scale3D` members of known modern tagged `Transform` and `Transform3f`
+  values (UE5 object version 1012 or newer). It can edit one present
+  same-size member, leaving omitted fields absent and preserving unknown
+  fields. It does not decode arbitrary native `FTransform` blobs or infer
+  defaults.
 
 Export payloads otherwise remain opaque. Known bounded values can be edited
 without decoding the enclosing native object. General native object schemas
 and Blueprint bytecode are not decoded.
+
+### Discover properties from an export index
+
+Include `<libuasset/libuasset_object_properties.h>`, open the package with
+`lu_package_open_file` or `lu_package_open_memory`, and select a zero-based
+export index. Call
+`lu_package_read_export_properties(package, export_index, &frame, &list, &error)`
+using a `lu_object_property_frame` and a `lu_tagged_property_list *`. No byte
+offset or tag-layout guess is needed. Use `lu_tagged_property_list_count` and
+`lu_tagged_property_list_get` to select a unique property ordinal, then pass
+`&frame.stream` and that ordinal to the supported typed API. Release the
+snapshot with `lu_tagged_property_list_release` and rediscover after a layout
+change.
+
+Discovery requires a supported uncooked versioned UObject and authoritative
+script bounds (UE5 object version 1010 or newer). It respects the 1011 root
+control and 1012 complete-type-name gates, and validates the ordinary
+object's lazy GUID annotation after the exact `None` terminator. Supported
+class-default objects have no such annotation. A valid None-only stream
+returns an empty list. Absent or 0/0 bounds, exact UClass exports, unproven
+class framing or malformed streams do not yield a list. This API never
+scans native bytes or reconstructs an object schema or default values.
 
 ### Writing and preservation rules
 
@@ -138,13 +184,15 @@ and Blueprint bytecode are not decoded.
   `SavedHash` (the F6 Modification A test vector).
 - Size-changing edits are supported where the layout can be reconstructed
   safely: the test suite covers the single-export F6 Modification B vector.
-  Relocation is refused when an offset table is present, when uninterpreted
-  nonzero header or tail gap bytes would be dropped, when an unmodified
-  opaque export would have to move, or when nonempty opaque pre-bulk/bulk tail
-  regions would shift because absolute offsets inside them cannot be rewritten;
-  the internal `WriteOptions::allow_opaque_export_relocation` escape hatch is
-  false by default, permits both opaque export and opaque tail relocation at
-  caller risk, and is not exposed by the C ABI or CLI.
+  A size-changing edit can preserve a primary-only SPOT table when it lists
+  only independently validated, unchanged name/import table spans. A separate
+  in-place path can shrink one eligible export without moving any later
+  payloads or the end tag; it zero-fills the freed part of the original slot.
+  That path does not grow into gaps or relocate bulk/trailer/offset data.
+  Other size-changing edits are refused if unknown offset rows, opaque bytes,
+  or embedded offsets could be lost or moved unsafely. No offset table is
+  synthesized. An internal opaque-relocation override is off by default and
+  is not a C ABI or CLI option.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
   payloads. Programmatic packages created with `lu_package_create()` can add
@@ -165,9 +213,10 @@ and Blueprint bytecode are not decoded.
 ### Public C ABI
 
 `<libuasset/libuasset.h>` is the base installed C header. It includes the
-metadata headers and declares the opaque `lu_package` handle. Include
-`<libuasset/libuasset_numeric.h>` and `<libuasset/libuasset_tagged.h>` explicitly
-for numeric codecs and tagged-stream discovery. Internal C++ headers and the
+metadata headers and declares the opaque `lu_package` handle. The installed
+`<libuasset/libuasset_metadata.h>` also works as the first include in C11 or
+C++. Include the feature-specific headers explicitly for codecs and property
+discovery. Internal C++ headers and the
 development CLI are not consumer interfaces. The API includes:
 
 - Version/error helpers, struct-size-tagged options and error records:
@@ -197,6 +246,13 @@ development CLI are not consumer interfaces. The API includes:
   empty entry succeeds with `NULL, 0`; an absent index is an error. Copy the
   bytes before mutating or releasing the package. There is no image decoder or
   thumbnail replacement API.
+- Trailer extraction: `lu_package_get_trailer_local_payload` in
+  `<libuasset/libuasset_trailer.h>` borrows the entire encoded
+  `FCompressedBuffer` for a local v1/v2 entry. The package owns the bytes.
+  Referenced and virtualized entries do not trigger I/O or return payload
+  bytes. No decoding, replacement or trailer generation is provided.
+- Derived Blueprint class metadata is unavailable if its declared script
+  range has bytes after the `None` terminator.
 - Mutations: `lu_package_set_export_payload` (with script-offset validation),
   `lu_package_set_package_flags` (cooked/unversioned bits rejected), and
   programmatic table additions `lu_package_add_name`, `lu_package_add_import`,
@@ -206,6 +262,11 @@ development CLI are not consumer interfaces. The API includes:
 
 - `<libuasset/libuasset_core_struct.h>` reads/writes eight known fixed-layout native
   values from a caller-supplied exact range. It does not discover the type or schema.
+- `<libuasset/libuasset_float_struct.h>` reads and writes eleven known native
+  vector, quaternion, rotator and linear-color kinds. LWC kinds use the UE5
+  object-version 1004 precision gate; explicit float forms and linear color
+  stay binary32. The caller supplies the type, stored version and byte
+  order. Components are not converted, normalized or clamped.
 - New uncooked writes reject non-default preload metadata before producing
   bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
 
@@ -407,8 +468,9 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
   authenticity signature. The library is not thread-safe; performance is not
   specified.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
-  were exercised during development; Windows/MSVC has not been tested. A
-  sanitizer build compiled but GCC ASan runtime linking was unavailable in this
+  were exercised during development. Selected Windows x64 MinGW builds and
+  header checks were cross-compiled; Windows runtime and MSVC are unverified.
+  A sanitizer build compiled but GCC ASan runtime linking was unavailable in this
   environment because `libasan.so.8.0.0` was missing, so sanitizer runtime
   execution is unverified.
 - **Testing dependencies** are confined to `tests/` and never linked by

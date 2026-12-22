@@ -75,6 +75,25 @@ lu_tagged_property_info metadata(const TaggedPropertyTag& tag, uint64_t base) {
 }
 } // namespace
 
+lu_status libuasset::c_api_detail::snapshot_tagged_properties(
+    const TaggedPropertyStream& stream, std::uint64_t base,
+    lu_tagged_property_list** out_list, lu_error* error) {
+    const auto& tags = stream.properties;
+    // The parser includes a validated None tag at the end.
+    if (tags.empty() || tags.size() - 1 > std::numeric_limits<std::uint32_t>::max()) {
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "Invalid number of parsed property tags");
+    }
+    const std::size_t count = tags.size() - 1;
+    auto list = std::make_unique<lu_tagged_property_list>();
+    list->entries.reserve(count);
+    for (std::size_t index = 0; index < count; ++index) {
+        list->entries.push_back(metadata(tags[index], base));
+    }
+    *out_list = list.release();
+    return LU_OK;
+}
+
 lu_status lu_package_read_tagged_properties(lu_package* package,
                                             const lu_tagged_stream_range* range,
                                             lu_tagged_property_list** out_list, lu_error* error) {
@@ -85,17 +104,7 @@ lu_status lu_package_read_tagged_properties(lu_package* package,
         const auto parsed = parse_tagged_export(package->package, *range);
         if (!parsed)
             return set_error(error, parsed.error());
-        const auto& tags = parsed->stream.properties;
-        // The parser includes a validated None tag at the end.
-        const size_t count = tags.size() - 1;
-        if (count > std::numeric_limits<uint32_t>::max())
-            return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, "Too many property tags");
-        auto list = std::make_unique<lu_tagged_property_list>();
-        list->entries.reserve(count);
-        for (size_t i = 0; i < count; ++i)
-            list->entries.push_back(metadata(tags[i], range->offset));
-        *out_list = list.release();
-        return LU_OK;
+        return snapshot_tagged_properties(parsed->stream, range->offset, out_list, error);
     });
 }
 
