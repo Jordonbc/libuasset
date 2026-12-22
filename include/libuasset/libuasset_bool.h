@@ -1,0 +1,39 @@
+#ifndef LIBUASSET_BOOL_PROPERTIES_H
+#define LIBUASSET_BOOL_PROPERTIES_H
+
+#include "libuasset_tagged.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Decode one direct BoolProperty byte (exactly 0 or 1). This is not the
+ * four-byte generic archive bool or a tagged header. Doesn't need an endian
+ * argument. Out remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out,
+                                      lu_error* error);
+
+/** Encode one direct BoolProperty byte. Value must be 0 or 1 and the
+ * destination size exactly one. No bytes change on error; error may be NULL. */
+LU_API lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error);
+
+/** Read a tagged BoolProperty by zero-based ordinal in a caller-verified
+ * stream. Its value is stored in the header, not in a value payload.
+ * Skipped, native, unknown/experimental or mismatched types are unsupported;
+ * no default bool is guessed for skipped tags. Out is unchanged on error. */
+LU_API lu_status lu_package_get_bool_property(lu_package* package,
+                                              const lu_tagged_stream_range* range, uint32_t ordinal,
+                                              uint8_t* out, lu_error* error);
+
+/** Edit a tagged BoolProperty in place. Value must be 0 or 1. Changes only
+ * the modern BoolTrue bit or legacy BoolVal byte, with no change to the tag
+ * size, export offsets, unrelated flags or surrounding bytes. The original
+ * export is unchanged on failure; save the package with the normal writer. */
+LU_API lu_status lu_package_set_bool_property(lu_package* package,
+                                              const lu_tagged_stream_range* range, uint32_t ordinal,
+                                              uint8_t value, lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
