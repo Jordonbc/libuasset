@@ -2,6 +2,7 @@
 
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <string_view>
 
 #include "binary_io.h"
@@ -133,15 +134,20 @@ ValueResult<std::uint64_t> read_lazy_marker(std::span<const std::uint8_t> payloa
     return start_offset + reader.position();
 }
 
-/** Determines native object kind from the export class path. */
+/** Determines native object kind and exact-UClass status from the class path. */
 ValueResult<lu_native_object_kind> classify_export(const Package& package, const ExportEntry& entry,
-                                                   std::uint64_t native_offset) {
-    (void)native_offset;
+                                                   bool& exact_uclass) {
+    exact_uclass = false;
+    if (entry.class_index == 0) {
+        exact_uclass = true;
+        return LU_NATIVE_OBJECT_CLASS;
+    }
     const ValueResult<std::string> path = resolve_object_path(package, entry.class_index, {});
     if (!path) {
         return std::unexpected(path.error());
     }
-    if (entry.class_index == 0 || *path == GClassPath) {
+    if (*path == GClassPath) {
+        exact_uclass = true;
         return LU_NATIVE_OBJECT_CLASS;
     }
     if (*path == GStructPath) {
@@ -440,8 +446,9 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Export payload is unavailable", GSection));
     }
+    bool exact_uclass = false;
     const ValueResult<lu_native_object_kind> class_kind =
-        classify_export(package, entry, 0);
+        classify_export(package, entry, exact_uclass);
     if (!class_kind) {
         return std::unexpected(class_kind.error());
     }
@@ -452,7 +459,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     std::uint64_t native_offset = 0U;
-    if (*class_kind == LU_NATIVE_OBJECT_CLASS && entry.class_index == 0) {
+    if (exact_uclass) {
         const bool has_offsets =
             package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
         if (entry.has_script_offsets != has_offsets ||
@@ -518,8 +525,6 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     if (!status) {
         return std::unexpected(status.error());
     }
-    const std::uint64_t fields_start = reader.position();
-    (void)fields_start;
     switch (*class_kind) {
     case LU_NATIVE_OBJECT_STRUCT: {
         const std::uint64_t offset = reader.position();
