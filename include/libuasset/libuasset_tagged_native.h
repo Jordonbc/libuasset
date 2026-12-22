@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_TAGGED_NATIVE_H
 #define LIBUASSET_TAGGED_NATIVE_H
 
+#include "libuasset_core_struct.h"
 #include "libuasset_native_geometry.h"
 #include "libuasset_tagged.h"
 
@@ -49,6 +50,26 @@ LU_API lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                          uint32_t ordinal,
                                                          const lu_native_geometry_value* value,
                                                          lu_error* error);
+
+/** Same exact-range read contract for stock Guid, Color, DateTime, Timespan
+ * and FrameNumber tags. FColor is the raw packed word; day/tick conversion is
+ * not applied. Similar integer widths do not make different structs aliases.
+ * On failure out is unchanged. error may be NULL. */
+LU_API lu_status lu_package_get_native_core_struct_property(lu_package* package,
+                                                            const lu_tagged_stream_range* range,
+                                                            uint32_t ordinal,
+                                                            lu_core_struct_value* out,
+                                                            lu_error* error);
+
+/** Replace exactly one supported stock core value without changing tags,
+ * adjacent bytes or export offsets. value->kind must match the stored
+ * identity, including for different types of the same byte size.
+ * On failure no mutation occurs. error may be NULL. */
+LU_API lu_status lu_package_set_native_core_struct_property(lu_package* package,
+                                                            const lu_tagged_stream_range* range,
+                                                            uint32_t ordinal,
+                                                            const lu_core_struct_value* value,
+                                                            lu_error* error);
 
 #ifdef __cplusplus
 }
