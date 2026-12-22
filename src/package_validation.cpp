@@ -156,7 +156,17 @@ Status validate_object_graph(Package& package) {
 Status validate_preload_dependencies(const Package& package) {
     const std::int64_t preload_size =
         static_cast<std::int64_t>(package.preload_dependencies.size());
-    for (const ExportEntry& entry : package.exports.entries()) {
+    // Each nonempty category group belongs to exactly one export. Ignore empty
+    // groups, which may point at the same cursor as another group.
+    struct Range {
+        std::int64_t begin;
+        std::int64_t end;
+        std::size_t export_index;
+    };
+    std::vector<Range> ranges;
+    const auto& exports = package.exports.entries();
+    for (std::size_t index = 0; index < exports.size(); ++index) {
+        const ExportEntry& entry = exports[index];
         if (entry.first_export_dependency < kNoExportDependency ||
             entry.serialization_before_serialization_dependencies < 0 ||
             entry.create_before_serialization_dependencies < 0 ||
@@ -185,6 +195,25 @@ Status validate_preload_dependencies(const Package& package) {
                     ErrorCategory::malformed_structure,
                     "Export dependency range exceeds preload dependency array", "export-table"));
             }
+            if (total != 0) {
+                ranges.push_back({first, first + total, index});
+            }
+        }
+    }
+    std::sort(ranges.begin(), ranges.end(), [](const Range& left, const Range& right) {
+        return left.begin < right.begin ||
+               (left.begin == right.begin && left.export_index < right.export_index);
+    });
+    for (std::size_t index = 1; index < ranges.size(); ++index) {
+        const Range& previous = ranges[index - 1];
+        const Range& current = ranges[index];
+        if (current.begin < previous.end) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Preload dependency ranges for export indices " +
+                    std::to_string(previous.export_index) + " and " +
+                    std::to_string(current.export_index) + " overlap",
+                "export-table"));
         }
     }
     return {};

@@ -13,6 +13,11 @@ struct Package;
 
 /** The outer tag value limit, in bytes; independent of the source package size. */
 inline constexpr std::size_t GMaxNumericContainerValueBytes = 8U << 20;
+/** Shared parser/authoring caps for standard recursive container values. */
+inline constexpr std::size_t GContainerMaxDepth = 32U;
+inline constexpr std::size_t GContainerMaxNodes = 1U << 16;
+inline constexpr std::size_t GContainerMaxStrings = 8192U;
+inline constexpr std::uint64_t GContainerMaxStringWire = 4U << 20;
 
 /** Validated bounds and encoding of a variable-width leaf, in node order. */
 struct ContainerStringSlot {

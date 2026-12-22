@@ -61,8 +61,10 @@ struct lu_tagged_struct_field {
  * this routine does not discover a schema or infer defaults, skips, atomic
  * field eligibility, native/immutable or unversioned layouts, or conversions.
  * No name-table or package mutation occurs. Bounds are 64 nested levels,
- * 65,536 total fields and 16 MiB encoded data. Duplicate numbered field/
- * array index within one list and recursive cycles are rejected.
+ * 65,536 total fields and 16 MiB encoded data. Within one list, matching field
+ * spellings (with ASCII case folding) and the same FName number and array
+ * index are rejected; the caller supplies exact schema identities without
+ * additional Unicode casing aliases. Recursive cycles are rejected.
  *
  * On success release *out_data with lu_buffer_release. On failure both
  * outputs are untouched. error may be NULL. */
