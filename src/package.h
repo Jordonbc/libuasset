@@ -98,6 +98,8 @@ struct Package {
     std::vector<std::int32_t> preload_dependencies;
     /** Legacy offset table, when present. */
     OffsetTable offset_table;
+    /** Opt-in canonical primary offset table for programmatic writes only. */
+    bool write_primary_spot = false;
     /** Package trailer lookup table info. */
     PackageTrailerInfo trailer;
     /** True when a package trailer was present in the source. */
