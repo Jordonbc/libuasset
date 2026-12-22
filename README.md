@@ -95,14 +95,18 @@ bytecode are not decoded.
 - Size-changing edits are supported where the layout can be reconstructed
   safely: the test suite covers the single-export F6 Modification B vector.
   Relocation is refused when an offset table is present, when uninterpreted
-  nonzero header or tail gap bytes would be dropped, or when an unmodified
-  opaque export would have to move; the internal
-  `WriteOptions::allow_opaque_export_relocation` escape hatch is false by
-  default and is not exposed by the C ABI or CLI.
+  nonzero header or tail gap bytes would be dropped, when an unmodified
+  opaque export would have to move, or when nonempty opaque pre-bulk/bulk tail
+  regions would shift because absolute offsets inside them cannot be rewritten;
+  the internal `WriteOptions::allow_opaque_export_relocation` escape hatch is
+  false by default, permits both opaque export and opaque tail relocation at
+  caller risk, and is not exposed by the C ABI or CLI.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
   payloads. Programmatic packages created with `lu_package_create()` can add
-  names, imports and exports and are written in a canonical layout.
+  names, imports and exports, are validated against write-time graph/dependency
+  invariants even when optional post-write reparse is disabled, and are written
+  in a canonical layout.
 - `SavedHash` is a 20-byte prefix of the BLAKE3 digest over package bytes from
   offset 0 up to `PayloadTocOffset` (if present) or file size, computed with
   the 20 hash bytes treated as zero. Verification is opt-in on open
@@ -110,8 +114,9 @@ bytecode are not decoded.
   with a diagnostic warning when not verifying. On write, the hash field is
   zeroed and recomputed over the final output. BLAKE3 is supplied by the
   official C implementation pinned in `third_party/blake3`.
-- `lu_package_write_file` writes a temporary sibling file and atomically
-  replaces the destination only after serialization and verification succeed.
+- `lu_package_write_file` writes to a uniquely named, exclusively created
+  temporary sibling file (never a fixed predictable name) and atomically
+  replaces the destination only after serialization, writing, and close succeed.
 
 ### Public C ABI
 
