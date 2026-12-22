@@ -193,11 +193,18 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   it reports null, local export, or import and the zero-based table entry.
   `lu_package_set_object_ref_property` can replace the four bytes with an
   existing same-package index or null for hard/weak tags. For a lazy tag
-  it can only clear the index or leave it unchanged. The caller remains
-  responsible for target class compatibility; these APIs do not resolve
-  external objects, edit GUID annotations or add table entries. Check each
-  result and write/reopen the package through the normal writer. Historical
-  type tags and unrecognized framing remain opaque.
+  it can only clear the index or leave it unchanged. To opt into a non-null
+  lazy change, use `lu_package_retarget_lazy_object_ref_property` with the
+  exact authoritative holder range and a positive local export index. It
+  checks every export for proven ordinary UObject, exact UClass, or known
+  CDO annotation framing and refuses missing chosen annotations, duplicates,
+  opaque exports and imported targets. It is bounded to 4,096 exports and
+  an 8 MiB export-frame scan budget, including both holder script passes and
+  allowance for every annotation. Only the existing four-byte field changes
+  within the export; no GUID is created or modified. These APIs do not prove target class
+  compatibility or uniqueness outside the opened package. Check each result
+  and write/reopen through the normal writer. Historical type tags and
+  unrecognized framing remain opaque.
 - `<libuasset/libuasset_soft_path_property.h>` reads proven modern inline
   soft object paths and exact indices into a validated enabled path table.
   It keeps both stored FNames separate and the UTF-8 subpath counted. Direct

@@ -50,6 +50,26 @@ LU_API lu_status lu_package_set_object_ref_property(lu_package* package,
                                                     uint32_t expected_property_kind,
                                                     int32_t package_index, lu_error* error);
 
+/** Redirect a lazy reference to an already annotated local export, without
+ * changing any GUID or reference-table entry. target_package_index must be
+ * strictly positive. The current value may be null or an already annotated
+ * local export; imported values and targets are not resolved.
+ *
+ * range must identify the holder's exact authoritative root property stream.
+ * Every export's annotation must be provable using known ordinary UObject,
+ * exact UClass or CDO framing. Reject opaque or malformed exports, missing
+ * chosen annotations and duplicate GUIDs anywhere in this package. The
+ * proof is limited to 4,096 exports and an 8 MiB export-frame scan budget.
+ * The budget includes the holder's second script pass and an upper bound on
+ * each annotation. It does not prove cross-package uniqueness or assignability.
+ * Even an exact no-op requires the same proof. Only the four-byte reference
+ * field changes. No failure mutates the export. */
+LU_API lu_status lu_package_retarget_lazy_object_ref_property(lu_package* package,
+                                                              const lu_tagged_stream_range* range,
+                                                              uint32_t ordinal,
+                                                              int32_t target_package_index,
+                                                              lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif
