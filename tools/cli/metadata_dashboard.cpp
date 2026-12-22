@@ -17,6 +17,9 @@ constexpr std::size_t kCellLabelWidth = 16U;
 constexpr std::size_t kFullLabelWidth = 26U;
 constexpr std::size_t kColumnGap = 2U;
 constexpr std::size_t kNarrowThreshold = 62U;
+constexpr std::size_t kPlainIndentWidth = 2U;
+constexpr std::size_t kPlainContinuationIndent = 4U;
+constexpr std::size_t kPlainColumnGap = 4U;
 
 struct Cell {
     std::string label;
@@ -53,21 +56,19 @@ void write_plain_heading(std::ostream& out, const TerminalStyle& style, const st
 void write_plain_full_row(std::ostream& out, const TerminalStyle& style, const Cell& cell) {
     const std::string label_text = cell.label + ": ";
     const std::size_t line_width =
-        2U + display_width(label_text) + display_width(cell.value);
+        kPlainIndentWidth + display_width(label_text) + display_width(cell.value);
+    const std::size_t width = static_cast<std::size_t>(style.width);
+    const std::size_t available = width > kPlainIndentWidth + display_width(label_text)
+                                      ? width - kPlainIndentWidth - display_width(label_text)
+                                      : 0U;
     const std::string shown_value =
-        line_width <= static_cast<std::size_t>(style.width)
-            ? cell.value
-            : ellipsize(cell.value,
-                        static_cast<std::size_t>(style.width) >
-                                2U + display_width(label_text)
-                            ? static_cast<std::size_t>(style.width) - 2U -
-                                  display_width(label_text)
-                            : 0U);
+        line_width <= width ? cell.value : ellipsize(cell.value, available);
     out << "  " << apply_style(style, TextStyle::label, label_text)
         << apply_style(style, cell.value_style, shown_value) << "\n";
 }
 
-void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::vector<Cell>& cells) {
+void write_plain_row(std::ostream& out, const TerminalStyle& style,
+                     const std::vector<Cell>& cells) {
     const std::size_t columns = cells.size();
     if (columns == 0U) {
         return;
@@ -76,10 +77,10 @@ void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::v
         write_plain_full_row(out, style, cells[0]);
         return;
     }
-    std::size_t line_width = 2U;
+    std::size_t line_width = kPlainIndentWidth;
     for (std::size_t index = 0U; index < columns; ++index) {
         if (index > 0U) {
-            line_width += 4U;
+            line_width += kPlainColumnGap;
         }
         line_width += display_width(cells[index].label) + 2U + display_width(cells[index].value);
     }
@@ -103,7 +104,7 @@ void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::v
 void write_plain_path_row(std::ostream& out, const TerminalStyle& style, const std::string& label,
                           const std::string& path) {
     const std::string label_text = label + ": ";
-    const std::size_t prefix_width = 2U + display_width(label_text);
+    const std::size_t prefix_width = kPlainIndentWidth + display_width(label_text);
     const std::size_t width = static_cast<std::size_t>(style.width);
     if (path.empty() || prefix_width + display_width(path) <= width) {
         out << "  " << apply_style(style, TextStyle::label, label_text)
@@ -125,9 +126,9 @@ void write_plain_path_row(std::ostream& out, const TerminalStyle& style, const s
     std::size_t line_width = prefix_width;
     for (const std::string& part : parts) {
         const std::size_t part_width = display_width(part);
-        if (line_width > 2U && line_width + part_width > width) {
+        if (line_width > kPlainIndentWidth && line_width + part_width > width) {
             out << "\n    ";
-            line_width = 4U;
+            line_width = kPlainContinuationIndent;
         }
         const std::size_t available = width > line_width ? width - line_width : 1U;
         const std::string shown = part_width > available ? ellipsize(part, available) : part;
@@ -225,10 +226,10 @@ void write_box_row(std::ostream& out, const TerminalStyle& style, const std::vec
     for (std::size_t index = 0U; index < 2U; ++index) {
         if (index < cells.size()) {
             const Cell& cell = cells[index];
-            segments.push_back(Segment{pad_to_width(cell.label + ":", kCellLabelWidth),
-                                       TextStyle::label});
-            segments.push_back(Segment{pad_to_width(ellipsize(cell.value, value_width), value_width),
-                                       cell.value_style});
+            segments.push_back(
+                Segment{pad_to_width(cell.label + ":", kCellLabelWidth), TextStyle::label});
+            segments.push_back(Segment{
+                pad_to_width(ellipsize(cell.value, value_width), value_width), cell.value_style});
         } else {
             segments.push_back(Segment{std::string(column_width, ' '), TextStyle::value});
         }
@@ -250,11 +251,11 @@ std::vector<Cell> package_rows(const PackageSnapshot& snapshot) {
     std::vector<Cell> cells;
     cells.push_back(Cell{"Package type", package_type_label(snapshot), TextStyle::value});
     cells.push_back(Cell{"Asset class", asset_class_summary(snapshot), TextStyle::value});
-    cells.push_back(Cell{"File size", format_dashboard_size(snapshot.file.size_bytes), TextStyle::value});
+    cells.push_back(
+        Cell{"File size", format_dashboard_size(snapshot.file.size_bytes), TextStyle::value});
     cells.push_back(Cell{"Header size",
-                         format_dashboard_size(
-                             static_cast<std::uint64_t>(
-                                 std::max<std::int32_t>(snapshot.info.total_header_size, 0))),
+                         format_dashboard_size(static_cast<std::uint64_t>(
+                             std::max<std::int32_t>(snapshot.info.total_header_size, 0))),
                          TextStyle::value});
     cells.push_back(Cell{"Cooked", snapshot.details.is_cooked != 0U ? "yes" : "no",
                          snapshot.details.is_cooked != 0U ? TextStyle::warning : TextStyle::value});
@@ -273,19 +274,19 @@ std::vector<Cell> structure_rows(const PackageSnapshot& snapshot) {
                          TextStyle::value});
     cells.push_back(Cell{"Soft refs", std::to_string(snapshot.info.soft_package_reference_count),
                          TextStyle::value});
-    cells.push_back(Cell{"Soft paths", std::to_string(snapshot.info.soft_object_path_count),
-                         TextStyle::value});
+    cells.push_back(
+        Cell{"Soft paths", std::to_string(snapshot.info.soft_object_path_count), TextStyle::value});
     cells.push_back(Cell{"Thumbnails",
                          snapshot.details.thumbnail_count == 0U
                              ? std::string("absent")
                              : "present (" + std::to_string(snapshot.details.thumbnail_count) + ")",
                          TextStyle::value});
-    cells.push_back(Cell{"Bulk data",
-                         snapshot.details.bulk_data_region_size == 0U
-                             ? std::string("absent")
-                             : "present (" + format_size_human(snapshot.details.bulk_data_region_size) +
-                                   ")",
-                         TextStyle::value});
+    cells.push_back(
+        Cell{"Bulk data",
+             snapshot.details.bulk_data_region_size == 0U
+                 ? std::string("absent")
+                 : "present (" + format_size_human(snapshot.details.bulk_data_region_size) + ")",
+             TextStyle::value});
     return cells;
 }
 
@@ -302,8 +303,7 @@ void render_dashboard(const PackageSnapshot& snapshot, const TerminalStyle& styl
         snapshot.validation_ok ? TextStyle::success : TextStyle::error;
     const TextStyle warning_style =
         snapshot.warning_count > 0U ? TextStyle::warning : TextStyle::value;
-    const TextStyle error_style =
-        snapshot.error_count > 0U ? TextStyle::error : TextStyle::value;
+    const TextStyle error_style = snapshot.error_count > 0U ? TextStyle::error : TextStyle::value;
 
     const std::vector<Cell> version_short = {
         Cell{"UE4 version", std::to_string(snapshot.info.file_version_ue4), TextStyle::value},
@@ -326,8 +326,8 @@ void render_dashboard(const PackageSnapshot& snapshot, const TerminalStyle& styl
         write_plain_heading(out, style, "VERSION");
         write_plain_full_row(out, style,
                              Cell{"Saved engine version", saved_engine, TextStyle::value});
-        write_plain_full_row(out, style,
-                             Cell{"Compatible engine version", compatible_engine, TextStyle::value});
+        write_plain_full_row(
+            out, style, Cell{"Compatible engine version", compatible_engine, TextStyle::value});
         write_plain_row(out, style, version_short);
         write_plain_full_row(out, style,
                              Cell{"Custom versions",
@@ -352,8 +352,7 @@ void render_dashboard(const PackageSnapshot& snapshot, const TerminalStyle& styl
         const std::size_t value_width =
             inner_width > display_width(label) + 2U ? inner_width - display_width(label) - 2U : 0U;
         write_box_segments(out, style,
-                           {Segment{" ", TextStyle::value},
-                            Segment{label, TextStyle::label},
+                           {Segment{" ", TextStyle::value}, Segment{label, TextStyle::label},
                             Segment{ellipsize(snapshot.file.path, value_width), TextStyle::value}},
                            inner_width);
     }
@@ -376,8 +375,7 @@ void render_dashboard(const PackageSnapshot& snapshot, const TerminalStyle& styl
     write_box_row(out, style, {structure[4], structure[5]});
     write_box_row(out, style, {structure[6], structure[7]});
     write_box_section(out, style, "VALIDATION");
-    write_box_row(out, style,
-                  {Cell{"Structural validation", validation_text, validation_style}});
+    write_box_row(out, style, {Cell{"Structural validation", validation_text, validation_style}});
     write_box_row(out, style, validation);
     write_box_bottom(out, style);
 }

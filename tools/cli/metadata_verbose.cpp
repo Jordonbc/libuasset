@@ -92,16 +92,17 @@ void render_loc_metadata_value(const LocMetadataValueMetadata& value, std::size_
     if (value.type == kLocMetadataTypeArray) {
         for (std::size_t index = 0U; index < value.array_values.size(); ++index) {
             const LocMetadataValueMetadata& child = value.array_values[index];
-            write_item(out, style, prefix + "[" + std::to_string(index) + "] " +
-                                       loc_metadata_value_label(child));
+            write_item(out, style,
+                       prefix + "[" + std::to_string(index) + "] " +
+                           loc_metadata_value_label(child));
             render_loc_metadata_value(child, indent + 2U, style, out);
         }
         return;
     }
     if (value.type == kLocMetadataTypeObject) {
         for (const LocMetadataEntryMetadata& entry : value.object_entries) {
-            write_item(out, style, prefix + entry.key + " = " +
-                                       loc_metadata_value_label(entry.value));
+            write_item(out, style,
+                       prefix + entry.key + " = " + loc_metadata_value_label(entry.value));
             render_loc_metadata_value(entry.value, indent + 2U, style, out);
         }
     }
@@ -113,8 +114,8 @@ std::string legacy_file_version_text(const PackageSnapshot& snapshot) {
 
 std::string raw_legacy_file_version_text(const PackageSnapshot& snapshot) {
     const std::uint32_t raw = static_cast<std::uint32_t>(snapshot.details.raw_legacy_file_version);
-    return std::to_string(snapshot.details.raw_legacy_file_version) + " (" +
-           format_hex32(raw) + ")";
+    return std::to_string(snapshot.details.raw_legacy_file_version) + " (" + format_hex32(raw) +
+           ")";
 }
 
 void render_file_information(const PackageSnapshot& snapshot, const TerminalStyle& style,
@@ -159,8 +160,7 @@ void render_package_information(const PackageSnapshot& snapshot, const TerminalS
     write_field(out, style, "Contains map", yes_no(snapshot.details.contains_map != 0U));
     write_field(out, style, "Contains map data", yes_no(snapshot.details.contains_map_data != 0U));
     write_field(out, style, "Contains script", yes_no(snapshot.details.contains_script != 0U));
-    write_field(out, style, "Contains no asset",
-                yes_no(snapshot.details.contains_no_asset != 0U));
+    write_field(out, style, "Contains no asset", yes_no(snapshot.details.contains_no_asset != 0U));
     write_field(out, style, "Package source", format_hex32(snapshot.details.package_source));
     write_field(out, style, "Compression flags",
                 format_hex32(snapshot.details.compression_flags) + " (" +
@@ -169,9 +169,9 @@ void render_package_information(const PackageSnapshot& snapshot, const TerminalS
     for (std::size_t index = 0U; index < snapshot.generations.size(); ++index) {
         const GenerationMetadata& generation = snapshot.generations[index];
         write_item(out, style,
-                   "[" + std::to_string(index) + "] export_count=" +
-                       std::to_string(generation.export_count) + ", name_count=" +
-                       std::to_string(generation.name_count));
+                   "[" + std::to_string(index) +
+                       "] export_count=" + std::to_string(generation.export_count) +
+                       ", name_count=" + std::to_string(generation.name_count));
     }
     write_field(out, style, "Additional packages to cook",
                 std::to_string(snapshot.details.additional_package_count));
@@ -184,6 +184,10 @@ void render_package_information(const PackageSnapshot& snapshot, const TerminalS
         write_item(out, style,
                    "[" + std::to_string(index) + "] " + std::to_string(snapshot.chunk_ids[index]));
     }
+    write_field(out, style, "Legacy chunk id",
+                snapshot.details.has_legacy_chunk_id != 0U
+                    ? std::to_string(snapshot.details.legacy_chunk_id)
+                    : std::string("absent"));
 }
 
 void render_version_information(const PackageSnapshot& snapshot, const TerminalStyle& style,
@@ -197,12 +201,9 @@ void render_version_information(const PackageSnapshot& snapshot, const TerminalS
     } else {
         write_field(out, style, "Packed offset table", "absent");
     }
-    write_field(out, style, "Legacy UE3 version",
-                std::to_string(snapshot.info.legacy_ue3_version));
-    write_field(out, style, "UE4 package version",
-                std::to_string(snapshot.info.file_version_ue4));
-    write_field(out, style, "UE5 package version",
-                std::to_string(snapshot.info.file_version_ue5));
+    write_field(out, style, "Legacy UE3 version", std::to_string(snapshot.info.legacy_ue3_version));
+    write_field(out, style, "UE4 package version", std::to_string(snapshot.info.file_version_ue4));
+    write_field(out, style, "UE5 package version", std::to_string(snapshot.info.file_version_ue5));
     write_field(out, style, "Licensee version",
                 std::to_string(snapshot.info.file_version_licensee));
     write_field(out, style, "Custom version count",
@@ -222,8 +223,8 @@ void render_version_information(const PackageSnapshot& snapshot, const TerminalS
                     ? std::to_string(snapshot.legacy_engine_changelist)
                     : std::string("absent"));
     write_field(out, style, "Engine branch",
-                "saved=" + engine_branch_text(snapshot.saved_engine) + " compatible=" +
-                    engine_branch_text(snapshot.compatible_engine));
+                "saved=" + engine_branch_text(snapshot.saved_engine) +
+                    " compatible=" + engine_branch_text(snapshot.compatible_engine));
     write_field(out, style, "Custom versions", std::to_string(snapshot.custom_versions.size()));
     for (std::size_t index = 0U; index < snapshot.custom_versions.size(); ++index) {
         const CustomVersionMetadata& custom = snapshot.custom_versions[index];
@@ -243,14 +244,13 @@ void render_single_export(std::ostream& out, const TerminalStyle& style,
                           const ExportMetadata& export_meta, const std::string& indent,
                           bool include_dependencies) {
     const std::string prefix = indent;
-    write_item(out, style,
-               prefix + "Export index: " + std::to_string(export_meta.index));
+    write_item(out, style, prefix + "Export index: " + std::to_string(export_meta.index));
     write_item(out, style, prefix + "Object name: " + export_meta.object_name);
     write_item(out, style, prefix + "Object path: " + export_meta.object_path);
-    write_item(out, style,
-               prefix + "Class name: " +
-                   (export_meta.class_name.empty() ? std::string("unknown")
-                                                   : export_meta.class_name));
+    write_item(
+        out, style,
+        prefix + "Class name: " +
+            (export_meta.class_name.empty() ? std::string("unknown") : export_meta.class_name));
     write_item(out, style,
                prefix + "Class path: " +
                    format_state_value(export_meta.class_path_state, export_meta.class_path));
@@ -260,27 +260,31 @@ void render_single_export(std::ostream& out, const TerminalStyle& style,
     write_item(out, style,
                prefix + "Parent class: " +
                    format_state_value(export_meta.parent_class_state, export_meta.parent_class));
+    write_item(
+        out, style,
+        prefix + "Generated class: " +
+            format_state_value(export_meta.generated_class_state, export_meta.generated_class));
     write_item(out, style,
-               prefix + "Generated class: " +
-                   format_state_value(export_meta.generated_class_state,
-                                      export_meta.generated_class));
-    write_item(out, style, prefix + "ClassIndex: " + std::to_string(export_meta.class_index) +
-                                " SuperIndex: " + std::to_string(export_meta.super_index) +
-                                " TemplateIndex: " + std::to_string(export_meta.template_index) +
-                                " OuterIndex: " + std::to_string(export_meta.outer_index));
-    write_item(out, style, prefix + "Object flags: " + format_hex32(export_meta.object_flags) +
-                                " Package flags: " + format_hex32(export_meta.package_flags));
-    write_item(out, style, prefix + "Serial offset: " + std::to_string(export_meta.serial_offset) +
-                                " Serial size: " + std::to_string(export_meta.serial_size));
-    write_item(out, style, prefix + "Script offsets: [" +
-                                std::to_string(export_meta.script_start) + ", " +
-                                std::to_string(export_meta.script_end) + ")" +
-                                (export_meta.has_script_offsets ? "" : " (not serialized)"));
-    write_item(out, style, prefix + "Flags: is_asset=" + yes_no(export_meta.is_asset) +
-                                " forced=" + yes_no(export_meta.forced_export) +
-                                " not_for_client=" + yes_no(export_meta.not_for_client) +
-                                " not_for_server=" + yes_no(export_meta.not_for_server) +
-                                " inherited=" + yes_no(export_meta.is_inherited_instance));
+               prefix + "ClassIndex: " + std::to_string(export_meta.class_index) +
+                   " SuperIndex: " + std::to_string(export_meta.super_index) +
+                   " TemplateIndex: " + std::to_string(export_meta.template_index) +
+                   " OuterIndex: " + std::to_string(export_meta.outer_index));
+    write_item(out, style,
+               prefix + "Object flags: " + format_hex32(export_meta.object_flags) +
+                   " Package flags: " + format_hex32(export_meta.package_flags));
+    write_item(out, style,
+               prefix + "Serial offset: " + std::to_string(export_meta.serial_offset) +
+                   " Serial size: " + std::to_string(export_meta.serial_size));
+    write_item(out, style,
+               prefix + "Script offsets: [" + std::to_string(export_meta.script_start) + ", " +
+                   std::to_string(export_meta.script_end) + ")" +
+                   (export_meta.has_script_offsets ? "" : " (not serialized)"));
+    write_item(out, style,
+               prefix + "Flags: is_asset=" + yes_no(export_meta.is_asset) +
+                   " forced=" + yes_no(export_meta.forced_export) +
+                   " not_for_client=" + yes_no(export_meta.not_for_client) +
+                   " not_for_server=" + yes_no(export_meta.not_for_server) +
+                   " inherited=" + yes_no(export_meta.is_inherited_instance));
     if (include_dependencies && !export_meta.dependencies.empty()) {
         write_item(out, style,
                    prefix + "Dependencies (" + std::to_string(export_meta.dependencies.size()) +
@@ -325,8 +329,9 @@ void render_asset_information(const PackageSnapshot& snapshot, const TerminalSty
                        "  Generated class: " +
                            format_state_value(asset.generated_class_state, asset.generated_class));
             write_item(out, style, "  Object flags: " + format_hex32(asset.object_flags));
-            write_item(out, style, "  Serial offset: " + std::to_string(asset.serial_offset) +
-                                       " Serial size: " + std::to_string(asset.serial_size));
+            write_item(out, style,
+                       "  Serial offset: " + std::to_string(asset.serial_offset) +
+                           " Serial size: " + std::to_string(asset.serial_size));
         }
     }
     write_field(out, style, "Asset Registry objects",
@@ -335,7 +340,8 @@ void render_asset_information(const PackageSnapshot& snapshot, const TerminalSty
         const RegistryObjectMetadata& object = snapshot.registry_objects[index];
         write_item(out, style,
                    "Registry object[" + std::to_string(index) + "]: " + object.object_path +
-                       " class=" + object.class_name + " tags=" + std::to_string(object.tags.size()));
+                       " class=" + object.class_name +
+                       " tags=" + std::to_string(object.tags.size()));
         for (const StringPair& tag : object.tags) {
             write_item(out, style, "  " + tag.first + " = " + tag.second);
         }
@@ -360,8 +366,9 @@ void render_asset_information(const PackageSnapshot& snapshot, const TerminalSty
                 std::to_string(snapshot.extra_dependencies.size()));
     for (std::size_t index = 0U; index < snapshot.extra_dependencies.size(); ++index) {
         const ExtraDependencyMetadata& dependency = snapshot.extra_dependencies[index];
-        write_item(out, style, "[" + std::to_string(index) + "] " + dependency.name +
-                                   " flags=" + format_hex32(dependency.flags));
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] " + dependency.name +
+                       " flags=" + format_hex32(dependency.flags));
     }
 }
 
@@ -377,6 +384,11 @@ void render_structure_information(const PackageSnapshot& snapshot, const Termina
     write_field(out, style, "Name count", std::to_string(snapshot.info.name_count));
     write_field(out, style, "Import count", std::to_string(snapshot.info.import_count));
     write_field(out, style, "Export count", std::to_string(snapshot.info.export_count));
+    write_field(out, style, "Cell tables",
+                "exports=" + std::to_string(snapshot.details.cell_export_count) +
+                    " offset=" + std::to_string(snapshot.details.cell_export_offset) +
+                    ", imports=" + std::to_string(snapshot.details.cell_import_count) +
+                    " offset=" + std::to_string(snapshot.details.cell_import_offset));
     write_field(out, style, "Depends export count",
                 std::to_string(snapshot.info.depends_export_count));
     write_field(out, style, "Dependency entries",
@@ -403,14 +415,14 @@ void render_structure_information(const PackageSnapshot& snapshot, const Termina
                     ", loaded=" + std::to_string(snapshot.details.preload_dependency_loaded_count));
     write_field(out, style, "Names referenced from export data",
                 std::to_string(snapshot.details.names_referenced_from_export_data_count));
-    write_field(out, style, "Offset table",
-                snapshot.details.has_offset_table != 0U
-                    ? "present (version=" + std::to_string(snapshot.details.offset_table_version) +
-                          ", entry_size=" + std::to_string(snapshot.details.offset_table_entry_size) +
-                          ", rows=" + std::to_string(snapshot.details.offset_table_row_count) +
-                          ", nested=" + std::to_string(snapshot.details.offset_table_nested_count) +
-                          ")"
-                    : std::string("absent"));
+    write_field(
+        out, style, "Offset table",
+        snapshot.details.has_offset_table != 0U
+            ? "present (version=" + std::to_string(snapshot.details.offset_table_version) +
+                  ", entry_size=" + std::to_string(snapshot.details.offset_table_entry_size) +
+                  ", rows=" + std::to_string(snapshot.details.offset_table_row_count) +
+                  ", nested=" + std::to_string(snapshot.details.offset_table_nested_count) + ")"
+            : std::string("absent"));
     write_field(out, style, "Bulk data start offset",
                 std::to_string(snapshot.info.bulk_data_start_offset));
     write_field(out, style, "Bulk data region size",
@@ -434,8 +446,9 @@ void render_structure_information(const PackageSnapshot& snapshot, const Termina
         std::string line = "[" + std::to_string(index) + "] " + section.name + ": " +
                            (section.present ? "present" : "absent");
         if (section.present) {
-            line += " offset=" + std::to_string(section.offset) + " end=" +
-                    std::to_string(section.end_offset) + " size=" + std::to_string(section.size);
+            line += " offset=" + std::to_string(section.offset) +
+                    " end=" + std::to_string(section.end_offset) +
+                    " size=" + std::to_string(section.size);
         }
         write_item(out, style, line);
     }
@@ -450,8 +463,8 @@ void render_names_imports_exports(const PackageSnapshot& snapshot, const Termina
     write_heading(out, style, "IMPORTS (" + std::to_string(snapshot.imports.size()) + ")");
     for (const ImportMetadata& entry : snapshot.imports) {
         std::string line = std::to_string(entry.index) + ": " + entry.class_package + "." +
-                           entry.class_name + " " + entry.object_name + " outer=" +
-                           std::to_string(entry.outer_index);
+                           entry.class_name + " " + entry.object_name +
+                           " outer=" + std::to_string(entry.outer_index);
         if (entry.has_package_name) {
             line += " package=" + entry.package_name;
         }
@@ -462,8 +475,7 @@ void render_names_imports_exports(const PackageSnapshot& snapshot, const Termina
     }
     write_heading(out, style, "EXPORTS (" + std::to_string(snapshot.exports.size()) + ")");
     for (const ExportMetadata& export_meta : snapshot.exports) {
-        write_item(out, style,
-                   "Export[" + std::to_string(export_meta.index) + "]:");
+        write_item(out, style, "Export[" + std::to_string(export_meta.index) + "]:");
         render_single_export(out, style, export_meta, "  ", true);
     }
     write_heading(out, style,
@@ -476,7 +488,8 @@ void render_names_imports_exports(const PackageSnapshot& snapshot, const Termina
     write_heading(out, style,
                   "SOFT OBJECT PATHS (" + std::to_string(snapshot.soft_object_paths.size()) + ")");
     for (std::size_t index = 0U; index < snapshot.soft_object_paths.size(); ++index) {
-        write_item(out, style, "[" + std::to_string(index) + "] " + snapshot.soft_object_paths[index]);
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] " + snapshot.soft_object_paths[index]);
     }
 }
 
@@ -494,15 +507,15 @@ void render_metadata_entries(const PackageSnapshot& snapshot, const TerminalStyl
     }
     for (std::size_t index = 0U; index < snapshot.metadata_roots.size(); ++index) {
         const MetadataRootMetadata& entry = snapshot.metadata_roots[index];
-        write_item(out, style, "Root[" + std::to_string(index) + "]: " + entry.key + " = " +
-                                   entry.value);
+        write_item(out, style,
+                   "Root[" + std::to_string(index) + "]: " + entry.key + " = " + entry.value);
     }
     write_heading(out, style,
                   "SEARCHABLE NAMES (" + std::to_string(snapshot.searchable_names.size()) + ")");
     for (std::size_t index = 0U; index < snapshot.searchable_names.size(); ++index) {
         const SearchableNameMetadata& entry = snapshot.searchable_names[index];
-        std::string line = "[" + std::to_string(index) + "] package_index=" +
-                           std::to_string(entry.package_index);
+        std::string line =
+            "[" + std::to_string(index) + "] package_index=" + std::to_string(entry.package_index);
         if (!entry.resolved_path.empty()) {
             line += " path=" + entry.resolved_path;
         }
@@ -522,9 +535,9 @@ void render_extra_sections(const PackageSnapshot& snapshot, const TerminalStyle&
         const GatherableTextMetadata& entry = snapshot.gatherable_text[index];
         write_item(out, style,
                    "[" + std::to_string(index) + "] namespace=\"" + entry.namespace_name +
-                       "\" source=\"" + entry.source_string + "\" contexts=" +
-                       std::to_string(entry.info.context_count) + " metadata=" +
-                       std::to_string(entry.info.source_metadata_entry_count));
+                       "\" source=\"" + entry.source_string +
+                       "\" contexts=" + std::to_string(entry.info.context_count) +
+                       " metadata=" + std::to_string(entry.info.source_metadata_entry_count));
         write_item(out, style,
                    "  source_metadata = " + loc_metadata_value_label(entry.source_metadata));
         render_loc_metadata_value(entry.source_metadata, 4U, style, out);
@@ -535,10 +548,8 @@ void render_extra_sections(const PackageSnapshot& snapshot, const TerminalStyle&
                                context.key_name + "\" site=\"" + context.site_description +
                                "\" editor_only=" + yes_no(context.info.is_editor_only != 0U) +
                                " optional=" + yes_no(context.info.is_optional != 0U) +
-                               " info_metadata=" +
-                               loc_metadata_value_label(context.info_metadata) +
-                               " key_metadata=" +
-                               loc_metadata_value_label(context.key_metadata);
+                               " info_metadata=" + loc_metadata_value_label(context.info_metadata) +
+                               " key_metadata=" + loc_metadata_value_label(context.key_metadata);
             if (context.info.has_dev_notes != 0U) {
                 line += " dev_notes=\"" + context.dev_notes + "\"";
             }
@@ -564,45 +575,43 @@ void render_extra_sections(const PackageSnapshot& snapshot, const TerminalStyle&
         }
     }
     write_heading(out, style,
-                  "OFFSET TABLE ROWS (" +
-                      std::to_string(snapshot.offset_table_rows.size()) + ", nested=" +
-                      std::to_string(snapshot.offset_table_nested_offsets.size()) + ")");
+                  "OFFSET TABLE ROWS (" + std::to_string(snapshot.offset_table_rows.size()) +
+                      ", nested=" + std::to_string(snapshot.offset_table_nested_offsets.size()) +
+                      ")");
     for (std::size_t index = 0U; index < snapshot.offset_table_rows.size(); ++index) {
         const OffsetTableRowMetadata& row = snapshot.offset_table_rows[index];
         write_item(out, style,
-                   "[" + std::to_string(index) + "] fourcc=" + row.fourcc + " reserved=" +
-                       std::to_string(row.info.reserved_field) + " offset=" +
-                       std::to_string(row.info.offset) + " size=" +
-                       std::to_string(row.info.size));
+                   "[" + std::to_string(index) + "] fourcc=" + row.fourcc +
+                       " reserved=" + std::to_string(row.info.reserved_field) + " offset=" +
+                       std::to_string(row.info.offset) + " size=" + std::to_string(row.info.size));
     }
     for (std::size_t index = 0U; index < snapshot.offset_table_nested_offsets.size(); ++index) {
         write_item(out, style,
-                   "nested[" + std::to_string(index) + "] offset=" +
-                       std::to_string(snapshot.offset_table_nested_offsets[index]));
+                   "nested[" + std::to_string(index) +
+                       "] offset=" + std::to_string(snapshot.offset_table_nested_offsets[index]));
     }
     write_heading(out, style,
-                  "PRELOAD DEPENDENCIES (" +
-                      std::to_string(snapshot.preload_dependencies.size()) + ")");
+                  "PRELOAD DEPENDENCIES (" + std::to_string(snapshot.preload_dependencies.size()) +
+                      ")");
     for (std::size_t index = 0U; index < snapshot.preload_dependencies.size(); ++index) {
         write_item(out, style,
-                   "[" + std::to_string(index) + "] raw=" +
-                       std::to_string(snapshot.preload_dependencies[index]));
+                   "[" + std::to_string(index) +
+                       "] raw=" + std::to_string(snapshot.preload_dependencies[index]));
     }
 }
 
 void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const TerminalStyle& style,
                                     std::ostream& out) {
-    write_heading(out, style,
-                  "THUMBNAILS (" + std::to_string(snapshot.thumbnails.size()) + ")");
+    write_heading(out, style, "THUMBNAILS (" + std::to_string(snapshot.thumbnails.size()) + ")");
     for (std::size_t index = 0U; index < snapshot.thumbnails.size(); ++index) {
         const ThumbnailMetadata& entry = snapshot.thumbnails[index];
         write_item(out, style,
                    "[" + std::to_string(index) + "] " + entry.object_class_name + " " +
                        entry.object_path + " " + std::to_string(entry.info.width) + "x" +
                        std::to_string(entry.info.height) +
-                       (entry.info.is_jpeg != 0U ? " JPEG" : " PNG") + " bytes=" +
-                       std::to_string(entry.info.compressed_size) + " offset=" +
-                       std::to_string(entry.info.payload_offset));
+                       (entry.info.is_jpeg != 0U ? " JPEG" : " PNG") +
+                       " bytes=" + std::to_string(entry.info.compressed_size) +
+                       " offset=" + std::to_string(entry.info.payload_offset));
     }
     write_heading(out, style, "WORLD TILE INFO");
     if (snapshot.world_tile.info.present == 0U) {
@@ -610,9 +619,8 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
     } else {
         const lu_world_tile_info& info = snapshot.world_tile.info;
         write_field(out, style, "Position",
-                    "(" + std::to_string(info.position_x) + ", " +
-                        std::to_string(info.position_y) + ", " +
-                        std::to_string(info.position_z) + ")");
+                    "(" + std::to_string(info.position_x) + ", " + std::to_string(info.position_y) +
+                        ", " + std::to_string(info.position_z) + ")");
         char bounds[160];
         std::snprintf(bounds, sizeof(bounds), "(%.6g, %.6g, %.6g) - (%.6g, %.6g, %.6g)",
                       static_cast<double>(info.bounds[0]), static_cast<double>(info.bounds[1]),
@@ -629,14 +637,14 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
         write_field(out, style, "Layer distance streaming",
                     yes_no(info.layer_distance_streaming_enabled != 0U));
         write_field(out, style, "Hide in tile view", yes_no(info.hide_in_tile_view != 0U));
-        write_field(out, style, "Parent tile package", snapshot.world_tile.parent_tile_package_name);
+        write_field(out, style, "Parent tile package",
+                    snapshot.world_tile.parent_tile_package_name);
         write_field(out, style, "Z order", std::to_string(info.z_order));
         write_field(out, style, "LOD count", std::to_string(info.lod_count));
         for (std::size_t index = 0U; index < snapshot.world_tile.lods.size(); ++index) {
             const lu_world_tile_lod_info& lod = snapshot.world_tile.lods[index].info;
             char lod_text[192];
-            std::snprintf(lod_text, sizeof(lod_text),
-                          "distance=%d reserved=(%.6g, %.6g, %d, %d)",
+            std::snprintf(lod_text, sizeof(lod_text), "distance=%d reserved=(%.6g, %.6g, %d, %d)",
                           lod.relative_streaming_distance, static_cast<double>(lod.reserved0),
                           static_cast<double>(lod.reserved1), lod.reserved2, lod.reserved3);
             write_item(out, style, "[" + std::to_string(index) + "] " + lod_text);
@@ -653,19 +661,18 @@ void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const Termi
         write_field(out, style, "Header length", std::to_string(info.header_length));
         write_field(out, style, "Payloads data length", std::to_string(info.payloads_data_length));
         write_field(out, style, "NumPayloads",
-                    std::to_string(info.num_payloads) + " (parsed=" +
-                        std::to_string(info.entry_count) + ")");
+                    std::to_string(info.num_payloads) +
+                        " (parsed=" + std::to_string(info.entry_count) + ")");
         for (std::size_t index = 0U; index < snapshot.trailer.entries.size(); ++index) {
             const TrailerEntryMetadata& entry = snapshot.trailer.entries[index];
             write_item(out, style,
                        "[" + std::to_string(index) + "] id=" + entry.identifier_hex + " mode=" +
-                           entry.access_mode_name + " (" +
-                           std::to_string(entry.info.access_mode) + ") offset=" +
-                           std::to_string(entry.info.offset_in_file) + " compressed=" +
-                           std::to_string(entry.info.compressed_size) + " raw=" +
-                           std::to_string(entry.info.raw_size) + " flags=" +
-                           format_hex32(entry.info.flags) + " filter=" +
-                           format_hex32(entry.info.filter_flags));
+                           entry.access_mode_name + " (" + std::to_string(entry.info.access_mode) +
+                           ") offset=" + std::to_string(entry.info.offset_in_file) +
+                           " compressed=" + std::to_string(entry.info.compressed_size) +
+                           " raw=" + std::to_string(entry.info.raw_size) +
+                           " flags=" + format_hex32(entry.info.flags) +
+                           " filter=" + format_hex32(entry.info.filter_flags));
         }
     }
 }
@@ -690,8 +697,7 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
                 snapshot.warning_count > 0U ? TextStyle::warning : TextStyle::value);
     write_field(out, style, "Errors", std::to_string(snapshot.error_count),
                 snapshot.error_count > 0U ? TextStyle::error : TextStyle::value);
-    write_field(out, style, "Info diagnostics",
-                std::to_string(snapshot.info_diagnostic_count));
+    write_field(out, style, "Info diagnostics", std::to_string(snapshot.info_diagnostic_count));
     write_field(out, style, "Diagnostics", std::to_string(snapshot.diagnostics.size()));
     for (std::size_t index = 0U; index < snapshot.diagnostics.size(); ++index) {
         const DiagnosticMetadata& diagnostic = snapshot.diagnostics[index];
@@ -704,11 +710,11 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
             line += " offset=" + std::to_string(diagnostic.offset);
         }
         line += ": " + diagnostic.message;
-        const TextStyle role = diagnostic.severity == LU_SEVERITY_ERROR
-                                   ? TextStyle::error
-                                   : (diagnostic.severity == LU_SEVERITY_WARNING
-                                          ? TextStyle::warning
-                                          : TextStyle::value);
+        const TextStyle role =
+            diagnostic.severity == LU_SEVERITY_ERROR
+                ? TextStyle::error
+                : (diagnostic.severity == LU_SEVERITY_WARNING ? TextStyle::warning
+                                                              : TextStyle::value);
         write_item(out, style, line, role);
     }
     std::vector<std::string> unsupported;
@@ -721,8 +727,8 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
         write_field(out, style, "Unsupported features", "none reported");
     } else {
         for (std::size_t index = 0U; index < unsupported.size(); ++index) {
-            write_item(out, style, "[" + std::to_string(index) + "] unsupported: " +
-                                       unsupported[index]);
+            write_item(out, style,
+                       "[" + std::to_string(index) + "] unsupported: " + unsupported[index]);
         }
     }
 }

@@ -47,21 +47,17 @@ constexpr std::size_t kImportCount = 6U;
 constexpr std::size_t kExportCount = 2U;
 
 constexpr std::uint8_t kCoreObjectVersionGuid[16] = {
-    0x3C, 0xC1, 0x5E, 0x37, 0xFB, 0x48, 0xE4, 0x06,
-    0xF0, 0x84, 0x00, 0xB5, 0x7E, 0x71, 0x2A, 0x26,
+    0x3C, 0xC1, 0x5E, 0x37, 0xFB, 0x48, 0xE4, 0x06, 0xF0, 0x84, 0x00, 0xB5, 0x7E, 0x71, 0x2A, 0x26,
 };
 constexpr std::uint8_t kEditorObjectVersionGuid[16] = {
-    0xED, 0x68, 0xB0, 0xE4, 0xE9, 0x42, 0x94, 0xF4,
-    0x0B, 0xDA, 0x31, 0xA2, 0x41, 0xBB, 0x46, 0x2E,
+    0xED, 0x68, 0xB0, 0xE4, 0xE9, 0x42, 0x94, 0xF4, 0x0B, 0xDA, 0x31, 0xA2, 0x41, 0xBB, 0x46, 0x2E,
 };
 constexpr std::uint8_t kFortniteMainBranchGuid[16] = {
-    0x86, 0x18, 0x1D, 0x60, 0x84, 0x4F, 0x64, 0xAC,
-    0xDE, 0xD3, 0x16, 0xAA, 0xD6, 0xC7, 0xEA, 0x0D,
+    0x86, 0x18, 0x1D, 0x60, 0x84, 0x4F, 0x64, 0xAC, 0xDE, 0xD3, 0x16, 0xAA, 0xD6, 0xC7, 0xEA, 0x0D,
 };
 
 constexpr std::uint8_t kPersistentGuidBytes[16] = {
-    0xDD, 0xCC, 0xBB, 0xAA, 0x44, 0x33, 0x22, 0x11,
-    0x88, 0x77, 0x66, 0x55, 0xCC, 0xBB, 0xAA, 0x99,
+    0xDD, 0xCC, 0xBB, 0xAA, 0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55, 0xCC, 0xBB, 0xAA, 0x99,
 };
 
 constexpr std::uint32_t kTrailerHeaderTagLow = 0x80A5F697U;
@@ -105,8 +101,7 @@ void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
     out.insert(out.end(), count, 0U);
 }
 
-void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data,
-                  std::size_t count) {
+void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data, std::size_t count) {
     out.insert(out.end(), data, data + count);
 }
 
@@ -129,8 +124,7 @@ void append_utf8_string(std::vector<std::uint8_t>& out, std::string_view text) {
     }
 }
 
-void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index,
-                     std::int32_t number = 0) {
+void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index, std::int32_t number = 0) {
     append_i32(out, index);
     append_i32(out, number);
 }
@@ -141,9 +135,8 @@ void append_name_entry(std::vector<std::uint8_t>& out, std::string_view text) {
     append_u16(out, 0U);
 }
 
-void append_engine_version(std::vector<std::uint8_t>& out, std::uint16_t major,
-                           std::uint16_t minor, std::uint16_t patch,
-                           std::uint32_t changelist, std::string_view branch) {
+void append_engine_version(std::vector<std::uint8_t>& out, std::uint16_t major, std::uint16_t minor,
+                           std::uint16_t patch, std::uint32_t changelist, std::string_view branch) {
     append_u16(out, major);
     append_u16(out, minor);
     append_u16(out, patch);
@@ -163,9 +156,8 @@ void append_import(std::vector<std::uint8_t>& out, std::int32_t class_package,
 }
 
 void append_export(std::vector<std::uint8_t>& out, std::int32_t class_index,
-                   std::int32_t super_index, std::int32_t outer_index,
-                   std::int32_t object_name, std::uint64_t serial_size,
-                   std::uint64_t serial_offset, std::uint32_t is_asset,
+                   std::int32_t super_index, std::int32_t outer_index, std::int32_t object_name,
+                   std::uint64_t serial_size, std::uint64_t serial_offset, std::uint32_t is_asset,
                    std::uint64_t script_end) {
     append_i32(out, class_index);
     append_i32(out, super_index);
@@ -194,30 +186,12 @@ void append_export(std::vector<std::uint8_t>& out, std::int32_t class_index,
 
 std::vector<std::uint8_t> build_names() {
     const std::array<std::string_view, kNameCount> names = {
-        "None",
-        "/Script/CoreUObject",
-        "Class",
-        "Object",
-        "Package",
-        "/Game/Test",
-        "TestAsset",
-        "TestAsset_C",
-        "/Script/Engine",
-        "Blueprint",
-        "Actor",
-        "BlueprintGeneratedClass",
-        "ParentClass",
-        "GeneratedClass",
-        "TagA",
-        "TagB",
-        "DepPkg",
-        "SearchableName",
-        "RootKey",
-        "MetaTagKey",
-        "LayerA",
-        "ParentTile",
-        "ClassProperty",
-        "ObjectProperty",
+        "None",           "/Script/CoreUObject", "Class",         "Object",
+        "Package",        "/Game/Test",          "TestAsset",     "TestAsset_C",
+        "/Script/Engine", "Blueprint",           "Actor",         "BlueprintGeneratedClass",
+        "ParentClass",    "GeneratedClass",      "TagA",          "TagB",
+        "DepPkg",         "SearchableName",      "RootKey",       "MetaTagKey",
+        "LayerA",         "ParentTile",          "ClassProperty", "ObjectProperty",
     };
     std::vector<std::uint8_t> out;
     for (std::string_view name : names) {
@@ -300,8 +274,7 @@ std::vector<std::uint8_t> build_imports() {
     append_import(out, kNameCorePackage, kNamePackage, 0, kNameEnginePackage, kNameNone);
     append_import(out, kNameCorePackage, kNameClass, -3, kNameBlueprint, kNameNone);
     append_import(out, kNameCorePackage, kNameClass, -3, kNameActor, kNameNone);
-    append_import(out, kNameCorePackage, kNameClass, -3, kNameBlueprintGeneratedClass,
-                  kNameNone);
+    append_import(out, kNameCorePackage, kNameClass, -3, kNameBlueprintGeneratedClass, kNameNone);
     return out;
 }
 
@@ -312,18 +285,18 @@ std::vector<std::uint8_t> build_export0_payload() {
     append_u8(out, 0U); // Root class-control mask
     append_name_ref(out, kNameParentClass);
     append_name_ref(out, kNameClassProperty);
-    append_i32(out, 0); // inner count
-    append_i32(out, 4); // tag Size
-    append_u8(out, 0U); // tag flags
+    append_i32(out, 0);  // inner count
+    append_i32(out, 4);  // tag Size
+    append_u8(out, 0U);  // tag flags
     append_i32(out, -5); // /Script/Engine.Actor import
     append_name_ref(out, kNameGeneratedClass);
     append_name_ref(out, kNameObjectProperty);
     append_i32(out, 0);
     append_i32(out, 4);
     append_u8(out, 0U);
-    append_i32(out, 2); // local export 1
+    append_i32(out, 2);              // local export 1
     append_name_ref(out, kNameNone); // terminator
-    append_zeros(out, 4U);          // lazy marker bHasGuid = 0
+    append_zeros(out, 4U);           // lazy marker bHasGuid = 0
     return out;
 }
 
@@ -535,10 +508,10 @@ std::vector<std::uint8_t> build_summary(const SummaryFields& fields) {
     append_i32(out, static_cast<std::int32_t>(kNameCount));
     append_engine_version(out, 5, 9, 0, 381232U, "+++UE5+Release-5.9");
     append_engine_version(out, 5, 8, 1, 360000U, "+++UE5+Release-5.8");
-    append_u32(out, 0U); // CompressionFlags
-    append_i32(out, 0);  // CompressedChunks
+    append_u32(out, 0U);          // CompressionFlags
+    append_i32(out, 0);           // CompressedChunks
     append_u32(out, 0x12345678U); // PackageSource
-    append_i32(out, 0);  // AdditionalPackagesToCook
+    append_i32(out, 0);           // AdditionalPackagesToCook
     append_i32(out, fields.registry_offset);
     append_u64(out, fields.bulk_start);
     append_i32(out, fields.world_tile_offset);
@@ -606,8 +579,8 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     fields.ith_offset = static_cast<std::int32_t>(cursor);
     cursor += ith.size();
     fields.registry_offset = static_cast<std::int32_t>(cursor);
-    const std::vector<std::uint8_t> registry_main = build_registry_main(
-        static_cast<std::int64_t>(cursor + build_registry_main(0).size()));
+    const std::vector<std::uint8_t> registry_main =
+        build_registry_main(static_cast<std::int64_t>(cursor + build_registry_main(0).size()));
     cursor += registry_main.size();
     cursor += registry_dep.size();
     fields.world_tile_offset = static_cast<std::int32_t>(cursor);

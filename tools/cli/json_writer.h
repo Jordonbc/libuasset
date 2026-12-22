@@ -15,7 +15,7 @@ namespace cli {
  * Streaming JSON writer with deterministic indentation and escaping.
  */
 class JsonWriter {
-public:
+  public:
     /**
      * Creates a writer emitting a root JSON object.
      *
@@ -142,9 +142,11 @@ public:
     }
 
     /** Writes the trailing newline after the root object. */
-    void finish() { out_ << "\n"; }
+    void finish() {
+        out_ << "\n";
+    }
 
-private:
+  private:
     struct Scope {
         bool object = true;
         bool first = true;

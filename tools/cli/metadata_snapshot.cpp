@@ -34,8 +34,8 @@ bool resolve_name_required(lu_package* package, lu_name_ref name, std::string& o
     return true;
 }
 
-void resolve_reference_optional(lu_package* package, std::int32_t package_index,
-                                std::string& out, std::uint8_t& state) {
+void resolve_reference_optional(lu_package* package, std::int32_t package_index, std::string& out,
+                                std::uint8_t& state) {
     out.clear();
     if (package_index == 0) {
         state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
@@ -73,9 +73,8 @@ bool collect_engine_version(lu_package* package, lu_engine_version_kind kind,
     return true;
 }
 
-bool collect_export(lu_package* package, std::uint32_t export_index,
-                    const lu_export_info& info, bool include_dependencies,
-                    ExportMetadata& out, lu_error& error) {
+bool collect_export(lu_package* package, std::uint32_t export_index, const lu_export_info& info,
+                    bool include_dependencies, ExportMetadata& out, lu_error& error) {
     out.index = export_index;
     out.object_flags = info.object_flags;
     out.package_flags = info.package_flags;
@@ -92,16 +91,15 @@ bool collect_export(lu_package* package, std::uint32_t export_index,
     out.not_for_client = info.not_for_client != 0U;
     out.not_for_server = info.not_for_server != 0U;
     out.is_inherited_instance = info.is_inherited_instance != 0U;
-    out.not_always_loaded_for_editor_game =
-        info.not_always_loaded_for_editor_game != 0U;
+    out.not_always_loaded_for_editor_game = info.not_always_loaded_for_editor_game != 0U;
     out.has_script_offsets = info.has_script_offsets != 0U;
 
     if (!resolve_name_required(package, info.object_name, out.object_name, error)) {
         return false;
     }
     std::uint8_t object_path_state = LU_METADATA_ABSENT;
-    resolve_reference_optional(package, static_cast<std::int32_t>(export_index + 1U), out.object_path,
-                               object_path_state);
+    resolve_reference_optional(package, static_cast<std::int32_t>(export_index + 1U),
+                               out.object_path, object_path_state);
     if (object_path_state != static_cast<std::uint8_t>(LU_METADATA_PRESENT)) {
         out.object_path = out.object_name;
     }
@@ -109,8 +107,7 @@ bool collect_export(lu_package* package, std::uint32_t export_index,
     if (info.class_index == 0) {
         out.class_path_state = static_cast<std::uint8_t>(LU_METADATA_UNKNOWN);
     } else {
-        resolve_reference_optional(package, info.class_index, out.class_path,
-                                   out.class_path_state);
+        resolve_reference_optional(package, info.class_index, out.class_path, out.class_path_state);
         lu_name_ref class_object_name{};
         bool have_class_name = false;
         if (info.class_index > 0) {
@@ -126,8 +123,7 @@ bool collect_export(lu_package* package, std::uint32_t export_index,
             lu_import_info class_import{};
             lu_error local;
             lu_error_clear(&local);
-            if (lu_package_get_import(package,
-                                      static_cast<std::uint32_t>(-info.class_index - 1),
+            if (lu_package_get_import(package, static_cast<std::uint32_t>(-info.class_index - 1),
                                       &class_import, &local) == LU_OK) {
                 class_object_name = class_import.object_name;
                 have_class_name = true;
@@ -406,8 +402,8 @@ bool collect_searchable_names(lu_package* package, PackageSnapshot& out, lu_erro
             lu_string name{};
             lu_error name_error;
             lu_error_clear(&name_error);
-            if (lu_package_get_searchable_name(package, entry_index, name_index, &name, &name_error) !=
-                LU_OK) {
+            if (lu_package_get_searchable_name(package, entry_index, name_index, &name,
+                                               &name_error) != LU_OK) {
                 error = name_error;
                 return false;
             }
@@ -447,7 +443,8 @@ bool collect_world_tile(lu_package* package, PackageSnapshot& out, lu_error& err
     lu_string parent_tile{};
     lu_error local;
     lu_error_clear(&local);
-    if (lu_package_get_world_tile_info(package, &info, &layer_name, &parent_tile, &local) != LU_OK) {
+    if (lu_package_get_world_tile_info(package, &info, &layer_name, &parent_tile, &local) !=
+        LU_OK) {
         error = local;
         return false;
     }
@@ -724,7 +721,8 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
     out.info_diagnostic_count = out.details.diagnostic_info_count;
 
     if (!collect_engine_version(package, LU_ENGINE_VERSION_SAVED, out.saved_engine, error) ||
-        !collect_engine_version(package, LU_ENGINE_VERSION_COMPATIBLE, out.compatible_engine, error)) {
+        !collect_engine_version(package, LU_ENGINE_VERSION_COMPATIBLE, out.compatible_engine,
+                                error)) {
         return false;
     }
     out.has_legacy_engine_changelist = out.details.has_legacy_engine_changelist != 0U;
@@ -760,18 +758,15 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
     }
 
     if (full) {
-        if (!collect_string_details(package, out, error) ||
-            !collect_guids(package, out, error) ||
+        if (!collect_string_details(package, out, error) || !collect_guids(package, out, error) ||
             !collect_details_extra(package, out, error) ||
             !collect_names(package, out.names, error) ||
             !collect_imports(package, out.imports, error) ||
             !collect_soft_references(package, out, error) ||
             !collect_metadata_entries(package, out, error) ||
             !collect_searchable_names(package, out, error) ||
-            !collect_thumbnails(package, out, error) ||
-            !collect_world_tile(package, out, error) ||
-            !collect_trailer(package, out, error) ||
-            !collect_extra_sections(package, out, error) ||
+            !collect_thumbnails(package, out, error) || !collect_world_tile(package, out, error) ||
+            !collect_trailer(package, out, error) || !collect_extra_sections(package, out, error) ||
             !collect_diagnostics(package, out, error)) {
             return false;
         }

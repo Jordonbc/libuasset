@@ -227,6 +227,14 @@ void write_json_structure(JsonWriter& writer, const PackageSnapshot& snapshot) {
     writer.unsigned_number(snapshot.details.summary_end_offset);
     writer.key("end_tag_offset");
     writer.unsigned_number(snapshot.details.end_tag_offset);
+    writer.key("cell_export_count");
+    writer.signed_number(snapshot.details.cell_export_count);
+    writer.key("cell_import_count");
+    writer.signed_number(snapshot.details.cell_import_count);
+    writer.key("cell_export_offset");
+    writer.unsigned_number(snapshot.details.cell_export_offset);
+    writer.key("cell_import_offset");
+    writer.unsigned_number(snapshot.details.cell_import_offset);
     writer.key("name_count");
     writer.unsigned_number(snapshot.info.name_count);
     writer.key("import_count");

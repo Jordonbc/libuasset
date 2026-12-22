@@ -114,96 +114,177 @@ typedef enum lu_asset_registry_bitset {
 } lu_asset_registry_bitset;
 
 /* Package metadata section queries. */
+/**
+ * Returns the number of package metadata object entries.
+ */
 LU_API uint32_t lu_package_metadata_object_count(lu_package* package);
+/**
+ * Copies an object metadata key path and tag count.
+ */
 LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
-                                                lu_string* out_object_path,
-                                                uint32_t* out_tag_count, lu_error* error);
+                                                lu_string* out_object_path, uint32_t* out_tag_count,
+                                                lu_error* error);
+/**
+ * Copies one key/value tag for a package metadata object.
+ */
 LU_API lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_t object_index,
                                                     uint32_t tag_index, lu_string* out_key,
                                                     lu_string* out_value, lu_error* error);
+/**
+ * Returns the number of package metadata root entries.
+ */
 LU_API uint32_t lu_package_metadata_root_count(lu_package* package);
+/**
+ * Copies a package metadata root key/value entry.
+ */
 LU_API lu_status lu_package_get_metadata_root(lu_package* package, uint32_t index,
                                               lu_string* out_key, lu_string* out_value,
                                               lu_error* error);
 
 /* Searchable names queries. */
+/**
+ * Returns the number of searchable-name map entries.
+ */
 LU_API uint32_t lu_package_searchable_name_entry_count(lu_package* package);
+/**
+ * Copies a searchable-name map package index and contained name count.
+ */
 LU_API lu_status lu_package_get_searchable_name_entry(lu_package* package, uint32_t entry_index,
                                                       int32_t* out_package_index,
                                                       uint32_t* out_name_count, lu_error* error);
+/**
+ * Copies one searchable name from a map entry.
+ */
 LU_API lu_status lu_package_get_searchable_name(lu_package* package, uint32_t entry_index,
                                                 uint32_t name_index, lu_string* out_name,
                                                 lu_error* error);
 
 /* Gatherable text queries. */
+/**
+ * Returns the number of gatherable text entries.
+ */
 LU_API uint32_t lu_package_gatherable_text_count(lu_package* package);
+/**
+ * Copies a gatherable text entry namespace, source string and metadata counts.
+ */
 LU_API lu_status lu_package_get_gatherable_text_entry(lu_package* package, uint32_t index,
                                                       lu_gatherable_text_info* out_info,
                                                       lu_string* out_namespace,
                                                       lu_string* out_source_string,
                                                       lu_error* error);
-LU_API lu_status lu_package_get_gatherable_text_context(
-    lu_package* package, uint32_t entry_index, uint32_t context_index,
-    lu_gatherable_text_context_info* out_info, lu_string* out_key_name,
-    lu_string* out_site_description, lu_string* out_dev_notes, lu_error* error);
+/**
+ * Copies a gatherable text site context and its metadata counts/flags.
+ */
+LU_API lu_status lu_package_get_gatherable_text_context(lu_package* package, uint32_t entry_index,
+                                                        uint32_t context_index,
+                                                        lu_gatherable_text_context_info* out_info,
+                                                        lu_string* out_key_name,
+                                                        lu_string* out_site_description,
+                                                        lu_string* out_dev_notes, lu_error* error);
 
 /* Thumbnail queries. */
+/**
+ * Returns the number of thumbnail table entries.
+ */
 LU_API uint32_t lu_package_thumbnail_count(lu_package* package);
+/**
+ * Copies thumbnail dimensions, encoding, offsets, object class and path.
+ */
 LU_API lu_status lu_package_get_thumbnail(lu_package* package, uint32_t index,
                                           lu_thumbnail_info* out_info,
                                           lu_string* out_object_class_name,
                                           lu_string* out_object_path, lu_error* error);
 
 /* World tile info queries. */
-LU_API lu_status lu_package_get_world_tile_info(lu_package* package,
-                                                lu_world_tile_info* out_info,
+/**
+ * Copies world tile info presence, bounds, layer metadata and parent tile name.
+ */
+LU_API lu_status lu_package_get_world_tile_info(lu_package* package, lu_world_tile_info* out_info,
                                                 lu_string* out_layer_name,
                                                 lu_string* out_parent_tile_package_name,
                                                 lu_error* error);
+/**
+ * Copies one world tile LOD record.
+ */
 LU_API lu_status lu_package_get_world_tile_lod(lu_package* package, uint32_t index,
-                                               lu_world_tile_lod_info* out_info,
-                                               lu_error* error);
+                                               lu_world_tile_lod_info* out_info, lu_error* error);
 
 /* Package trailer queries. */
+/**
+ * Copies package trailer summary metadata.
+ */
 LU_API lu_status lu_package_get_trailer_info(lu_package* package, lu_trailer_info* out_info,
                                              lu_error* error);
+/**
+ * Copies one package trailer lookup entry and its access-mode label.
+ */
 LU_API lu_status lu_package_get_trailer_entry(lu_package* package, uint32_t index,
                                               lu_trailer_entry_info* out_info,
                                               lu_string* out_access_mode_name, lu_error* error);
 
 /* Import type hierarchy and offset table queries. */
+/**
+ * Returns the number of import type hierarchy entries.
+ */
 LU_API uint32_t lu_package_import_type_hierarchy_count(lu_package* package);
+/**
+ * Copies an import type hierarchy package index and supertype count.
+ */
 LU_API lu_status lu_package_get_import_type_hierarchy_entry(lu_package* package, uint32_t index,
                                                             int32_t* out_package_index,
                                                             uint32_t* out_super_type_count,
                                                             lu_error* error);
-LU_API lu_status lu_package_get_import_type_resource(lu_package* package, uint32_t entry_index,
-                                                     uint32_t resource_index,
-                                                     lu_string* out_type_name,
-                                                     lu_string* out_package_name,
-                                                     lu_string* out_class_name,
-                                                     lu_string* out_class_package_name,
-                                                     lu_error* error);
+/**
+ * Copies one supertype type-resource name set.
+ */
+LU_API lu_status lu_package_get_import_type_resource(
+    lu_package* package, uint32_t entry_index, uint32_t resource_index, lu_string* out_type_name,
+    lu_string* out_package_name, lu_string* out_class_name, lu_string* out_class_package_name,
+    lu_error* error);
+/**
+ * Returns the number of legacy offset table rows.
+ */
 LU_API uint32_t lu_package_offset_table_row_count(lu_package* package);
+/**
+ * Copies one legacy offset table row.
+ */
 LU_API lu_status lu_package_get_offset_table_row(lu_package* package, uint32_t index,
                                                  lu_offset_table_row_info* out_info,
                                                  lu_error* error);
+/**
+ * Returns the number of nested offset table offsets.
+ */
 LU_API uint32_t lu_package_offset_table_nested_offset_count(lu_package* package);
+/**
+ * Copies one nested offset table offset.
+ */
 LU_API lu_status lu_package_get_offset_table_nested_offset(lu_package* package, uint32_t index,
                                                            uint64_t* out_offset, lu_error* error);
 
 /* Preload dependency queries. */
+/**
+ * Returns the number of loaded preload dependency indices.
+ */
 LU_API uint32_t lu_package_preload_dependency_count(lu_package* package);
+/**
+ * Copies one preload dependency package index.
+ */
 LU_API lu_status lu_package_get_preload_dependency(lu_package* package, uint32_t index,
                                                    int32_t* out_package_index, lu_error* error);
 
 /* Derived export metadata queries. */
+/**
+ * Extracts derived ParentClass/GeneratedClass metadata from an export stream.
+ */
 LU_API lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_index,
                                                 lu_export_metadata* out_metadata,
                                                 lu_string* out_parent_class,
                                                 lu_string* out_generated_class, lu_error* error);
 
 /* Diagnostic detail queries. */
+/**
+ * Copies a diagnostic's severity, category, section, offset and message.
+ */
 LU_API lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
                                                   lu_diagnostic_info* out_info,
                                                   lu_string* out_category, lu_string* out_section,
@@ -217,8 +298,8 @@ LU_API lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t 
  * @param kind Bitset selector.
  * @return Word count, or 0 for invalid arguments.
  */
-LU_API uint32_t lu_package_asset_registry_bitset_word_count(
-    lu_package* package, lu_asset_registry_bitset kind);
+LU_API uint32_t lu_package_asset_registry_bitset_word_count(lu_package* package,
+                                                            lu_asset_registry_bitset kind);
 /**
  * Copies one 32-bit storage word from an asset registry bitset.
  *
@@ -231,8 +312,7 @@ LU_API uint32_t lu_package_asset_registry_bitset_word_count(
  */
 LU_API lu_status lu_package_get_asset_registry_bitset_word(lu_package* package,
                                                            lu_asset_registry_bitset kind,
-                                                           uint32_t word_index,
-                                                           uint32_t* out_word,
+                                                           uint32_t word_index, uint32_t* out_word,
                                                            lu_error* error);
 
 /* Gatherable text localization metadata queries. */
@@ -256,10 +336,9 @@ LU_API lu_status lu_package_get_asset_registry_bitset_word(lu_package* package,
  * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
  */
 LU_API lu_status lu_package_get_gatherable_text_metadata(
-    lu_package* package, uint32_t text_index, uint32_t context_index,
-    lu_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
-    lu_loc_metadata_value_info* out_info, lu_string* out_key, lu_string* out_string,
-    lu_error* error);
+    lu_package* package, uint32_t text_index, uint32_t context_index, lu_loc_metadata_slot slot,
+    const uint32_t* path, uint32_t path_length, lu_loc_metadata_value_info* out_info,
+    lu_string* out_key, lu_string* out_string, lu_error* error);
 
 #ifdef __cplusplus
 }

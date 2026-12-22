@@ -24,8 +24,7 @@ std::string take_string(lu_string& value) {
 
 bool fetch_loc_metadata_node(lu_package* package, std::uint32_t text_index,
                              std::uint32_t context_index, lu_loc_metadata_slot slot,
-                             const std::vector<std::uint32_t>& path,
-                             LocMetadataValueMetadata& out,
+                             const std::vector<std::uint32_t>& path, LocMetadataValueMetadata& out,
                              lu_loc_metadata_value_info& out_info, std::string& out_key,
                              lu_error& error) {
     lu_loc_metadata_value_info info{};
@@ -66,8 +65,8 @@ bool collect_loc_metadata_children(lu_package* package, std::uint32_t text_index
             std::string child_key;
             if (!fetch_loc_metadata_node(package, text_index, context_index, slot, path, child,
                                          child_info, child_key, error) ||
-                !collect_loc_metadata_children(package, text_index, context_index, slot,
-                                               child_info, path, child, error)) {
+                !collect_loc_metadata_children(package, text_index, context_index, slot, child_info,
+                                               path, child, error)) {
                 return false;
             }
             target.array_values.push_back(std::move(child));
@@ -84,8 +83,8 @@ bool collect_loc_metadata_children(lu_package* package, std::uint32_t text_index
             lu_loc_metadata_value_info child_info{};
             if (!fetch_loc_metadata_node(package, text_index, context_index, slot, path,
                                          entry.value, child_info, entry.key, error) ||
-                !collect_loc_metadata_children(package, text_index, context_index, slot,
-                                               child_info, path, entry.value, error)) {
+                !collect_loc_metadata_children(package, text_index, context_index, slot, child_info,
+                                               path, entry.value, error)) {
                 return false;
             }
             target.object_entries.push_back(std::move(entry));
@@ -106,8 +105,8 @@ bool collect_loc_metadata_object(lu_package* package, std::uint32_t text_index,
                                  root_key, error)) {
         return false;
     }
-    if (!collect_loc_metadata_children(package, text_index, context_index, slot, info, path,
-                                       root, error)) {
+    if (!collect_loc_metadata_children(package, text_index, context_index, slot, info, path, root,
+                                       error)) {
         return false;
     }
     out = std::move(root);
@@ -145,9 +144,9 @@ bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error
             lu_string dev_notes{};
             lu_error context_error;
             lu_error_clear(&context_error);
-            if (lu_package_get_gatherable_text_context(
-                    package, index, context_index, &context_info, &key_name, &site_description,
-                    &dev_notes, &context_error) != LU_OK) {
+            if (lu_package_get_gatherable_text_context(package, index, context_index, &context_info,
+                                                       &key_name, &site_description, &dev_notes,
+                                                       &context_error) != LU_OK) {
                 error = context_error;
                 return false;
             }
@@ -157,11 +156,11 @@ bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error
             context.site_description = take_string(site_description);
             context.dev_notes = take_string(dev_notes);
             if (!collect_loc_metadata_object(package, index, context_index,
-                                             LU_LOC_METADATA_CONTEXT_INFO,
-                                             context.info_metadata, error) ||
+                                             LU_LOC_METADATA_CONTEXT_INFO, context.info_metadata,
+                                             error) ||
                 !collect_loc_metadata_object(package, index, context_index,
-                                             LU_LOC_METADATA_CONTEXT_KEY,
-                                             context.key_metadata, error)) {
+                                             LU_LOC_METADATA_CONTEXT_KEY, context.key_metadata,
+                                             error)) {
                 return false;
             }
             entry.contexts.push_back(std::move(context));
@@ -171,8 +170,7 @@ bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error
     return true;
 }
 
-bool collect_import_type_hierarchies(lu_package* package, PackageSnapshot& out,
-                                     lu_error& error) {
+bool collect_import_type_hierarchies(lu_package* package, PackageSnapshot& out, lu_error& error) {
     const std::uint32_t count = lu_package_import_type_hierarchy_count(package);
     out.import_type_hierarchies.reserve(count);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -180,8 +178,8 @@ bool collect_import_type_hierarchies(lu_package* package, PackageSnapshot& out,
         std::uint32_t super_count = 0U;
         lu_error local;
         lu_error_clear(&local);
-        if (lu_package_get_import_type_hierarchy_entry(package, index, &package_index,
-                                                       &super_count, &local) != LU_OK) {
+        if (lu_package_get_import_type_hierarchy_entry(package, index, &package_index, &super_count,
+                                                       &local) != LU_OK) {
             error = local;
             return false;
         }
@@ -204,9 +202,9 @@ bool collect_import_type_hierarchies(lu_package* package, PackageSnapshot& out,
             lu_string class_package_name{};
             lu_error resource_error;
             lu_error_clear(&resource_error);
-            if (lu_package_get_import_type_resource(
-                    package, index, resource_index, &type_name, &package_name, &class_name,
-                    &class_package_name, &resource_error) != LU_OK) {
+            if (lu_package_get_import_type_resource(package, index, resource_index, &type_name,
+                                                    &package_name, &class_name, &class_package_name,
+                                                    &resource_error) != LU_OK) {
                 error = resource_error;
                 return false;
             }
@@ -238,15 +236,13 @@ bool collect_offset_table(lu_package* package, PackageSnapshot& out, lu_error& e
         row.fourcc.assign(reinterpret_cast<const char*>(info.fourcc), 4U);
         out.offset_table_rows.push_back(std::move(row));
     }
-    const std::uint32_t nested_count =
-        lu_package_offset_table_nested_offset_count(package);
+    const std::uint32_t nested_count = lu_package_offset_table_nested_offset_count(package);
     out.offset_table_nested_offsets.reserve(nested_count);
     for (std::uint32_t index = 0U; index < nested_count; ++index) {
         std::uint64_t offset = 0U;
         lu_error local;
         lu_error_clear(&local);
-        if (lu_package_get_offset_table_nested_offset(package, index, &offset, &local) !=
-            LU_OK) {
+        if (lu_package_get_offset_table_nested_offset(package, index, &offset, &local) != LU_OK) {
             error = local;
             return false;
         }
@@ -288,8 +284,7 @@ bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error&
 bool collect_registry_bitsets(lu_package* package, PackageSnapshot& out, lu_error& error) {
     const BitsetTarget targets[2] = {
         {LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, &out.import_used_in_game_words},
-        {LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME,
-         &out.soft_package_used_in_game_words},
+        {LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, &out.soft_package_used_in_game_words},
     };
     for (const BitsetTarget& target : targets) {
         const std::uint32_t count =

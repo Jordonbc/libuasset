@@ -39,13 +39,21 @@ All agents must obey these principles.
   package creation with table additions; SavedHash/BLAKE3 verification and
   recomputation; structural preservation/byte-identical round-trips; rejection
   of cooked/filtered, unversioned, split-segment, container and text inputs.
+- Public metadata inspection is exposed through the C ABI
+  (`include/libuasset/libuasset_metadata.h` and
+  `libuasset_metadata_sections.h`) and the CLI (`info`/direct path default
+  dashboard, `--verbose` comprehensive text, `--json` complete structured
+  metadata). Metadata inspection is read-only; presentation stays in the CLI
+  and all parsing/validation stays in the library.
 - Internal tagged-property stream parsing/value replacement exists under
   `src/properties.{h,cpp}` and is unit-tested, but semantic property decoding
   and arbitrary asset/object serialization are not implemented or exposed in
   the C ABI/CLI. Loaded packages cannot add/remove/reindex names, imports or
   exports; opaque export relocation is refused by default. Do not overclaim
-  compatibility with real Unreal assets: all tests use synthetic fixtures and
-  the format specs are static-analysis-only.
+  compatibility with real Unreal assets: repository tests use synthetic
+  fixtures and the format specs are static-analysis-only, though development
+  validation against real editor-authored template packages is recorded in
+  README implementation notes.
 - Read-only reference specifications are in `UnrealPackageFormat/`; never modify
   that directory. Asset functionality must follow the documented rejection
   boundaries and known limitations in specifications 22, 28, 30 and 31.
@@ -133,6 +141,8 @@ All agents must obey these principles.
 ## Verified commands
 - Configure and build (Ninja, Debug, tests enabled): `just build` or
   `cmake --preset default && cmake --build --preset default`.
+- Configure and build (Ninja, Release, tests enabled): `just build -r` or
+  `cmake --preset release && cmake --build --preset release`.
 - Format C++ sources/headers: `just format` (uses `clang-format` and
   `.clang-format`).
 - Normal tests (fast, deterministic, excludes `extended`): `just test` or

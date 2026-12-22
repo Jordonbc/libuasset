@@ -67,6 +67,8 @@ typedef struct lu_package_details {
     uint32_t additional_package_count;
     /** Number of summary chunk IDs. */
     uint32_t chunk_id_count;
+    /** Legacy single chunk id when serialized before the chunk-id array. */
+    int32_t legacy_chunk_id;
     /** Total per-export dependency entries in the depends map. */
     uint32_t depends_entry_count;
     /** Number of generation records. */
@@ -137,6 +139,10 @@ typedef struct lu_package_details {
     uint64_t offset_table_overflow_offset;
     /** Offset table end offset in the package buffer. */
     uint64_t offset_table_end_offset;
+    /** Cell export table offset recorded in the summary (always zero when accepted). */
+    uint64_t cell_export_offset;
+    /** Cell import table offset recorded in the summary (always zero when accepted). */
+    uint64_t cell_import_offset;
     /** Trailer payload data length. */
     uint64_t trailer_payloads_data_length;
     /** Total serialized trailer length. */
@@ -153,6 +159,10 @@ typedef struct lu_package_details {
     int32_t preload_dependency_count;
     /** Number of loaded preload dependency indices. */
     uint32_t preload_dependency_loaded_count;
+    /** Cell export table entry count recorded in the summary (zero when accepted). */
+    int32_t cell_export_count;
+    /** Cell import table entry count recorded in the summary (zero when accepted). */
+    int32_t cell_import_count;
     /** Number of leading names referenced from export data. */
     int32_t names_referenced_from_export_data_count;
     /** Nonzero when the package uses byte-swapped encoding. */
@@ -185,6 +195,8 @@ typedef struct lu_package_details {
     uint8_t has_legacy_engine_changelist;
     /** Nonzero when NumTextureAllocations was serialized. */
     uint8_t has_num_texture_allocations;
+    /** Nonzero when a legacy single chunk id was serialized. */
+    uint8_t has_legacy_chunk_id;
     /** Nonzero when the embedded asset registry section is present. */
     uint8_t has_asset_registry;
     /** Nonzero when asset registry dependency data is present. */
@@ -462,49 +474,115 @@ typedef struct lu_diagnostic_info {
 } lu_diagnostic_info;
 
 /* Extended summary and section queries. */
+/**
+ * Populates extended summary details for a package.
+ *
+ * @param package Non-NULL package handle.
+ * @param out_details Non-NULL destination structure.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
 LU_API lu_status lu_package_get_details(lu_package* package, lu_package_details* out_details,
                                         lu_error* error);
+/**
+ * Returns the number of named section ranges, or 0 for a NULL package.
+ */
 LU_API uint32_t lu_package_section_count(lu_package* package);
+/**
+ * Copies a named section range and presence flag.
+ *
+ * @param package Non-NULL package handle.
+ * @param index Section index.
+ * @param out_name Non-NULL output name released with lu_string_release.
+ * @param out_info Non-NULL output range metadata.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
 LU_API lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string* out_name,
                                         lu_section_info* out_info, lu_error* error);
+/**
+ * Copies the package name string from the summary.
+ */
 LU_API lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name,
                                              lu_error* error);
+/**
+ * Copies the package localization ID string from the summary.
+ */
 LU_API lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id,
                                                 lu_error* error);
+/**
+ * Decodes a raw package flag mask into a comma-separated name list.
+ */
 LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
                                            lu_string* out_names, lu_error* error);
-LU_API lu_status lu_package_get_engine_version(lu_package* package,
-                                               lu_engine_version_kind kind,
+/**
+ * Queries the saved-by or compatible engine version and branch string.
+ */
+LU_API lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
                                                lu_engine_version_info* out_info,
                                                lu_string* out_branch, lu_error* error);
-LU_API lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind,
-                                     lu_guid_info* out_info, lu_string* out_formatted,
-                                     lu_error* error);
+/**
+ * Queries a package GUID field and its formatted representation.
+ */
+LU_API lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_info* out_info,
+                                     lu_string* out_formatted, lu_error* error);
+/**
+ * Returns the number of generation records, or 0 for a NULL package.
+ */
 LU_API uint32_t lu_package_generation_count(lu_package* package);
+/**
+ * Copies one generation export/name count record.
+ */
 LU_API lu_status lu_package_get_generation(lu_package* package, uint32_t index,
                                            lu_generation_info* out_info, lu_error* error);
+/**
+ * Returns the number of custom version entries, or 0 for a NULL package.
+ */
 LU_API uint32_t lu_package_custom_version_count(lu_package* package);
+/**
+ * Copies a custom version entry including its GUID key, value and names.
+ */
 LU_API lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
-                                               lu_custom_version_info* out_info,
-                                               lu_string* out_key, lu_string* out_friendly_name,
+                                               lu_custom_version_info* out_info, lu_string* out_key,
+                                               lu_string* out_friendly_name,
                                                lu_string* out_registered_name, lu_error* error);
-LU_API lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index,
-                                         int32_t* out_chunk_id, lu_error* error);
+/**
+ * Copies a summary chunk ID entry.
+ */
+LU_API lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* out_chunk_id,
+                                         lu_error* error);
+/**
+ * Copies an additional-package-to-cook string.
+ */
 LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
                                                    lu_string* out_name, lu_error* error);
 
 /* Asset registry queries. */
+/**
+ * Returns the number of asset registry objects, or 0 for a NULL package.
+ */
 LU_API uint32_t lu_package_asset_registry_object_count(lu_package* package);
+/**
+ * Copies an asset registry object path, class name and tag count.
+ */
 LU_API lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t index,
                                                       lu_string* out_object_path,
                                                       lu_string* out_class_name,
                                                       uint32_t* out_tag_count, lu_error* error);
+/**
+ * Copies one key/value tag for an asset registry object.
+ */
 LU_API lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object_index,
                                                    uint32_t tag_index, lu_string* out_key,
                                                    lu_string* out_value, lu_error* error);
+/**
+ * Returns the number of extra package dependency records.
+ */
 LU_API uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package);
-LU_API lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package,
-                                                                uint32_t index,
+/**
+ * Copies an extra package dependency name reference and flags mask.
+ */
+LU_API lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package, uint32_t index,
                                                                 lu_name_ref* out_name,
                                                                 uint32_t* out_flags,
                                                                 lu_error* error);

@@ -8,9 +8,10 @@ packages, exposes raw export payload access and selected package mutations, and
 recognizes and rejects unsupported inputs (cooked/filtered packages, split
 segments, containers, text packages and unversioned package or property
 streams). The implementation is derived from the read-only, static-analysis
-specifications in `UnrealPackageFormat/Specifications/`. It has not been
-validated against real Unreal Engine assets; see "Verification and
-limitations" below.
+specifications in `UnrealPackageFormat/Specifications/`. During development it
+was also exercised read-only against a corpus of editor-authored Unreal Engine
+template packages; repository tests remain self-contained synthetic fixtures
+and do not require external assets. See "Verification and limitations" below.
 
 ## Supported inputs and rejection boundary
 
@@ -25,8 +26,9 @@ Legacy `-9`, UE4 `522`, UE5 `1018`, Licensee `0`).
 Rejected inputs are classified before any modification:
 
 - Cooked/filtered packages: `PKG_Cooked`, `PKG_FilterEditorOnly`,
-  `PKG_LoadUncooked`, `PKG_CookGenerated`, or a non-negative
-  `DataResourceOffset` -> `unsupported-cooked`.
+  `PKG_LoadUncooked`, `PKG_CookGenerated`, or a positive `DataResourceOffset`
+  -> `unsupported-cooked`. Both `-1` and `0` are treated as an absent
+  data-resource table and preserved when rewriting source-loaded packages.
 - Unversioned property serialization (`PKG_UnversionedProperties`) or all three
   stored global versions zero (unversioned-native) -> `unsupported-unversioned`.
 - Split cooked segments `.uexp`, `.ubulk`, `.uptnl`, `.m.ubulk`, including a
@@ -41,9 +43,9 @@ Rejected inputs are classified before any modification:
 - Out-of-range global versions, negative/unsupported known custom-version
   values, and newer known custom-version values -> `unsupported-version`.
   Unknown custom-version GUIDs are preserved with a warning.
-- Non-empty Verse cell tables, world tile info on UE4 versions below 522,
-  package trailer version 0, and the pre-192 soft-object-path subpath encoding
-  are rejected as `unsupported-operation` rather than guessed.
+- Non-empty Verse cell tables, world tile info on UE4 versions below 522, and
+  package trailer version 0 are rejected as `unsupported-operation` rather
+  than guessed.
 
 Conversion from unsupported formats is out of scope. For corrupt in-scope
 packages, malformed causes are reported separately from unsupported formats.
@@ -70,6 +72,11 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   including dependency bitsets/extra dependencies, world tile info (UE4=522
   layout), import type hierarchies, preload dependencies, optional offset table
   parsing, and package trailers v1/v2 lookup metadata.
+- Indexed package-metadata object keys resolve through the soft-object-path
+  table for UE5 >= 1008 (preserving the table index for rewrites). Pre-FMB-192
+  modern soft-object-path subpaths use compatibility ANSI/UTF-16 decoding with
+  trailing-NUL trimming and preserve the raw subpath wire bytes so legacy
+  rewrites remain byte-identical.
 - Tagged property streams internally (`src/properties.{h,cpp}`): modern and
   legacy property tags, type-name trees, flags, extensions/root class control,
   value regions, skipped/bool cases, unknown-tag preservation and a
@@ -122,7 +129,8 @@ bytecode are not decoded.
 
 `include/libuasset/libuasset.h` is the installed C API (usable from C11 and
 C++), with `LU_API` visibility/export macros and opaque `lu_package` handles.
-It includes:
+It includes `libuasset_metadata.h` and `libuasset_metadata_sections.h`. The API
+includes:
 
 - Version/error helpers, struct-size-tagged options and error records:
   `lu_project_name`, `lu_version_string`, `lu_status_name`, `lu_error_clear`,
@@ -137,6 +145,14 @@ It includes:
   `lu_package_resolve_reference`, depends and soft-reference queries,
   `lu_package_diagnostic_count`/`lu_package_get_diagnostic`,
   `lu_package_validate`.
+- Extended read-only metadata: `lu_package_get_details`, named section ranges,
+  flags decoding, engine versions, GUIDs, generations, custom versions, chunk
+  IDs, additional packages, asset registry objects/tags/extra dependencies and
+  bitset words, package metadata objects/roots, searchable names, gatherable
+  text entries/contexts and path-addressed LocMetadata nodes, thumbnails, world
+  tile info/LODs, import type hierarchies/resources, preload dependencies,
+  offset-table rows/nested offsets, trailer info/entries, derived export
+  `ParentClass`/`GeneratedClass`, and diagnostic details.
 - Mutations: `lu_package_set_export_payload` (with script-offset validation),
   `lu_package_set_package_flags` (cooked/unversioned bits rejected), and
   programmatic table additions `lu_package_add_name`, `lu_package_add_import`,
@@ -156,10 +172,11 @@ and are invalidated by mutation or release. Failure diagnostics map to the
 the public C API:
 
 ```text
+libuasset-cli [options] <package>
 libuasset-cli <command> [options] <arguments>
 
 Commands:
-  info <package>              Show package summary metadata
+  info <package>              Show package metadata (default dashboard)
   names <package>             List name table entries
   imports <package>           List import table entries
   exports <package>           List export table entries
@@ -168,14 +185,25 @@ Commands:
   roundtrip <input> <output>  Reserialize to output and verify reopening
 
 Options:
-  --json, -j                  Machine-readable JSON output where supported
+  --json, -j                  Complete machine-readable JSON output where supported
+  --verbose                   Comprehensive metadata details (info/direct path)
   --verify-hash               Verify stored SavedHash when present
   --require-identical         roundtrip: fail if output bytes differ from input
   -h, --help                  Show help
   -V, --version               Show version
 ```
 
-`info` prints versions, flags, counts, offsets and hash status in text or JSON.
+Supplying a package path directly is equivalent to `info <package>` and emits
+the same output. The default `info`/direct view is a compact read-only dashboard
+designed for about 80x24: on an interactive terminal it uses restrained ANSI
+colour and Unicode box drawing, honours `NO_COLOR`/`TERM=dumb`, adapts to narrow
+`COLUMNS`/terminal widths, and omits exhaustive low-level lists. Redirected
+output falls back to plain ASCII with no decoration. `--verbose` prints
+comprehensive text (all tables, section ranges, metadata objects/tags, registry
+bitsets/tags, gatherable text and LocMetadata trees, hierarchies, offset-table
+rows, preload dependencies, thumbnails, world tile, trailer, and validation
+diagnostics). `--json` emits complete structured metadata with the same
+information in machine-readable form.
 `names`/`imports`/`exports`/`dependencies` emit arrays/objects in JSON mode.
 `validate` prints diagnostics and exits 1 on validation failure (JSON reports
 `status`, `verify_hash`, `diagnostics` and optional `error`). `roundtrip`
@@ -198,11 +226,13 @@ RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg or Conan).
 
 ```sh
 just build                      # cmake --preset default && cmake --build --preset default
+just build -r                   # Release configure/build via the release presets
 just test                       # build, then ctest --preset normal
 just format                     # clang-format include/ src/ tools/ tests/
 ```
 
 Presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON` in `build/`;
+`release` configures Ninja + Release + `BUILD_TESTING=ON` in `build-release/`;
 `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` in
 `build-extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default `ON`),
 `LIBUASSET_ENABLE_SANITIZERS` (default `OFF`), `LIBUASSET_ENABLE_EXTENDED_TESTS`
@@ -275,15 +305,46 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
 
 ## Verification and limitations
 
-- **No real Unreal assets used.** All package tests use synthetic fixtures
-  manually built from the specification's test vectors (F1, F5, F6, F6
-  Modification A/B) and programmatically generated packages. The format
-  specifications themselves are static-analysis-only claims for UE 5.9
-  (repository snapshot `57158df66100894d30bfab1ef1050c8ca62b4707`); they have
-  not been runtime-verified against engine-generated packages. Treat
-  compatibility with real assets as unverified.
+- **Synthetic repository tests; real-asset validation was separate.** All
+  committed package tests use synthetic fixtures manually built from the
+  specification's test vectors (F1, F5, F6, F6 Modification A/B, metadata-rich
+  fixtures) and programmatically generated packages; the repository does not
+  require or reference any external asset corpus. During development the
+  implementation was also exercised read-only against real editor-authored
+  Unreal Engine `.uasset`/`.umap` template packages, which exposed the
+  implementation discrepancies recorded below. The format specifications
+  themselves are static-analysis-only claims for UE 5.9 (repository snapshot
+  `57158df66100894d30bfab1ef1050c8ca62b4707`). Do not overclaim full
+  compatibility with arbitrary real Unreal assets: semantic export/object
+  schemas and proprietary payloads remain opaque.
+- **Implementation/specification notes.**
+  - `DataResourceOffset`: the specifications describe `-1` as absent and
+    rejection of non-negative values. Real UE5 editor packages were observed
+    writing `0` for an absent data-resource table. The library treats both
+    `-1` and `0` as absent and preserves the raw value on source-loaded
+    rewrites (`0` cannot locate a valid table because it is the package summary
+    offset); only positive offsets are rejected as `unsupported-cooked`.
+    Programmatic packages still write `-1`.
+  - Package metadata object keys for UE5 >= 1008 are 4-byte indices into the
+    soft-object-path table when that table is non-empty; the writer preserves
+    indexed form when the table exists and direct form otherwise.
+  - Pre-FMB-192 modern soft-object-path subpaths are decoded with compatibility
+    ANSI/UTF-16 rules and raw wire bytes are preserved for byte-identical
+    legacy rewrites.
 - Synthetic fixtures intentionally leave some evidence missing (for example
   placeholder/zero `SavedHash`, name-hash words, GUIDs and engine versions).
+- **Unsupported or intentionally undecoded metadata.** Export payloads are
+  opaque bytes (object/struct-specific native blocks, Blueprint bytecode,
+  property values beyond the derived `ParentClass`/`GeneratedClass` fields and
+  arbitrary semantic property decoding are not exposed); thumbnail image
+  payloads and trailer payload bytes are preserved as opaque bytes; legacy
+  compressed chunk bodies cannot appear in accepted packages because package
+  compression is rejected; cell tables, cooked data-resource tables, split
+  segments, containers, encrypted/runtime formats, unversioned serialization
+  and text packages are rejected rather than partially decoded; and unknown
+  custom-version GUIDs/names are preserved without semantic interpretation.
+  Thumbnail image decoding, payload decompression, semantic comparison/merge
+  and asset-specific schemas are out of scope.
 - **Known format limitations and open research** (see specifications 30 and
   31): cooked packages, split segments, containers, encrypted/runtime formats,
   unversioned properties/packages and text packages are rejection-only.

@@ -344,7 +344,6 @@ std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>&
     swap_u32_at(out, position);
     return out;
 }
-
 void test_swapped_package() {
     const std::vector<std::uint8_t> little = test_fixtures::build_f1_package();
     const std::vector<std::uint8_t> swapped = convert_f1_to_swapped(little);
@@ -431,7 +430,6 @@ void test_swapped_package() {
         }
     }
 }
-
 void test_legacy_summary_variants() {
     {
         const std::vector<std::uint8_t> bytes = build_legacy_minus4_summary();
@@ -519,7 +517,6 @@ void test_legacy_summary_variants() {
         }
     }
 }
-
 void test_version_and_flag_rejections() {
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
     struct VersionPatch {
@@ -582,7 +579,6 @@ void test_version_and_flag_rejections() {
         CHECK(loaded->set_package_flags(libuasset::package_flags::kContainsMap).has_value());
     }
 }
-
 void test_historical_engine_version_correction() {
     struct CorrectionCase {
         std::int32_t ue4;
@@ -662,7 +658,6 @@ std::vector<std::uint8_t> build_f2_header_skeleton() {
     CHECK(out.size() == kF2HeaderSize);
     return out;
 }
-
 void test_f2_map_header_skeleton() {
     const std::vector<std::uint8_t> f2 = build_f2_header_skeleton();
     CHECK(f2.size() == kF2HeaderSize);
@@ -697,7 +692,6 @@ void test_f2_map_header_skeleton() {
         libuasset::load_package_from_memory(f2, libuasset::OpenOptions{});
     CHECK_FAIL(loaded, libuasset::ErrorCategory::malformed_structure);
 }
-
 void test_path_classification_and_split_segments(const std::filesystem::path& work_dir) {
     CHECK(libuasset::classify_package_path(std::filesystem::path("asset.uasset")).has_value());
     CHECK(libuasset::classify_package_path(std::filesystem::path("asset.umap")).has_value());
@@ -763,7 +757,6 @@ void test_path_classification_and_split_segments(const std::filesystem::path& wo
     CHECK_FAIL(missing_pak, libuasset::ErrorCategory::unsupported_container);
     std::filesystem::remove_all(work_dir, error);
 }
-
 void test_truncated_summaries() {
     libuasset::OpenOptions options;
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();

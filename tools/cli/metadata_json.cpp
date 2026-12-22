@@ -290,6 +290,10 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
         writer.signed_number(chunk_id);
     }
     writer.end_array();
+    writer.key("has_legacy_chunk_id");
+    writer.boolean(snapshot.details.has_legacy_chunk_id != 0U);
+    writer.key("legacy_chunk_id");
+    writer.signed_number(snapshot.details.legacy_chunk_id);
     writer.end_object();
 
     writer.key("version");
@@ -299,7 +303,8 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
     writer.key("raw_legacy_file_version");
     writer.signed_number(snapshot.details.raw_legacy_file_version);
     writer.key("raw_legacy_file_version_hex");
-    writer.string(format_hex32(static_cast<std::uint32_t>(snapshot.details.raw_legacy_file_version)));
+    writer.string(
+        format_hex32(static_cast<std::uint32_t>(snapshot.details.raw_legacy_file_version)));
     writer.key("packed_offset_table_offset");
     if (snapshot.details.has_packed_offset_table != 0U) {
         writer.unsigned_number(snapshot.details.packed_offset_table_offset);

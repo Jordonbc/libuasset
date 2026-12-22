@@ -53,8 +53,7 @@ const std::array<FlagDescriptor, 27>& package_flag_descriptors() {
         {libuasset::package_flags::kIsSaving, "PKG_IsSaving"},
         {libuasset::package_flags::kCompiling, "PKG_Compiling"},
         {libuasset::package_flags::kContainsMap, "PKG_ContainsMap"},
-        {libuasset::package_flags::kRequiresLocalizationGather,
-         "PKG_RequiresLocalizationGather"},
+        {libuasset::package_flags::kRequiresLocalizationGather, "PKG_RequiresLocalizationGather"},
         {libuasset::package_flags::kLoadUncooked, "PKG_LoadUncooked"},
         {libuasset::package_flags::kPlayInEditor, "PKG_PlayInEditor"},
         {libuasset::package_flags::kContainsScript, "PKG_ContainsScript"},
@@ -116,15 +115,11 @@ struct SectionDescriptor {
  */
 std::vector<SectionDescriptor> collect_sections(const libuasset::Package& package) {
     std::vector<SectionDescriptor> sections;
-    sections.push_back(SectionDescriptor{"summary", true, 0U,
-                                         package.summary.summary_end_offset});
-    sections.push_back(SectionDescriptor{"offset table", package.offset_table.present,
-                                         package.offset_table.present
-                                             ? package.offset_table.offset
-                                             : 0U,
-                                         package.offset_table.present
-                                             ? package.offset_table.end_offset
-                                             : 0U});
+    sections.push_back(SectionDescriptor{"summary", true, 0U, package.summary.summary_end_offset});
+    sections.push_back(
+        SectionDescriptor{"offset table", package.offset_table.present,
+                          package.offset_table.present ? package.offset_table.offset : 0U,
+                          package.offset_table.present ? package.offset_table.end_offset : 0U});
     sections.push_back(SectionDescriptor{"name table", package.name_range.present,
                                          package.name_range.offset, package.name_range.end});
     sections.push_back(SectionDescriptor{"soft object paths", package.soft_path_range.present,
@@ -142,8 +137,8 @@ std::vector<SectionDescriptor> collect_sections(const libuasset::Package& packag
                                          package.export_range.offset, package.export_range.end});
     sections.push_back(SectionDescriptor{"depends map", package.depends_range.present,
                                          package.depends_range.offset, package.depends_range.end});
-    sections.push_back(SectionDescriptor{"soft package references",
-                                         package.soft_ref_range.present, package.soft_ref_range.offset,
+    sections.push_back(SectionDescriptor{"soft package references", package.soft_ref_range.present,
+                                         package.soft_ref_range.offset,
                                          package.soft_ref_range.end});
     sections.push_back(SectionDescriptor{"searchable names", package.searchable_range.present,
                                          package.searchable_range.offset,
@@ -156,10 +151,9 @@ std::vector<SectionDescriptor> collect_sections(const libuasset::Package& packag
     sections.push_back(SectionDescriptor{"asset registry", package.registry_main_range.present,
                                          package.registry_main_range.offset,
                                          package.registry_main_range.end});
-    sections.push_back(SectionDescriptor{"asset registry dependencies",
-                                         package.registry_dep_range.present,
-                                         package.registry_dep_range.offset,
-                                         package.registry_dep_range.end});
+    sections.push_back(
+        SectionDescriptor{"asset registry dependencies", package.registry_dep_range.present,
+                          package.registry_dep_range.offset, package.registry_dep_range.end});
     sections.push_back(SectionDescriptor{"world tile info", package.world_tile_range.present,
                                          package.world_tile_range.offset,
                                          package.world_tile_range.end});
@@ -170,8 +164,8 @@ std::vector<SectionDescriptor> collect_sections(const libuasset::Package& packag
     sections.push_back(SectionDescriptor{"package trailer", package.trailer.present,
                                          package.trailer.present ? package.trailer.offset : 0U,
                                          trailer_end});
-    sections.push_back(SectionDescriptor{"end tag", true, package.end_tag_offset,
-                                         package.end_tag_offset + 4U});
+    sections.push_back(
+        SectionDescriptor{"end tag", true, package.end_tag_offset, package.end_tag_offset + 4U});
     return sections;
 }
 
@@ -185,8 +179,7 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
         lu_error_clear(error);
     }
     if (package == nullptr || out_details == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output details must be non-NULL");
     }
     std::memset(out_details, 0, sizeof(*out_details));
@@ -204,6 +197,13 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
     out_details->additional_package_count =
         static_cast<std::uint32_t>(summary.additional_packages_to_cook.size());
     out_details->chunk_id_count = static_cast<std::uint32_t>(summary.chunk_ids.size());
+    out_details->legacy_chunk_id = summary.legacy_chunk_id;
+    out_details->cell_export_count = summary.cell_export_count;
+    out_details->cell_import_count = summary.cell_import_count;
+    out_details->cell_export_offset =
+        static_cast<std::uint64_t>(summary.cell_export_offset > 0 ? summary.cell_export_offset : 0);
+    out_details->cell_import_offset =
+        static_cast<std::uint64_t>(summary.cell_import_offset > 0 ? summary.cell_import_offset : 0);
     std::uint32_t depends_entries = 0U;
     for (const std::vector<std::int32_t>& dependencies : p.depends_map.export_dependencies) {
         depends_entries += static_cast<std::uint32_t>(dependencies.size());
@@ -255,12 +255,10 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
         count_set_bits(p.asset_registry.dependency.soft_package_used_in_game);
     out_details->asset_registry_soft_package_used_bit_count =
         p.asset_registry.dependency.soft_package_used_in_game.num_bits;
-    out_details->asset_registry_dependency_data_offset =
-        p.asset_registry.dependency_data_offset;
+    out_details->asset_registry_dependency_data_offset = p.asset_registry.dependency_data_offset;
     out_details->import_type_hierarchy_count =
         static_cast<std::uint32_t>(p.import_type_hierarchies.entries.size());
-    out_details->offset_table_row_count =
-        static_cast<std::uint32_t>(p.offset_table.rows.size());
+    out_details->offset_table_row_count = static_cast<std::uint32_t>(p.offset_table.rows.size());
     out_details->offset_table_nested_count =
         static_cast<std::uint32_t>(p.offset_table.table_offsets.size());
     out_details->offset_table_version = p.offset_table.version;
@@ -314,12 +312,11 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
     out_details->has_persistent_guid = summary.has_persistent_guid ? 1U : 0U;
     out_details->has_owner_persistent_guid = summary.has_owner_persistent_guid ? 1U : 0U;
     out_details->has_packed_offset_table = summary.legacy_unpacked.had_packed_offset ? 1U : 0U;
-    out_details->has_legacy_engine_changelist =
-        summary.has_legacy_engine_changelist ? 1U : 0U;
+    out_details->has_legacy_engine_changelist = summary.has_legacy_engine_changelist ? 1U : 0U;
     out_details->has_num_texture_allocations = summary.has_num_texture_allocations ? 1U : 0U;
+    out_details->has_legacy_chunk_id = summary.has_legacy_chunk_id ? 1U : 0U;
     out_details->has_asset_registry = p.asset_registry.present ? 1U : 0U;
-    out_details->has_asset_registry_dependency =
-        p.asset_registry.dependency.present ? 1U : 0U;
+    out_details->has_asset_registry_dependency = p.asset_registry.dependency.present ? 1U : 0U;
     out_details->has_asset_registry_dependency_offset_field =
         p.asset_registry.has_dependency_offset_field ? 1U : 0U;
     out_details->has_package_trailer = p.has_trailer ? 1U : 0U;
@@ -339,14 +336,13 @@ lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string*
         lu_error_clear(error);
     }
     if (package == nullptr || out_name == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package, output name and section info must be non-NULL");
     }
     const std::vector<SectionDescriptor> sections = collect_sections(package->package);
     if (index >= sections.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument, "Section index is out of range");
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Section index is out of range");
     }
     const SectionDescriptor& section = sections[index];
     std::memset(out_info, 0, sizeof(*out_info));
@@ -359,7 +355,8 @@ lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string*
 }
 
 uint32_t lu_package_section_count(lu_package* package) {
-    return package == nullptr ? 0U : static_cast<uint32_t>(collect_sections(package->package).size());
+    return package == nullptr ? 0U
+                              : static_cast<uint32_t>(collect_sections(package->package).size());
 }
 
 lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name, lu_error* error) {
@@ -367,8 +364,7 @@ lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name, 
         lu_error_clear(error);
     }
     if (package == nullptr || out_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     return make_lu_string(package->package.summary.package_name.to_utf8(), out_name, error);
@@ -379,8 +375,7 @@ lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id,
         lu_error_clear(error);
     }
     if (package == nullptr || out_id == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     return make_lu_string(package->package.summary.localization_id.to_utf8(), out_id, error);
@@ -392,8 +387,7 @@ lu_status lu_package_describe_flags(lu_package* package, uint32_t flags, lu_stri
         lu_error_clear(error);
     }
     if (package == nullptr || out_names == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     std::string names;
@@ -439,22 +433,20 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr || out_branch == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
     if (kind != LU_ENGINE_VERSION_SAVED && kind != LU_ENGINE_VERSION_COMPATIBLE) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Engine version kind is invalid");
     }
     const libuasset::PackageSummary& summary = package->package.summary;
     const bool present = kind == LU_ENGINE_VERSION_SAVED
                              ? summary.has_saved_by_engine_version
                              : summary.has_compatible_with_engine_version;
-    const libuasset::EngineVersion& version =
-        kind == LU_ENGINE_VERSION_SAVED ? summary.saved_by_engine_version
-                                        : summary.compatible_with_engine_version;
+    const libuasset::EngineVersion& version = kind == LU_ENGINE_VERSION_SAVED
+                                                  ? summary.saved_by_engine_version
+                                                  : summary.compatible_with_engine_version;
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
     out_info->present = present ? 1U : 0U;
@@ -476,8 +468,7 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr || out_formatted == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
     const libuasset::PackageSummary& summary = package->package.summary;
@@ -493,8 +484,8 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
         guid = &summary.owner_persistent_guid;
         present = summary.has_owner_persistent_guid;
     } else {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument, "GUID kind is invalid");
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "GUID kind is invalid");
     }
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_guid_info));
@@ -511,9 +502,8 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
 }
 
 uint32_t lu_package_generation_count(lu_package* package) {
-    return package == nullptr
-               ? 0U
-               : static_cast<uint32_t>(package->package.summary.generations.size());
+    return package == nullptr ? 0U
+                              : static_cast<uint32_t>(package->package.summary.generations.size());
 }
 
 lu_status lu_package_get_generation(lu_package* package, uint32_t index,
@@ -522,17 +512,14 @@ lu_status lu_package_get_generation(lu_package* package, uint32_t index,
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output generation info must be non-NULL");
     }
     if (index >= package->package.summary.generations.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Generation index is out of range");
     }
-    const libuasset::GenerationInfo& generation =
-        package->package.summary.generations[index];
+    const libuasset::GenerationInfo& generation = package->package.summary.generations[index];
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_generation_info));
     out_info->export_count = generation.export_count;
@@ -555,15 +542,13 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
     }
     if (package == nullptr || out_info == nullptr || out_key == nullptr ||
         out_friendly_name == nullptr || out_registered_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
     const std::vector<libuasset::CustomVersionEntry>& entries =
         package->package.summary.custom_versions.entries();
     if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Custom version index is out of range");
     }
     const libuasset::CustomVersionEntry& entry = entries[index];
@@ -588,8 +573,8 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
     const std::string friendly_name =
         entry.has_friendly_name ? entry.friendly_name.to_utf8() : std::string();
     return make_lu_strings({{&formatted_key, out_key},
-                             {&friendly_name, out_friendly_name},
-                             {&registered_name, out_registered_name}},
+                            {&friendly_name, out_friendly_name},
+                            {&registered_name, out_registered_name}},
                            error);
 }
 
@@ -599,13 +584,11 @@ lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* 
         lu_error_clear(error);
     }
     if (package == nullptr || out_chunk_id == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointer must be non-NULL");
     }
     if (index >= package->package.summary.chunk_ids.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Chunk ID index is out of range");
     }
     *out_chunk_id = package->package.summary.chunk_ids[index];
@@ -618,15 +601,13 @@ lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
         lu_error_clear(error);
     }
     if (package == nullptr || out_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     const std::vector<libuasset::FString>& packages =
         package->package.summary.additional_packages_to_cook;
     if (index >= packages.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Additional package index is out of range");
     }
     return make_lu_string(packages[index].to_utf8(), out_name, error);

@@ -215,8 +215,8 @@ typedef struct lu_package_info {
     /** File offset of the payload TOC, or negative when absent. */
     int64_t payload_toc_offset;
     /**
-     * File offset of data resources; always negative for accepted packages
-     * because non-negative values are rejected as cooked.
+     * File offset of data resources. Both -1 and 0 are treated as absent for
+     * accepted packages; positive values are rejected as cooked.
      */
     int32_t data_resource_offset;
     /** Nonzero when the package carries a SavedHash field. */
