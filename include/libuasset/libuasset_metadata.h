@@ -11,15 +11,15 @@ extern "C" {
  * Presence or extraction state for an optional metadata field.
  */
 typedef enum lu_metadata_state {
-    /** The field is known to be absent from the parsed package. */
+    /** Field is known to be absent. */
     LU_METADATA_ABSENT = 0,
-    /** The field is present and was decoded. */
+    /** Field is present and decoded. */
     LU_METADATA_PRESENT = 1,
-    /** The field cannot be determined without additional schema/context. */
+    /** Field requires additional schema or context. */
     LU_METADATA_UNKNOWN = 2,
-    /** The field requires an unsupported serialization feature or layout. */
+    /** Field requires an unsupported feature or layout. */
     LU_METADATA_UNSUPPORTED = 3,
-    /** The field could not be decoded because an optional parse failed. */
+    /** Field could not be decoded because an optional parse failed. */
     LU_METADATA_UNAVAILABLE = 4
 } lu_metadata_state;
 
@@ -27,11 +27,11 @@ typedef enum lu_metadata_state {
  * Kinds of package GUID fields exposed by lu_package_get_guid.
  */
 typedef enum lu_guid_kind {
-    /** Legacy package GUID (UE5 < 1016 layout). */
+    /** Legacy package GUID. */
     LU_GUID_LEGACY = 0,
     /** Persistent package GUID. */
     LU_GUID_PERSISTENT = 1,
-    /** Owner persistent GUID (older UE4 layout). */
+    /** Owner persistent GUID. */
     LU_GUID_OWNER = 2
 } lu_guid_kind;
 
@@ -39,31 +39,29 @@ typedef enum lu_guid_kind {
  * Kinds of engine version fields exposed by lu_package_get_engine_version.
  */
 typedef enum lu_engine_version_kind {
-    /** Engine build that saved the package. */
+    /** Engine version that saved the package. */
     LU_ENGINE_VERSION_SAVED = 0,
     /** Engine version the package is compatible with. */
     LU_ENGINE_VERSION_COMPATIBLE = 1
 } lu_engine_version_kind;
 
 /**
- * Extended package details for metadata inspection and verbose reporting.
- *
- * All fields are filled by lu_package_get_details, which sets struct_size.
+ * Extended package summary and section metadata snapshot.
  */
 typedef struct lu_package_details {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Size of the source package buffer in bytes (0 for programmatic packages). */
+    /** Source package buffer size in bytes (0 for programmatic packages). */
     uint64_t file_size;
-    /** Normalized package file tag (0x9E2A83C1). */
+    /** Normalized package file tag. */
     uint32_t package_tag;
     /** Raw LegacyFileVersion value before offset-table unpacking. */
     int32_t raw_legacy_file_version;
     /** Opaque package source field from the summary. */
     uint32_t package_source;
-    /** Legacy compression flags (0 for accepted packages). */
+    /** Legacy compression flags. */
     uint32_t compression_flags;
-    /** Number of legacy compressed chunk records (0 for accepted packages). */
+    /** Number of legacy compressed chunk records. */
     uint32_t compressed_chunk_count;
     /** Number of AdditionalPackagesToCook strings. */
     uint32_t additional_package_count;
@@ -93,9 +91,9 @@ typedef struct lu_package_details {
     uint32_t thumbnail_count;
     /** Total encoded thumbnail payload bytes. */
     uint64_t thumbnail_payload_bytes;
-    /** Number of embedded asset registry object records. */
+    /** Number of asset registry object records. */
     uint32_t asset_registry_object_count;
-    /** Total asset registry tag pairs across all object records. */
+    /** Total asset registry tag pairs across all objects. */
     uint32_t asset_registry_tag_total_count;
     /** Number of extra package dependency records. */
     uint32_t asset_registry_extra_dependency_count;
@@ -133,7 +131,7 @@ typedef struct lu_package_details {
     uint64_t end_tag_offset;
     /** Unpacked offset-table offset from LegacyFileVersion. */
     uint64_t packed_offset_table_offset;
-    /** Bytes between BulkDataStartOffset and the end tag (0 when empty). */
+    /** Bytes between BulkDataStartOffset and the end tag. */
     uint64_t bulk_data_region_size;
     /** Offset table overflow field. */
     uint64_t offset_table_overflow_offset;
@@ -163,7 +161,7 @@ typedef struct lu_package_details {
     uint8_t is_cooked;
     /** Nonzero when the editor-only package flag is set. */
     uint8_t is_editor_only;
-    /** Nonzero when the filter-editor-only package flag is set. */
+    /** Nonzero when the filter-editor-only flag is set. */
     uint8_t is_filter_editor_only;
     /** Nonzero when the unversioned-properties flag is set. */
     uint8_t is_unversioned;
@@ -212,25 +210,25 @@ typedef struct lu_package_details {
 } lu_package_details;
 
 /**
- * Section range information exposed by lu_package_get_section.
+ * Named package section range.
  */
 typedef struct lu_section_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** Nonzero when the section is present in the package. */
+    /** Nonzero when the section is present. */
     uint8_t present;
     /** Reserved padding. */
     uint8_t reserved[3];
-    /** Section start offset in the package buffer. */
+    /** Section start offset. */
     uint64_t offset;
-    /** Section end offset (exclusive) in the package buffer. */
+    /** Section end offset (exclusive). */
     uint64_t end_offset;
     /** Serialized section size in bytes. */
     uint64_t size;
 } lu_section_info;
 
 /**
- * Engine version metadata exposed by lu_package_get_engine_version.
+ * Engine version metadata.
  */
 typedef struct lu_engine_version_info {
     /** Size of this structure in bytes, set by the library. */
@@ -241,29 +239,29 @@ typedef struct lu_engine_version_info {
     uint16_t minor;
     /** Engine patch version. */
     uint16_t patch;
-    /** Nonzero when the version field is present in the package. */
+    /** Nonzero when present in the package. */
     uint8_t present;
     /** Nonzero when the changelist high bit marks a licensee build. */
     uint8_t is_licensee_build;
-    /** Raw changelist value including any licensee flag bit. */
+    /** Raw changelist including any licensee flag bit. */
     uint32_t changelist;
-    /** Changelist value with the licensee flag masked off. */
+    /** Changelist with the licensee flag masked off. */
     uint32_t changelist_number;
 } lu_engine_version_info;
 
 /**
- * GUID metadata exposed by lu_package_get_guid.
+ * GUID metadata.
  */
 typedef struct lu_guid_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** First 32-bit GUID word. */
+    /** First GUID word. */
     uint32_t a;
-    /** Second 32-bit GUID word. */
+    /** Second GUID word. */
     uint32_t b;
-    /** Third 32-bit GUID word. */
+    /** Third GUID word. */
     uint32_t c;
-    /** Fourth 32-bit GUID word. */
+    /** Fourth GUID word. */
     uint32_t d;
     /** Nonzero when the GUID field is present. */
     uint8_t present;
@@ -284,7 +282,7 @@ typedef struct lu_generation_info {
 } lu_generation_info;
 
 /**
- * Custom version entry exposed by lu_package_get_custom_version.
+ * Custom version entry metadata.
  */
 typedef struct lu_custom_version_info {
     /** Size of this structure in bytes, set by the library. */
@@ -301,14 +299,14 @@ typedef struct lu_custom_version_info {
     int32_t version;
     /** Nonzero when a friendly name string was serialized. */
     uint8_t has_friendly_name;
-    /** Nonzero when the key is a registered custom version. */
+    /** Nonzero when the key is registered. */
     uint8_t is_registered;
     /** Reserved padding. */
     uint8_t reserved[2];
 } lu_custom_version_info;
 
 /**
- * Thumbnail table entry summary exposed by lu_package_get_thumbnail.
+ * Thumbnail entry summary.
  */
 typedef struct lu_thumbnail_info {
     /** Size of this structure in bytes, set by the library. */
@@ -317,7 +315,7 @@ typedef struct lu_thumbnail_info {
     int32_t width;
     /** Image height in pixels. */
     int32_t height;
-    /** Nonzero when the encoded image is JPEG rather than PNG. */
+    /** Nonzero when the encoded image is JPEG. */
     uint8_t is_jpeg;
     /** Reserved padding. */
     uint8_t reserved[3];
@@ -330,7 +328,7 @@ typedef struct lu_thumbnail_info {
 } lu_thumbnail_info;
 
 /**
- * World tile info exposed by lu_package_get_world_tile_info.
+ * World tile info metadata.
  */
 typedef struct lu_world_tile_info {
     /** Size of this structure in bytes, set by the library. */
@@ -366,7 +364,7 @@ typedef struct lu_world_tile_info {
 } lu_world_tile_info;
 
 /**
- * World tile LOD record exposed by lu_package_get_world_tile_lod.
+ * World tile LOD record.
  */
 typedef struct lu_world_tile_lod_info {
     /** Size of this structure in bytes, set by the library. */
@@ -384,7 +382,7 @@ typedef struct lu_world_tile_lod_info {
 } lu_world_tile_lod_info;
 
 /**
- * Package trailer summary exposed by lu_package_get_trailer_info.
+ * Package trailer summary.
  */
 typedef struct lu_trailer_info {
     /** Size of this structure in bytes, set by the library. */
@@ -410,7 +408,7 @@ typedef struct lu_trailer_info {
 } lu_trailer_info;
 
 /**
- * Package trailer lookup entry exposed by lu_package_get_trailer_entry.
+ * Package trailer lookup entry.
  */
 typedef struct lu_trailer_entry_info {
     /** Size of this structure in bytes, set by the library. */
@@ -423,7 +421,7 @@ typedef struct lu_trailer_entry_info {
     uint8_t access_mode;
     /** Reserved padding. */
     uint8_t reserved[3];
-    /** Payload file offset, or -1 for absent/virtualized payloads. */
+    /** Payload file offset, or -1. */
     int64_t offset_in_file;
     /** Stored compressed payload size. */
     uint64_t compressed_size;
@@ -434,21 +432,21 @@ typedef struct lu_trailer_entry_info {
 } lu_trailer_entry_info;
 
 /**
- * Derived export metadata exposed by lu_package_get_export_metadata.
+ * Derived export metadata states.
  */
 typedef struct lu_export_metadata {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
-    /** State of the derived ParentClass metadata (lu_metadata_state). */
+    /** ParentClass metadata state (lu_metadata_state). */
     uint8_t parent_class_state;
-    /** State of the derived GeneratedClass metadata (lu_metadata_state). */
+    /** GeneratedClass metadata state (lu_metadata_state). */
     uint8_t generated_class_state;
     /** Reserved padding. */
     uint8_t reserved[2];
 } lu_export_metadata;
 
 /**
- * Diagnostic detail exposed by lu_package_get_diagnostic_detail.
+ * Diagnostic detail metadata.
  */
 typedef struct lu_diagnostic_info {
     /** Size of this structure in bytes, set by the library. */
@@ -463,405 +461,53 @@ typedef struct lu_diagnostic_info {
     uint64_t offset;
 } lu_diagnostic_info;
 
-/* Extended summary and section metadata queries. */
-/**
- * Copies extended summary and section metadata into out_details.
- *
- * @param package Non-NULL package handle.
- * @param out_details Non-NULL output struct overwritten by the library.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/* Extended summary and section queries. */
 LU_API lu_status lu_package_get_details(lu_package* package, lu_package_details* out_details,
                                         lu_error* error);
-/**
- * Returns the number of named package sections, or 0 for NULL package.
- */
 LU_API uint32_t lu_package_section_count(lu_package* package);
-/**
- * Copies a named section's offset, size and presence.
- *
- * @param package Non-NULL package handle.
- * @param index Section index in [0, lu_package_section_count).
- * @param out_name Non-NULL output name released with lu_string_release.
- * @param out_info Non-NULL output range struct.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT/LU_ERROR_INTERNAL.
- */
 LU_API lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string* out_name,
                                         lu_section_info* out_info, lu_error* error);
-/**
- * Copies the summary PackageName string.
- *
- * @param package Non-NULL package handle.
- * @param out_name Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name,
                                              lu_error* error);
-/**
- * Copies the summary LocalizationId string (empty when absent).
- *
- * @param package Non-NULL package handle.
- * @param out_id Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id,
                                                 lu_error* error);
-/**
- * Decodes package flag bits into comma-separated symbolic names.
- *
- * Unknown set bits are reported as UNKNOWN_0xXXXXXXXX. When flags is zero the
- * result is "PKG_None".
- *
- * @param package Non-NULL package handle.
- * @param flags Raw package flag bits to decode.
- * @param out_names Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
                                            lu_string* out_names, lu_error* error);
-/**
- * Copies a saved or compatible engine version and its branch string.
- *
- * @param package Non-NULL package handle.
- * @param kind Which engine version field to retrieve.
- * @param out_info Non-NULL output version struct.
- * @param out_branch Non-NULL output branch string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_engine_version(lu_package* package,
                                                lu_engine_version_kind kind,
                                                lu_engine_version_info* out_info,
                                                lu_string* out_branch, lu_error* error);
-/**
- * Copies one package GUID field and its formatted GUID string.
- *
- * @param package Non-NULL package handle.
- * @param kind GUID field to retrieve.
- * @param out_info Non-NULL output GUID struct.
- * @param out_formatted Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind,
                                      lu_guid_info* out_info, lu_string* out_formatted,
                                      lu_error* error);
-/**
- * Returns the number of generation records, or 0 for NULL package.
- */
 LU_API uint32_t lu_package_generation_count(lu_package* package);
-/**
- * Copies one generation record.
- *
- * @param package Non-NULL package handle.
- * @param index Generation index.
- * @param out_info Non-NULL output struct.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
 LU_API lu_status lu_package_get_generation(lu_package* package, uint32_t index,
                                            lu_generation_info* out_info, lu_error* error);
-/**
- * Returns the number of custom version entries, or 0 for NULL package.
- */
 LU_API uint32_t lu_package_custom_version_count(lu_package* package);
-/**
- * Copies one custom version entry, formatted key, friendly name and registered name.
- *
- * friendly_name is empty when has_friendly_name is zero; registered_name is
- * empty when the GUID is not registered.
- *
- * @param package Non-NULL package handle.
- * @param index Custom version index.
- * @param out_info Non-NULL output struct.
- * @param out_key Non-NULL formatted GUID string released with lu_string_release.
- * @param out_friendly_name Non-NULL friendly name string released with lu_string_release.
- * @param out_registered_name Non-NULL registered name string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
                                                lu_custom_version_info* out_info,
                                                lu_string* out_key, lu_string* out_friendly_name,
                                                lu_string* out_registered_name, lu_error* error);
-/**
- * Copies one summary chunk ID.
- *
- * @param package Non-NULL package handle.
- * @param index Chunk ID index.
- * @param out_chunk_id Non-NULL output receiving the chunk ID.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
 LU_API lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index,
                                          int32_t* out_chunk_id, lu_error* error);
-/**
- * Copies one AdditionalPackagesToCook string.
- *
- * @param package Non-NULL package handle.
- * @param index Additional package index.
- * @param out_name Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
                                                    lu_string* out_name, lu_error* error);
 
 /* Asset registry queries. */
-/**
- * Returns the number of embedded asset registry object records, or 0 for NULL package.
- */
 LU_API uint32_t lu_package_asset_registry_object_count(lu_package* package);
-/**
- * Copies an asset registry object's path, class name and tag count.
- *
- * @param package Non-NULL package handle.
- * @param index Object record index.
- * @param out_object_path Non-NULL output string released with lu_string_release.
- * @param out_class_name Non-NULL output string released with lu_string_release.
- * @param out_tag_count Non-NULL output receiving the tag pair count.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t index,
                                                       lu_string* out_object_path,
                                                       lu_string* out_class_name,
                                                       uint32_t* out_tag_count, lu_error* error);
-/**
- * Copies one asset registry tag key/value pair.
- *
- * @param package Non-NULL package handle.
- * @param object_index Asset registry object index.
- * @param tag_index Tag index within the object.
- * @param out_key Non-NULL output string released with lu_string_release.
- * @param out_value Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
 LU_API lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object_index,
                                                    uint32_t tag_index, lu_string* out_key,
                                                    lu_string* out_value, lu_error* error);
-/**
- * Returns the number of extra package dependencies, or 0 for NULL package.
- */
 LU_API uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package);
-/**
- * Copies one extra package dependency FName and raw flags value.
- *
- * @param package Non-NULL package handle.
- * @param index Extra dependency index.
- * @param out_name Non-NULL output name reference.
- * @param out_flags Non-NULL output receiving raw dependency flags.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
 LU_API lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package,
                                                                 uint32_t index,
                                                                 lu_name_ref* out_name,
                                                                 uint32_t* out_flags,
                                                                 lu_error* error);
-
-/* Package metadata section queries. */
-/**
- * Returns the number of package metadata object entries, or 0 for NULL package.
- */
-LU_API uint32_t lu_package_metadata_object_count(lu_package* package);
-/**
- * Copies a package metadata object entry's formatted soft object path and tag count.
- *
- * @param package Non-NULL package handle.
- * @param index Object entry index.
- * @param out_object_path Non-NULL output string released with lu_string_release.
- * @param out_tag_count Non-NULL output receiving the tag count.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
-                                                lu_string* out_object_path,
-                                                uint32_t* out_tag_count, lu_error* error);
-/**
- * Copies one tag pair from a package metadata object entry.
- *
- * @param package Non-NULL package handle.
- * @param object_index Object entry index.
- * @param tag_index Tag index within the object entry.
- * @param out_key Non-NULL output string released with lu_string_release.
- * @param out_value Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_t object_index,
-                                                    uint32_t tag_index, lu_string* out_key,
-                                                    lu_string* out_value, lu_error* error);
-/**
- * Returns the number of package metadata root entries, or 0 for NULL package.
- */
-LU_API uint32_t lu_package_metadata_root_count(lu_package* package);
-/**
- * Copies one package metadata root key/value entry.
- *
- * @param package Non-NULL package handle.
- * @param index Root entry index.
- * @param out_key Non-NULL output string released with lu_string_release.
- * @param out_value Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_metadata_root(lu_package* package, uint32_t index,
-                                              lu_string* out_key, lu_string* out_value,
-                                              lu_error* error);
-
-/* Searchable names queries. */
-/**
- * Returns the number of searchable-name map entries, or 0 for NULL package.
- */
-LU_API uint32_t lu_package_searchable_name_entry_count(lu_package* package);
-/**
- * Copies one searchable-name map entry's package index and name count.
- *
- * @param package Non-NULL package handle.
- * @param entry_index Entry index.
- * @param out_package_index Non-NULL output receiving the raw package index.
- * @param out_name_count Non-NULL output receiving the name count.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
-LU_API lu_status lu_package_get_searchable_name_entry(lu_package* package, uint32_t entry_index,
-                                                      int32_t* out_package_index,
-                                                      uint32_t* out_name_count, lu_error* error);
-/**
- * Copies one resolved searchable FName.
- *
- * @param package Non-NULL package handle.
- * @param entry_index Entry index.
- * @param name_index Name index within the entry.
- * @param out_name Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_searchable_name(lu_package* package, uint32_t entry_index,
-                                                uint32_t name_index, lu_string* out_name,
-                                                lu_error* error);
-
-/* Thumbnail queries. */
-/**
- * Returns the number of thumbnail entries, or 0 for NULL package.
- */
-LU_API uint32_t lu_package_thumbnail_count(lu_package* package);
-/**
- * Copies thumbnail metadata, object class name and object path.
- *
- * @param package Non-NULL package handle.
- * @param index Thumbnail entry index.
- * @param out_info Non-NULL output struct.
- * @param out_object_class_name Non-NULL output string released with lu_string_release.
- * @param out_object_path Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_thumbnail(lu_package* package, uint32_t index,
-                                          lu_thumbnail_info* out_info,
-                                          lu_string* out_object_class_name,
-                                          lu_string* out_object_path, lu_error* error);
-
-/* World tile info queries. */
-/**
- * Copies world tile info and its layer/parent package strings.
- *
- * @param package Non-NULL package handle.
- * @param out_info Non-NULL output struct with present flag.
- * @param out_layer_name Non-NULL output string released with lu_string_release.
- * @param out_parent_tile_package_name Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_world_tile_info(lu_package* package,
-                                                lu_world_tile_info* out_info,
-                                                lu_string* out_layer_name,
-                                                lu_string* out_parent_tile_package_name,
-                                                lu_error* error);
-/**
- * Copies one world tile LOD record.
- *
- * @param package Non-NULL package handle.
- * @param index LOD record index.
- * @param out_info Non-NULL output struct.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
-LU_API lu_status lu_package_get_world_tile_lod(lu_package* package, uint32_t index,
-                                               lu_world_tile_lod_info* out_info,
-                                               lu_error* error);
-
-/* Package trailer queries. */
-/**
- * Copies package trailer summary information.
- *
- * @param package Non-NULL package handle.
- * @param out_info Non-NULL output struct with present flag.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
-LU_API lu_status lu_package_get_trailer_info(lu_package* package, lu_trailer_info* out_info,
-                                             lu_error* error);
-/**
- * Copies one package trailer lookup entry and access-mode name.
- *
- * @param package Non-NULL package handle.
- * @param index Lookup entry index.
- * @param out_info Non-NULL output struct.
- * @param out_access_mode_name Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_trailer_entry(lu_package* package, uint32_t index,
-                                              lu_trailer_entry_info* out_info,
-                                              lu_string* out_access_mode_name, lu_error* error);
-
-/* Derived export metadata queries. */
-/**
- * Extracts derived asset metadata available from an export table entry.
- *
- * Currently extracts ParentClass and GeneratedClass object references from the
- * export's tagged script-property stream when script serialization offsets are
- * present and the property stream parses. States distinguish absent, present,
- * unknown, unsupported and unavailable outcomes.
- *
- * @param package Non-NULL package handle.
- * @param export_index Export table index.
- * @param out_metadata Non-NULL output struct receiving states.
- * @param out_parent_class Non-NULL output string released with lu_string_release.
- * @param out_generated_class Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_index,
-                                                lu_export_metadata* out_metadata,
-                                                lu_string* out_parent_class,
-                                                lu_string* out_generated_class, lu_error* error);
-
-/* Diagnostic detail queries. */
-/**
- * Copies diagnostic severity, category, section, offset and message.
- *
- * @param package Non-NULL package handle.
- * @param index Diagnostic index.
- * @param out_info Non-NULL output struct.
- * @param out_category Non-NULL output string released with lu_string_release.
- * @param out_section Non-NULL output string released with lu_string_release.
- * @param out_message Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or an argument/allocation error.
- */
-LU_API lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
-                                                  lu_diagnostic_info* out_info,
-                                                  lu_string* out_category, lu_string* out_section,
-                                                  lu_string* out_message, lu_error* error);
 
 #ifdef __cplusplus
 }

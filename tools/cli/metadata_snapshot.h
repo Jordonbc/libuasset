@@ -132,6 +132,38 @@ struct SearchableNameMetadata {
     std::vector<std::string> names;
 };
 
+struct GatherableTextContextMetadata {
+    lu_gatherable_text_context_info info{};
+    std::string key_name;
+    std::string site_description;
+    std::string dev_notes;
+};
+
+struct GatherableTextMetadata {
+    lu_gatherable_text_info info{};
+    std::string namespace_name;
+    std::string source_string;
+    std::vector<GatherableTextContextMetadata> contexts;
+};
+
+struct TypeResourceMetadata {
+    std::string type_name;
+    std::string package_name;
+    std::string class_name;
+    std::string class_package_name;
+};
+
+struct ImportTypeHierarchyMetadata {
+    std::int32_t package_index = 0;
+    std::string resolved_path;
+    std::vector<TypeResourceMetadata> super_types;
+};
+
+struct OffsetTableRowMetadata {
+    lu_offset_table_row_info info{};
+    std::string fourcc;
+};
+
 struct ThumbnailMetadata {
     lu_thumbnail_info info{};
     std::string object_class_name;
@@ -215,6 +247,11 @@ struct PackageSnapshot {
     std::vector<MetadataObjectMetadata> metadata_objects;
     std::vector<MetadataRootMetadata> metadata_roots;
     std::vector<SearchableNameMetadata> searchable_names;
+    std::vector<GatherableTextMetadata> gatherable_text;
+    std::vector<ImportTypeHierarchyMetadata> import_type_hierarchies;
+    std::vector<OffsetTableRowMetadata> offset_table_rows;
+    std::vector<std::uint64_t> offset_table_nested_offsets;
+    std::vector<std::int32_t> preload_dependencies;
     std::vector<ThumbnailMetadata> thumbnails;
     WorldTileMetadata world_tile;
     TrailerMetadata trailer;
@@ -262,6 +299,17 @@ std::string extension_from_path(const std::string& path);
  */
 bool collect_package_metadata(lu_package* package, const std::string& path, bool full,
                               PackageSnapshot& out, lu_error& error);
+
+/**
+ * Collects exhaustive auxiliary section metadata (gatherable text, import type
+ * hierarchies, offset table rows and preload dependencies).
+ *
+ * @param package Open package handle.
+ * @param out Snapshot overwritten with extracted detail lists.
+ * @param error Receives diagnostic detail on failure.
+ * @return True on success, false on error.
+ */
+bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error& error);
 
 /**
  * Executes the info/default metadata inspection command.
