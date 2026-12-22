@@ -260,7 +260,7 @@ typedef struct lu_engine_version_info {
     uint16_t minor;
     /** Engine patch version. */
     uint16_t patch;
-    /** Nonzero when present in the package. */
+    /** Nonzero when an engine version is available, including a derived legacy view. */
     uint8_t present;
     /** Nonzero when the changelist high bit marks a licensee build. */
     uint8_t is_licensee_build;
@@ -526,6 +526,12 @@ LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
                                            lu_string* out_names, lu_error* error);
 /**
  * Queries the saved-by or compatible engine version and branch string.
+ *
+ * UE4 object versions below 336 stored only a legacy changelist. A nonzero
+ * value is returned as 4.0.0 with that changelist and an empty branch; the
+ * compatible view defaults to the same value. A zero legacy changelist
+ * remains absent. This interpretation does not set the serialized-field
+ * presence flags returned by lu_package_get_details.
  */
 LU_API lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
                                                lu_engine_version_info* out_info,

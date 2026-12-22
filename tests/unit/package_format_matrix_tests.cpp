@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -625,6 +626,97 @@ void test_version_and_flag_rejections() {
         CHECK(loaded->set_package_flags(libuasset::package_flags::kContainsMap).has_value());
     }
 }
+void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
+                                  bool legacy_layout) {
+    lu_error error{};
+    lu_package_details details{};
+    CHECK(lu_package_get_details(package, &details, &error) == LU_OK);
+    CHECK((details.has_legacy_engine_changelist != 0U) == legacy_layout);
+    CHECK((details.has_saved_engine_version == 0U) == legacy_layout);
+    if (legacy_layout) {
+        CHECK(details.has_compatible_engine_version == 0U);
+        CHECK(std::bit_cast<std::uint32_t>(details.legacy_engine_changelist) == changelist);
+    }
+
+    lu_engine_version_info untouched{};
+    untouched.major = 123U;
+    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED,
+                                        &untouched, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(untouched.major == 123U);
+    lu_string untouched_branch{};
+    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED,
+                                        nullptr, &untouched_branch, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(untouched_branch.data == nullptr && untouched_branch.length == 0U);
+
+    for (const auto kind : {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE}) {
+        lu_engine_version_info version{};
+        lu_string branch{};
+        CHECK(lu_package_get_engine_version(package, kind, &version, &branch, &error) == LU_OK);
+        const bool present = !legacy_layout || changelist != 0U;
+        CHECK((version.present != 0U) == present);
+        CHECK(version.major == (legacy_layout ? (present ? 4U : 0U) : 5U));
+        CHECK(version.minor == (legacy_layout ? 0U : 6U));
+        CHECK(version.patch == (legacy_layout ? 0U : 7U));
+        CHECK(version.changelist == changelist);
+        CHECK(version.changelist_number == (changelist & 0x7FFFFFFFU));
+        CHECK((version.is_licensee_build != 0U) == ((changelist & 0x80000000U) != 0U));
+        CHECK(branch.length == 0U);
+        lu_string_release(&branch);
+    }
+}
+
+void test_legacy_engine_metadata_view() {
+    for (const bool swapped : {false, true}) {
+        for (const auto& [ue4, changelist] : {
+                 std::pair{335, 0U}, std::pair{335, 123456U}, std::pair{335, 0x81234567U},
+                 std::pair{336, 234567U}}) {
+            auto original = libuasset::create_empty_package();
+            CHECK(original.has_value());
+            if (!original) {
+                return;
+            }
+            original->summary.versions.legacy_file_version = kLegacyNoTexture;
+            original->summary.versions.ue4 = ue4;
+            original->summary.versions.ue5 = 0;
+            original->summary.engine_changelist = std::bit_cast<std::int32_t>(changelist);
+            original->summary.saved_by_engine_version.major = 5;
+            original->summary.saved_by_engine_version.minor = 6;
+            original->summary.saved_by_engine_version.patch = 7;
+            original->summary.saved_by_engine_version.changelist = changelist;
+            original->byte_swapped = swapped;
+            const auto encoded = libuasset::serialize_package(*original);
+            CHECK(encoded.has_value());
+            if (!encoded) {
+                continue;
+            }
+            lu_error error{};
+            lu_package* package =
+                lu_package_open_memory(encoded->bytes.data(), encoded->bytes.size(), nullptr, &error);
+            CHECK(package != nullptr);
+            if (!package) {
+                continue;
+            }
+            check_legacy_engine_metadata(package, changelist, ue4 == 335);
+            std::uint8_t* written = nullptr;
+            std::size_t size = 0U;
+            CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+            if (written) {
+                CHECK(size == encoded->bytes.size() &&
+                      std::equal(encoded->bytes.begin(), encoded->bytes.end(), written));
+                lu_package* reopened = lu_package_open_memory(written, size, nullptr, &error);
+                CHECK(reopened != nullptr);
+                if (reopened) {
+                    check_legacy_engine_metadata(reopened, changelist, ue4 == 335);
+                    lu_package_release(reopened);
+                }
+            }
+            lu_buffer_release(written);
+            lu_package_release(package);
+        }
+    }
+}
+
 void test_historical_engine_version_correction() {
     struct CorrectionCase {
         std::int32_t ue4;
@@ -831,6 +923,7 @@ int main(int argc, char** argv) {
     test_swapped_package();
     test_world_setting_custom_version();
     test_legacy_summary_variants();
+    test_legacy_engine_metadata_view();
     test_version_and_flag_rejections();
     test_historical_engine_version_correction();
     test_f2_map_header_skeleton();

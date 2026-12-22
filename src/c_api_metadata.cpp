@@ -441,12 +441,22 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
                                  "Engine version kind is invalid");
     }
     const libuasset::PackageSummary& summary = package->package.summary;
-    const bool present = kind == LU_ENGINE_VERSION_SAVED
-                             ? summary.has_saved_by_engine_version
-                             : summary.has_compatible_with_engine_version;
-    const libuasset::EngineVersion& version = kind == LU_ENGINE_VERSION_SAVED
-                                                  ? summary.saved_by_engine_version
-                                                  : summary.compatible_with_engine_version;
+    const bool saved = kind == LU_ENGINE_VERSION_SAVED;
+    const bool derived = summary.has_legacy_engine_changelist && summary.engine_changelist != 0;
+    const bool present = derived || (saved ? summary.has_saved_by_engine_version
+                                            : summary.has_compatible_with_engine_version);
+    // The pre-336 wire layout stores only a changelist. Compatible defaults
+    // to Saved in that layout, but neither full version field was on disk.
+    // Synthesize the consumer's view without rewriting the summary's raw
+    // presence flags or bytes; zero still represents no recorded version.
+    libuasset::EngineVersion legacy{};
+    if (derived) {
+        legacy.major = 4;
+        legacy.changelist = static_cast<std::uint32_t>(summary.engine_changelist);
+    }
+    const auto& stored = saved ? summary.saved_by_engine_version
+                               : summary.compatible_with_engine_version;
+    const auto& version = derived ? legacy : stored;
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
     out_info->present = present ? 1U : 0U;
