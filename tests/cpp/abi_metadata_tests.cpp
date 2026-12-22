@@ -342,6 +342,48 @@ void test_rich_package_metadata() {
     lu_package_release(package);
 }
 
+/** A reflected stream's advertised end must match its None terminator. */
+void test_export_metadata_requires_exact_script_end() {
+    constexpr std::uint32_t kExportIndex = 0;
+    constexpr std::int64_t kOneBytePastTerminator = 1;
+    const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
+    lu_error error{};
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+
+    lu_export_info info{};
+    const std::uint8_t* payload = nullptr;
+    std::size_t payload_size = 0;
+    CHECK(lu_package_get_export(package, kExportIndex, &info, &error) == LU_OK);
+    CHECK(lu_package_get_export_payload(package, kExportIndex, &payload, &payload_size, &error) ==
+          LU_OK);
+    const std::int64_t end = info.script_serialization_end_offset;
+    const bool has_byte_after_script = payload != nullptr && end > 0 &&
+                                       static_cast<std::uint64_t>(end) < payload_size;
+    CHECK(has_byte_after_script);
+    if (has_byte_after_script) {
+        const std::vector<std::uint8_t> unchanged_payload(payload, payload + payload_size);
+        CHECK(lu_package_set_export_payload(package, kExportIndex, unchanged_payload.data(),
+                                            unchanged_payload.size(),
+                                            info.script_serialization_start_offset,
+                                            end + kOneBytePastTerminator, &error) == LU_OK);
+        lu_export_metadata metadata{};
+        lu_string parent_class{};
+        lu_string generated_class{};
+        CHECK(lu_package_get_export_metadata(package, kExportIndex, &metadata, &parent_class,
+                                             &generated_class, &error) == LU_OK);
+        CHECK(metadata.parent_class_state == static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
+        CHECK(metadata.generated_class_state ==
+              static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
+        CHECK(take_string(parent_class).empty());
+        CHECK(take_string(generated_class).empty());
+    }
+    lu_package_release(package);
+}
+
 void test_gatherable_and_extra_metadata() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     lu_error error;
@@ -545,6 +587,7 @@ void test_warning_diagnostic_detail() {
 
 int main() {
     test_rich_package_metadata();
+    test_export_metadata_requires_exact_script_end();
     test_gatherable_and_extra_metadata();
     test_warning_diagnostic_detail();
     if (GFailures == 0) {
