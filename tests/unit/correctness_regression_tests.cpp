@@ -206,9 +206,8 @@ void test_zero_size_export_does_not_hide_overlap() {
 }
 
 void test_terminal_offset_table_and_extended_entry_size() {
-    std::vector<std::uint8_t> data(kOffsetTableHeaderSize + kOffsetTableHeaderSize +
-                                       kOffsetTableRowSize,
-                                   0U);
+    std::vector<std::uint8_t> data(
+        kOffsetTableHeaderSize + kOffsetTableHeaderSize + kOffsetTableRowSize, 0U);
     const std::size_t table_offset = kOffsetTableHeaderSize;
     write_table_header(data, table_offset, kOffsetTableSupportedEntrySize,
                        static_cast<std::uint32_t>(kOffsetTableHeaderSize + kOffsetTableRowSize));
@@ -235,8 +234,7 @@ void test_terminal_offset_table_and_extended_entry_size() {
         extended_table.read(extended_reader, table_offset, extended.size(), limits, diagnostics);
     CHECK(!extended_status.has_value());
     if (!extended_status) {
-        CHECK(extended_status.error().category ==
-              libuasset::ErrorCategory::unsupported_version);
+        CHECK(extended_status.error().category == libuasset::ErrorCategory::unsupported_version);
     }
 }
 
@@ -318,8 +316,7 @@ void test_engine_version_correction_preserves_stored_bytes() {
     const VersionCase cases[] = {
         {kHistoricalUe4, kLicenseeFlag | kHistoricalChangelistThreshold, false, true},
         {kHistoricalUe4, kLicenseeFlag | kHistoricalChangelistBelow, true, true},
-        {libuasset::kCurrentUE4Version, kLicenseeFlag | kHistoricalChangelistThreshold, true,
-         true},
+        {libuasset::kCurrentUE4Version, kLicenseeFlag | kHistoricalChangelistThreshold, true, true},
         {kLegacyNoCompatibleUe4, kLicenseeFlag | kHistoricalChangelistThreshold, false, false},
     };
     for (const VersionCase& test_case : cases) {
@@ -350,8 +347,7 @@ void test_engine_version_correction_preserves_stored_bytes() {
             CHECK(parsed->raw_compatible_with_engine_version.changelist == test_case.changelist);
         } else {
             CHECK(!parsed->has_raw_compatible_with_engine_version);
-            CHECK(parsed->compatible_with_engine_version ==
-                  parsed->saved_by_engine_version);
+            CHECK(parsed->compatible_with_engine_version == parsed->saved_by_engine_version);
         }
         const std::vector<std::uint8_t> rewritten = write_summary_bytes(*parsed);
         CHECK(rewritten == original);

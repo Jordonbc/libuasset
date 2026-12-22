@@ -42,10 +42,9 @@ Status validate_outer_chains(const Package& package) {
         std::size_t current = start;
         while (true) {
             if (current >= node_count) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure,
-                               "Outer chain references an out-of-range package index",
-                               "object-graph"));
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Outer chain references an out-of-range package index", "object-graph"));
             }
             if (colors[current] == kColorVisiting) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -68,21 +67,19 @@ Status validate_outer_chains(const Package& package) {
             if (outer > 0) {
                 const std::int64_t index = static_cast<std::int64_t>(outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= export_count) {
-                    return std::unexpected(make_error(
-                        ErrorCategory::malformed_structure,
-                        "Outer index " + std::to_string(outer) +
-                            " is outside export table bounds",
-                        "object-graph"));
+                    return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                      "Outer index " + std::to_string(outer) +
+                                                          " is outside export table bounds",
+                                                      "object-graph"));
                 }
                 current = static_cast<std::size_t>(index);
             } else {
                 const std::int64_t index = -static_cast<std::int64_t>(outer) - 1;
                 if (index < 0 || static_cast<std::size_t>(index) >= import_count) {
-                    return std::unexpected(make_error(
-                        ErrorCategory::malformed_structure,
-                        "Outer index " + std::to_string(outer) +
-                            " is outside import table bounds",
-                        "object-graph"));
+                    return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                      "Outer index " + std::to_string(outer) +
+                                                          " is outside import table bounds",
+                                                      "object-graph"));
                 }
                 current = export_count + static_cast<std::size_t>(index);
             }
@@ -135,11 +132,11 @@ Status validate_object_graph(Package& package) {
         }
         const std::pair<std::int32_t, std::string> key(entry.outer_index, name);
         if (seen_names.find(key) != seen_names.end()) {
-            package.diagnostics.warning(
-                ErrorCategory::malformed_structure,
-                "Duplicate export object name '" + name + "' under the same outer index " +
-                    std::to_string(entry.outer_index),
-                "export-table");
+            package.diagnostics.warning(ErrorCategory::malformed_structure,
+                                        "Duplicate export object name '" + name +
+                                            "' under the same outer index " +
+                                            std::to_string(entry.outer_index),
+                                        "export-table");
         } else {
             seen_names.emplace(key, index);
         }
@@ -194,23 +191,21 @@ Status validate_preload_dependencies(const Package& package) {
 
 Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
     const std::uint64_t header_size = static_cast<std::uint64_t>(package.summary.total_header_size);
-    const std::uint64_t bulk_start = package.summary.bulk_data_start_offset >= 0
-                                         ? static_cast<std::uint64_t>(
-                                               package.summary.bulk_data_start_offset)
-                                         : 0;
+    const std::uint64_t bulk_start =
+        package.summary.bulk_data_start_offset >= 0
+            ? static_cast<std::uint64_t>(package.summary.bulk_data_start_offset)
+            : 0;
     const std::uint64_t package_data_end = package.end_tag_offset;
     if (header_size > package_data_end) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "TotalHeaderSize exceeds package data end",
-                                          "summary"));
+                                          "TotalHeaderSize exceeds package data end", "summary"));
     }
     if (bulk_start != 0) {
-        if (bulk_start < header_size || bulk_start > package_data_end ||
-            bulk_start > file_size) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure, "BulkDataStartOffset is inconsistent with "
-                                                    "the package layout",
-                "summary"));
+        if (bulk_start < header_size || bulk_start > package_data_end || bulk_start > file_size) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "BulkDataStartOffset is inconsistent with "
+                                              "the package layout",
+                                              "summary"));
         }
     }
     struct Range {
@@ -223,50 +218,49 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
     for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
         const ExportEntry& entry = package.exports.entries()[index];
         if (entry.serial_size < 0 || entry.serial_offset < 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + " has negative SerialSize/SerialOffset",
-                "export-table"));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) +
+                                                  " has negative SerialSize/SerialOffset",
+                                              "export-table"));
         }
         const std::uint64_t offset = static_cast<std::uint64_t>(entry.serial_offset);
         const std::uint64_t size = static_cast<std::uint64_t>(entry.serial_size);
         if (offset < header_size) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + " payload overlaps the package header",
-                "export-table", offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) +
+                                                  " payload overlaps the package header",
+                                              "export-table", offset));
         }
         if (size > package_data_end - std::min(offset, package_data_end) ||
             offset > package_data_end) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + " payload exceeds package bounds",
-                "export-table", offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Export " + std::to_string(index) + " payload exceeds package bounds",
+                           "export-table", offset));
         }
         const std::uint64_t end = offset + size;
         if (bulk_start != 0 && end > bulk_start) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + " payload overlaps the bulk data region",
-                "export-table", offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) +
+                                                  " payload overlaps the bulk data region",
+                                              "export-table", offset));
         }
         if (entry.has_script_offsets) {
             if (entry.script_serialization_start_offset < 0 ||
                 entry.script_serialization_end_offset < 0) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Export " + std::to_string(index) + " has negative script offsets",
-                    "export-table"));
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Export " + std::to_string(index) + " has negative script offsets",
+                               "export-table"));
             }
             const std::int64_t start = entry.script_serialization_start_offset;
             const std::int64_t finish = entry.script_serialization_end_offset;
-            if (!(start == 0 && finish == 0) &&
-                !(start <= finish && finish <= entry.serial_size)) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Export " + std::to_string(index) +
-                        " script offsets violate 0 <= Start <= End <= SerialSize",
-                    "export-table"));
+            if (!(start == 0 && finish == 0) && !(start <= finish && finish <= entry.serial_size)) {
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Export " + std::to_string(index) +
+                                   " script offsets violate 0 <= Start <= End <= SerialSize",
+                               "export-table"));
             }
         }
         if (size > 0) {
@@ -287,11 +281,11 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
                                               "Export range overflow", "export-table"));
         }
         if (index > 0 && ranges[index].offset < max_end) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export payloads overlap (exports " + std::to_string(max_end_index) + " and " +
-                    std::to_string(ranges[index].index) + ")",
-                "export-table", ranges[index].offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export payloads overlap (exports " +
+                                                  std::to_string(max_end_index) + " and " +
+                                                  std::to_string(ranges[index].index) + ")",
+                                              "export-table", ranges[index].offset));
         }
         if (ranges[index].end > max_end) {
             max_end = ranges[index].end;
@@ -322,9 +316,8 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
                                           "preload-dependencies", offset));
     }
     BinaryReader section_reader;
-    const Status reader_status = make_header_reader(reader, offset, header_limit,
-                                                    "preload-dependencies", byte_count,
-                                                    section_reader);
+    const Status reader_status = make_header_reader(
+        reader, offset, header_limit, "preload-dependencies", byte_count, section_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -336,9 +329,9 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
         if (!status) {
             return status;
         }
-        status = validate_package_index(dependency, export_count, import_count,
-                                        "preload dependency",
-                                        section_reader.position() - kInt32Size);
+        status =
+            validate_package_index(dependency, export_count, import_count, "preload dependency",
+                                   section_reader.position() - kInt32Size);
         if (!status) {
             return status;
         }
