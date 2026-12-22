@@ -594,21 +594,20 @@ void test_f2_map_header_skeleton() {
     CHECK(parsed.has_value());
     if (parsed) {
         CHECK(parsed->package_flags == 0x00020000U);
-        CHECK(parsed->name_count == 9 && parsed->name_offset == 308);
-        CHECK(parsed->soft_object_paths_offset == 471);
-        CHECK(parsed->gatherable_text_data_offset == 471);
-        CHECK(parsed->export_count == 2 && parsed->export_offset == 599);
-        CHECK(parsed->import_count == 3 && parsed->import_offset == 479);
-        CHECK(parsed->cell_export_offset == 823 && parsed->cell_import_offset == 823);
-        CHECK(parsed->metadata_offset == 471 && parsed->depends_offset == 823);
-        CHECK(parsed->soft_package_references_offset == 831);
-        CHECK(parsed->searchable_names_offset == 831);
-        CHECK(parsed->import_type_hierarchies_offset == 835);
-        CHECK(parsed->asset_registry_data_offset == 839);
-        CHECK(parsed->preload_dependency_count == -1 && parsed->preload_dependency_offset == 867);
-        CHECK(parsed->names_referenced_from_export_data_count == 1);
-        CHECK(parsed->payload_toc_offset == -1 && parsed->data_resource_offset == -1);
-        CHECK(parsed->total_header_size == 867);
+        CHECK(parsed->name_count == 9 && parsed->name_offset == 308 &&
+              parsed->soft_object_paths_offset == 471 &&
+              parsed->gatherable_text_data_offset == 471 &&
+              parsed->metadata_offset == 471 && parsed->total_header_size == 867);
+        CHECK(parsed->export_count == 2 && parsed->export_offset == 599 &&
+              parsed->import_count == 3 && parsed->import_offset == 479 &&
+              parsed->cell_export_offset == 823 && parsed->cell_import_offset == 823 &&
+              parsed->depends_offset == 823 && parsed->soft_package_references_offset == 831 &&
+              parsed->searchable_names_offset == 831 &&
+              parsed->import_type_hierarchies_offset == 835 &&
+              parsed->asset_registry_data_offset == 839);
+        CHECK(parsed->preload_dependency_count == -1 && parsed->preload_dependency_offset == 867 &&
+              parsed->names_referenced_from_export_data_count == 1 &&
+              parsed->payload_toc_offset == -1 && parsed->data_resource_offset == -1);
         CHECK(parsed->generations.size() == 1U);
         if (parsed->generations.size() == 1U) {
             CHECK(parsed->generations[0] == libuasset::GenerationInfo{2, 9});

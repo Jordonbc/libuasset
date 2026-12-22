@@ -245,27 +245,6 @@ std::vector<std::uint8_t> build_soft_references() {
     return out;
 }
 
-std::vector<std::uint8_t> build_searchable_names() {
-    std::vector<std::uint8_t> out;
-    append_i32(out, 1);  // MapCount
-    append_i32(out, -1); // PackageIndex import 0
-    append_i32(out, 1);  // NameCount
-    append_name_ref(out, kNameSearchable);
-    return out;
-}
-
-std::vector<std::uint8_t> build_import_type_hierarchies() {
-    std::vector<std::uint8_t> out;
-    append_i32(out, 1);  // EntryCount
-    append_i32(out, -1); // PackageIndex import 0
-    append_i32(out, 1);  // SuperTypeCount
-    append_name_ref(out, kNamePackage);
-    append_name_ref(out, kNameCorePackage);
-    append_name_ref(out, kNameClass);
-    append_name_ref(out, kNameCorePackage);
-    return out;
-}
-
 std::vector<std::uint8_t> build_registry_main(std::int64_t dependency_offset) {
     std::vector<std::uint8_t> out;
     append_i64(out, dependency_offset);
@@ -360,10 +339,10 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_i32(out, 3); // CustomVersions.Count
     append_guid(out, libuasset::kCoreObjectVersionKey);
     append_i32(out, libuasset::custom_version::kCoreFProperties);
-    append_guid(out, libuasset::kEditorObjectVersionKey);
-    append_i32(out, 3);
     append_guid(out, libuasset::kFortniteMainBranchObjectVersionKey);
     append_i32(out, libuasset::custom_version::kFortniteMainSoftObjectPathUtf8SubPaths);
+    append_guid(out, libuasset::kEditorObjectVersionKey);
+    append_i32(out, 3);
     append_fstring(out, ""); // PackageName
     append_u32(out, 0U);     // PackageFlags
     append_i32(out, static_cast<std::int32_t>(kNameCount));
@@ -567,22 +546,7 @@ bool roundtrip_package(const libuasset::Package& package,
         std::cerr << "write failed: " << written.error().message << "\n";
         return false;
     }
-    const std::vector<std::uint8_t> actual = zero_hash(written->bytes);
-    const std::vector<std::uint8_t> expected = zero_hash(fixture);
-    CHECK(actual == expected);
-    if (actual != expected) {
-        std::cerr << "roundtrip diff sizes actual=" << actual.size()
-                  << " expected=" << expected.size() << "\n";
-        const std::size_t limit = actual.size() < expected.size() ? actual.size() : expected.size();
-        for (std::size_t index = 0; index < limit; ++index) {
-            if (actual[index] != expected[index]) {
-                std::cerr << "first diff at " << index << " actual="
-                          << static_cast<unsigned>(actual[index]) << " expected="
-                          << static_cast<unsigned>(expected[index]) << "\n";
-                break;
-            }
-        }
-    }
+    CHECK(zero_hash(written->bytes) == zero_hash(fixture));
     libuasset::ValueResult<libuasset::Package> reopened = load_package(written->bytes, true);
     CHECK(reopened.has_value());
     if (!reopened) {
