@@ -18,7 +18,8 @@ include(CTest)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-option(LIBUASSET_ENABLE_SANITIZERS "Enable address and undefined-behavior sanitizers where supported" OFF)
+set(LIBUASSET_SANITIZERS "" CACHE STRING
+    "Sanitizers to enable: address, undefined, or address,undefined (empty disables)")
 option(LIBUASSET_ENABLE_EXTENDED_TESTS "Register extended tests with CTest" OFF)
 option(LIBUASSET_BUILD_CLI "Build the development libuasset-cli executable" ON)
 
@@ -31,16 +32,77 @@ function(libuasset_enable_warnings target)
     endif()
 endfunction()
 
-if(LIBUASSET_ENABLE_SANITIZERS)
-    if(MSVC)
-        add_compile_options(/fsanitize=address)
-        add_link_options(/fsanitize=address)
-    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
-        add_compile_options(-fsanitize=address,undefined -fno-omit-frame-pointer)
-        add_link_options(-fsanitize=address,undefined)
-    else()
-        message(WARNING "Sanitizers are not supported for ${CMAKE_CXX_COMPILER_ID} on this platform; ignoring LIBUASSET_ENABLE_SANITIZERS")
+if(NOT LIBUASSET_SANITIZERS STREQUAL "")
+    string(REPLACE "," ";" _libuasset_sanitizers "${LIBUASSET_SANITIZERS}")
+    set(_libuasset_enabled_sanitizers "")
+    foreach(_libuasset_sanitizer IN LISTS _libuasset_sanitizers)
+        string(STRIP "${_libuasset_sanitizer}" _libuasset_sanitizer)
+        if(_libuasset_sanitizer STREQUAL "")
+            continue()
+        endif()
+        if(NOT _libuasset_sanitizer MATCHES "^(address|undefined)$")
+            message(FATAL_ERROR
+                "Unsupported sanitizer '${_libuasset_sanitizer}' in LIBUASSET_SANITIZERS. "
+                "Supported values are address and undefined, individually or combined as "
+                "address,undefined.")
+        endif()
+        list(APPEND _libuasset_enabled_sanitizers "${_libuasset_sanitizer}")
+    endforeach()
+    list(REMOVE_DUPLICATES _libuasset_enabled_sanitizers)
+
+    if(NOT _libuasset_enabled_sanitizers)
+        message(FATAL_ERROR
+            "LIBUASSET_SANITIZERS is set but names no supported sanitizer. "
+            "Use address, undefined, or address,undefined.")
     endif()
+
+    set(_libuasset_sanitize_compile_options "")
+    set(_libuasset_sanitize_link_options "")
+    if(MSVC)
+        list(FIND _libuasset_enabled_sanitizers "undefined" _libuasset_ubsan_index)
+        if(NOT _libuasset_ubsan_index EQUAL -1)
+            message(FATAL_ERROR
+                "UndefinedBehaviorSanitizer is not supported by MSVC. "
+                "Use LIBUASSET_SANITIZERS=address for AddressSanitizer on MSVC.")
+        endif()
+        set(_libuasset_sanitize_compile_options /fsanitize=address)
+        set(_libuasset_sanitize_link_options /fsanitize=address)
+    elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT WIN32)
+        list(JOIN _libuasset_enabled_sanitizers "," _libuasset_sanitizer_list)
+        set(_libuasset_sanitize_flag "-fsanitize=${_libuasset_sanitizer_list}")
+        set(_libuasset_sanitize_compile_options
+            "${_libuasset_sanitize_flag}" -fno-omit-frame-pointer -fno-sanitize-recover=all)
+        set(_libuasset_sanitize_link_options "${_libuasset_sanitize_flag}")
+    else()
+        list(JOIN _libuasset_enabled_sanitizers "," _libuasset_sanitizer_list)
+        message(FATAL_ERROR
+            "Sanitizers (${_libuasset_sanitizer_list}) are not supported for "
+            "${CMAKE_CXX_COMPILER_ID} on this platform. Use GCC or Clang on a "
+            "supported Unix platform, or MSVC with address only on Windows.")
+    endif()
+
+    include(CheckCXXSourceCompiles)
+    list(JOIN _libuasset_sanitize_compile_options " "
+         _libuasset_sanitize_compile_flags)
+    set(CMAKE_REQUIRED_FLAGS "${_libuasset_sanitize_compile_flags}")
+    set(CMAKE_REQUIRED_LINK_OPTIONS "${_libuasset_sanitize_link_options}")
+    set(CMAKE_REQUIRED_QUIET ON)
+    unset(LIBUASSET_SANITIZER_RUNTIME_AVAILABLE CACHE)
+    check_cxx_source_compiles("int main() { return 0; }"
+                              LIBUASSET_SANITIZER_RUNTIME_AVAILABLE)
+    unset(CMAKE_REQUIRED_FLAGS)
+    unset(CMAKE_REQUIRED_LINK_OPTIONS)
+    unset(CMAKE_REQUIRED_QUIET)
+    if(NOT LIBUASSET_SANITIZER_RUNTIME_AVAILABLE)
+        message(FATAL_ERROR
+            "The sanitizer runtime for LIBUASSET_SANITIZERS=${LIBUASSET_SANITIZERS} "
+            "is unavailable or unsupported by ${CMAKE_CXX_COMPILER_ID}. Install the "
+            "matching sanitizer runtime (for example libasan/libubsan for GCC or "
+            "compiler-rt for Clang) and reconfigure.")
+    endif()
+
+    add_compile_options(${_libuasset_sanitize_compile_options})
+    add_link_options(${_libuasset_sanitize_link_options})
 endif()
 
 # Centralised third-party dependencies (production always; testing only when

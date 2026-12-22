@@ -84,6 +84,18 @@
 - Agents must never commit or push. Leave all changes uncommitted in the
   working tree for the user to review.
 
+## Repository restrictions and build workflows
+- Repository restrictions must never be bypassed through temporary files,
+  temporary justfiles, wrapper scripts, alternative build entry points or
+  indirect command execution.
+- Reusable build, testing and development workflows belong in the repository's
+  primary build infrastructure (`justfile`, CMake options/presets, scripts and
+  tests).
+- If an existing restriction prevents a legitimate operation, improve the
+  authorised workflow where permitted or report the blocker rather than
+  circumventing it.
+- These rules apply equally to the orchestrator and every subagent.
+
 ## Principles
 All agents must obey these principles.
 - **KISS** (Keep It Simple, Stupid): simple over clever.
@@ -131,9 +143,17 @@ All agents must obey these principles.
   convenience recipes are in `justfile`.
 
 ## Build options and packaging
-- Options: `LIBUASSET_BUILD_CLI` (default `ON`), `LIBUASSET_ENABLE_SANITIZERS`
-  (default `OFF`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`), plus
-  standard `BUILD_TESTING` and `BUILD_SHARED_LIBS`.
+- Options: `LIBUASSET_BUILD_CLI` (default `ON`), `LIBUASSET_SANITIZERS`
+  (default empty; supports `address`, `undefined` and `address,undefined`),
+  `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`), plus standard
+  `BUILD_TESTING` and `BUILD_SHARED_LIBS`.
+- Sanitizers are opt-in: `just sanitize [asan|ubsan|both] [default|gcc|clang]`
+  configures, builds and runs the normal tests in a dedicated
+  `build-sanitize-<kind>-<compiler>` directory; `LIBUASSET_SANITIZERS` can also
+  be set directly. Instrumentation applies to compilation and linking of the
+  library, CLI and tests. Unsupported toolchain/runtime combinations fail
+  configuration with a clear diagnostic (MSVC supports `address` only; GCC or
+  Clang sanitizer runtimes must be installed).
 - Production build always configures `third_party/blake3`; `third_party/rapidcheck`
   is configured only when `BUILD_TESTING=ON`.
 - System packages are preferred when found: `find_package(blake3 CONFIG QUIET)`
@@ -279,10 +299,13 @@ All agents must obey these principles.
   their own `RC_PARAMS`.
 - Production-only build (no RapidCheck acquisition/build):
   `cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF && cmake --build build-no-tests`.
-- Sanitizers (optional): add `-DLIBUASSET_ENABLE_SANITIZERS=ON` when
-  configuring. On this machine GCC ASan linking was unavailable because
-  `libasan.so.8.0.0` was missing, so sanitizer runtime execution has not been
-  verified here.
+- Sanitizers (opt-in, dedicated build directories, library and tests
+  instrumented): `just sanitize` (ASan+UBSan with the default compiler),
+  `just sanitize asan`, `just sanitize ubsan`, `just sanitize both gcc` or
+  `just sanitize both clang`. Direct CMake:
+  `-DLIBUASSET_SANITIZERS=address`, `=undefined` or `=address,undefined`.
+  Unsupported toolchain/runtime combinations fail configuration with an
+  explicit diagnostic.
 - Install/export check:
   `cmake --install build --prefix /tmp/opencode/libuasset-install` and configure
   a consumer with `CMAKE_PREFIX_PATH`/`find_package(libuasset CONFIG REQUIRED)`.
