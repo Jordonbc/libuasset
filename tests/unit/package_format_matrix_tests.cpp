@@ -21,12 +21,12 @@
 
 namespace {
 
-int G_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++G_failures;
+        ++GFailures;
     }
 }
 
@@ -791,10 +791,10 @@ int main(int argc, char** argv) {
     test_f2_map_header_skeleton();
     test_path_classification_and_split_segments(work_dir);
     test_truncated_summaries();
-    if (G_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.package_format_matrix\n";
         return 0;
     }
-    std::cerr << G_failures << " package format matrix check(s) failed\n";
+    std::cerr << GFailures << " package format matrix check(s) failed\n";
     return 1;
 }

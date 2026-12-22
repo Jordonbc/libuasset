@@ -35,6 +35,14 @@ constexpr std::size_t kF6ExportSerialSizeFieldOffset = 556u;
 constexpr std::size_t kF5HeaderSize = 913u;
 constexpr std::size_t kF5ExportEndOffset = 952u;
 constexpr std::size_t kF5Export0ScriptEndOffset = 9u;
+constexpr std::size_t kSavedHashOffset = 24u;
+constexpr std::size_t kSavedHashSize = 20u;
+constexpr std::size_t kEndTagSize = 4u;
+constexpr std::size_t kOverlapExportSerialSize = 52u;
+constexpr std::uint64_t kInsideHeaderOffset = 100u;
+constexpr std::uint64_t kInsideExportPayloadOffset = 700u;
+constexpr std::uint64_t kOutsideFileOvershoot = 100u;
+constexpr std::uint64_t kAllOnes = 0xFFFFFFFFFFFFFFFFull;
 
 void write_u8(std::vector<std::uint8_t>& data, std::size_t offset, std::uint8_t value) {
     if (offset < data.size()) {
@@ -61,7 +69,8 @@ std::vector<std::uint8_t> slice(const std::vector<std::uint8_t>& bytes, std::siz
 
 std::vector<std::uint8_t> zero_hash_field(const std::vector<std::uint8_t>& bytes) {
     std::vector<std::uint8_t> result = bytes;
-    for (std::size_t index = 24u; index < 44u && index < result.size(); ++index) {
+    for (std::size_t index = kSavedHashOffset;
+         index < kSavedHashOffset + kSavedHashSize && index < result.size(); ++index) {
         result[index] = 0u;
     }
     return result;
@@ -230,7 +239,7 @@ void test_bulk_region_relocation_on_export_growth() {
     original_export1.assign(span.begin(), span.end());
     CHECK(loaded->get_export_payload(2, span));
     original_export2.assign(span.begin(), span.end());
-    CHECK(original_export0.size() == 13u);
+    CHECK(original_export0.size() == test_fixtures::kF5PayloadSize);
 
     std::vector<std::uint8_t> new_export0 = original_export0;
     const std::vector<std::uint8_t> extra = {0xE1u, 0xE2u, 0xE3u, 0xE4u, 0xE5u, 0xE6u, 0xE7u};
@@ -266,7 +275,7 @@ void test_bulk_region_relocation_on_export_growth() {
     if (!written) {
         return;
     }
-    CHECK(written->bytes.size() == new_end_tag + 4u);
+    CHECK(written->bytes.size() == new_end_tag + kEndTagSize);
     CHECK(written->bytes.size() == fixture.bytes.size() + extra.size());
 
     libuasset::OpenOptions verify_options;
@@ -311,8 +320,9 @@ void test_bulk_region_relocation_on_export_growth() {
 
     CHECK(slice(written->bytes, new_exports_end, gap.size()) == gap);
     CHECK(slice(written->bytes, new_bulk_start, bulk.size()) == bulk);
-    CHECK(slice(written->bytes, new_exports_end, new_end_tag + 4u - new_exports_end) ==
-          slice(fixture.bytes, kF5ExportEndOffset, fixture.end_tag + 4u - kF5ExportEndOffset));
+    CHECK(slice(written->bytes, new_exports_end, new_end_tag + kEndTagSize - new_exports_end) ==
+          slice(fixture.bytes, kF5ExportEndOffset,
+                fixture.end_tag + kEndTagSize - kF5ExportEndOffset));
 }
 
 void test_bulk_start_offset_rejections() {
@@ -336,13 +346,15 @@ void test_bulk_start_offset_rejections() {
         const char* message_fragment;
     };
     const Mutation mutations[] = {
-        {"inside header", 100u, "BulkDataStartOffset is inconsistent"},
-        {"inside export payload", 700u, "overlaps the bulk data region"},
-        {"beyond end tag within file", static_cast<std::uint64_t>(fixture.end_tag + 1u),
+        {"inside header", kInsideHeaderOffset, "BulkDataStartOffset is inconsistent"},
+        {"inside export payload", kInsideExportPayloadOffset,
+         "overlaps the bulk data region"},
+        {"beyond end tag within file",
+         static_cast<std::uint64_t>(fixture.end_tag + 1u),
          "BulkDataStartOffset is inconsistent"},
-        {"beyond file", static_cast<std::uint64_t>(fixture.bytes.size() + 100u),
+        {"beyond file", static_cast<std::uint64_t>(fixture.bytes.size() + kOutsideFileOvershoot),
          "BulkDataStartOffset is outside file bounds"},
-        {"negative", 0xFFFFFFFFFFFFFFFFull, "BulkDataStartOffset is outside file bounds"},
+        {"negative", kAllOnes, "BulkDataStartOffset is outside file bounds"},
     };
     for (const Mutation& mutation : mutations) {
         std::vector<std::uint8_t> mutated = fixture.bytes;
@@ -375,7 +387,7 @@ void test_export_overlapping_bulk_region_rejected() {
     // Export starts at 680 and bulk starts at 731; a serial size of 52 makes
     // the export end at 732, inside the bulk region but before the end tag.
     std::vector<std::uint8_t> mutated = fixture.bytes;
-    write_u64(mutated, kF6ExportSerialSizeFieldOffset, 52u);
+    write_u64(mutated, kF6ExportSerialSizeFieldOffset, kOverlapExportSerialSize);
     libuasset::OpenOptions open_options;
     open_options.verify_saved_hash = false;
     libuasset::ValueResult<libuasset::Package> result =
