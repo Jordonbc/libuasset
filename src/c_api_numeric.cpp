@@ -3,14 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <bit>
-#include <cstdio>
 #include <cstring>
 #include <limits>
-#include <new>
-#include <stdexcept>
 
-#include "c_api_internal.h"
-#include "properties.h"
+#include "c_api_tagged_internal.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -83,17 +79,10 @@ void select_member(lu_numeric_value& result, lu_numeric_kind kind) {
     }
 }
 
-/** Return a fixed-size C diagnostic without allocating on an exception path. */
-lu_status report(lu_error* error, lu_status code, const char* description) noexcept {
-    if (error != nullptr) {
-        lu_error_clear(error);
-        error->code = code;
-        const char* category = lu_status_name(code);
-        std::snprintf(error->category, sizeof(error->category), "%s", category);
-        std::snprintf(error->message, sizeof(error->message), "%s", description);
-        std::snprintf(error->section, sizeof(error->section), "%s", "numeric-property");
-    }
-    return code;
+constexpr const char* kNumericSection = "numeric-property";
+
+lu_status numeric_error(lu_error* error, lu_status code, const char* description) noexcept {
+    return tagged_error(error, code, description, kNumericSection);
 }
 
 /** Locate a numeric scalar only within a caller-declared tagged stream. */
@@ -105,30 +94,15 @@ struct Field {
 
 ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& range,
                           uint32_t ordinal) {
-    std::span<const uint8_t> payload;
-    if (range.class_stream > 1 || !package.get_export_payload(range.export_index, payload) ||
-        range.offset > payload.size() || range.length > payload.size() - range.offset) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Invalid tagged stream range or export index"));
-    }
-    const std::span<const uint8_t> bytes = payload.subspan(static_cast<std::size_t>(range.offset),
-                                                           static_cast<std::size_t>(range.length));
-    const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    Diagnostics diagnostics;
-    const ValueResult<TaggedPropertyStream> parsed =
-        parse_tagged_property_stream(bytes, range.class_stream != 0, versions, package.names,
-                                     ParseLimits{}, diagnostics, package.byte_swapped, false);
+    const auto parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
-    if (parsed->consumed_size != range.length) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Tagged stream length does not end at None"));
-    }
-    if (ordinal >= parsed->properties.size() || parsed->properties[ordinal].terminator) {
+    const auto& tags = parsed->stream.properties;
+    if (ordinal >= tags.size() || tags[ordinal].terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Numeric property index is outside the stream"));
     }
-    const TaggedPropertyTag& tag = parsed->properties[ordinal];
+    const TaggedPropertyTag& tag = tags[ordinal];
     const NumericType* type = nullptr;
     for (const NumericType& candidate : GNumericTypes) {
         if (candidate.name == tag.root_type_name) {
@@ -149,23 +123,9 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
                                           "Stored Size differs from the numeric type's width",
                                           "numeric-property", tag.tag_offset));
     }
-    return Field{payload, type, static_cast<std::size_t>(range.offset + tag.value_offset)};
+    return Field{parsed->payload, type, static_cast<std::size_t>(range.offset + tag.value_offset)};
 }
 
-/** Contain allocation/representation failures at the C linkage boundary. */
-template <typename Operation> lu_status guarded(lu_error* error, Operation op) noexcept {
-    if (error != nullptr)
-        lu_error_clear(error);
-    try {
-        return op();
-    } catch (const std::bad_alloc&) {
-        return report(error, LU_ERROR_INTERNAL, "Allocation failed");
-    } catch (const std::length_error&) {
-        return report(error, LU_ERROR_MALFORMED_PROPERTY, "Tagged stream exceeds supported bounds");
-    } catch (...) {
-        return report(error, LU_ERROR_INTERNAL, "Unexpected numeric property error");
-    }
-}
 } // namespace
 
 lu_status lu_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
@@ -173,19 +133,19 @@ lu_status lu_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data,
     if (error != nullptr)
         lu_error_clear(error);
     if (!out || !data || swapped > 1)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar input");
+        return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar input");
     for (const NumericType& type : GNumericTypes) {
         if (kind != type.kind)
             continue;
         if (size != type.width)
-            return report(error, LU_ERROR_MALFORMED_PROPERTY, "Wrong scalar wire width");
+            return numeric_error(error, LU_ERROR_MALFORMED_PROPERTY, "Wrong scalar wire width");
         lu_numeric_value result{};
         select_member(result, type.kind);
         transfer_scalar(data, &result.value, size, swapped != 0);
         std::memcpy(out, &result, sizeof(result));
         return LU_OK;
     }
-    return report(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+    return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
 }
 
 lu_status lu_numeric_encode(const lu_numeric_value* value, uint8_t swapped, uint8_t* out,
@@ -193,55 +153,64 @@ lu_status lu_numeric_encode(const lu_numeric_value* value, uint8_t swapped, uint
     if (error != nullptr)
         lu_error_clear(error);
     if (!value || !out || swapped > 1)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar output");
+        return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar output");
     for (const NumericType& type : GNumericTypes) {
         if (value->kind != type.kind)
             continue;
         if (size != type.width)
-            return report(error, LU_ERROR_INVALID_ARGUMENT, "Wrong scalar output width");
+            return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Wrong scalar output width");
         transfer_scalar(&value->value, out, size, swapped != 0);
         return LU_OK;
     }
-    return report(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+    return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
 }
 
 lu_status lu_package_get_numeric_property(lu_package* package, const lu_tagged_stream_range* range,
                                           uint32_t property_index, lu_numeric_value* out,
                                           lu_error* error) {
-    return guarded(error, [&]() -> lu_status {
-        if (!package || !range || !out)
-            return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range, or output");
-        const ValueResult<Field> field = locate(package->package, *range, property_index);
-        if (!field)
-            return set_error(error, field.error());
-        return lu_numeric_decode(field->type->kind, package->package.byte_swapped,
-                                 field->export_bytes.data() + field->offset, field->type->width,
-                                 out, error);
-    });
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || !out)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Missing package, range, or output");
+            const ValueResult<Field> field = locate(package->package, *range, property_index);
+            if (!field)
+                return set_error(error, field.error());
+            return lu_numeric_decode(field->type->kind, package->package.byte_swapped,
+                                     field->export_bytes.data() + field->offset, field->type->width,
+                                     out, error);
+        },
+        kNumericSection, "Unexpected numeric property error");
 }
 
 lu_status lu_package_set_numeric_property(lu_package* package, const lu_tagged_stream_range* range,
                                           uint32_t property_index, const lu_numeric_value* value,
                                           lu_error* error) {
-    return guarded(error, [&]() -> lu_status {
-        if (!package || !range || !value)
-            return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range, or value");
-        const ValueResult<Field> field = locate(package->package, *range, property_index);
-        if (!field)
-            return set_error(error, field.error());
-        if (value->kind != field->type->kind)
-            return report(error, LU_ERROR_INVALID_ARGUMENT,
-                          "Replacement numeric kind does not match the tag");
-        std::vector<uint8_t> replacement(field->export_bytes.begin(), field->export_bytes.end());
-        const lu_status encoded =
-            lu_numeric_encode(value, package->package.byte_swapped,
-                              replacement.data() + field->offset, field->type->width, error);
-        if (encoded != LU_OK)
-            return encoded;
-        const ExportEntry& entry = package->package.exports.entries()[range->export_index];
-        const Status result = package->package.set_export_payload(
-            range->export_index, replacement, entry.script_serialization_start_offset,
-            entry.script_serialization_end_offset);
-        return result ? LU_OK : set_error(error, result.error());
-    });
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || !value)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Missing package, range, or value");
+            const ValueResult<Field> field = locate(package->package, *range, property_index);
+            if (!field)
+                return set_error(error, field.error());
+            if (value->kind != field->type->kind)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Replacement numeric kind does not match the tag");
+            std::vector<uint8_t> replacement(field->export_bytes.begin(),
+                                             field->export_bytes.end());
+            const lu_status encoded =
+                lu_numeric_encode(value, package->package.byte_swapped,
+                                  replacement.data() + field->offset, field->type->width, error);
+            if (encoded != LU_OK)
+                return encoded;
+            const ExportEntry& entry = package->package.exports.entries()[range->export_index];
+            const Status result = package->package.set_export_payload(
+                range->export_index, replacement, entry.script_serialization_start_offset,
+                entry.script_serialization_end_offset);
+            return result ? LU_OK : set_error(error, result.error());
+        },
+        kNumericSection, "Unexpected numeric property error");
 }
