@@ -28,7 +28,8 @@ void check(bool condition, const char* expression, int line) {
 constexpr std::size_t kTagFixedHeaderSize = 8U, kTypeNodeSize = 12U,
                       kTagSizeFieldSize = 4U, kTagFlagsSize = 1U, kTerminatorTagSize = 8U;
 constexpr std::uint8_t kRootControlMask = 0x00U, kBoolExtensionBit = 0x02U,
-                      kExternalExtensionBit = 0x04U, kAllExtensionBits = 0x06U;
+                      kExternalExtensionBit = 0x04U, kExtensionFlag = 0x04U,
+                      kAllExtensionBits = 0x06U;
 constexpr std::size_t kTv10NameCount = 18U, kF4NameCount = 32U, kF3NameCount = 46U,
                       kTv09NameCount = 32U, kModernIntNameCount = 12U,
                       kLegacyBoolNameCount = 14U;
