@@ -4,6 +4,9 @@
 #include <string_view>
 #include <utility>
 
+#include <libuasset/libuasset_bool.h>
+
+#include "name_property_codec.h"
 #include "numeric_types.h"
 
 namespace libuasset {
@@ -21,7 +24,7 @@ using c_api_detail::NumericType;
 
 /** One previously verified schema node and minimum possible wire size. */
 struct SchemaNode {
-    lu_container_node_kind kind;
+    lu_fixed_container_node_kind kind;
     const NumericType* scalar;
     std::array<std::uint32_t, GPairArity> children;
     std::size_t minimum_bytes;
@@ -34,7 +37,8 @@ struct ParentLink {
 };
 
 /** Converts a known type-tree node into a bounded, width-checked schema. */
-Status compile_schema(const TypeNameNode& type, bool is_root, std::size_t depth,
+Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
+                      std::size_t depth,
                       std::vector<SchemaNode>& schema) {
     if (depth > GContainerMaxDepth) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -44,30 +48,38 @@ Status compile_schema(const TypeNameNode& type, bool is_root, std::size_t depth,
 
     const std::string_view name = type.name_text;
     const NumericType* scalar = nullptr;
-    lu_container_node_kind kind = LU_CONTAINER_NUMERIC;
+    lu_fixed_container_node_kind kind = LU_FIXED_CONTAINER_NUMERIC;
     std::size_t arity = 0U;
     std::size_t minimum_bytes = GCountWidth;
     if (name == "ArrayProperty") {
-        kind = LU_CONTAINER_ARRAY;
+        kind = LU_FIXED_CONTAINER_ARRAY;
         arity = 1U;
     } else if (name == "SetProperty") {
-        kind = LU_CONTAINER_SET;
+        kind = LU_FIXED_CONTAINER_SET;
         arity = 1U;
         minimum_bytes += GCountWidth;
     } else if (name == "MapProperty") {
-        kind = LU_CONTAINER_MAP;
+        kind = LU_FIXED_CONTAINER_MAP;
         arity = GPairArity;
         minimum_bytes += GCountWidth;
     } else if (name == "OptionalProperty") {
-        kind = LU_CONTAINER_OPTIONAL;
+        kind = LU_FIXED_CONTAINER_OPTIONAL;
         arity = 1U;
     } else if (!is_root) {
-        scalar = c_api_detail::numeric_type(name);
-        if (scalar != nullptr) {
-            minimum_bytes = scalar->width;
+        if (fixed_leaves && name == "BoolProperty") {
+            kind = LU_FIXED_CONTAINER_BOOL;
+            minimum_bytes = sizeof(std::uint8_t);
+        } else if (fixed_leaves && name == "NameProperty") {
+            kind = LU_FIXED_CONTAINER_NAME;
+            minimum_bytes = c_api_detail::GNamePropertyWireBytes;
+        } else {
+            scalar = c_api_detail::numeric_type(name);
+            if (scalar != nullptr) {
+                minimum_bytes = scalar->width;
+            }
         }
     }
-    if (type.name.number != 0 || (kind == LU_CONTAINER_NUMERIC && scalar == nullptr)) {
+    if (type.name.number != 0 || (kind == LU_FIXED_CONTAINER_NUMERIC && scalar == nullptr)) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container schema contains an unsupported type",
                                           GContainerSection));
@@ -82,7 +94,7 @@ Status compile_schema(const TypeNameNode& type, bool is_root, std::size_t depth,
     schema.push_back({kind, scalar, {}, minimum_bytes});
     for (std::size_t i = 0; i < arity; ++i) {
         schema[index].children[i] = static_cast<std::uint32_t>(schema.size());
-        const Status status = compile_schema(type.children[i], false, depth + 1U, schema);
+        const Status status = compile_schema(type.children[i], false, fixed_leaves, depth + 1U, schema);
         if (!status) {
             return status;
         }
@@ -95,11 +107,11 @@ class LayoutReader {
 public:
     /** Starts at the first byte of the outer tagged value, in package byte order. */
     LayoutReader(std::span<const std::uint8_t> bytes, bool swapped,
-                 const std::vector<SchemaNode>& schema)
-        : reader_(bytes, swapped), schema_(schema) {}
+                 const std::vector<SchemaNode>& schema, const Package* fixed_package)
+        : reader_(bytes, swapped), schema_(schema), fixed_package_(fixed_package) {}
 
     /** Returns exactly one complete layout, rejecting even one trailing byte. */
-    ValueResult<std::vector<lu_container_node_info>> read() {
+    ValueResult<std::vector<lu_fixed_container_node_info>> read() {
         ParentLink root;
         const Status status = read_value(GRootSchemaIndex, LU_CONTAINER_ROOT, true, root);
         if (!status) {
@@ -119,7 +131,7 @@ private:
     }
 
     /** Creates a node after reserving its slot in the cumulative budget. */
-    ValueResult<std::uint32_t> add_node(lu_container_node_kind kind, lu_container_node_role role,
+    ValueResult<std::uint32_t> add_node(lu_fixed_container_node_kind kind, lu_container_node_role role,
                                        ParentLink& parent) {
         if (nodes_.size() >= GContainerMaxNodes) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -127,7 +139,7 @@ private:
                                               GContainerSection, reader_.position()));
         }
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
-        lu_container_node_info node{};
+        lu_fixed_container_node_info node{};
         node.struct_size = sizeof(node);
         node.kind = kind;
         node.role = role;
@@ -177,7 +189,7 @@ private:
             return std::unexpected(count.error());
         }
         if (*count == GReplaceMap) {
-            nodes_[parent.index].flags |= LU_CONTAINER_MAP_REPLACES_DEFAULTS;
+            nodes_[parent.index].flags |= LU_FIXED_CONTAINER_MAP_REPLACES_DEFAULTS;
             return {};
         }
         for (std::int32_t i = 0; i < *count; ++i) {
@@ -204,7 +216,7 @@ private:
         }
         for (std::int32_t i = 0; i < *count; ++i) {
             const ValueResult<std::uint32_t> pair =
-                add_node(LU_CONTAINER_MAP_PAIR, LU_CONTAINER_MAP_ENTRY, parent);
+                add_node(LU_FIXED_CONTAINER_MAP_PAIR, LU_CONTAINER_MAP_ENTRY, parent);
             if (!pair) {
                 return std::unexpected(pair.error());
             }
@@ -229,22 +241,53 @@ private:
             return std::unexpected(malformed("Optional presence must be the archive boolean 0 or 1"));
         }
         if (present) {
-            nodes_[parent.index].flags |= LU_CONTAINER_OPTIONAL_PRESENT;
+            nodes_[parent.index].flags |= LU_FIXED_CONTAINER_OPTIONAL_PRESENT;
             return read_value(child, LU_CONTAINER_OPTIONAL_VALUE, editable, parent);
         }
         return {};
     }
 
-    /** Consumes a validated-width numeric leaf without applying conversion. */
-    Status read_numeric(const NumericType& type, bool editable, std::uint32_t index) {
-        const ValueResult<std::span<const std::uint8_t>> encoded = reader_.read_span(type.width);
-        if (!encoded ||
-            lu_numeric_decode(type.kind, reader_.byte_swapped(), encoded->data(), encoded->size(),
-                              &nodes_[index].numeric, nullptr) != LU_OK) {
-            return std::unexpected(malformed("Truncated or invalid numeric container leaf"));
+    /** Reads one directly encoded scalar; bool never consumes tag bits or presence words. */
+    Status read_leaf(const SchemaNode& schema, bool editable, std::uint32_t index) {
+        const ValueResult<std::span<const std::uint8_t>> encoded =
+            reader_.read_span(schema.minimum_bytes);
+        if (!encoded) {
+            return std::unexpected(malformed("Truncated fixed container leaf"));
+        }
+        lu_fixed_container_leaf& leaf = nodes_[index].leaf;
+        leaf.kind = schema.kind;
+        switch (schema.kind) {
+        case LU_FIXED_CONTAINER_NUMERIC:
+            if (lu_numeric_decode(schema.scalar->kind, reader_.byte_swapped(), encoded->data(),
+                                  encoded->size(), &leaf.value.numeric, nullptr) != LU_OK) {
+                return std::unexpected(malformed("Invalid numeric container leaf"));
+            }
+            break;
+        case LU_FIXED_CONTAINER_BOOL: {
+            std::uint8_t value = 0U;
+            if (lu_bool_value_decode(encoded->data(), encoded->size(), &value, nullptr) != LU_OK) {
+                return std::unexpected(malformed("Nested BoolProperty must be one byte 0 or 1"));
+            }
+            leaf.value.boolean = value;
+            break;
+        }
+        case LU_FIXED_CONTAINER_NAME: {
+            if (fixed_package_ == nullptr) {
+                return std::unexpected(malformed("Nested NameProperty has no validated name table"));
+            }
+            const ValueResult<NameRef> name =
+                c_api_detail::read_bare_name_property(*fixed_package_, *encoded);
+            if (!name) {
+                return std::unexpected(malformed("Nested NameProperty is not a valid FName"));
+            }
+            leaf.value.name = {name->index, name->number};
+            break;
+        }
+        default:
+            return std::unexpected(malformed("Unexpected fixed leaf kind"));
         }
         if (editable) {
-            nodes_[index].flags |= LU_CONTAINER_NUMERIC_EDITABLE;
+            nodes_[index].flags |= LU_FIXED_CONTAINER_LEAF_EDITABLE;
         }
         return {};
     }
@@ -260,22 +303,24 @@ private:
         ParentLink children{*index};
         Status result;
         switch (schema.kind) {
-        case LU_CONTAINER_NUMERIC:
-            result = read_numeric(*schema.scalar, editable, *index);
+        case LU_FIXED_CONTAINER_NUMERIC:
+        case LU_FIXED_CONTAINER_BOOL:
+        case LU_FIXED_CONTAINER_NAME:
+            result = read_leaf(schema, editable, *index);
             break;
-        case LU_CONTAINER_ARRAY:
+        case LU_FIXED_CONTAINER_ARRAY:
             result = read_sequence(schema.children[0], LU_CONTAINER_ARRAY_ELEMENT, editable, children);
             break;
-        case LU_CONTAINER_SET:
+        case LU_FIXED_CONTAINER_SET:
             result = read_sequence(schema.children[0], LU_CONTAINER_SET_REMOVAL, false, children);
             if (result) {
                 result = read_sequence(schema.children[0], LU_CONTAINER_SET_ELEMENT, false, children);
             }
             break;
-        case LU_CONTAINER_MAP:
+        case LU_FIXED_CONTAINER_MAP:
             result = read_map(schema, editable, children);
             break;
-        case LU_CONTAINER_OPTIONAL:
+        case LU_FIXED_CONTAINER_OPTIONAL:
             result = read_optional(schema.children[0], editable, children);
             break;
         default:
@@ -289,25 +334,26 @@ private:
 
     BinaryReader reader_;
     const std::vector<SchemaNode>& schema_;
-    std::vector<lu_container_node_info> nodes_;
+    const Package* fixed_package_;
+    std::vector<lu_fixed_container_node_info> nodes_;
 };
 
 } // namespace
 
-ValueResult<std::vector<lu_container_node_info>>
-read_numeric_container_layout(const TypeNameNode& root, std::span<const std::uint8_t> value,
-                              bool byte_swapped) {
+ValueResult<std::vector<lu_fixed_container_node_info>>
+read_container_layout(const TypeNameNode& root, std::span<const std::uint8_t> value,
+                      bool byte_swapped, const Package* fixed_package) {
     if (value.size() > GMaxNumericContainerValueBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container value exceeds the supported byte budget",
                                           GContainerSection));
     }
     std::vector<SchemaNode> schema;
-    const Status status = compile_schema(root, true, 0U, schema);
+    const Status status = compile_schema(root, true, fixed_package != nullptr, 0U, schema);
     if (!status) {
         return std::unexpected(status.error());
     }
-    return LayoutReader(value, byte_swapped, schema).read();
+    return LayoutReader(value, byte_swapped, schema, fixed_package).read();
 }
 
 } // namespace libuasset
