@@ -227,6 +227,7 @@ struct PackageSnapshot {
     std::string validation_section;
     bool validation_has_offset = false;
     std::uint64_t validation_offset = 0;
+    bool verify_hash_requested = false;
     std::uint32_t warning_count = 0;
     std::uint32_t error_count = 0;
     std::uint32_t info_diagnostic_count = 0;
@@ -261,5 +262,13 @@ std::string extension_from_path(const std::string& path);
  */
 bool collect_package_metadata(lu_package* package, const std::string& path, bool full,
                               PackageSnapshot& out, lu_error& error);
+
+/**
+ * Executes the info/default metadata inspection command.
+ *
+ * @param options Parsed CLI command options.
+ * @return Process exit code.
+ */
+int run_info_command(const InfoCommandOptions& options);
 
 } // namespace cli

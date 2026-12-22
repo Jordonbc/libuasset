@@ -1,6 +1,8 @@
 #include "metadata_report.h"
 
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -52,6 +54,17 @@ public:
     void unsigned_number(std::uint64_t value) {
         before_value();
         out_ << value;
+    }
+
+    void real_number(double value) {
+        if (!std::isfinite(value)) {
+            null_value();
+            return;
+        }
+        char buffer[64];
+        std::snprintf(buffer, sizeof(buffer), "%.9g", value);
+        before_value();
+        out_ << buffer;
     }
 
     void begin_object() {
@@ -322,10 +335,7 @@ void write_world_tile(JsonWriter& writer, const WorldTileMetadata& world_tile) {
         writer.key("bounds");
         writer.begin_array();
         for (float bound : world_tile.info.bounds) {
-            writer.begin_object();
-            writer.key("value");
-            writer.signed_number(static_cast<std::int64_t>(bound * 1000000.0F));
-            writer.end_object();
+            writer.real_number(static_cast<double>(bound));
         }
         writer.end_array();
         writer.key("layer_name");
@@ -356,9 +366,9 @@ void write_world_tile(JsonWriter& writer, const WorldTileMetadata& world_tile) {
             writer.key("relative_streaming_distance");
             writer.signed_number(lod.relative_streaming_distance);
             writer.key("reserved0");
-            writer.signed_number(static_cast<std::int64_t>(lod.reserved0 * 1000000.0F));
+            writer.real_number(static_cast<double>(lod.reserved0));
             writer.key("reserved1");
-            writer.signed_number(static_cast<std::int64_t>(lod.reserved1 * 1000000.0F));
+            writer.real_number(static_cast<double>(lod.reserved1));
             writer.key("reserved2");
             writer.signed_number(lod.reserved2);
             writer.key("reserved3");
@@ -519,6 +529,8 @@ void write_validation(JsonWriter& writer, const PackageSnapshot& snapshot) {
     writer.string(snapshot.validation_ok ? "ok" : "failed");
     writer.key("ok");
     writer.boolean(snapshot.validation_ok);
+    writer.key("verify_hash_requested");
+    writer.boolean(snapshot.verify_hash_requested);
     writer.key("warning_count");
     writer.unsigned_number(snapshot.warning_count);
     writer.key("error_count");

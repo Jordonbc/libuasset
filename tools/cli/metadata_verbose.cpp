@@ -167,7 +167,9 @@ void render_version_information(const PackageSnapshot& snapshot, const TerminalS
                 snapshot.has_legacy_engine_changelist
                     ? std::to_string(snapshot.legacy_engine_changelist)
                     : std::string("absent"));
-    write_field(out, style, "Engine branch", "see saved/compatible engine branch");
+    write_field(out, style, "Engine branch",
+                "saved=" + engine_branch_text(snapshot.saved_engine) + " compatible=" +
+                    engine_branch_text(snapshot.compatible_engine));
     write_field(out, style, "Custom versions", std::to_string(snapshot.custom_versions.size()));
     for (std::size_t index = 0U; index < snapshot.custom_versions.size(); ++index) {
         const CustomVersionMetadata& custom = snapshot.custom_versions[index];
@@ -537,6 +539,8 @@ void render_validation(const PackageSnapshot& snapshot, const TerminalStyle& sty
     write_heading(out, style, "VALIDATION");
     write_field(out, style, "Structural validation", snapshot.validation_ok ? "OK" : "FAILED",
                 snapshot.validation_ok ? TextStyle::success : TextStyle::error);
+    write_field(out, style, "SavedHash verification requested",
+                yes_no(snapshot.verify_hash_requested));
     if (!snapshot.validation_ok) {
         write_field(out, style, "Validation category", snapshot.validation_category);
         write_field(out, style, "Validation section", snapshot.validation_section);
