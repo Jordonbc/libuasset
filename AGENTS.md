@@ -210,8 +210,9 @@ All agents must obey these principles.
 - Third-party software dependencies are explicitly permitted and preferred over
   maintaining custom implementations of established hashing, encoding,
   compression and other standard algorithms where suitable implementations
-  exist. The prohibition on downloading or searching third-party Unreal Engine
-  assets (including example projects or repositories) remains absolute.
+  exist. The prohibition on downloading, searching for or finding any Unreal
+  Engine source code, assets, example projects or repositories remains
+  absolute.
 - Dependency policy for every new or replaced algorithm/dependency:
   - Use reputable, maintained upstream implementations and verify licence
     compatibility before adoption.
