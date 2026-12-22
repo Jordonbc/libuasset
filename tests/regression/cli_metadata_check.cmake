@@ -197,7 +197,8 @@ require_contains(rich_verbose "LayerA" "verbose world tile layer")
 require_contains(rich_verbose "ParentTile" "verbose world tile parent")
 require_contains(rich_verbose "present (version=2, entries=0)" "verbose trailer summary")
 require_contains(rich_verbose "Sections (19)" "verbose sections")
-require_contains(rich_verbose "offset=1752" "verbose section offsets")
+require_contains(rich_verbose "offset=397" "verbose section offsets")
+require_contains(rich_verbose "Serial offset: 1752" "verbose export offsets")
 require_contains(rich_verbose "World tile info" "verbose world tile info")
 
 run_cli(0 rich_verbose_info verbose_err "verbose info rich package" info "${rich_umap}" --verbose)
@@ -208,7 +209,7 @@ endif()
 run_cli(0 f1_verbose f1_err "verbose f1 package" "${f1_package}" --verbose)
 require_contains(f1_verbose "hash-mismatch" "f1 verbose diagnostic category")
 require_contains(f1_verbose "saved-hash" "f1 verbose diagnostic section")
-require_contains(f1_verbose "All zero" "f1 verbose diagnostic message")
+require_contains(f1_verbose "all zero" "f1 verbose diagnostic message")
 
 # --- Complete JSON output ------------------------------------------------
 
