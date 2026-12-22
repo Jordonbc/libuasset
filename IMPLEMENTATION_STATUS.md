@@ -195,9 +195,10 @@ end-to-end capability), and public API exposure is assessed independently in the
 reading/writing capability unavailable through the public C ABI.
 
 ### 1.8 Audited revision and date
-- **Audited Git commit:** `9429a91` (`More Improvements`), plus uncommitted
-  working-tree checklist updates and metadata accessor/snapshot source renames.
-  This refresh covers the full pre-release deserialisation expansion: property
+- **Audited Git commit:** `f56e40c` (`Harden package validation and FText
+  decoding`), plus uncommitted working-tree checklist updates and the final
+  correctness-hardening edits. This refresh covers the full pre-release
+  deserialisation expansion: property
   value conversion/struct schema/diagnostics, property lookup/delta/class
   schema/enum reflection, FText histories/references/delegates and caller hooks,
   Blueprint objects/graphs/validation/Kismet, object payload/graph/schema
@@ -205,7 +206,7 @@ reading/writing capability unavailable through the public C ABI.
   trailer validation, memory-mapped input, unknown-range descriptors and
   dependency aggregation.
 - **Audit date:** 2026-12-22.
-- **Latest documented main snapshot:** `9429a91`.
+- **Latest documented main snapshot:** `f56e40c`.
 - **Scope of this refresh:** the pre-existing audit plus all completed
   deserialisation implementation batches and dependency-policy milestones
   through the current working tree. Per the pre-release API/ABI policy in
@@ -363,7 +364,15 @@ a Debug shared-library build (`-DBUILD_SHARED_LIBS=ON`) passed **170/170**
 tests, and a GCC/Clang split build with `clang`/`clang++` (Debug, static)
 passed **170/170** tests. A Release-only dangling-reference bug in the value
 decode state's limit copy was found by this verification and fixed, and the
-Debug/Release/shared runs were repeated after the fix.
+Debug/Release/shared runs were repeated after the fix. A follow-up correctness
+hardening pass bounded semantic-validation scripts/tags/bytes per package and
+outer-chain depth, limited FText recursion depth and exact `Size` consumption,
+preserved registered schema child links, made property lookup/delta results
+order-independent and identity-revalidated, indexed Blueprint validation GUID
+lookups, and bounded hook error text/callback ownership. Debug and Release were
+rerun after that hardening and the final package-path helper split (170/170
+each); shared/Clang/extended passes were recorded on the same source set
+immediately before those localized fixes.
 
 The exact merged main `b6981e51afb14058b1defe84bbceccc354dc9b3d` (tree
 `5f835ca2e68bef89cc97acbb960a451bcc28426a`) passed **80 normal and 2

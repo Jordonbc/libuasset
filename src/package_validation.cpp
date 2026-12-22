@@ -544,6 +544,7 @@ constexpr std::uint64_t kMaxSemanticDecodedValueBytes = 64U * 1024U;
 constexpr std::uint64_t kMaxSemanticScriptBytesPerPackage = 4U * 1024U * 1024U;
 constexpr std::size_t kMaxSemanticValueTagsPerPackage = 4096U;
 constexpr std::uint64_t kMaxSemanticDecodedValueBytesPerPackage = 4U * 1024U * 1024U;
+constexpr std::uint32_t kClassDefaultObjectFlag = 0x00000010U;
 
 /** Serialized canonical bytes of a GUID used as a duplicate-detection key. */
 std::array<std::uint8_t, 16U> guid_bytes(const Guid& guid) noexcept {
@@ -639,6 +640,7 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
             entry.script_serialization_end_offset <= entry.script_serialization_start_offset) {
             continue;
         }
+        bool script_validated = false;
         const std::uint64_t start = static_cast<std::uint64_t>(
             entry.script_serialization_start_offset);
         const std::uint64_t end = static_cast<std::uint64_t>(
@@ -659,6 +661,7 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
                 script, true, versions, package.names, limits, parse_diagnostics,
                 package.byte_swapped, false);
             if (parsed && parsed->consumed_size == script.size()) {
+                script_validated = true;
                 std::size_t decoded_tags = 0U;
                 std::uint64_t decoded_bytes = 0U;
                 for (const TaggedPropertyTag& tag : parsed->properties) {
@@ -724,7 +727,9 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
             }
         }
         // Lazy-object GUID annotation follows the script range when present.
-        if (end + 4U <= payload.size()) {
+        // Class default objects omit the marker entirely.
+        const bool is_cdo = (entry.object_flags & kClassDefaultObjectFlag) != 0U;
+        if (script_validated && !is_cdo && end + 4U <= payload.size()) {
             BinaryReader marker_reader(payload.subspan(static_cast<std::size_t>(end)),
                                        package.byte_swapped);
             bool has_guid = false;

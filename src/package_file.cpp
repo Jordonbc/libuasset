@@ -154,7 +154,7 @@ public:
         }
         return std::static_pointer_cast<MappedFileRegion>(region);
 #else
-        const int fd = ::open(path.c_str(), O_RDONLY);
+        const int fd = ::open(path.c_str(), O_RDONLY | O_NONBLOCK);
         if (fd < 0) {
             return std::unexpected(
                 make_error(ErrorCategory::io_error, "Unable to open package file for mapping"));

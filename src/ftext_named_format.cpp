@@ -47,6 +47,10 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
         const std::uint64_t key_start = base_offset + reader.position();
         const std::size_t available = static_cast<std::size_t>(reader.remaining());
         lu_string key_text{};
+        struct KeyTextGuard {
+            lu_string* value;
+            ~KeyTextGuard() { lu_string_release(value); }
+        } key_guard{&key_text};
         lu_error hook_error{};
         size_t consumed = 0;
         const lu_status hook_status = gates.named_format_hook->decode(

@@ -237,6 +237,38 @@ void test_duplicate_lazy_guid_annotations() {
     CHECK(found);
 }
 
+void test_cdo_lazy_marker_is_not_scanned() {
+    libuasset::Package package;
+    package.summary.versions.legacy_file_version = -9;
+    package.summary.versions.ue4 = 522;
+    package.summary.versions.ue5 = 1018;
+    for (std::uint32_t index = 0U; index < 3U; ++index) {
+        libuasset::NameEntry entry;
+        entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
+        package.names.entries().push_back(std::move(entry));
+    }
+    std::vector<std::uint8_t> payload;
+    payload.push_back(0U);
+    put_name(payload, 0U);
+    const std::size_t script_end = payload.size();
+    put_i32(payload, 1);
+    put_guid(payload, 0x700U);
+    libuasset::ExportEntry entry;
+    entry.class_index = 0;
+    entry.object_name = libuasset::NameRef{1, 0};
+    entry.first_export_dependency = -1;
+    entry.object_flags = 0x00000010U;
+    entry.has_script_offsets = true;
+    entry.script_serialization_start_offset = 0;
+    entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
+    package.exports.entries().push_back(entry);
+    package.export_payload_overrides.emplace_back(payload);
+    CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+    for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+        CHECK(diagnostic.message.find("lazy-object GUID") == std::string::npos);
+    }
+}
+
 void test_public_round_trip_duplicate_map_diagnostic() {
     std::vector<std::uint8_t> stream;
     add_duplicate_map_stream(stream);
@@ -302,6 +334,7 @@ int main() {
     test_duplicate_container_diagnostics();
     test_duplicate_guid_and_schema_failure_diagnostics();
     test_duplicate_lazy_guid_annotations();
+    test_cdo_lazy_marker_is_not_scanned();
     test_public_round_trip_duplicate_map_diagnostic();
     if (GFailures == 0) {
         std::printf("[PASS] unit.package_semantic_validation\n");

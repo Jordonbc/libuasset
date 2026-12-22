@@ -5,6 +5,7 @@
 #include <cstring>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "blueprint_reflected.h"
 #include "c_api_blueprint_convert.h"
 #include "c_api_blueprint_internal.h"
+#include "c_api_hook_error.h"
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "error.h"
@@ -42,6 +44,14 @@ using libuasset::c_api_detail::set_error;
 constexpr const char* GSection = "blueprint-validation";
 constexpr uint32_t kNoIndex = UINT32_MAX;
 
+using GuidKey = std::array<std::uint32_t, 4U>;
+using GuidIndex = std::map<GuidKey, std::size_t>;
+using NameIndex = std::map<std::string, std::size_t>;
+
+GuidKey guid_key(const Guid& guid) noexcept {
+    return GuidKey{guid.a, guid.b, guid.c, guid.d};
+}
+
 /** One non-null pin reference record. */
 struct PinRefInfo {
     int32_t owning_node = 0;
@@ -65,6 +75,7 @@ struct NodeInfo {
     Guid node_guid{};
     bool pins_available = false;
     std::vector<PinInfo> pins;
+    std::set<GuidKey> pin_ids;
 };
 
 /** One decoded graph export. */
@@ -82,12 +93,6 @@ struct GraphInfo {
 struct MapEntryInfo {
     std::string name;
     Guid guid{};
-};
-
-/** One previously seen variable GUID for duplicate diagnostics. */
-struct SeenVarGuid {
-    Guid guid{};
-    uint32_t export_index = 0U;
 };
 
 /** Diagnostic builder. */
@@ -238,45 +243,20 @@ Status collect_guid_map(const lu_blueprint_object* object, std::vector<MapEntryI
     return {};
 }
 
-/** Finds a map entry by GUID. */
-const MapEntryInfo* find_by_guid(const std::vector<MapEntryInfo>& entries, const Guid& guid) {
-    for (const MapEntryInfo& entry : entries) {
-        if (entry.guid == guid) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
-/** Finds a map entry by property name. */
-const MapEntryInfo* find_by_name(const std::vector<MapEntryInfo>& entries,
-                                 const std::string& name) {
-    for (const MapEntryInfo& entry : entries) {
-        if (entry.name == name) {
-            return &entry;
-        }
-    }
-    return nullptr;
-}
-
-/** Emits duplicate PropertyGuids map diagnostics in O(n log n) time. */
+/** Builds GUID/name indexes and emits duplicate PropertyGuids map diagnostics. */
 void validate_guid_map(const std::vector<MapEntryInfo>& entries, uint32_t export_index,
-                       Diagnostics& diagnostics) {
-    std::map<std::string, std::size_t> seen_names;
-    std::map<std::array<std::uint32_t, 4U>, std::size_t> seen_guids;
+                       Diagnostics& diagnostics, GuidIndex& guid_index, NameIndex& name_index) {
     for (std::size_t index = 0U; index < entries.size(); ++index) {
         const MapEntryInfo& entry = entries[index];
-        const std::pair<std::map<std::string, std::size_t>::iterator, bool> name_seen =
-            seen_names.emplace(entry.name, index);
+        const std::pair<NameIndex::iterator, bool> name_seen =
+            name_index.emplace(entry.name, index);
         if (!name_seen.second) {
             diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_NAME, LU_SEVERITY_ERROR,
                             export_index, kNoIndex, 0, static_cast<int32_t>(index),
                             &entry.guid, &entries[name_seen.first->second].guid);
         }
-        const std::array<std::uint32_t, 4U> key = {entry.guid.a, entry.guid.b, entry.guid.c,
-                                                   entry.guid.d};
-        const std::pair<std::map<std::array<std::uint32_t, 4U>, std::size_t>::iterator, bool>
-            guid_seen = seen_guids.emplace(key, index);
+        const GuidKey key = guid_key(entry.guid);
+        const std::pair<GuidIndex::iterator, bool> guid_seen = guid_index.emplace(key, index);
         if (!guid_seen.second) {
             diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_GUID, LU_SEVERITY_ERROR,
                             export_index, kNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
@@ -285,8 +265,29 @@ void validate_guid_map(const std::vector<MapEntryInfo>& entries, uint32_t export
     }
 }
 
+/** Returns a mapped entry by GUID from the built index, or nullptr. */
+const MapEntryInfo* find_by_guid(const std::vector<MapEntryInfo>& entries,
+                                 const GuidIndex& index, const Guid& guid) {
+    const GuidIndex::const_iterator found = index.find(guid_key(guid));
+    if (found == index.end() || found->second >= entries.size()) {
+        return nullptr;
+    }
+    return &entries[found->second];
+}
+
+/** Returns a mapped entry by name from the built index, or nullptr. */
+const MapEntryInfo* find_by_name(const std::vector<MapEntryInfo>& entries, const NameIndex& index,
+                                 const std::string& name) {
+    const NameIndex::const_iterator found = index.find(name);
+    if (found == index.end() || found->second >= entries.size()) {
+        return nullptr;
+    }
+    return &entries[found->second];
+}
+
 /** Emits per-tag PropertyGuid matching/redirect diagnostics. */
 void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntryInfo>& entries,
+                   const GuidIndex& guid_index, const NameIndex& name_index,
                    uint32_t export_index, Diagnostics& diagnostics) {
     const uint32_t count = lu_blueprint_object_tag_count(object);
     for (uint32_t index = 0U; index < count; ++index) {
@@ -301,7 +302,7 @@ void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntry
                 tag.property_name.data != nullptr
                     ? std::string(tag.property_name.data, tag.property_name.length)
                     : std::string();
-            const MapEntryInfo* mapped = find_by_guid(entries, tag_guid);
+            const MapEntryInfo* mapped = find_by_guid(entries, guid_index, tag_guid);
             if (mapped == nullptr) {
                 diagnostics.add(LU_BP_VALIDATION_UNKNOWN_PROPERTY_GUID, LU_SEVERITY_WARNING,
                                 export_index, kNoIndex, 0, static_cast<int32_t>(tag.matched_field),
@@ -311,7 +312,7 @@ void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntry
                                 export_index, kNoIndex, 0,
                                 static_cast<int32_t>(tag.matched_field), &tag_guid, nullptr);
             }
-            const MapEntryInfo* named = find_by_name(entries, tag_name);
+            const MapEntryInfo* named = find_by_name(entries, name_index, tag_name);
             if (named != nullptr && named->guid != tag_guid) {
                 diagnostics.add(LU_BP_VALIDATION_PROPERTY_NAME_GUID_MISMATCH, LU_SEVERITY_ERROR,
                                 export_index, kNoIndex, 0,
@@ -324,8 +325,9 @@ void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntry
 
 /** Emits duplicate and alignment diagnostics for blueprint variables. */
 void validate_variables(const lu_blueprint_object* object, const std::vector<MapEntryInfo>& entries,
-                        bool has_map, uint32_t export_index, Diagnostics& diagnostics,
-                        std::vector<SeenVarGuid>& seen, uint32_t& variable_count) {
+                        const GuidIndex& guid_index, const NameIndex& name_index, bool has_map,
+                        uint32_t export_index, Diagnostics& diagnostics,
+                        std::map<GuidKey, uint32_t>& seen, uint32_t& variable_count) {
     const uint32_t collections[2] = {LU_BLUEPRINT_FIELD_NEW_VARIABLES,
                                      LU_BLUEPRINT_FIELD_GENERATED_VARIABLES};
     for (const uint32_t collection : collections) {
@@ -356,22 +358,17 @@ void validate_variables(const lu_blueprint_object* object, const std::vector<Map
                     diagnostics.add(LU_BP_VALIDATION_VAR_GUID_ZERO, LU_SEVERITY_ERROR, export_index,
                                     kNoIndex, 0, static_cast<int32_t>(index), &var_guid, nullptr);
                 }
-                const SeenVarGuid* prior = nullptr;
-                for (const SeenVarGuid& seen_entry : seen) {
-                    if (seen_entry.guid == var_guid) {
-                        prior = &seen_entry;
-                        break;
-                    }
-                }
-                if (prior != nullptr) {
+                const std::map<GuidKey, uint32_t>::const_iterator prior =
+                    seen.find(guid_key(var_guid));
+                if (prior != seen.end()) {
                     diagnostics.add(LU_BP_VALIDATION_DUPLICATE_VAR_GUID, LU_SEVERITY_ERROR,
-                                    export_index, prior->export_index, 0,
+                                    export_index, prior->second, 0,
                                     static_cast<int32_t>(index), &var_guid, nullptr);
                 } else {
-                    seen.push_back(SeenVarGuid{var_guid, export_index});
+                    seen.emplace(guid_key(var_guid), export_index);
                 }
                 if (!entries.empty() || has_map) {
-                    const MapEntryInfo* mapped = find_by_guid(entries, var_guid);
+                    const MapEntryInfo* mapped = find_by_guid(entries, guid_index, var_guid);
                     if (mapped == nullptr) {
                         diagnostics.add(LU_BP_VALIDATION_VAR_GUID_UNMAPPED, LU_SEVERITY_WARNING,
                                         export_index, kNoIndex, 0, static_cast<int32_t>(index),
@@ -381,7 +378,7 @@ void validate_variables(const lu_blueprint_object* object, const std::vector<Map
                                         export_index, kNoIndex, 0, static_cast<int32_t>(index),
                                         &var_guid, nullptr);
                     }
-                    const MapEntryInfo* named = find_by_name(entries, var_name);
+                    const MapEntryInfo* named = find_by_name(entries, name_index, var_name);
                     if (named != nullptr && named->guid != var_guid) {
                         diagnostics.add(LU_BP_VALIDATION_VAR_GUID_MISMATCH, LU_SEVERITY_ERROR,
                                         export_index, kNoIndex, 0, static_cast<int32_t>(index),
@@ -429,10 +426,8 @@ void validate_pin_ref(const libuasset::Package& package, const PinRefInfo& ref,
     if (!target_node.pins_available) {
         return;
     }
-    for (const PinInfo& pin : target_node.pins) {
-        if (pin.pin_id == ref.pin_guid) {
-            return;
-        }
+    if (target_node.pin_ids.find(guid_key(ref.pin_guid)) != target_node.pin_ids.end()) {
+        return;
     }
     diagnostics.add(LU_BP_VALIDATION_PIN_REF_MISSING_PIN, LU_SEVERITY_ERROR, source_export,
                     *target_export, ref.owning_node, static_cast<int32_t>(source_pin_index),
@@ -474,7 +469,7 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
             std::vector<GraphInfo> graphs;
             std::vector<int> node_slot_by_export(export_count, -1);
             std::vector<int> graph_slot_by_export(export_count, -1);
-            std::vector<SeenVarGuid> seen_var_guids;
+            std::map<GuidKey, uint32_t> seen_var_guids;
             uint32_t blueprint_count = 0U;
             uint32_t variable_count = 0U;
 
@@ -555,13 +550,19 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                                 return set_error(error, collected.error());
                             }
                             record.pins_available = true;
+                            for (const PinInfo& pin : record.pins) {
+                                record.pin_ids.insert(guid_key(pin.pin_id));
+                            }
                         } else if (pins_status == LU_ERROR_UNSUPPORTED_OPERATION) {
                             diagnostics.add(LU_BP_VALIDATION_NODE_PINS_UNAVAILABLE,
                                             LU_SEVERITY_WARNING, export_index, kNoIndex, 0, 0,
                                             nullptr, nullptr);
                         } else {
                             lu_blueprint_graph_release(graph);
-                            return pins_status;
+                            const libuasset::Error converted =
+                                libuasset::c_api_detail::hook_error_from_status(
+                                    pins_status, pins_error, GSection, 0U);
+                            return set_error(error, converted);
                         }
                         node_slot_by_export[export_index] =
                             static_cast<int>(nodes.size());
@@ -584,31 +585,34 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                     lu_blueprint_object_release(object);
                     return set_error(error, map_status.error());
                 }
-                validate_guid_map(entries, export_index, diagnostics);
-                validate_tags(object, entries, export_index, diagnostics);
+                GuidIndex guid_index;
+                NameIndex name_index;
+                validate_guid_map(entries, export_index, diagnostics, guid_index, name_index);
+                validate_tags(object, entries, guid_index, name_index, export_index, diagnostics);
                 const bool has_map =
                     find_field_tag(object->data, LU_BLUEPRINT_FIELD_PROPERTY_GUIDS) != nullptr;
-                validate_variables(object, entries, has_map, export_index, diagnostics,
-                                   seen_var_guids, variable_count);
+                validate_variables(object, entries, guid_index, name_index, has_map, export_index,
+                                   diagnostics, seen_var_guids, variable_count);
                 lu_blueprint_object_release(object);
             }
 
             /* Validate duplicate node/node-pin/owning-node identity. */
+            std::map<GuidKey, std::size_t> seen_node_guids;
             for (std::size_t index = 0U; index < nodes.size(); ++index) {
                 const NodeInfo& node = nodes[index];
                 if (node.has_node_guid && !is_zero_guid(node.node_guid)) {
-                    for (std::size_t earlier = 0U; earlier < index; ++earlier) {
-                        if (nodes[earlier].has_node_guid &&
-                            nodes[earlier].node_guid == node.node_guid) {
-                            diagnostics.add(LU_BP_VALIDATION_DUPLICATE_NODE_GUID,
-                                            LU_SEVERITY_ERROR, node.export_index,
-                                            nodes[earlier].export_index, 0,
-                                            static_cast<int32_t>(index), &node.node_guid,
-                                            &nodes[earlier].node_guid);
-                            break;
-                        }
+                    const GuidKey key = guid_key(node.node_guid);
+                    const std::pair<std::map<GuidKey, std::size_t>::iterator, bool> inserted =
+                        seen_node_guids.emplace(key, index);
+                    if (!inserted.second) {
+                        const NodeInfo& earlier = nodes[inserted.first->second];
+                        diagnostics.add(LU_BP_VALIDATION_DUPLICATE_NODE_GUID,
+                                        LU_SEVERITY_ERROR, node.export_index,
+                                        earlier.export_index, 0, static_cast<int32_t>(index),
+                                        &node.node_guid, &earlier.node_guid);
                     }
                 }
+                std::map<GuidKey, std::uint32_t> seen_pin_ids;
                 for (std::size_t pin_index = 0U; pin_index < node.pins.size(); ++pin_index) {
                     const PinInfo& pin = node.pins[pin_index];
                     if (is_zero_guid(pin.pin_id)) {
@@ -622,14 +626,16 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                                         pin.owning_node, static_cast<int32_t>(pin_index),
                                         &pin.pin_id, nullptr);
                     }
-                    for (std::size_t earlier = 0U; earlier < pin_index; ++earlier) {
-                        if (node.pins[earlier].pin_id == pin.pin_id &&
-                            !is_zero_guid(pin.pin_id)) {
+                    if (!is_zero_guid(pin.pin_id)) {
+                        const GuidKey key = guid_key(pin.pin_id);
+                        const std::pair<std::map<GuidKey, std::uint32_t>::iterator, bool>
+                            inserted = seen_pin_ids.emplace(key,
+                                                            static_cast<std::uint32_t>(pin_index));
+                        if (!inserted.second) {
                             diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PIN_ID,
                                             LU_SEVERITY_ERROR, node.export_index, kNoIndex,
                                             pin.owning_node, static_cast<int32_t>(pin_index),
-                                            &pin.pin_id, &node.pins[earlier].pin_id);
-                            break;
+                                            &pin.pin_id, &node.pins[inserted.first->second].pin_id);
                         }
                     }
                 }

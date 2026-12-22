@@ -1,12 +1,22 @@
 #pragma once
 
 #include <cstdint>
+#include <cstddef>
 #include <string>
 
 #include "error.h"
 #include <libuasset/libuasset.h>
 
 namespace libuasset::c_api_detail {
+
+/** Copies a fixed-size public error buffer without reading past its bound. */
+inline std::string bounded_error_text(const char* data, std::size_t capacity) {
+    std::size_t length = 0U;
+    while (length < capacity && data[length] != '\0') {
+        ++length;
+    }
+    return std::string(data, length);
+}
 
 /** Converts a public callback status/error into an internal Error. */
 inline Error hook_error_from_status(lu_status status, const lu_error& public_error,
@@ -15,6 +25,9 @@ inline Error hook_error_from_status(lu_status status, const lu_error& public_err
     switch (status) {
     case LU_ERROR_INVALID_ARGUMENT:
         category = ErrorCategory::invalid_argument;
+        break;
+    case LU_ERROR_IO:
+        category = ErrorCategory::io_error;
         break;
     case LU_ERROR_UNSUPPORTED_VERSION:
         category = ErrorCategory::unsupported_version;
@@ -40,11 +53,12 @@ inline Error hook_error_from_status(lu_status status, const lu_error& public_err
     }
     Error result;
     result.category = category;
-    result.message = public_error.message[0] != '\0'
-                         ? std::string(public_error.message)
-                         : std::string("External callback failed");
-    result.section = public_error.section[0] != '\0' ? std::string(public_error.section)
-                                                      : std::string(default_section);
+    const std::string message =
+        bounded_error_text(public_error.message, sizeof(public_error.message));
+    result.message = message.empty() ? std::string("External callback failed") : message;
+    const std::string section =
+        bounded_error_text(public_error.section, sizeof(public_error.section));
+    result.section = section.empty() ? std::string(default_section) : section;
     result.has_offset = public_error.has_offset != 0U;
     result.offset = result.has_offset ? public_error.offset : default_offset;
     return result;

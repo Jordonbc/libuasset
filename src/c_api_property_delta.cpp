@@ -57,13 +57,6 @@ NameRef from_public(lu_name_ref reference) noexcept {
     return result;
 }
 
-lu_name_ref to_public(const NameRef& reference) noexcept {
-    lu_name_ref result{};
-    result.index = reference.index;
-    result.number = reference.number;
-    return result;
-}
-
 void copy_guid(const libuasset::Guid& guid, std::uint8_t (&out)[16]) noexcept {
     const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
     for (std::size_t word = 0U; word < 4U; ++word) {
@@ -102,6 +95,46 @@ std::vector<std::uint32_t> schema_field_children(const lu_schema_list& schema,
     return children;
 }
 
+bool match_schema_type_node(const Package& package, const lu_schema_list& schema,
+                            std::uint32_t node_index, const TypeNameNode& tag_node,
+                            std::size_t depth) {
+    if (depth > 32U || node_index >= schema.nodes.size()) {
+        return false;
+    }
+    const SchemaNodeRecord& record = schema.nodes[node_index];
+    const std::string expected = resolve_text(package, from_public(record.info.type_name));
+    const std::string stored = tag_node.name_text.empty()
+                                   ? resolve_text(package, tag_node.name)
+                                   : tag_node.name_text;
+    if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) &&
+        expected != stored) {
+        return false;
+    }
+    const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
+    if (children.empty()) {
+        return true;
+    }
+    const std::vector<TypeNameNode>& tag_children = tag_node.children;
+    const std::uint32_t kind = record.info.property_kind;
+    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ENUM)) {
+        for (const TypeNameNode& tag_child : tag_children) {
+            for (std::uint32_t child_index : children) {
+                if (match_schema_type_node(package, schema, child_index, tag_child, depth + 1U)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
+        return children.size() >= 2U && tag_children.size() >= 2U &&
+               match_schema_type_node(package, schema, children[0], tag_children[0], depth + 1U) &&
+               match_schema_type_node(package, schema, children[1], tag_children[1], depth + 1U);
+    }
+    return !tag_children.empty() &&
+           match_schema_type_node(package, schema, children[0], tag_children[0], depth + 1U);
+}
+
 bool match_schema_tree(const Package& package, const lu_schema_list& schema,
                        std::uint32_t node_index, const TaggedPropertyTag& tag) {
     const SchemaNodeRecord& record = schema.nodes[node_index];
@@ -111,6 +144,10 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
     if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) &&
         expected_root != stored_root) {
         return false;
+    }
+    if (tag.modern) {
+        return !tag.type_tree.empty() &&
+               match_schema_type_node(package, schema, node_index, tag.type_tree.front(), 0U);
     }
     const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
     if (!tag.modern) {
@@ -130,36 +167,7 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
         }
         return true;
     }
-    const std::vector<TypeNameNode>& tag_children = tag.type_tree.front().children;
-    if (children.empty()) {
-        return true;
-    }
-    const auto child_matches = [&](std::uint32_t child_index,
-                                   const TypeNameNode& tag_child) -> bool {
-        const std::string expected = resolve_text(
-            package, from_public(schema.nodes[child_index].info.type_name));
-        const std::string stored = tag_child.name_text.empty()
-                                       ? resolve_text(package, tag_child.name)
-                                       : tag_child.name_text;
-        return expected == stored;
-    };
-    const std::uint32_t kind = record.info.property_kind;
-    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
-        return children.size() >= 2U && tag_children.size() >= 2U &&
-               child_matches(children[0], tag_children[0]) &&
-               child_matches(children[1], tag_children[1]);
-    }
-    if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ENUM)) {
-        for (const TypeNameNode& tag_child : tag_children) {
-            for (std::uint32_t child_index : children) {
-                if (child_matches(child_index, tag_child)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-    return !tag_children.empty() && child_matches(children[0], tag_children[0]);
+    return false;
 }
 
 /** Builds the synthetic modern type tree for a schema node default decode. */
@@ -308,21 +316,22 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 }
             }
 
+            const bool empty_script_range =
+                source.summary.versions.ue5_at_least(
+                    libuasset::ue5_version::kScriptSerializationOffset) &&
+                source.exports.entries()[export_index].has_script_offsets &&
+                source.exports.entries()[export_index].script_serialization_start_offset == 0 &&
+                source.exports.entries()[export_index].script_serialization_end_offset == 0;
             ValueResult<libuasset::ObjectPayloadSnapshot> frame =
                 libuasset::decode_object_payload(source, export_index);
             bool has_script = false;
             if (frame) {
                 has_script = frame->info.has_script_block != 0U;
+            } else if (empty_script_range &&
+                       frame.error().category == libuasset::ErrorCategory::unsupported_operation) {
+                has_script = false;
             } else {
-                const bool empty_script_range =
-                    source.summary.versions.ue5_at_least(
-                        libuasset::ue5_version::kScriptSerializationOffset) &&
-                    source.exports.entries()[export_index].has_script_offsets &&
-                    source.exports.entries()[export_index].script_serialization_start_offset == 0 &&
-                    source.exports.entries()[export_index].script_serialization_end_offset == 0;
-                if (!empty_script_range) {
-                    return set_error(error, frame.error());
-                }
+                return set_error(error, frame.error());
             }
             result->summary.has_script_block = has_script ? 1U : 0U;
             std::vector<TaggedPropertyTag> tags;
@@ -407,6 +416,9 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     } else {
                         return false;
                     }
+                } else if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U &&
+                           !match_schema_tree(source, *schema, field.schema_node_index, tag)) {
+                    return false;
                 }
                 if (!matched) {
                     return false;
@@ -441,33 +453,50 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 return true;
             };
 
-            std::vector<std::vector<std::uint32_t>> tag_matches(tags.size());
+            /* Mark fields matched by any multi-field tag as ambiguous before
+             * assigning values so results do not depend on tag order. */
             for (std::size_t tag_index = 0U; tag_index < tags.size(); ++tag_index) {
+                std::uint32_t first_match = GNoTag;
                 for (std::uint32_t field_index = 0U; field_index < context->field_count;
                      ++field_index) {
-                    if (field_matches_tag(field_index, tags[tag_index])) {
-                        tag_matches[tag_index].push_back(field_index);
+                    if (!field_matches_tag(field_index, tags[tag_index])) {
+                        continue;
+                    }
+                    if (first_match == GNoTag) {
+                        first_match = field_index;
+                        continue;
+                    }
+                    if ((result->fields[first_match].flags & LU_PROPERTY_DELTA_AMBIGUOUS) == 0U) {
+                        result->fields[first_match].flags |= LU_PROPERTY_DELTA_AMBIGUOUS;
+                        ++result->summary.ambiguous_count;
+                    }
+                    if ((result->fields[field_index].flags & LU_PROPERTY_DELTA_AMBIGUOUS) == 0U) {
+                        result->fields[field_index].flags |= LU_PROPERTY_DELTA_AMBIGUOUS;
+                        ++result->summary.ambiguous_count;
                     }
                 }
             }
             for (std::size_t tag_index = 0U; tag_index < tags.size(); ++tag_index) {
-                const std::vector<std::uint32_t>& fields = tag_matches[tag_index];
-                if (fields.empty()) {
+                std::uint32_t field_index = GNoTag;
+                bool multiple = false;
+                for (std::uint32_t candidate = 0U; candidate < context->field_count; ++candidate) {
+                    if (!field_matches_tag(candidate, tags[tag_index])) {
+                        continue;
+                    }
+                    if (field_index == GNoTag) {
+                        field_index = candidate;
+                    } else {
+                        multiple = true;
+                        break;
+                    }
+                }
+                if (field_index == GNoTag) {
                     ++result->summary.unmatched_tag_count;
                     continue;
                 }
-                if (fields.size() > 1U) {
-                    for (std::uint32_t field_index : fields) {
-                        lu_property_delta_field_result& field_result =
-                            result->fields[field_index];
-                        if ((field_result.flags & LU_PROPERTY_DELTA_AMBIGUOUS) == 0U) {
-                            field_result.flags |= LU_PROPERTY_DELTA_AMBIGUOUS;
-                            ++result->summary.ambiguous_count;
-                        }
-                    }
+                if (multiple) {
                     continue;
                 }
-                const std::uint32_t field_index = fields[0];
                 lu_property_delta_field_result& field_result = result->fields[field_index];
                 if ((field_result.flags & LU_PROPERTY_DELTA_AMBIGUOUS) != 0U) {
                     continue;
@@ -488,12 +517,20 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     (field.flags & LU_PROPERTY_DELTA_HAS_PROPERTY_GUID) != 0U) {
                     std::uint8_t bytes[16] = {};
                     copy_guid(tag.property_guid, bytes);
+                    bool has_effective_name = false;
+                    NameRef effective_name{};
+                    if ((field.flags & LU_PROPERTY_DELTA_HAS_NAME) != 0U) {
+                        effective_name = from_public(field.name);
+                        has_effective_name = true;
+                    } else if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U) {
+                        effective_name =
+                            from_public(schema->nodes[field.schema_node_index].info.name);
+                        has_effective_name = true;
+                    }
                     if (std::memcmp(bytes, field.property_guid, sizeof(bytes)) == 0 &&
-                        ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) == 0U &&
-                         (field.flags & LU_PROPERTY_DELTA_HAS_NAME) != 0U
-                             ? (tag.name.index != field.name.index ||
-                                tag.name.number != field.name.number)
-                             : false)) {
+                        has_effective_name &&
+                        (tag.name.index != effective_name.index ||
+                         tag.name.number != effective_name.number)) {
                         field_result.flags |= LU_PROPERTY_DELTA_GUID_REDIRECTED;
                         ++result->summary.guid_redirected_count;
                     }
