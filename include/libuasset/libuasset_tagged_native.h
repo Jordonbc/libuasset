@@ -1,0 +1,56 @@
+#ifndef LIBUASSET_TAGGED_NATIVE_H
+#define LIBUASSET_TAGGED_NATIVE_H
+
+#include "libuasset_native_geometry.h"
+#include "libuasset_tagged.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Read one already framed native StructProperty by ordinal (excluding None).
+ * A range returned by lu_package_read_export_properties is valid input.
+ * This overload accepts exact stock CoreUObject Vector, Vector3f, Quat and
+ * Quat4f tags in modern complete-type streams (UE5 >= 1012). The stored type
+ * tree, native flag, archive byte order and exact byte length are checked.
+ * No basename guessing, custom GUID matching or alias conversion.
+ * A bad range/index returns INVALID_ARGUMENT, wrong size returns
+ * MALFORMED_PROPERTY, and unsupported type/flags return UNSUPPORTED_OPERATION.
+ * out remains unchanged on any failure. error may be NULL. */
+LU_API lu_status lu_package_get_native_float_struct_property(lu_package* package,
+                                                             const lu_tagged_stream_range* range,
+                                                             uint32_t ordinal,
+                                                             lu_float_struct_value* out,
+                                                             lu_error* error);
+
+/** Replace exactly one existing native Vector/Quat-family value. Kind and
+ * width must match the on-disk type. No tags, metadata, lengths, adjacent
+ * values or bytes outside the stream are modified. On failure no mutation
+ * occurs. Persist with the normal package writer. error may be NULL. */
+LU_API lu_status lu_package_set_native_float_struct_property(lu_package* package,
+                                                             const lu_tagged_stream_range* range,
+                                                             uint32_t ordinal,
+                                                             const lu_float_struct_value* value,
+                                                             lu_error* error);
+
+/** Same exact-range read contract for stock Matrix, Matrix44f, Box and
+ * Box3f tags. Box validity is the raw final byte. error may be NULL. */
+LU_API lu_status lu_package_get_native_geometry_property(lu_package* package,
+                                                         const lu_tagged_stream_range* range,
+                                                         uint32_t ordinal,
+                                                         lu_native_geometry_value* out,
+                                                         lu_error* error);
+
+/** Same fixed-length edit contract for stock matrix/box properties.
+ * No implicit precision conversion, transposition or validity normalization.
+ * On failure no mutation occurs. error may be NULL. */
+LU_API lu_status lu_package_set_native_geometry_property(lu_package* package,
+                                                         const lu_tagged_stream_range* range,
+                                                         uint32_t ordinal,
+                                                         const lu_native_geometry_value* value,
+                                                         lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif
