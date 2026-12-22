@@ -243,8 +243,8 @@ opt-in `extended`. Integration includes the C and C++ ABI consumer tests under
 `tests/integration/`. Regression covers CLI contract scripts under
 `tests/regression/`. Property/model tests use RapidCheck (including synthetic
 buffer/record fixtures and package round-trip/mutation/model tests).
-`golden_packages_tests` also writes the F1/F5/F6 fixture files used by the CLI
-regression scripts.
+The `unit.golden_packages` test also writes the F1/F5/F6 fixture files used by
+the CLI regression scripts.
 
 ```sh
 ctest --preset normal                    # seed=123456789 max_success=100, excludes extended

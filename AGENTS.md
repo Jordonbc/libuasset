@@ -95,12 +95,14 @@ All agents must obey these principles.
   discovered automatically and registered only when the CLI target exists.
   Scripts run as `cmake -DCLI=<cli> -DBINARY_DIR=<test-output>
   -DINPUT_PACKAGE=<f1.uasset> -DPACKAGE_INPUT=<f1.uasset>
-  -DNOT_USED...` — specifically the supported variables are `CLI`,
-  `BINARY_DIR`, `INPUT_PACKAGE`, `PACKAGE_INPUT` and `OUTPUT_PACKAGE`.
+  -DOUTPUT_PACKAGE=<test-output>/<script-test-name>.uasset -P <script>`.
+  Supported script variables are `CLI`, `BINARY_DIR`, `INPUT_PACKAGE`,
+  `PACKAGE_INPUT` and `OUTPUT_PACKAGE`.
   `tests/regression/*.cmake` register with label `regression`;
   `tests/integration/*.cmake` (and subdirectories) with label `integration`.
-  `unit.golden_packages_tests` is a fixture setup (`golden_package_fixture`)
-  and CLI scripts depend on it when that test exists.
+  The test derived from `tests/unit/golden_packages_tests.cpp` (CTest name
+  `unit.golden_packages`) is a fixture setup (`golden_package_fixture`) and CLI
+  scripts depend on it when that test exists.
 - CTest labels: `unit`, `integration`, `regression`, `property`, `model`,
   `extended`.
 
