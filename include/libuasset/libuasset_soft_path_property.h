@@ -43,6 +43,30 @@ LU_API lu_status lu_package_get_soft_path_property(lu_package* package,
                                                    uint32_t ordinal, lu_soft_path_value* out,
                                                    lu_error* error);
 
+/** Replace a four-byte indexed modern SoftObjectProperty with an existing
+ * entry from the same nonempty path table, without table mutation. Both
+ * paths must target the exact same non-null package FName (index and
+ * suffix), and a non-null asset. Caller handles target class compatibility.
+ * No package dependency changes, table insertion, lookup or legacy fallback.
+ * Wrong storage, invalid indices and all other failures leave bytes unchanged. */
+LU_API lu_status lu_package_set_soft_path_property_index(lu_package* package,
+                                                         const lu_tagged_stream_range* range,
+                                                         uint32_t ordinal,
+                                                         int32_t replacement_index,
+                                                         lu_error* error);
+
+/** Replace the asset FName and counted UTF-8 subpath of a non-null modern
+ * SoftObjectProperty when the archive path table is empty. Keeps the stored
+ * package FName intact and only accepts the same encoded byte width.
+ * sub_path may be NULL only for length zero. No transcoding, external lookup
+ * or legacy fallback. Both paths must have non-null package and asset names.
+ * Invalid names, UTF-8, storage, sizes or framing leave bytes unchanged. */
+LU_API lu_status lu_package_set_soft_path_property_inline(lu_package* package,
+                                                          const lu_tagged_stream_range* range,
+                                                          uint32_t ordinal, lu_name_ref asset_name,
+                                                          const uint8_t* sub_path,
+                                                          size_t sub_path_length, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

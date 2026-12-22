@@ -1,5 +1,6 @@
 #include "libuasset/libuasset_soft_path_property.h"
 
+#include <algorithm>
 #include <span>
 
 #include "c_api_tagged_internal.h"
@@ -101,6 +102,82 @@ bool soft_path_tag(const TaggedPropertyTag& tag) noexcept {
     return tag.has_binary_or_native_serialize && stock_struct_identity(tag) == "SoftObjectPath";
 }
 
+/** A writable value in an exact modern tag; span stays borrowed until the
+ * mutation commits. Reading additionally supports the existing native path
+ * struct, but writes do not infer its ownership or dependency context. */
+struct WritableSoftPath {
+    std::span<const uint8_t> export_payload;
+    size_t value_offset;
+    size_t value_size;
+
+    std::span<const uint8_t> value() const {
+        return export_payload.subspan(value_offset, value_size);
+    }
+};
+
+/** Locate a plain tagged soft property conservatively, without guessing at
+ * an alternative serialized type or overloaded extension semantics. */
+ValueResult<WritableSoftPath> writable_path(const Package& package,
+                                            const lu_tagged_stream_range& range, uint32_t ordinal) {
+    if (!package.summary.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName))
+        return std::unexpected(make_error(ErrorCategory::unsupported_version,
+                                          "Soft paths require complete-type property tags",
+                                          GSection));
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
+    if (!parsed)
+        return std::unexpected(parsed.error());
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
+    if (ordinal >= tags.size() || tags[ordinal].terminator)
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Soft path property index is outside the stream",
+                                          GSection));
+    const TaggedPropertyTag& tag = tags[ordinal];
+    if (parsed->stream.root_control_mask != 0 || !understood_struct_framing(parsed->stream) ||
+        !soft_path_tag(tag) || tag.has_binary_or_native_serialize || tag.has_extensions)
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Not a verified plain modern soft path property",
+                                          GSection));
+    return WritableSoftPath{parsed->payload, static_cast<size_t>(range.offset + tag.value_offset),
+                            tag.value_size};
+}
+
+/** Manage the temporary owned C snapshot produced by the existing decoder. */
+struct ScopedPath {
+    lu_soft_path_value value{};
+    ScopedPath() = default;
+    ScopedPath(const ScopedPath&) = delete;
+    ScopedPath& operator=(const ScopedPath&) = delete;
+    ~ScopedPath() {
+        lu_string_release(&value.sub_path);
+    }
+};
+
+/** A dependency-sensitive edit requires present target identities. */
+bool named_target(const Package& package, const lu_soft_path_value& path) noexcept {
+    return !package.names.is_none({path.package_name.index, path.package_name.number}) &&
+           !package.names.is_none({path.asset_name.index, path.asset_name.number});
+}
+
+/** Commit only the selected value span; no relocation and no partial writes. */
+lu_status replace_soft_path(Package& package, const lu_tagged_stream_range& range,
+                            const WritableSoftPath& field, const BinaryWriter& encoded,
+                            lu_error* error) {
+    const std::span<const uint8_t> proposed(encoded.bytes());
+    if (proposed.size() != field.value_size)
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Soft path replacement has a different encoded size", GSection);
+    if (std::equal(proposed.begin(), proposed.end(), field.value().begin()))
+        return LU_OK;
+    std::vector<uint8_t> replacement(field.export_payload.begin(), field.export_payload.end());
+    std::copy(proposed.begin(), proposed.end(),
+              replacement.begin() + static_cast<ptrdiff_t>(field.value_offset));
+    const ExportEntry& e = package.exports.entries()[range.export_index];
+    const Status status = package.set_export_payload(range.export_index, replacement,
+                                                     e.script_serialization_start_offset,
+                                                     e.script_serialization_end_offset);
+    return status ? LU_OK : report_framing(error, status.error());
+}
+
 } // namespace
 
 lu_status lu_package_decode_soft_path_value(lu_package* package, const uint8_t* data, size_t size,
@@ -147,4 +224,97 @@ lu_status lu_package_get_soft_path_property(lu_package* package,
                                 out, error);
         },
         GSection, "Unexpected soft path property failure");
+}
+
+lu_status lu_package_set_soft_path_property_index(lu_package* package,
+                                                  const lu_tagged_stream_range* range,
+                                                  uint32_t ordinal, int32_t replacement_index,
+                                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || replacement_index < 0)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid package, range or replacement index", GSection);
+            Package& p = package->package;
+            const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
+            if (!field)
+                return report_framing(error, field.error());
+            ScopedPath previous;
+            lu_status status = decode_value(p, field->value(), &previous.value, error);
+            if (status != LU_OK)
+                return status;
+            if (previous.value.table_index == GInline || !named_target(p, previous.value))
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Expected a non-null indexed soft path", GSection);
+            if (replacement_index >= p.summary.soft_object_paths_count)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Replacement soft path index is outside the package table",
+                                    GSection);
+
+            BinaryWriter encoded(p.byte_swapped);
+            encoded.write_i32(replacement_index);
+            ScopedPath next;
+            status = decode_value(p, encoded.bytes(), &next.value, error);
+            if (status != LU_OK)
+                return status;
+            if (!named_target(p, next.value) ||
+                previous.value.package_name.index != next.value.package_name.index ||
+                previous.value.package_name.number != next.value.package_name.number)
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Replacement soft path changes its package identity", GSection);
+            return replace_soft_path(p, *range, *field, encoded, error);
+        },
+        GSection, "Unexpected indexed soft path edit failure");
+}
+
+lu_status lu_package_set_soft_path_property_inline(lu_package* package,
+                                                   const lu_tagged_stream_range* range,
+                                                   uint32_t ordinal, lu_name_ref asset_name,
+                                                   const uint8_t* sub_path, size_t sub_path_length,
+                                                   lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || (!sub_path && sub_path_length != 0))
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid package, range or replacement UTF-8 input", GSection);
+            Package& p = package->package;
+            const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
+            if (!field)
+                return report_framing(error, field.error());
+            ScopedPath previous;
+            lu_status status = decode_value(p, field->value(), &previous.value, error);
+            if (status != LU_OK)
+                return status;
+            if (previous.value.table_index != GInline || !named_target(p, previous.value))
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Expected a non-null inline soft path", GSection);
+            if (sub_path_length != previous.value.sub_path.length)
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Inline soft path must keep its exact encoded width", GSection);
+            const NameRef replacement{asset_name.index, asset_name.number};
+            if (replacement.number < 0 || p.names.is_none(replacement) ||
+                !p.names.validate_reference(replacement, ParseLimits{}))
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid inline soft path replacement asset FName", GSection);
+
+            SoftObjectPath path{};
+            path.package_name = {previous.value.package_name.index,
+                                 previous.value.package_name.number};
+            path.asset_name = replacement;
+            if (sub_path_length != 0)
+                path.sub_path.bytes.assign(reinterpret_cast<const char*>(sub_path),
+                                           sub_path_length);
+            if (!utf8_to_utf16(path.sub_path.bytes))
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Replacement soft subpath is not valid UTF-8", GSection);
+            const VersionView versions(p.summary.versions, p.summary.custom_versions);
+            BinaryWriter encoded(p.byte_swapped);
+            const Status wrote = write_soft_object_path(encoded, path, versions);
+            if (!wrote)
+                return report_framing(error, wrote.error());
+            return replace_soft_path(p, *range, *field, encoded, error);
+        },
+        GSection, "Unexpected inline soft path edit failure");
 }
