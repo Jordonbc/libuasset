@@ -157,11 +157,13 @@ struct TaggedPropertyStream {
  * @param names Name table used to validate name references.
  * @param limits Parsing limits.
  * @param diagnostics Receives non-fatal warnings.
+ * @param byte_swapped True for a big-endian tagged stream.
  * @return Parsed stream or malformed_property/malformed_structure Error.
  */
 ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
-    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics);
+    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics,
+    bool byte_swapped = false);
 
 /**
  * Replaces a property value region in a parsed tagged property stream.

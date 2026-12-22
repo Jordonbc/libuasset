@@ -162,8 +162,9 @@ Status read_root_control(BinaryReader& reader, TaggedPropertyStream& stream) {
 
 ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
-    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics) {
-    BinaryReader reader(bytes);
+    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics,
+    bool byte_swapped) {
+    BinaryReader reader(bytes, byte_swapped);
     TaggedPropertyStream stream;
     stream.byte_swapped = reader.byte_swapped();
     if (class_stream && versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
@@ -197,6 +198,11 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
             stream.terminator_offset = tag_start;
             stream.properties.push_back(std::move(tag));
             break;
+        }
+        if (stream.properties.size() >= limits.max_property_tags) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Tagged stream exceeds property count limit",
+                                              "property-tag", tag_start));
         }
         if (modern) {
             std::size_t node_count = 0;
