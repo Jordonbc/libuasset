@@ -219,6 +219,14 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
             "Adding export entries to a loaded package is not supported without full index "
             "remapping of opaque export data"));
     }
+    // Only cooked event-driven loading authors an explicit template index.
+    // Reject rather than writing one into an uncooked package or silently
+    // losing it on an older version without the field.
+    if (entry.template_index != 0) {
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "TemplateIndex must be 0 for a newly authored uncooked export", "export-table"));
+    }
     Status status = names.validate_reference(entry.object_name, ParseLimits{});
     if (!status) {
         return status;

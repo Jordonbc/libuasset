@@ -61,7 +61,7 @@ inline ValueResult<Field> locate(const Package& package, const lu_tagged_stream_
 
 /** Load and validate the common flags and explicitly requested history ID. */
 inline ValueResult<uint32_t> read_prefix(BinaryReader& reader, int8_t expected_history,
-                                         const char* section) {
+                                         const char* section, bool allow_invariant = false) {
     uint32_t flags = 0;
     Status status = reader.read_u32(flags);
     if (!status)
@@ -70,7 +70,8 @@ inline ValueResult<uint32_t> read_prefix(BinaryReader& reader, int8_t expected_h
     status = reader.read_i8(history);
     if (!status)
         return std::unexpected(status.error());
-    if (history != expected_history || (flags & ~GKnownFlags) || (flags & GCultureInvariant))
+    if (history != expected_history || (flags & ~GKnownFlags) ||
+        (!allow_invariant && (flags & GCultureInvariant)))
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "FText flags or history do not match the requested codec",
                                           section));
