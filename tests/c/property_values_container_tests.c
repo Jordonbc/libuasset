@@ -31,13 +31,17 @@ enum container_name {
     N_ARRAYSTRUCTVAL,
     N_UNKNOWNVAL,
     N_SKIPPEDVAL,
-    N_BADVAL
+    N_BADVAL,
+    N_BOOLTYPE,
+    N_BOOLARRAY,
+    N_VECFIELD
 };
 
 static const char* const GNames[] = {
     "IntProperty", "OptionalProperty", "ArrayProperty", "MapProperty", "SetProperty",
     "StructProperty", "Vector", "MyStruct", "MyGame", "Field", "UnknownProperty", "ArrayVal",
-    "MapVal", "SetVal", "StructVal", "ArrayStructVal", "UnknownVal", "SkippedVal", "BadVal"
+    "MapVal", "SetVal", "StructVal", "ArrayStructVal", "UnknownVal", "SkippedVal", "BadVal",
+    "BoolProperty", "BoolArray", "VecField"
 };
 
 static void test_containers(void) {
@@ -85,11 +89,21 @@ static void test_containers(void) {
     const pv_type_node tagged_type[] = {
         {N_STRUCT, 1}, {N_MYSTRUCT, 1}, {N_MYGAME, 0}
     };
-    uint8_t nested[128] = {0};
+    uint8_t nested[256] = {0};
     size_t nv = 0;
     uint8_t field_value[4] = {0};
     const size_t field_size = pv_word(field_value, 0, 5U);
     nv = pv_tag(nested, nv, N_FIELD, int_type, 1, 0, field_value, field_size);
+    const pv_type_node nested_vector_type[] = {
+        {N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}
+    };
+    uint8_t vector_value[24] = {0};
+    size_t vector_size = 0;
+    vector_size = pv_double(vector_value, vector_size, 7.0);
+    vector_size = pv_double(vector_value, vector_size, 8.0);
+    vector_size = pv_double(vector_value, vector_size, 9.0);
+    nv = pv_tag(nested, nv, N_VECFIELD, nested_vector_type, 3, 0x08U, vector_value,
+                vector_size);
     nv = pv_terminator(nested, nv);
     n = pv_tag(payload, n, N_STRUCTVAL, tagged_type, 3, 0, nested, nv);
 
@@ -101,6 +115,12 @@ static void test_containers(void) {
     v = pv_double(value, v, 5.0);
     v = pv_double(value, v, 6.0);
     n = pv_tag(payload, n, N_ARRAYSTRUCTVAL, array_struct_type, 4, 0, value, v);
+
+    const pv_type_node bool_array_type[] = {{N_ARRAY, 1}, {N_BOOLTYPE, 0}};
+    v = pv_word(value, 0, 2U);
+    value[4] = 1U;
+    value[5] = 0U;
+    n = pv_tag(payload, n, N_BOOLARRAY, bool_array_type, 2, 0, value, 6U);
 
     const pv_type_node unknown_type[] = {{N_UNKNOWN, 0}};
     value[0] = 0xAAU;
@@ -192,16 +212,28 @@ static void test_containers(void) {
     lu_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 4U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_node_count(decoded) == 6U);
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 1U);
+    CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 2U);
     CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
           strstr(text.data, "MyStruct(MyGame)") != NULL);
     lu_string_release(&text);
     CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
     CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 5 &&
-          info.role == LU_VALUE_ROLE_FIELD);
+          info.role == LU_VALUE_ROLE_FIELD && info.next_sibling == 2U);
     CHECK(lu_property_value_get_property_name(decoded, 1U, &text, NULL) == LU_OK &&
           pv_text_equals(&text, "Field"));
+    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_STRUCT && info.role == LU_VALUE_ROLE_FIELD &&
+          info.child_count == 3U);
+    CHECK(lu_property_value_get_property_name(decoded, 2U, &text, NULL) == LU_OK &&
+          pv_text_equals(&text, "VecField"));
+    CHECK(lu_property_value_get_node(decoded, 3U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_DOUBLE && info.numeric.value.f64 == 7.0);
+    CHECK(lu_property_value_get_node(decoded, 4U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_DOUBLE && info.numeric.value.f64 == 8.0);
+    CHECK(lu_property_value_get_node(decoded, 5U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_DOUBLE && info.numeric.value.f64 == 9.0);
     lu_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
@@ -215,6 +247,16 @@ static void test_containers(void) {
     lu_property_value_release(decoded);
 
     CHECK(pv_child(&fixture, 6U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_node_count(decoded) == 3U);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_ARRAY && info.element_count == 2U && info.child_count == 2U);
+    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_BOOL && info.role == LU_VALUE_ROLE_ELEMENT && info.boolean == 1U);
+    CHECK(lu_property_value_get_node(decoded, 2U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_BOOL && info.boolean == 0U);
+    lu_property_value_release(decoded);
+
+    CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
     CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 3U &&
           info.has_property_name == 1U && info.property_name.index == (int32_t)N_UNKNOWNVAL);
@@ -223,14 +265,14 @@ static void test_containers(void) {
           wire.data != NULL && wire.data[0] == 0xAAU && wire.data[2] == 0xCCU);
     lu_property_value_release(decoded);
 
-    CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(pv_child(&fixture, 8U, &decoded) == LU_OK && decoded != NULL);
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
     CHECK(info.kind == LU_VALUE_NONE && (info.flags & LU_VALUE_FLAG_SKIPPED) != 0U &&
           info.value_size == 0U);
     lu_property_value_release(decoded);
 
     lu_property_value* bad = NULL;
-    CHECK(pv_child(&fixture, 8U, &bad) == LU_ERROR_MALFORMED_PROPERTY && bad == NULL);
+    CHECK(pv_child(&fixture, 9U, &bad) == LU_ERROR_MALFORMED_PROPERTY && bad == NULL);
     pv_release(&fixture);
 }
 

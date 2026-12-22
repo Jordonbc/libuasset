@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <span>
 #include <string>
@@ -186,6 +187,45 @@ lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object
     const std::string key = tags[tag_index].key.to_utf8();
     const std::string value = tags[tag_index].value.to_utf8();
     return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+}
+
+lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
+                                                            lu_string* out_flags,
+                                                            lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (out_flags == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Output string must be non-NULL");
+    }
+    std::string names;
+    if (flags == 0U) {
+        names = "None";
+    } else {
+        const std::uint32_t build = LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_BUILD;
+        const std::uint32_t propagate = LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_PROPAGATE_MANAGE;
+        if ((flags & build) != 0U) {
+            names += "Build";
+        }
+        if ((flags & propagate) != 0U) {
+            if (!names.empty()) {
+                names += ", ";
+            }
+            names += "PropagateManage";
+        }
+        const std::uint32_t unknown = flags & ~(build | propagate);
+        if (unknown != 0U) {
+            if (!names.empty()) {
+                names += ", ";
+            }
+            char buffer[24] = {0};
+            std::snprintf(buffer, sizeof(buffer), "UNKNOWN_0x%08X", unknown);
+            names += buffer;
+        }
+    }
+    return make_lu_string(names, out_flags, error);
 }
 
 uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package) {

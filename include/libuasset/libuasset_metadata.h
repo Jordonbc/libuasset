@@ -573,6 +573,35 @@ LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t
                                                    lu_string* out_name, lu_error* error);
 
 /* Asset registry queries. */
+/** Extra-package dependency flag bits (EExtraDependencyFlags). */
+#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_NONE 0U
+#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_BUILD 1U
+#define LU_ASSET_REGISTRY_EXTRA_DEPENDENCY_FLAG_PROPAGATE_MANAGE 2U
+
+/** Trailer payload filter flag bits (EFilterFlags). */
+#define LU_TRAILER_FILTER_FLAG_NONE 0U
+#define LU_TRAILER_FILTER_FLAG_ASSET 1U
+#define LU_TRAILER_FILTER_FLAG_PATH 2U
+#define LU_TRAILER_FILTER_FLAG_MIN_SIZE 4U
+#define LU_TRAILER_FILTER_FLAG_EDITOR_BULK_DATA_CODE 8U
+#define LU_TRAILER_FILTER_FLAG_MAP_CONTENT 16U
+
+/** Trailer payload access modes. */
+#define LU_TRAILER_ACCESS_MODE_LOCAL 0U
+#define LU_TRAILER_ACCESS_MODE_REFERENCED 1U
+#define LU_TRAILER_ACCESS_MODE_VIRTUALIZED 2U
+
+/**
+ * Decodes raw extra-package dependency flags into a comma-separated name list.
+ *
+ * Known bits map to Build and PropagateManage; unknown bits are reported as
+ * UNKNOWN_0x... so callers do not lose raw information. Flags zero returns
+ * "None". out_flags is unchanged on error.
+ */
+LU_API lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
+                                                                   lu_string* out_flags,
+                                                                   lu_error* error);
+
 /**
  * Returns the number of asset registry objects, or 0 for a NULL package.
  */

@@ -47,12 +47,6 @@ void put_type(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t 
     put_word(out, children, swapped);
 }
 
-void put_ansi(std::vector<std::uint8_t>& out, const char* text, bool swapped) {
-    const std::uint32_t length = static_cast<std::uint32_t>(std::strlen(text) + 1U);
-    put_word(out, length, swapped);
-    out.insert(out.end(), text, text + length);
-}
-
 void put_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t type,
                     std::uint32_t size, bool swapped, std::uint32_t extra_kind,
                     std::uint32_t extra_name = 0U, bool has_extension = true) {
@@ -289,6 +283,58 @@ bool test_override_records() {
     return true;
 }
 
+bool test_override_map() {
+    const bool swapped = false;
+    std::vector<std::uint8_t> stream;
+    put_name(stream, 6U, swapped);
+    put_type(stream, 19U, 2U, swapped);
+    put_type(stream, 7U, 0U, swapped);
+    put_type(stream, 7U, 0U, swapped);
+    put_word(stream, 40U, swapped);
+    stream.push_back(0x04U);
+    stream.push_back(0x02U);
+    stream.push_back(0U);
+    put_word(stream, 1U, swapped);
+    put_word(stream, 0xFFFFFFFFU, swapped); /* Replaced sentinel */
+    put_word(stream, 1U, swapped);          /* Removed count */
+    put_word(stream, 1U, swapped);          /* key 1 */
+    put_word(stream, 1U, swapped);          /* Modified count */
+    put_word(stream, 2U, swapped);          /* key 2 */
+    put_word(stream, 20U, swapped);         /* value 20 */
+    put_word(stream, 0U, swapped);          /* Shadowed count */
+    put_word(stream, 1U, swapped);          /* Added count */
+    put_word(stream, 3U, swapped);          /* key 3 */
+    put_word(stream, 30U, swapped);         /* value 30 */
+    put_name(stream, 0U, swapped);
+    Fixture fixture = make_fixture(std::move(stream), swapped);
+    CHECK(fixture.owner != nullptr);
+    lu_property_value* value = nullptr;
+    CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
+    lu_value_node_info info{};
+    CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_VALUE_MAP &&
+          (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 4U);
+    CHECK(lu_property_value_node_count(value) == 12U);
+    CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
+    CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
+    CHECK(node_matches(value, 3U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
+    CHECK(node_matches(value, 4U, LU_VALUE_MAP_PAIR, LU_VALUE_ROLE_MAP_ENTRY));
+    CHECK(node_matches(value, 5U, LU_VALUE_INT32, LU_VALUE_ROLE_MAP_KEY));
+    CHECK(lu_property_value_get_node(value, 5U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 2);
+    CHECK(node_matches(value, 6U, LU_VALUE_INT32, LU_VALUE_ROLE_MAP_VALUE));
+    CHECK(lu_property_value_get_node(value, 6U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 20);
+    CHECK(node_matches(value, 7U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_SHADOWED));
+    CHECK(node_matches(value, 8U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_ADDED));
+    CHECK(lu_property_value_get_node(value, 10U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 3 && info.role == LU_VALUE_ROLE_MAP_KEY);
+    CHECK(lu_property_value_get_node(value, 11U, &info, nullptr) == LU_OK &&
+          info.numeric.value.i32 == 30 && info.role == LU_VALUE_ROLE_MAP_VALUE);
+    lu_property_value_release(value);
+    return true;
+}
+
 bool test_swapped_and_unresolved_values() {
     const bool swapped = true;
     std::vector<std::uint8_t> stream;
@@ -388,6 +434,9 @@ int main() {
         return 1;
     }
     if (!test_override_records()) {
+        return 1;
+    }
+    if (!test_override_map()) {
         return 1;
     }
     if (!test_swapped_and_unresolved_values()) {

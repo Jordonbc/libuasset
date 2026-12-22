@@ -34,14 +34,23 @@ enum scalar_name {
     N_PKG,
     N_ASSETNAME,
     N_SUB,
-    N_STRVAL
+    N_STRVAL,
+    N_UTF8,
+    N_ANSI,
+    N_UTF8VAL,
+    N_ANSIVAL,
+    N_INTERFACE,
+    N_IFACEVAL,
+    N_SOFTCLASS,
+    N_SOFTCLASSVAL
 };
 
 static const char* const GNames[] = {
     "IntProperty", "BoolProperty", "NameProperty", "ObjectProperty", "WeakObjectProperty",
     "EnumProperty", "ByteProperty", "SoftObjectProperty", "StrProperty", "Count", "bEnabled",
     "Obj", "NameVal", "WeakVal", "Running", "EState", "RawB", "Backed", "SoftVal", "Pkg",
-    "AssetName", "Sub", "StrVal"
+    "AssetName", "Sub", "StrVal", "Utf8StrProperty", "AnsiStrProperty", "Utf8Val", "AnsiVal",
+    "InterfaceProperty", "IfaceVal", "SoftClassProperty", "SoftClassVal"
 };
 
 static void test_scalar_and_reference_values(void) {
@@ -58,6 +67,10 @@ static void test_scalar_and_reference_values(void) {
     const pv_type_node backed_byte_type[] = {{N_BYTE, 1}, {N_ESTATE, 0}};
     const pv_type_node soft_type[] = {{N_SOFT, 0}};
     const pv_type_node str_type[] = {{N_STR, 0}};
+    const pv_type_node utf8_type[] = {{N_UTF8, 0}};
+    const pv_type_node ansi_type[] = {{N_ANSI, 0}};
+    const pv_type_node interface_type[] = {{N_INTERFACE, 0}};
+    const pv_type_node soft_class_type[] = {{N_SOFTCLASS, 0}};
 
     size_t v = pv_word(value, 0, 42U);
     n = pv_tag(payload, n, N_COUNT, int_type, 1, 0, value, v);
@@ -89,6 +102,21 @@ static void test_scalar_and_reference_values(void) {
 
     v = pv_fstring_ansi(value, 0, "Hi");
     n = pv_tag(payload, n, N_STRVAL, str_type, 1, 0, value, v);
+
+    v = pv_compact(value, 0, "Hi", 2U);
+    n = pv_tag(payload, n, N_UTF8VAL, utf8_type, 1, 0, value, v);
+
+    const char ansi_bytes[2] = {(char)0xFF, '\0'};
+    v = pv_compact(value, 0, ansi_bytes, 2U);
+    n = pv_tag(payload, n, N_ANSIVAL, ansi_type, 1, 0, value, v);
+
+    v = pv_word(value, 0, 0xFFFFFFFFU);
+    n = pv_tag(payload, n, N_IFACEVAL, interface_type, 1, 0, value, v);
+
+    v = pv_name(value, 0, N_PKG);
+    v = pv_name(value, v, N_ASSETNAME);
+    v = pv_compact(value, v, "Sub", 3U);
+    n = pv_tag(payload, n, N_SOFTCLASSVAL, soft_class_type, 1, 0, value, v);
 
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
@@ -199,8 +227,38 @@ static void test_scalar_and_reference_values(void) {
     lu_fstring_release(string_value);
     lu_property_value_release(decoded);
 
+    CHECK(pv_child(&fixture, 10U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_UTF8_STRING && info.string_form == LU_VALUE_STRING_FORM_UTF8 &&
+          info.string_units == 2U && info.payload_size == 2U && info.value_size == 6U);
+    lu_value_wire_view utf8_wire = {0};
+    CHECK(lu_property_value_get_wire(decoded, 0U, &utf8_wire, NULL) == LU_OK &&
+          utf8_wire.size == 6U && utf8_wire.data[4] == 'H' && utf8_wire.data[5] == 'i');
+    lu_property_value_release(decoded);
+
+    CHECK(pv_child(&fixture, 11U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_ANSI_STRING &&
+          info.string_form == LU_VALUE_STRING_FORM_ANSI_COMPACT && info.string_units == 2U &&
+          info.payload_size == 2U);
+    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 6U &&
+          wire.data != NULL && wire.data[4] == 0xFFU && wire.data[5] == 0x00U);
+    lu_property_value_release(decoded);
+
+    CHECK(pv_child(&fixture, 12U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_INTERFACE_REF && info.has_package_index == 1U &&
+          info.package_index == -1);
+    lu_property_value_release(decoded);
+
+    CHECK(pv_child(&fixture, 13U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_SOFT_CLASS_REF && info.table_index == -1 &&
+          info.has_soft_path_names == 1U);
+    lu_property_value_release(decoded);
+
     lu_property_value* unchanged = NULL;
-    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 10U, &unchanged,
+    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 14U, &unchanged,
                                            NULL) == LU_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     CHECK(lu_package_decode_property_value(NULL, &fixture.range, 0U, &unchanged, NULL) ==

@@ -28,13 +28,16 @@ enum text_name {
     N_TABLEID,
     N_SEGMENT,
     N_SEGMENT2,
-    N_ARG_NAME
+    N_ARG_NAME,
+    N_SPARSE_TYPE,
+    N_SPARSEVAL
 };
 
 static const char* const GNames[] = {
     "TextProperty", "StrProperty", "DelegateProperty", "MulticastInlineDelegateProperty",
     "FieldPathProperty", "Caption", "TransformVal", "TableVal", "OrderedVal", "DelegateVal",
-    "MultiVal", "FieldVal", "FunctionName", "TableId", "Segment", "Segment2", "ArgName"
+    "MultiVal", "FieldVal", "FunctionName", "TableId", "Segment", "Segment2", "ArgName",
+    "MulticastSparseDelegateProperty", "SparseVal"
 };
 
 static size_t none_text(uint8_t* out, size_t pos) {
@@ -51,6 +54,7 @@ static void test_text_delegates_and_field_paths(void) {
     const pv_type_node delegate_type[] = {{N_DELEGATE_TYPE, 0}};
     const pv_type_node multicast_type[] = {{N_MULTICAST_TYPE, 0}};
     const pv_type_node field_path_type[] = {{N_FIELDPATH_TYPE, 0}};
+    const pv_type_node sparse_type[] = {{N_SPARSE_TYPE, 0}};
 
     size_t v = 0;
     v = pv_word(value, v, 8U);
@@ -101,6 +105,12 @@ static void test_text_delegates_and_field_paths(void) {
     v = pv_name(value, v, N_SEGMENT2);
     v = pv_word(value, v, 1U);
     n = pv_tag(payload, n, N_FIELDVAL, field_path_type, 1, 0, value, v);
+
+    v = 0;
+    v = pv_word(value, v, 1U);
+    v = pv_word(value, v, 1U);
+    v = pv_name(value, v, N_FUNC);
+    n = pv_tag(payload, n, N_SPARSEVAL, sparse_type, 1, 0, value, v);
 
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
@@ -220,6 +230,16 @@ static void test_text_delegates_and_field_paths(void) {
     CHECK(lu_property_value_get_reference_path(decoded, 0U, &text, NULL) == LU_OK &&
           text.length > 0U);
     lu_string_release(&text);
+    lu_property_value_release(decoded);
+
+    CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
+    CHECK(lu_property_value_node_count(decoded) == 2U);
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_MULTICAST_SPARSE_DELEGATE && info.element_count == 1U &&
+          info.child_count == 1U);
+    CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK);
+    CHECK(info.kind == LU_VALUE_DELEGATE && info.package_index == 1 &&
+          info.name_ref.index == (int32_t)N_FUNC);
     lu_property_value_release(decoded);
 
     pv_release(&fixture);

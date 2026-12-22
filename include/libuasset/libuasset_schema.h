@@ -241,8 +241,8 @@ typedef struct lu_schema_node_info {
  * The package must be an unfiltered editor package with metadata compiled in;
  * editor_metadata must be 1 (0 returns LU_ERROR_UNSUPPORTED_OPERATION). Counts
  * and reads are bounded by the input size, a 65536 node/field budget and 64
- * nesting levels. Unknown field type names, nothing nested type None only for
- * top-level fields, malformed booleans, out-of-range name or package indices,
+ * nesting levels. Unknown field type names, a null nested field type below a
+ * top-level entry, malformed booleans, out-of-range name or package indices,
  * and truncated input fail without a partial list. On failure out_list and
  * out_consumed are unchanged. Release success with lu_schema_list_release.
  * The snapshot owns node metadata and metadata strings and may outlive the
