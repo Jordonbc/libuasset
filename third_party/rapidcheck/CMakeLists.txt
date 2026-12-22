@@ -31,7 +31,13 @@ else()
         GIT_TAG 2c3c4365aca21ef4e612768fdc95b1ce8b39a651
         GIT_PROGRESS TRUE
     )
-    FetchContent_MakeAvailable(rapidcheck)
+    FetchContent_GetProperties(rapidcheck)
+    if(NOT rapidcheck_POPULATED)
+        FetchContent_Populate(rapidcheck)
+    endif()
+    # EXCLUDE_FROM_ALL keeps RapidCheck's upstream install rules out of
+    # libuasset installs while still allowing test targets to link it.
+    add_subdirectory("${rapidcheck_SOURCE_DIR}" "${rapidcheck_BINARY_DIR}" EXCLUDE_FROM_ALL)
     message(STATUS "Using RapidCheck fetched at commit 2c3c4365aca21ef4e612768fdc95b1ce8b39a651")
 endif()
 
