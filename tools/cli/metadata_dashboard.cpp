@@ -51,8 +51,20 @@ void write_plain_heading(std::ostream& out, const TerminalStyle& style, const st
 }
 
 void write_plain_full_row(std::ostream& out, const TerminalStyle& style, const Cell& cell) {
-    out << "  " << apply_style(style, TextStyle::label, cell.label + ": ")
-        << apply_style(style, cell.value_style, cell.value) << "\n";
+    const std::string label_text = cell.label + ": ";
+    const std::size_t line_width =
+        2U + display_width(label_text) + display_width(cell.value);
+    const std::string shown_value =
+        line_width <= static_cast<std::size_t>(style.width)
+            ? cell.value
+            : ellipsize(cell.value,
+                        static_cast<std::size_t>(style.width) >
+                                2U + display_width(label_text)
+                            ? static_cast<std::size_t>(style.width) - 2U -
+                                  display_width(label_text)
+                            : 0U);
+    out << "  " << apply_style(style, TextStyle::label, label_text)
+        << apply_style(style, cell.value_style, shown_value) << "\n";
 }
 
 void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::vector<Cell>& cells) {
@@ -64,6 +76,19 @@ void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::v
         write_plain_full_row(out, style, cells[0]);
         return;
     }
+    std::size_t line_width = 2U;
+    for (std::size_t index = 0U; index < columns; ++index) {
+        if (index > 0U) {
+            line_width += 4U;
+        }
+        line_width += display_width(cells[index].label) + 2U + display_width(cells[index].value);
+    }
+    if (line_width > static_cast<std::size_t>(style.width)) {
+        for (const Cell& cell : cells) {
+            write_plain_full_row(out, style, cell);
+        }
+        return;
+    }
     out << "  ";
     for (std::size_t index = 0U; index < columns; ++index) {
         if (index > 0U) {
@@ -71,6 +96,43 @@ void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::v
         }
         out << apply_style(style, TextStyle::label, cells[index].label + ": ")
             << apply_style(style, cells[index].value_style, cells[index].value);
+    }
+    out << "\n";
+}
+
+void write_plain_path_row(std::ostream& out, const TerminalStyle& style, const std::string& label,
+                          const std::string& path) {
+    const std::string label_text = label + ": ";
+    const std::size_t prefix_width = 2U + display_width(label_text);
+    const std::size_t width = static_cast<std::size_t>(style.width);
+    if (path.empty() || prefix_width + display_width(path) <= width) {
+        out << "  " << apply_style(style, TextStyle::label, label_text)
+            << apply_style(style, TextStyle::value, path) << "\n";
+        return;
+    }
+    std::vector<std::string> parts;
+    std::size_t position = 0U;
+    while (position < path.size()) {
+        const std::size_t slash = path.find('/', position);
+        if (slash == std::string::npos) {
+            parts.push_back(path.substr(position));
+            break;
+        }
+        parts.push_back(path.substr(position, slash - position + 1U));
+        position = slash + 1U;
+    }
+    out << "  " << apply_style(style, TextStyle::label, label_text);
+    std::size_t line_width = prefix_width;
+    for (const std::string& part : parts) {
+        const std::size_t part_width = display_width(part);
+        if (line_width > 2U && line_width + part_width > width) {
+            out << "\n    ";
+            line_width = 4U;
+        }
+        const std::size_t available = width > line_width ? width - line_width : 1U;
+        const std::string shown = part_width > available ? ellipsize(part, available) : part;
+        out << apply_style(style, TextStyle::value, shown);
+        line_width += display_width(shown);
     }
     out << "\n";
 }
@@ -255,7 +317,7 @@ void render_dashboard(const PackageSnapshot& snapshot, const TerminalStyle& styl
 
     if (!style.interactive) {
         out << "Filename: " << snapshot.file.filename << "\n";
-        out << "Path: " << snapshot.file.path << "\n";
+        write_plain_path_row(out, style, "Path", snapshot.file.path);
         write_plain_heading(out, style, "PACKAGE");
         write_plain_row(out, style, {package[0], package[1]});
         write_plain_row(out, style, {package[2], package[3]});
