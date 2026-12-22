@@ -10,13 +10,43 @@ namespace libuasset {
 
 namespace {
 
+/** Length of the literal None name. */
+constexpr std::size_t kNoneStringLength = 4U;
+
+/** Serialized size of one 32-bit field. */
+constexpr std::uint64_t kInt32FieldSize = 4U;
+
+/** Serialized size of one 64-bit field. */
+constexpr std::uint64_t kInt64FieldSize = 8U;
+
+/** Serialized size of one bool32 field. */
+constexpr std::uint64_t kBool32FieldSize = 4U;
+
+/** Serialized size of one FName reference (index and number). */
+constexpr std::uint64_t kNameRefFieldSize = 8U;
+
+/** Serialized size of one FGuid field. */
+constexpr std::uint64_t kGuidFieldSize = 4U * kInt32FieldSize;
+
+/** Serialized size of the five preload dependency indices. */
+constexpr std::uint64_t kPreloadDependenciesFieldSize = 5U * kInt32FieldSize;
+
+/** Serialized size of the script serialization start/end offsets. */
+constexpr std::uint64_t kScriptSerializationOffsetsFieldSize = 2U * kInt64FieldSize;
+
+/** Minimum bytes required before reading a name table entry. */
+constexpr std::uint64_t kNameEntryMinimumSize = 4U;
+
+/** Package index bias converting zero-based array indices to package indices. */
+constexpr std::int64_t kPackageIndexBias = 1;
+
 bool is_none_string(const FString& value) {
     std::string text = value.to_utf8();
-    if (text.size() != 4) {
+    if (text.size() != kNoneStringLength) {
         return false;
     }
     static constexpr char kNone[] = "None";
-    for (std::size_t index = 0; index < 4; ++index) {
+    for (std::size_t index = 0; index < kNoneStringLength; ++index) {
         const unsigned char left = static_cast<unsigned char>(text[index]);
         const unsigned char right = static_cast<unsigned char>(kNone[index]);
         if (std::tolower(left) != std::tolower(right)) {
@@ -96,7 +126,7 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
     BinaryReader table_reader;
     const Status reader_status =
         read_header_limited_reader(reader, static_cast<std::uint64_t>(name_offset), header_limit,
-                                   "name-table", 4, table_reader);
+                                   "name-table", kNameEntryMinimumSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -171,12 +201,13 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ImportCount has zero/negative ImportOffset",
                                           "import-table"));
     }
-    std::uint64_t min_entry_size = 8 + 8 + 4 + 8;
+    std::uint64_t min_entry_size = kNameRefFieldSize + kNameRefFieldSize + kInt32FieldSize +
+                                   kNameRefFieldSize;
     if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
-        min_entry_size += 8;
+        min_entry_size += kNameRefFieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += 4;
+        min_entry_size += kBool32FieldSize;
     }
     BinaryReader table_reader;
     const Status reader_status = read_header_limited_reader(
@@ -285,30 +316,33 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ExportCount has zero/negative ExportOffset",
                                           "export-table"));
     }
-    std::uint64_t min_entry_size = 4 + 4 + 4 + 8 + 4 + 8 + 8 + 4 + 4 + 4;
+    std::uint64_t min_entry_size = kInt32FieldSize + kInt32FieldSize + kInt32FieldSize +
+                                   kNameRefFieldSize + kInt32FieldSize + kInt64FieldSize +
+                                   kInt64FieldSize + kBool32FieldSize + kBool32FieldSize +
+                                   kBool32FieldSize;
     if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
-        min_entry_size += 4;
+        min_entry_size += kInt32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kLoadForEditorGame)) {
-        min_entry_size += 4;
+        min_entry_size += kBool32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kCookedAssetsInEditor)) {
-        min_entry_size += 4;
+        min_entry_size += kBool32FieldSize;
     }
     if (versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        min_entry_size += 20;
+        min_entry_size += kPreloadDependenciesFieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kOptionalResources)) {
-        min_entry_size += 4;
+        min_entry_size += kBool32FieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kTrackObjectExportIsInherited)) {
-        min_entry_size += 4;
+        min_entry_size += kBool32FieldSize;
     }
     if (versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        min_entry_size += 16;
+        min_entry_size += kScriptSerializationOffsetsFieldSize;
     }
     if (versions.ue5 < ue5_version::kRemoveObjectExportPackageGuid) {
-        min_entry_size += 16;
+        min_entry_size += kGuidFieldSize;
     }
     BinaryReader table_reader;
     const Status reader_status = read_header_limited_reader(
@@ -530,7 +564,8 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index,
         return result;
     }
     if (raw_index > 0) {
-        const std::int64_t export_index = static_cast<std::int64_t>(raw_index) - 1;
+        const std::int64_t export_index =
+            static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
         if (export_index >= 0 && export_index < static_cast<std::int64_t>(export_count)) {
             result.kind = PackageIndexKind::local_export;
             result.resolved_index = static_cast<std::int32_t>(export_index);
@@ -541,7 +576,8 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index,
         }
         return result;
     }
-    const std::int64_t import_index = -static_cast<std::int64_t>(raw_index) - 1;
+    const std::int64_t import_index =
+        -static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
     if (import_index >= 0 && import_index < static_cast<std::int64_t>(import_count)) {
         result.kind = PackageIndexKind::imported_reference;
         result.resolved_index = static_cast<std::int32_t>(import_index);

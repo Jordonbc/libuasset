@@ -7,21 +7,80 @@ namespace libuasset {
 
 namespace {
 
+constexpr std::uint32_t kMaxOneByteCodePoint = 0x7FU;
+constexpr std::uint32_t kMaxTwoByteCodePoint = 0x7FFU;
+constexpr std::uint32_t kMaxThreeByteCodePoint = 0xFFFFU;
+constexpr std::uint32_t kMaxUnicodeCodePoint = 0x10FFFFU;
+constexpr std::uint32_t kAsciiUpperBound = 0x80U;
+constexpr std::uint32_t kMinTwoByteCodePoint = 0x80U;
+constexpr std::uint32_t kMinThreeByteCodePoint = 0x800U;
+constexpr std::uint32_t kAstralPlaneBase = 0x10000U;
+constexpr std::uint32_t kReplacementCharacter = 0xFFFDU;
+constexpr std::uint32_t kLegacyUtf16Terminator = 0xFFFFU;
+
+constexpr std::uint16_t kHighSurrogateMin = 0xD800U;
+constexpr std::uint16_t kHighSurrogateMax = 0xDBFFU;
+constexpr std::uint16_t kLowSurrogateMin = 0xDC00U;
+constexpr std::uint16_t kLowSurrogateMax = 0xDFFFU;
+
+constexpr std::uint32_t kUtf8ContinuationPrefix = 0x80U;
+constexpr std::uint32_t kUtf8ContinuationMask = 0xC0U;
+constexpr std::uint32_t kUtf8ContinuationPayloadMask = 0x3FU;
+constexpr std::uint32_t kUtf8TwoBytePrefix = 0xC0U;
+constexpr std::uint32_t kUtf8TwoByteLeadingMask = 0xE0U;
+constexpr std::uint32_t kUtf8TwoBytePayloadMask = 0x1FU;
+constexpr std::uint32_t kUtf8ThreeBytePrefix = 0xE0U;
+constexpr std::uint32_t kUtf8ThreeByteLeadingMask = 0xF0U;
+constexpr std::uint32_t kUtf8ThreeBytePayloadMask = 0x0FU;
+constexpr std::uint32_t kUtf8FourBytePrefix = 0xF0U;
+constexpr std::uint32_t kUtf8FourByteLeadingMask = 0xF8U;
+constexpr std::uint32_t kUtf8FourBytePayloadMask = 0x07U;
+constexpr unsigned kUtf8ContinuationBits = 6U;
+constexpr std::size_t kUtf8TwoByteExtraBytes = 1U;
+constexpr std::size_t kUtf8ThreeByteExtraBytes = 2U;
+constexpr std::size_t kUtf8FourByteExtraBytes = 3U;
+constexpr std::uint32_t kSurrogateShift = 10U;
+constexpr std::uint32_t kSurrogatePayloadMask = 0x3FFU;
+
+constexpr std::size_t kFstringLengthPrefixSize = 4U;
+constexpr std::size_t kAnsiTerminatorSize = 1U;
+constexpr std::size_t kUtf16CodeUnitSize = 2U;
+
+constexpr std::size_t kGuidFormattedLength = 36U;
+constexpr int kHexDigitBits = 4;
+constexpr int kHexDigitMask = 0xF;
+constexpr int kWideFieldNibbles = 8;
+constexpr int kNarrowFieldNibbles = 4;
+constexpr unsigned kGuidWordHighShift = 16U;
+constexpr std::uint32_t kGuidLowWordMask = 0xFFFFU;
+
 void append_utf8_code_point(std::string& out, std::uint32_t code_point) {
-    if (code_point <= 0x7FU) {
+    if (code_point <= kMaxOneByteCodePoint) {
         out.push_back(static_cast<char>(code_point));
-    } else if (code_point <= 0x7FFU) {
-        out.push_back(static_cast<char>(0xC0U | (code_point >> 6)));
-        out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
-    } else if (code_point <= 0xFFFFU) {
-        out.push_back(static_cast<char>(0xE0U | (code_point >> 12)));
-        out.push_back(static_cast<char>(0x80U | ((code_point >> 6) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
+    } else if (code_point <= kMaxTwoByteCodePoint) {
+        out.push_back(static_cast<char>(kUtf8TwoBytePrefix |
+                                        (code_point >> kUtf8ContinuationBits)));
+        out.push_back(static_cast<char>(kUtf8ContinuationPrefix |
+                                        (code_point & kUtf8ContinuationPayloadMask)));
+    } else if (code_point <= kMaxThreeByteCodePoint) {
+        out.push_back(static_cast<char>(kUtf8ThreeBytePrefix |
+                                        (code_point >> (2U * kUtf8ContinuationBits))));
+        out.push_back(static_cast<char>(
+            kUtf8ContinuationPrefix |
+            ((code_point >> kUtf8ContinuationBits) & kUtf8ContinuationPayloadMask)));
+        out.push_back(static_cast<char>(kUtf8ContinuationPrefix |
+                                        (code_point & kUtf8ContinuationPayloadMask)));
     } else {
-        out.push_back(static_cast<char>(0xF0U | (code_point >> 18)));
-        out.push_back(static_cast<char>(0x80U | ((code_point >> 12) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | ((code_point >> 6) & 0x3FU)));
-        out.push_back(static_cast<char>(0x80U | (code_point & 0x3FU)));
+        out.push_back(static_cast<char>(kUtf8FourBytePrefix |
+                                        (code_point >> (3U * kUtf8ContinuationBits))));
+        out.push_back(static_cast<char>(
+            kUtf8ContinuationPrefix |
+            ((code_point >> (2U * kUtf8ContinuationBits)) & kUtf8ContinuationPayloadMask)));
+        out.push_back(static_cast<char>(
+            kUtf8ContinuationPrefix |
+            ((code_point >> kUtf8ContinuationBits) & kUtf8ContinuationPayloadMask)));
+        out.push_back(static_cast<char>(kUtf8ContinuationPrefix |
+                                        (code_point & kUtf8ContinuationPayloadMask)));
     }
 }
 
@@ -30,7 +89,7 @@ void append_utf8_code_point(std::string& out, std::uint32_t code_point) {
 bool is_pure_ansi(std::string_view bytes) noexcept {
     for (char value : bytes) {
         const unsigned char byte = static_cast<unsigned char>(value);
-        if (byte >= 0x80U) {
+        if (byte >= kAsciiUpperBound) {
             return false;
         }
     }
@@ -40,14 +99,17 @@ bool is_pure_ansi(std::string_view bytes) noexcept {
 std::size_t serialized_fstring_size(const FString& value) noexcept {
     if (value.encoded_as_zero_length || value.is_semantically_empty()) {
         if (!value.encoded_as_zero_length && value.is_semantically_empty()) {
-            return value.encoding == FString::Encoding::utf16 ? 6U : 5U;
+            return value.encoding == FString::Encoding::utf16
+                       ? kFstringLengthPrefixSize + kUtf16CodeUnitSize
+                       : kFstringLengthPrefixSize + kAnsiTerminatorSize;
         }
-        return 4U;
+        return kFstringLengthPrefixSize;
     }
     if (value.encoding == FString::Encoding::utf16) {
-        return 4U + (value.utf16.size() + 1U) * 2U;
+        return kFstringLengthPrefixSize +
+               (value.utf16.size() + kAnsiTerminatorSize) * kUtf16CodeUnitSize;
     }
-    return 4U + value.ansi.size() + 1U;
+    return kFstringLengthPrefixSize + value.ansi.size() + kAnsiTerminatorSize;
 }
 
 std::string utf16_to_utf8(std::u16string_view units) {
@@ -55,29 +117,31 @@ std::string utf16_to_utf8(std::u16string_view units) {
     out.reserve(units.size());
     for (std::size_t index = 0; index < units.size(); ++index) {
         const std::uint16_t unit = static_cast<std::uint16_t>(units[index]);
-        if (unit == 0xFFFFU) {
+        if (unit == kLegacyUtf16Terminator) {
             // Specifications/01-Binary-Encoding.md section 4.1: code unit
             // 0xFFFF terminates decoded UTF-16 strings for legacy Windows
             // compatibility.
             break;
         }
-        if (unit >= 0xD800U && unit <= 0xDBFFU) {
+        if (unit >= kHighSurrogateMin && unit <= kHighSurrogateMax) {
             if (index + 1 < units.size()) {
                 const std::uint16_t low = static_cast<std::uint16_t>(units[index + 1]);
-                if (low >= 0xDC00U && low <= 0xDFFFU) {
+                if (low >= kLowSurrogateMin && low <= kLowSurrogateMax) {
                     const std::uint32_t code_point =
-                        0x10000U + ((static_cast<std::uint32_t>(unit) - 0xD800U) << 10) +
-                        (static_cast<std::uint32_t>(low) - 0xDC00U);
+                        kAstralPlaneBase +
+                        ((static_cast<std::uint32_t>(unit) - kHighSurrogateMin)
+                         << kSurrogateShift) +
+                        (static_cast<std::uint32_t>(low) - kLowSurrogateMin);
                     append_utf8_code_point(out, code_point);
                     ++index;
                     continue;
                 }
             }
-            append_utf8_code_point(out, 0xFFFDU);
+            append_utf8_code_point(out, kReplacementCharacter);
             continue;
         }
-        if (unit >= 0xDC00U && unit <= 0xDFFFU) {
-            append_utf8_code_point(out, 0xFFFDU);
+        if (unit >= kLowSurrogateMin && unit <= kLowSurrogateMax) {
+            append_utf8_code_point(out, kReplacementCharacter);
             continue;
         }
         append_utf8_code_point(out, static_cast<std::uint32_t>(unit));
@@ -93,17 +157,17 @@ ValueResult<std::u16string> utf8_to_utf16(std::string_view bytes) {
         const unsigned char first = static_cast<unsigned char>(bytes[index]);
         std::uint32_t code_point = 0;
         std::size_t extra_bytes = 0;
-        if (first < 0x80U) {
+        if (first < kAsciiUpperBound) {
             code_point = first;
-        } else if ((first & 0xE0U) == 0xC0U) {
-            code_point = first & 0x1FU;
-            extra_bytes = 1;
-        } else if ((first & 0xF0U) == 0xE0U) {
-            code_point = first & 0x0FU;
-            extra_bytes = 2;
-        } else if ((first & 0xF8U) == 0xF0U) {
-            code_point = first & 0x07U;
-            extra_bytes = 3;
+        } else if ((first & kUtf8TwoByteLeadingMask) == kUtf8TwoBytePrefix) {
+            code_point = first & kUtf8TwoBytePayloadMask;
+            extra_bytes = kUtf8TwoByteExtraBytes;
+        } else if ((first & kUtf8ThreeByteLeadingMask) == kUtf8ThreeBytePrefix) {
+            code_point = first & kUtf8ThreeBytePayloadMask;
+            extra_bytes = kUtf8ThreeByteExtraBytes;
+        } else if ((first & kUtf8FourByteLeadingMask) == kUtf8FourBytePrefix) {
+            code_point = first & kUtf8FourBytePayloadMask;
+            extra_bytes = kUtf8FourByteExtraBytes;
         } else {
             return std::unexpected(
                 make_error(ErrorCategory::malformed_structure, "Invalid UTF-8 leading byte"));
@@ -115,27 +179,33 @@ ValueResult<std::u16string> utf8_to_utf16(std::string_view bytes) {
         for (std::size_t offset = 1; offset <= extra_bytes; ++offset) {
             const unsigned char continuation =
                 static_cast<unsigned char>(bytes[index + offset]);
-            if ((continuation & 0xC0U) != 0x80U) {
+            if ((continuation & kUtf8ContinuationMask) != kUtf8ContinuationPrefix) {
                 return std::unexpected(
                     make_error(ErrorCategory::malformed_structure, "Invalid UTF-8 continuation byte"));
             }
-            code_point = (code_point << 6) | (continuation & 0x3FU);
+            code_point = (code_point << kUtf8ContinuationBits) |
+                         (continuation & kUtf8ContinuationPayloadMask);
         }
         const std::uint32_t minimum_code_point =
             extra_bytes == 0 ? 0U
-                             : (extra_bytes == 1 ? 0x80U
-                                                 : (extra_bytes == 2 ? 0x800U : 0x10000U));
-        if (code_point < minimum_code_point || code_point > 0x10FFFFU ||
-            (code_point >= 0xD800U && code_point <= 0xDFFFU)) {
+                             : (extra_bytes == kUtf8TwoByteExtraBytes
+                                    ? kMinTwoByteCodePoint
+                                    : (extra_bytes == kUtf8ThreeByteExtraBytes
+                                           ? kMinThreeByteCodePoint
+                                           : kAstralPlaneBase));
+        if (code_point < minimum_code_point || code_point > kMaxUnicodeCodePoint ||
+            (code_point >= kHighSurrogateMin && code_point <= kLowSurrogateMax)) {
             return std::unexpected(
                 make_error(ErrorCategory::malformed_structure, "Invalid UTF-8 code point"));
         }
-        if (code_point <= 0xFFFFU) {
+        if (code_point <= kMaxThreeByteCodePoint) {
             out.push_back(static_cast<char16_t>(code_point));
         } else {
-            const std::uint32_t adjusted = code_point - 0x10000U;
-            out.push_back(static_cast<char16_t>(0xD800U + (adjusted >> 10)));
-            out.push_back(static_cast<char16_t>(0xDC00U + (adjusted & 0x3FFU)));
+            const std::uint32_t adjusted = code_point - kAstralPlaneBase;
+            out.push_back(
+                static_cast<char16_t>(kHighSurrogateMin + (adjusted >> kSurrogateShift)));
+            out.push_back(
+                static_cast<char16_t>(kLowSurrogateMin + (adjusted & kSurrogatePayloadMask)));
         }
         index += extra_bytes + 1;
     }
@@ -196,24 +266,24 @@ ValueResult<FString> FString::from_utf8(std::string_view text) {
 std::string Guid::to_string() const {
     static constexpr char kHexDigits[] = "0123456789ABCDEF";
     std::string out;
-    out.reserve(36);
+    out.reserve(kGuidFormattedLength);
     const auto append_nibbles = [&](std::uint32_t value, int count) {
-        for (int shift = (count - 1) * 4; shift >= 0; shift -= 4) {
-            out.push_back(kHexDigits[(value >> shift) & 0xFU]);
+        for (int shift = (count - 1) * kHexDigitBits; shift >= 0; shift -= kHexDigitBits) {
+            out.push_back(kHexDigits[(value >> shift) & kHexDigitMask]);
         }
     };
     // Unreal's FGuid::ToString(EGuidFormats::DigitsWithHyphens) layout:
     // AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE over the four uint32 words.
-    append_nibbles(a, 8);
+    append_nibbles(a, kWideFieldNibbles);
     out.push_back('-');
-    append_nibbles(b >> 16, 4);
+    append_nibbles(b >> kGuidWordHighShift, kNarrowFieldNibbles);
     out.push_back('-');
-    append_nibbles(b & 0xFFFFU, 4);
+    append_nibbles(b & kGuidLowWordMask, kNarrowFieldNibbles);
     out.push_back('-');
-    append_nibbles(c >> 16, 4);
+    append_nibbles(c >> kGuidWordHighShift, kNarrowFieldNibbles);
     out.push_back('-');
-    append_nibbles(c & 0xFFFFU, 4);
-    append_nibbles(d, 8);
+    append_nibbles(c & kGuidLowWordMask, kNarrowFieldNibbles);
+    append_nibbles(d, kWideFieldNibbles);
     return out;
 }
 

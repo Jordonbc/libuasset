@@ -9,6 +9,23 @@
 
 namespace libuasset {
 
+namespace {
+
+/** Minimum size of a section beginning with a single int32 count. */
+constexpr std::uint64_t kSectionCountFieldSize = 4U;
+/** Fixed header size of a thumbnail payload: width, height and data size. */
+constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+/** Minimum size of a TBitArray header: bit count and word count. */
+constexpr std::uint64_t kBitArrayHeaderSize = 8U;
+/** Serialized size of one extra package dependency entry: name ref and flags. */
+constexpr std::uint64_t kExtraDependencyEntrySize = 12U;
+/** Bit index shift used to address a 32-bit word. */
+constexpr unsigned kBitWordShift = 5U;
+/** Bit index mask selecting the bit within a 32-bit word. */
+constexpr unsigned kBitWordMask = 31U;
+
+} // namespace
+
 Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                               std::uint64_t header_limit, const ParseLimits& limits,
                               Diagnostics& diagnostics) {
@@ -26,7 +43,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
     }
     BinaryReader table_reader;
     const Status reader_status = make_header_reader(
-        reader, offset, header_limit, "thumbnails", 4, table_reader);
+        reader, offset, header_limit, "thumbnails", kSectionCountFieldSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -53,7 +70,9 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
             return status;
         }
         if (entry.original_file_offset <= 0 ||
-            static_cast<std::uint64_t>(entry.original_file_offset) + 12U > header_limit) {
+            static_cast<std::uint64_t>(entry.original_file_offset) +
+                    kThumbnailPayloadHeaderSize >
+                header_limit) {
             return std::unexpected(make_error(
                 ErrorCategory::malformed_structure,
                 "Thumbnail payload offset " + std::to_string(entry.original_file_offset) +
@@ -61,9 +80,9 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                 "thumbnails", entry.original_file_offset));
         }
         BinaryReader payload_reader;
-        const Status payload_status =
-            make_header_reader(reader, static_cast<std::uint64_t>(entry.original_file_offset),
-                               header_limit, "thumbnail-payload", 12, payload_reader);
+        const Status payload_status = make_header_reader(
+            reader, static_cast<std::uint64_t>(entry.original_file_offset), header_limit,
+            "thumbnail-payload", kThumbnailPayloadHeaderSize, payload_reader);
         if (!payload_status) {
             return payload_status;
         }
@@ -106,7 +125,8 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         }
         entry.thumbnail.compressed_data.assign(data->begin(), data->end());
         entry.original_payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
-        entry.original_payload_size = 12U + static_cast<std::uint64_t>(data_size);
+        entry.original_payload_size =
+            kThumbnailPayloadHeaderSize + static_cast<std::uint64_t>(data_size);
         entries.push_back(std::move(entry));
     }
     end_offset = offset + table_reader.position();
@@ -170,11 +190,12 @@ bool BitArray::get(std::int32_t index) const noexcept {
     if (index < 0 || index >= num_bits) {
         return false;
     }
-    const std::size_t word_index = static_cast<std::size_t>(index) >> 5U;
+    const std::size_t word_index = static_cast<std::size_t>(index) >> kBitWordShift;
     if (word_index >= words.size()) {
         return false;
     }
-    return (words[word_index] & (1U << (static_cast<unsigned>(index) & 31U))) != 0U;
+    return (words[word_index] &
+            (1U << (static_cast<unsigned>(index) & kBitWordMask))) != 0U;
 }
 
 Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_offset,
@@ -198,7 +219,7 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, offset, header_limit, "asset-registry", 4, section_reader);
+        reader, offset, header_limit, "asset-registry", kSectionCountFieldSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -260,9 +281,9 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 "asset-registry-dependencies", static_cast<std::uint64_t>(dependency_data_offset)));
         }
         BinaryReader dependency_reader;
-        const Status dep_status =
-            make_header_reader(reader, static_cast<std::uint64_t>(dependency_data_offset),
-                               header_limit, "asset-registry-dependencies", 8, dependency_reader);
+        const Status dep_status = make_header_reader(
+            reader, static_cast<std::uint64_t>(dependency_data_offset), header_limit,
+            "asset-registry-dependencies", kBitArrayHeaderSize, dependency_reader);
         if (!dep_status) {
             return dep_status;
         }
@@ -287,7 +308,7 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 return status;
             }
             if (static_cast<std::uint64_t>(extra_count) >
-                dependency_reader.remaining() / 12U) {
+                dependency_reader.remaining() / kExtraDependencyEntrySize) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
                     "ExtraPackageDependencies exceeds remaining input",

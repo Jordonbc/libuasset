@@ -18,6 +18,25 @@
 
 namespace libuasset {
 
+namespace {
+
+/** Number of bits in one BitArray storage word. */
+constexpr std::uint32_t kBitArrayWordBits = 32U;
+
+/** Bit mask selecting the in-word bit index. */
+constexpr std::uint32_t kBitArrayWordMask = kBitArrayWordBits - 1U;
+
+/** Storage word value with every bit set. */
+constexpr std::uint32_t kBitArrayAllOnes = 0xFFFFFFFFU;
+
+/** Initial generation count assigned to programmatic packages. */
+constexpr std::int32_t kInitialGenerationCount = 1;
+
+/** Sentinel marking an absent optional offset or count. */
+constexpr std::int32_t kAbsentOffset = -1;
+
+} // namespace
+
 Status build_names_blob(const Package& package, bool swapped, std::vector<std::uint8_t>& out) {
     BinaryWriter writer(swapped);
     const Status status = package.names.write(writer, package.summary.versions);
@@ -157,22 +176,23 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
         blobs.registry.dependency.import_used_in_game = BitArray{};
         blobs.registry.dependency.import_used_in_game.num_bits = import_count;
         const std::size_t import_words =
-            (static_cast<std::size_t>(import_count) + 31U) / 32U;
-        blobs.registry.dependency.import_used_in_game.words.assign(import_words, 0xFFFFFFFFU);
+            (static_cast<std::size_t>(import_count) + kBitArrayWordMask) / kBitArrayWordBits;
+        blobs.registry.dependency.import_used_in_game.words.assign(import_words, kBitArrayAllOnes);
         if (!blobs.registry.dependency.import_used_in_game.words.empty() &&
-            (import_count & 31) != 0) {
+            (static_cast<std::uint32_t>(import_count) & kBitArrayWordMask) != 0U) {
             blobs.registry.dependency.import_used_in_game.words.back() =
-                (1U << (import_count & 31)) - 1U;
+                (1U << (static_cast<std::uint32_t>(import_count) & kBitArrayWordMask)) - 1U;
         }
         blobs.registry.dependency.soft_package_used_in_game = BitArray{};
         blobs.registry.dependency.soft_package_used_in_game.num_bits = soft_count;
         const std::size_t soft_words =
-            (static_cast<std::size_t>(soft_count) + 31U) / 32U;
-        blobs.registry.dependency.soft_package_used_in_game.words.assign(soft_words, 0xFFFFFFFFU);
+            (static_cast<std::size_t>(soft_count) + kBitArrayWordMask) / kBitArrayWordBits;
+        blobs.registry.dependency.soft_package_used_in_game.words.assign(soft_words,
+                                                                         kBitArrayAllOnes);
         if (!blobs.registry.dependency.soft_package_used_in_game.words.empty() &&
-            (soft_count & 31) != 0) {
+            (static_cast<std::uint32_t>(soft_count) & kBitArrayWordMask) != 0U) {
             blobs.registry.dependency.soft_package_used_in_game.words.back() =
-                (1U << (soft_count & 31)) - 1U;
+                (1U << (static_cast<std::uint32_t>(soft_count) & kBitArrayWordMask)) - 1U;
         }
         blobs.registry.dependency.extra_package_dependencies.clear();
     }
@@ -660,7 +680,7 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
         static_cast<std::int32_t>(package.soft_package_references.references.size());
     summary.import_type_hierarchies_count =
         static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());
-    summary.generation_count = 1;
+    summary.generation_count = kInitialGenerationCount;
     summary.generations = {
         GenerationInfo{summary.export_count, summary.name_count},
     };
@@ -678,9 +698,9 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
     summary.legacy_chunk_id = 0;
     summary.compression_flags = 0;
     summary.compressed_chunks.clear();
-    summary.data_resource_offset = -1;
-    summary.preload_dependency_count = -1;
-    summary.payload_toc_offset = -1;
+    summary.data_resource_offset = kAbsentOffset;
+    summary.preload_dependency_count = kAbsentOffset;
+    summary.payload_toc_offset = kAbsentOffset;
     summary.names_referenced_from_export_data_count =
         versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData) ? summary.name_count : 0;
     if (!summary.has_saved_by_engine_version) {

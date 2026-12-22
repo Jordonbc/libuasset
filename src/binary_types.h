@@ -153,9 +153,15 @@ struct EngineVersion {
     /** Returns true when all numeric fields are zero and branch is empty. */
     bool is_empty() const noexcept;
     /** Returns true when the high changelist bit marks a licensee build. */
-    bool is_licensee_build() const noexcept { return (changelist & 0x80000000U) != 0; }
+    bool is_licensee_build() const noexcept {
+        static constexpr std::uint32_t kLicenseeFlagBit = 0x80000000U;
+        return (changelist & kLicenseeFlagBit) != 0;
+    }
     /** Returns changelist without the licensee flag bit. */
-    std::uint32_t changelist_number() const noexcept { return changelist & 0x7FFFFFFFU; }
+    std::uint32_t changelist_number() const noexcept {
+        static constexpr std::uint32_t kChangelistMask = 0x7FFFFFFFU;
+        return changelist & kChangelistMask;
+    }
 
     friend bool operator==(const EngineVersion& left, const EngineVersion& right) = default;
 };

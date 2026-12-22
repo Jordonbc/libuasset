@@ -18,6 +18,22 @@
 
 namespace libuasset {
 
+namespace {
+
+/** Serialized package file tag size in bytes. */
+constexpr std::uint64_t kPackageFileTagSize = sizeof(std::uint32_t);
+
+/** SavedHash digest length in bytes (truncated BLAKE3 output). */
+constexpr std::size_t kSavedHashSize = 20U;
+
+/** Extra capacity reserved beyond the end tag when assembling output. */
+constexpr std::size_t kOutputReserveSlack = 1024U;
+
+/** Sentinel marking an absent optional offset. */
+constexpr std::int64_t kAbsentOffset = -1;
+
+} // namespace
+
 ValueResult<std::vector<std::uint8_t>> serialize_original_buffer(const Package& package) {
     if (!package.loaded_from_source) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -59,7 +75,7 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             ErrorCategory::unsupported_compression,
             "Cannot serialize package with legacy compression fields set"));
     }
-    summary.data_resource_offset = -1;
+    summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
     summary.compression_flags = 0;
     summary.compressed_chunks.clear();
 
@@ -168,7 +184,8 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             new_payload_toc_offset = package.summary.payload_toc_offset;
         } else {
             new_payload_toc_offset =
-                package.summary.payload_toc_offset <= 0 ? package.summary.payload_toc_offset : -1;
+                package.summary.payload_toc_offset <= 0 ? package.summary.payload_toc_offset
+                                                        : kAbsentOffset;
         }
     } else {
         std::uint64_t cursor = new_header_size;
@@ -259,10 +276,11 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         new_bulk_start = exports_end + pre_bulk_gap.size();
         new_end_tag_offset = new_bulk_start + bulk_region.size();
         if (package.has_trailer) {
-            new_payload_toc_offset = static_cast<std::int64_t>(new_end_tag_offset + 4U);
+            new_payload_toc_offset =
+                static_cast<std::int64_t>(new_end_tag_offset + kPackageFileTagSize);
         } else {
             new_payload_toc_offset =
-                summary.payload_toc_offset <= 0 ? summary.payload_toc_offset : -1;
+                summary.payload_toc_offset <= 0 ? summary.payload_toc_offset : kAbsentOffset;
         }
     }
 
@@ -327,7 +345,7 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         summary.payload_toc_offset = new_payload_toc_offset;
     }
     if (summary.versions.ue5_at_least(ue5_version::kDataResources)) {
-        summary.data_resource_offset = -1;
+        summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
     }
 
     // Build final summary blob.
@@ -464,7 +482,8 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
 
     // Build output body.
     std::vector<std::uint8_t> output;
-    output.reserve(static_cast<std::size_t>(new_end_tag_offset) + 4U + 1024U);
+    output.reserve(static_cast<std::size_t>(new_end_tag_offset) + kPackageFileTagSize +
+                   kOutputReserveSlack);
     output.insert(output.end(), header.begin(), header.end());
 
     BinaryWriter tag_writer(swapped);
@@ -552,23 +571,24 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     }
 
     if (summary.has_saved_hash) {
-        if (saved_hash_offset + 20U > output.size() ||
-            saved_hash_offset + 20U > static_cast<std::uint64_t>(summary.total_header_size)) {
+        if (saved_hash_offset + kSavedHashSize > output.size() ||
+            saved_hash_offset + kSavedHashSize >
+                static_cast<std::uint64_t>(summary.total_header_size)) {
             return std::unexpected(
                 make_error(ErrorCategory::internal_error, "SavedHash field is outside output"));
         }
-        for (std::size_t index = 0; index < 20; ++index) {
+        for (std::size_t index = 0; index < kSavedHashSize; ++index) {
             output[static_cast<std::size_t>(saved_hash_offset) + index] = 0;
         }
         const std::uint64_t hash_end =
             (summary.payload_toc_offset > 0)
                 ? static_cast<std::uint64_t>(summary.payload_toc_offset)
                 : static_cast<std::uint64_t>(output.size());
-        if (hash_end > output.size() || hash_end < saved_hash_offset + 20U) {
+        if (hash_end > output.size() || hash_end < saved_hash_offset + kSavedHashSize) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "SavedHash coverage range is invalid"));
         }
-        const std::array<std::uint8_t, 20> digest = blake3_20(
+        const std::array<std::uint8_t, kSavedHashSize> digest = blake3_20(
             std::span<const std::uint8_t>(output.data(), static_cast<std::size_t>(hash_end)));
         std::copy(digest.begin(), digest.end(),
                   output.begin() + static_cast<std::ptrdiff_t>(saved_hash_offset));
