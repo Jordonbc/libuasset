@@ -714,12 +714,15 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
 
     summary.summary_end_offset = reader.position();
 
+    // Real UE5 editor packages use both -1 and 0 for an absent data-resource
+    // table; 0 cannot locate a table because it is the package summary offset.
+    // Positive offsets remain rejected as cooked-only data resources.
     if (summary.data_resource_offset > 0) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_cooked,
-                                          "DataResourceOffset is non-negative (" +
-                                              std::to_string(summary.data_resource_offset) +
-                                              "), indicating a cooked-only data resource table",
-                                          "summary", summary.summary_end_offset));
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_cooked,
+            "DataResourceOffset is positive (" + std::to_string(summary.data_resource_offset) +
+                "), indicating a cooked-only data resource table",
+            "summary", summary.summary_end_offset));
     }
 
     return summary;

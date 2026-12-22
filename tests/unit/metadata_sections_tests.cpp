@@ -816,6 +816,95 @@ void test_world_tile_version_gates() {
         }
     }
 }
+void test_indexed_metadata_soft_path() {
+    const FixtureOptions options{kUe4Version, true, false, SoftPathFixture::indexed_utf8};
+    const BuiltFixture fixture = build_fixture(options);
+    CHECK(fixture.layout.soft_path_size > 0);
+    libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
+    CHECK(loaded.has_value());
+    if (!loaded) {
+        std::cerr << "indexed metadata fixture load failed: " << loaded.error().message << "\n";
+        return;
+    }
+    CHECK(loaded->soft_object_paths.entries.size() == 1U);
+    CHECK(loaded->metadata.object_entries.size() == 1U);
+    if (loaded->soft_object_paths.entries.size() == 1U &&
+        loaded->metadata.object_entries.size() == 1U) {
+        const libuasset::MetadataObjectEntry& entry = loaded->metadata.object_entries[0];
+        CHECK(entry.soft_object_path_index == 0);
+        CHECK(entry.object_path == loaded->soft_object_paths.entries[0]);
+    }
+    check_metadata_fields(*loaded, fixture.layout);
+    libuasset::Package reloaded;
+    CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+    if (GFailures == 0) {
+        check_metadata_fields(reloaded, fixture.layout);
+        CHECK(reloaded.metadata.object_entries.size() == 1U &&
+              reloaded.metadata.object_entries[0].soft_object_path_index == 0);
+    }
+}
+void test_legacy_soft_path_compatibility() {
+    const SoftPathFixture modes[] = {SoftPathFixture::legacy_ansi_nul,
+                                     SoftPathFixture::legacy_wide_nul};
+    const char* expected[] = {"Ab", "Wide"};
+    for (std::size_t index = 0U; index < 2U; ++index) {
+        const FixtureOptions options{kUe4Version, true, false, modes[index]};
+        const BuiltFixture fixture = build_fixture(options);
+        libuasset::ValueResult<libuasset::Package> loaded =
+            load_package(fixture.bytes, false);
+        CHECK(loaded.has_value());
+        if (!loaded) {
+            std::cerr << "legacy soft path fixture load failed: "
+                      << loaded.error().message << "\n";
+            continue;
+        }
+        CHECK(loaded->soft_object_paths.entries.size() == 1U);
+        if (loaded->soft_object_paths.entries.size() == 1U) {
+            const libuasset::SoftObjectPath& path =
+                loaded->soft_object_paths.entries[0];
+            CHECK(path.variant == libuasset::SoftObjectPath::Variant::modern_direct);
+            CHECK(path.sub_path.bytes == expected[index]);
+            CHECK(!path.legacy_raw_sub_path_wire.empty());
+        }
+        CHECK(loaded->metadata.object_entries.size() == 1U);
+        if (loaded->metadata.object_entries.size() == 1U) {
+            CHECK(loaded->metadata.object_entries[0].soft_object_path_index == 0);
+            CHECK(loaded->metadata.object_entries[0].object_path.sub_path.bytes ==
+                  expected[index]);
+        }
+        libuasset::Package reloaded;
+        CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+        if (reloaded.soft_object_paths.entries.size() == 1U) {
+            CHECK(reloaded.soft_object_paths.entries[0].sub_path.bytes == expected[index]);
+            CHECK(reloaded.soft_object_paths.entries[0].legacy_raw_sub_path_wire ==
+                  loaded->soft_object_paths.entries[0].legacy_raw_sub_path_wire);
+        }
+    }
+}
+void test_data_resource_offset_zero_absent() {
+    {
+        const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, 0};
+        const BuiltFixture fixture = build_fixture(options);
+        libuasset::ValueResult<libuasset::Package> loaded =
+            load_package(fixture.bytes, false);
+        CHECK(loaded.has_value());
+        if (!loaded) {
+            std::cerr << "data-resource zero fixture load failed: "
+                      << loaded.error().message << "\n";
+            return;
+        }
+        CHECK(loaded->summary.data_resource_offset == 0);
+        libuasset::Package reloaded;
+        CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+        CHECK(reloaded.summary.data_resource_offset == 0);
+    }
+    {
+        const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, 4};
+        const BuiltFixture fixture = build_fixture(options);
+        expect_load_failure(fixture.bytes, libuasset::ErrorCategory::unsupported_cooked,
+                            "positive DataResourceOffset");
+    }
+}
 
 } // namespace
 
@@ -825,6 +914,9 @@ int main() {
     test_asset_registry_rejections();
     test_world_tile_section();
     test_world_tile_version_gates();
+    test_indexed_metadata_soft_path();
+    test_legacy_soft_path_compatibility();
+    test_data_resource_offset_zero_absent();
 
     if (GFailures == 0) {
         std::cout << "[PASS] unit.metadata_sections\n";

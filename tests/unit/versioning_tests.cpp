@@ -462,8 +462,25 @@ void test_summary_rejections() {
         }
     }
     {
+        // Real UE5 editor packages use 0 as the absent DataResourceOffset
+        // sentinel in addition to the documented -1 sentinel; 0 cannot point
+        // at a data-resource table because offset 0 is the package summary.
         std::vector<std::uint8_t> bytes = manual;
-        patch_u32(bytes, 304, 0U); // DataResourceOffset >= 0
+        patch_u32(bytes, 304, 0U);
+        libuasset::BinaryReader reader(bytes);
+        libuasset::ValueResult<libuasset::PackageSummary> parsed =
+            libuasset::read_package_summary(reader, limits, options);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->data_resource_offset == 0);
+            libuasset::BinaryWriter writer;
+            CHECK(libuasset::write_package_summary(writer, *parsed).has_value());
+            CHECK(writer.bytes() == bytes);
+        }
+    }
+    {
+        std::vector<std::uint8_t> bytes = manual;
+        patch_u32(bytes, 304, 4U); // Positive DataResourceOffset -> cooked table
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<libuasset::PackageSummary> parsed =
             libuasset::read_package_summary(reader, limits, options);

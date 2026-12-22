@@ -97,8 +97,8 @@ require_contains(direct_out "Package type: Map (.umap)" "direct dashboard packag
 require_contains(direct_out "Asset class: Blueprint" "direct dashboard asset class")
 require_contains(direct_out "Asset summary: TestAsset (Blueprint) parent /Script/Engine.Actor"
     "direct dashboard asset summary")
-require_contains(direct_out "File size: 1.84 KiB (1888 B)" "direct dashboard file size")
-require_contains(direct_out "Header size: 1.71 KiB (1752 B)" "direct dashboard header size")
+require_contains(direct_out "File size: 1.83 KiB (1869 B)" "direct dashboard file size")
+require_contains(direct_out "Header size: 1.69 KiB (1733 B)" "direct dashboard header size")
 require_contains(direct_out "Saved engine version: 5.9.0-381232 +++UE5+Release-5.9"
     "direct dashboard saved engine version")
 require_contains(direct_out "Compatible engine version: 5.8.1-360000 +++UE5+Release-5.8"
@@ -198,7 +198,7 @@ require_contains(rich_verbose "ParentTile" "verbose world tile parent")
 require_contains(rich_verbose "present (version=2, entries=0)" "verbose trailer summary")
 require_contains(rich_verbose "Sections (19)" "verbose sections")
 require_contains(rich_verbose "offset=397" "verbose section offsets")
-require_contains(rich_verbose "Serial offset: 1752" "verbose export offsets")
+require_contains(rich_verbose "Serial offset: 1733" "verbose export offsets")
 require_contains(rich_verbose "World tile info" "verbose world tile info")
 
 run_cli(0 rich_verbose_info verbose_err "verbose info rich package" info "${rich_umap}" --verbose)
@@ -215,7 +215,7 @@ require_contains(f1_verbose "all zero" "f1 verbose diagnostic message")
 
 run_cli(0 rich_json json_err "json rich package" "${rich_umap}" --json)
 require_json_equal("${rich_json}" "metadata_rich.umap" "json file.filename" file filename)
-require_json_equal("${rich_json}" "1888" "json file.size_bytes" file size_bytes)
+require_json_equal("${rich_json}" "1869" "json file.size_bytes" file size_bytes)
 require_json_equal("${rich_json}" "0x9E2A83C1" "json file.signature" file signature)
 require_json_equal("${rich_json}" "/Game/Test" "json package.name" package name)
 require_json_equal("${rich_json}" "AABBCCDD-1122-3344-5566-778899AABBCC"
