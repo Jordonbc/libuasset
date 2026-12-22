@@ -120,10 +120,11 @@ const ImportEntry* import_at(const Package& package, std::int32_t index) noexcep
 
 // A flattened path can hide a contradictory OuterIndex when an explicit
 // PackageName is stored. Prove the real import chain instead of relying on it.
-bool is_exact_native_uobject(const Package& package, const ExportEntry& entry) {
-    const auto* type = import_at(package, entry.class_index);
+bool is_exact_core_uobject_class(const Package& package, std::int32_t class_index,
+                                 std::string_view class_name) {
+    const auto* type = import_at(package, class_index);
     if (type == nullptr || type->import_optional ||
-        !name_is(package, type->object_name, "Object") ||
+        !name_is(package, type->object_name, class_name) ||
         !name_is(package, type->class_package, kCoreUObject) ||
         !name_is(package, type->class_name, "Class") || !package_name_agrees(package, *type)) {
         return false;
@@ -136,15 +137,14 @@ bool is_exact_native_uobject(const Package& package, const ExportEntry& entry) {
 }
 
 lu_status read_lazy_annotation(std::span<const std::uint8_t> payload, bool swapped,
-                               lu_object_property_frame& frame, lu_error* error) {
-    BinaryReader annotation(payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
-                            swapped);
-    bool has_guid = false;
-    if (!annotation.read_bool32(has_guid)) {
+                               std::uint64_t& end_offset, std::uint8_t& has_guid,
+                               std::uint32_t (&guid_words)[4], lu_error* error) {
+    BinaryReader annotation(payload.subspan(static_cast<std::size_t>(end_offset)), swapped);
+    bool present = false;
+    if (!annotation.read_bool32(present)) {
         return bad_frame(error, "Missing or invalid 32-bit UObject lazy GUID marker");
     }
-    frame.has_lazy_guid_marker = 1;
-    if (has_guid) {
+    if (present) {
         Guid guid;
         if (!annotation.read_guid(guid)) {
             return bad_frame(error, "Truncated UObject lazy GUID annotation");
@@ -152,13 +152,13 @@ lu_status read_lazy_annotation(std::span<const std::uint8_t> payload, bool swapp
         if (guid == Guid{}) {
             return bad_frame(error, "UObject lazy GUID annotation is zero");
         }
-        frame.has_lazy_guid = 1;
-        frame.lazy_guid_words[0] = guid.a;
-        frame.lazy_guid_words[1] = guid.b;
-        frame.lazy_guid_words[2] = guid.c;
-        frame.lazy_guid_words[3] = guid.d;
+        guid_words[0] = guid.a;
+        guid_words[1] = guid.b;
+        guid_words[2] = guid.c;
+        guid_words[3] = guid.d;
     }
-    frame.native_tail_offset += annotation.position();
+    has_guid = present;
+    end_offset += annotation.position();
     return LU_OK;
 }
 
@@ -167,7 +167,8 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
                                    lu_object_property_frame* out_frame,
                                    lu_tagged_property_list** out_list, lu_error* error) {
     if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) || entry.has_script_offsets ||
-        (entry.object_flags & kClassDefaultObject) != 0 || !is_exact_native_uobject(source, entry)) {
+        (entry.object_flags & kClassDefaultObject) != 0 ||
+        !is_exact_core_uobject_class(source, entry.class_index, "Object")) {
         return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "No authoritative bounds or provable legacy native UObject frame",
                             kSection);
@@ -193,10 +194,13 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
     result.struct_size = sizeof(result);
     result.stream = {0, parsed->consumed_size, export_index, 1};
     result.native_tail_offset = parsed->consumed_size;
-    if (const auto status = read_lazy_annotation(payload, source.byte_swapped, result, error);
+    if (const auto status = read_lazy_annotation(payload, source.byte_swapped,
+                                                 result.native_tail_offset, result.has_lazy_guid,
+                                                 result.lazy_guid_words, error);
         status != LU_OK) {
         return status;
     }
+    result.has_lazy_guid_marker = 1;
     if (result.native_tail_offset != payload.size()) {
         return bad_frame(error, "Unexpected bytes after the exact legacy UObject annotation");
     }
@@ -268,10 +272,13 @@ lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t e
         const auto is_cdo = (entry.object_flags & kClassDefaultObject) != 0;
         frame.is_class_default_object = is_cdo;
         if (!is_cdo) {
-            if (const auto status = read_lazy_annotation(payload, source.byte_swapped, frame, error);
+            if (const auto status = read_lazy_annotation(payload, source.byte_swapped,
+                                                         frame.native_tail_offset, frame.has_lazy_guid,
+                                                         frame.lazy_guid_words, error);
                 status != LU_OK) {
                 return status;
             }
+            frame.has_lazy_guid_marker = 1;
         }
         lu_tagged_property_list* list = nullptr;
         // Parse exactly once through the same exact-None validator used by
@@ -284,4 +291,53 @@ lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t e
         *out_list = list;
         return LU_OK;
     }, kSection, "Unexpected object framing error");
+}
+
+lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t export_index,
+                                              lu_uclass_native_prefix* out_prefix,
+                                              lu_error* error) {
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (!package || !out_prefix) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "Package and class prefix output are required", kSection);
+        }
+        const Package& source = package->package;
+        const auto& exports = source.exports.entries();
+        if (export_index >= exports.size()) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range",
+                                kSection);
+        }
+        const auto& entry = exports[export_index];
+        if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) ||
+            (entry.object_flags & kClassDefaultObject) != 0 ||
+            (entry.class_index != 0 &&
+             !is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
+            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                "Export is not a proven native UE5 UClass object", kSection);
+        }
+        const auto has_offsets =
+            source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+        if (entry.has_script_offsets != has_offsets ||
+            entry.script_serialization_start_offset != 0 ||
+            entry.script_serialization_end_offset != 0) {
+            return bad_frame(error, "Exact UClass export unexpectedly records script bounds");
+        }
+        std::span<const std::uint8_t> payload;
+        if (!source.get_export_payload(export_index, payload)) {
+            return bad_frame(error, "Export payload is unavailable");
+        }
+        // Exact UClass has no script-property call. Its base annotation is
+        // at byte zero, before UField/UStruct/UClass serialization (Object
+        // Serialization §4). This does not decode or validate that tail.
+        lu_uclass_native_prefix prefix{};
+        prefix.struct_size = sizeof(prefix);
+        const auto status = read_lazy_annotation(payload, source.byte_swapped,
+                                                 prefix.native_tail_offset, prefix.has_lazy_guid,
+                                                 prefix.lazy_guid_words, error);
+        if (status != LU_OK) {
+            return status;
+        }
+        *out_prefix = prefix;
+        return LU_OK;
+    }, kSection, "Unexpected UClass prefix error");
 }

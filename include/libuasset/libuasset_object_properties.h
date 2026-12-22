@@ -45,6 +45,28 @@ LU_API lu_status lu_package_read_export_properties(lu_package* package, uint32_t
                                                    lu_tagged_property_list** out_list,
                                                    lu_error* error);
 
+/** Verified prefix of an exact UClass export. This is not a property-list
+ * result. The lazy GUID bool32 marker is always at payload offset zero.
+ * Native bytes at or after native_tail_offset are not inspected. */
+typedef struct lu_uclass_native_prefix {
+    uint32_t struct_size;
+    uint32_t lazy_guid_words[4];
+    uint8_t has_lazy_guid;
+    uint8_t reserved[3];
+    uint64_t native_tail_offset;
+} lu_uclass_native_prefix;
+
+/** Read only the base UObject annotation of an exact UClass export in a
+ * supported uncooked UE5 package. The ClassIndex zero sentinel or an
+ * independently verified native CoreUObject.Class import identifies the
+ * class. Exact UClass must have no recorded script block; derived classes,
+ * CDO bodies and unproven imports are not accepted. Does not decode or
+ * validate the remaining UField, UStruct or UClass bytes. out_prefix
+ * remains unchanged on error. */
+LU_API lu_status lu_package_get_uclass_native_prefix(lu_package* package, uint32_t export_index,
+                                                     lu_uclass_native_prefix* out_prefix,
+                                                     lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif
