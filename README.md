@@ -491,13 +491,32 @@ optional canonical type GUID FName, and correct recursive value sizes.
 
 The caller must already know the reflected tagged schema. The writer accepts
 verified fixed numeric, Bool, Name and non-native nested StructProperty
-values. It emits only the fields supplied, without guessing omitted defaults,
-the skipped state, legacy/immutable/native/unversioned layouts, or container
-and other property shapes. Duplicate field occurrences are checked by stored
+values, plus the typed Array/Optional fields described below. It emits only
+the supplied fields, without guessing omitted defaults, the skipped state,
+legacy/immutable/native/unversioned layouts, or unsupported property shapes. Duplicate field occurrences are checked by stored
 spelling (with ASCII case folding), FName number and array index. The caller
 must supply the exact reflected name identities without any other Unicode
 casing aliases. Invalid identity, detected duplicates, cycles and resource-limit
 failures do not change the package or either output.
+
+##### Include typed container fields in a tagged struct
+
+For a field of kind `LU_TAGGED_STRUCT_FIELD_CONTAINER`, supply a borrowed
+`lu_tagged_struct_container` descriptor with the explicit Array/Optional
+schema, one existing type FName per schema step, and typed value nodes in
+prefix order. The descriptor's root must match the field's exact FName index
+and number. Type identities are validated even for empty arrays and unset
+optionals. Exact numeric, bare Bool, package-backed FName and raw FString
+leaves follow the standalone container codec's rules.
+
+The field's modern type tree precedes the value. Its tag Size counts only
+the encoded container value, not the name/type header; enclosing struct
+sizes still include their own exact None terminators. Containers count
+against the enclosing field/node, depth and byte limits. They do not
+infer defaults, add names, mutate an export, or author Map/Set, native
+or legacy forms. The C11 round-trip test
+`integration.c.tagged_struct_container` checks the exact bytes, saves
+and reopens an authored nested container, and reads its sibling separately.
 
 ### CLI
 
