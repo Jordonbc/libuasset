@@ -13,7 +13,15 @@ typedef enum lu_float_struct_kind {
     LU_FLOAT_STRUCT_VECTOR = 1,   /**< FVector/FVector3d: X, Y, Z, with the LWC width gate. */
     LU_FLOAT_STRUCT_VECTOR3F = 2, /**< FVector3f: X, Y, Z, always binary32. */
     LU_FLOAT_STRUCT_QUAT = 3,     /**< FQuat/FQuat4d: X, Y, Z, W, with the LWC width gate. */
-    LU_FLOAT_STRUCT_QUAT4F = 4    /**< FQuat4f: X, Y, Z, W, always binary32. */
+    LU_FLOAT_STRUCT_QUAT4F = 4,   /**< FQuat4f: X, Y, Z, W, always binary32. */
+    LU_FLOAT_STRUCT_VECTOR2D = 5, /**< FVector2D/FVector2d: X, Y, with the LWC width gate. */
+    LU_FLOAT_STRUCT_VECTOR2F = 6, /**< FVector2f: X, Y, always binary32. */
+    LU_FLOAT_STRUCT_VECTOR4 = 7,  /**< FVector4/FVector4d: X, Y, Z, W, with the LWC width gate. */
+    LU_FLOAT_STRUCT_VECTOR4F = 8, /**< FVector4f: X, Y, Z, W, always binary32. */
+    LU_FLOAT_STRUCT_ROTATOR =
+        9, /**< FRotator/FRotator3d: Pitch, Yaw, Roll, with the LWC width gate. */
+    LU_FLOAT_STRUCT_ROTATOR3F = 10,   /**< FRotator3f: Pitch, Yaw, Roll, always binary32. */
+    LU_FLOAT_STRUCT_LINEAR_COLOR = 11 /**< FLinearColor: R, G, B, A, always binary32. */
 } lu_float_struct_kind;
 
 /** Width of each IEEE-754 component on the wire, in bytes. */
@@ -36,7 +44,7 @@ typedef struct lu_float_struct_format {
 
 /** The stored IEEE-754 bits, without arithmetic or a host floating-point
  * conversion. For binary32 only the low 32 bits of each active word are
- * allowed to be nonzero. The fourth word is ignored for vectors and set to
+ * allowed to be nonzero. Inactive words are ignored on encode and set to
  * zero on decode. This fixed C ABI layout is not the serialized layout. */
 typedef struct lu_float_struct_value {
     uint32_t kind;
@@ -62,7 +70,7 @@ LU_API lu_status lu_float_struct_decode(const lu_float_struct_format* format, co
 /** Encode exactly one native value. Invalid output length, kind/width
  * mismatch or nonzero high bits in a binary32 lane: INVALID_ARGUMENT. On any
  * failure no output bytes are written. Never silently convert precision,
- * normalize a quaternion or alter NaN payloads. */
+ * normalize angles or quaternions, clamp colors or alter NaN payloads. */
 LU_API lu_status lu_float_struct_encode(const lu_float_struct_format* format,
                                         const lu_float_struct_value* value, uint8_t* out,
                                         size_t size, lu_error* error);
