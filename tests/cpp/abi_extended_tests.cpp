@@ -45,6 +45,30 @@ constexpr std::size_t kExtendedSoftPathOffset = 535;
 constexpr std::size_t kExtendedSoftRefOffset = 788;
 constexpr std::size_t kExtendedRegistryOffset = 812;
 constexpr std::size_t kExtendedPreloadOffset = 844;
+constexpr std::size_t kSavedHashSize = 20U, kSummaryVersionCount = 3U;
+constexpr std::size_t kExtendedNameCount = 12U, kExtendedImportCount = 2U,
+                      kExtendedExportCount = 1U, kExtendedSoftPathCount = 2U,
+                      kExtendedSoftRefCount = 2U, kExtendedPayloadSize = 13U;
+constexpr std::int32_t kExtendedMetadataOffset = 584;
+constexpr std::int32_t kExtendedImportsOffset = 592;
+constexpr std::int32_t kExtendedExportsOffset = 672;
+constexpr std::int32_t kExtendedDependsOffset = 784;
+constexpr std::int32_t kExtendedSearchableNamesOffset = 804;
+constexpr std::int32_t kExtendedImportTypeHierarchiesOffset = 808;
+constexpr std::size_t kExtendedRegistryDependencyOffset = 824U;
+constexpr std::size_t kTrailerHeaderFixedSize = 28U, kTrailerLength = 48U,
+                      kTrailerFooterSize = 20U, kPayloadTocFieldOffset = 296U;
+constexpr std::uint64_t kTrailerHeaderMagic = 0xD1C43B2E80A5F697ULL,
+                       kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
+constexpr std::uint32_t kTrailerVersion = 2U;
+constexpr std::size_t kTruncatedPrefixSize = 300U, kEndTagPaddingSize = 4U;
+constexpr std::size_t kSentinelPayloadSize = 123U;
+constexpr std::int32_t kMissingExportReference = 3;
+constexpr std::int64_t kExtendedScriptSerializationEnd = 9;
+constexpr std::uint32_t kLegacyUe3Version = 864U, kPackageUe4Version = 522U,
+                       kPackageUe5Version = 1018U, kCustomVersionCount = 3U,
+                       kAllBits32 = 0xFFFFFFFFU;
+constexpr std::size_t kGuidSize = 16U, kEngineVersionSize = 14U;
 
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFFu));
@@ -116,50 +140,50 @@ void append_utf8_string(std::vector<std::uint8_t>& out, const char* text) {
 void append_extended_summary(std::vector<std::uint8_t>& out) {
     append_u32(out, kPackageTag);
     append_i32(out, -9);
-    append_u32(out, 864u);
-    append_u32(out, 522u);
-    append_u32(out, 1018u);
+    append_u32(out, kLegacyUe3Version);
+    append_u32(out, kPackageUe4Version);
+    append_u32(out, kPackageUe5Version);
     append_u32(out, 0u);
-    append_zeros(out, 20);
+    append_zeros(out, kSavedHashSize);
     append_u32(out, static_cast<std::uint32_t>(kExtendedPayloadOffset));
-    append_u32(out, 3u);
-    append_bytes(out, kCoreObjectVersionGuid, 16);
+    append_u32(out, kCustomVersionCount);
+    append_bytes(out, kCoreObjectVersionGuid, kGuidSize);
     append_i32(out, 4);
-    append_bytes(out, kEditorObjectVersionGuid, 16);
+    append_bytes(out, kEditorObjectVersionGuid, kGuidSize);
     append_i32(out, 3);
-    append_bytes(out, kFortniteMainBranchGuid, 16);
+    append_bytes(out, kFortniteMainBranchGuid, kGuidSize);
     append_i32(out, 192);
     append_u32(out, 0u);
     append_u32(out, 0u);
-    append_i32(out, 12);
+    append_i32(out, static_cast<std::int32_t>(kExtendedNameCount));
     append_i32(out, static_cast<std::int32_t>(kExtendedSummarySize));
-    append_i32(out, 2);
+    append_i32(out, static_cast<std::int32_t>(kExtendedSoftPathCount));
     append_i32(out, static_cast<std::int32_t>(kExtendedSoftPathOffset));
     append_u32(out, 0u);
     append_i32(out, 0);
-    append_i32(out, 584);
-    append_i32(out, 1);
-    append_i32(out, 672);
-    append_i32(out, 2);
-    append_i32(out, 592);
+    append_i32(out, kExtendedMetadataOffset);
+    append_i32(out, static_cast<std::int32_t>(kExtendedExportCount));
+    append_i32(out, kExtendedExportsOffset);
+    append_i32(out, static_cast<std::int32_t>(kExtendedImportCount));
+    append_i32(out, kExtendedImportsOffset);
     append_i32(out, 0);
-    append_i32(out, 784);
+    append_i32(out, kExtendedDependsOffset);
     append_i32(out, 0);
-    append_i32(out, 784);
-    append_i32(out, 584);
-    append_i32(out, 784);
-    append_i32(out, 2);
+    append_i32(out, kExtendedDependsOffset);
+    append_i32(out, kExtendedMetadataOffset);
+    append_i32(out, kExtendedDependsOffset);
+    append_i32(out, static_cast<std::int32_t>(kExtendedSoftRefCount));
     append_i32(out, static_cast<std::int32_t>(kExtendedSoftRefOffset));
-    append_i32(out, 804);
+    append_i32(out, kExtendedSearchableNamesOffset);
     append_u32(out, 0u);
     append_i32(out, 0);
-    append_i32(out, 808);
-    append_zeros(out, 16);
+    append_i32(out, kExtendedImportTypeHierarchiesOffset);
+    append_zeros(out, kGuidSize);
     append_i32(out, 1);
     append_i32(out, 1);
-    append_i32(out, 12);
-    append_zeros(out, 14);
-    append_zeros(out, 14);
+    append_i32(out, static_cast<std::int32_t>(kExtendedNameCount));
+    append_zeros(out, kEngineVersionSize);
+    append_zeros(out, kEngineVersionSize);
     append_u32(out, 0u);
     append_u32(out, 0u);
     append_u32(out, 0u);
@@ -172,7 +196,7 @@ void append_extended_summary(std::vector<std::uint8_t>& out) {
     append_i32(out, static_cast<std::int32_t>(kExtendedPreloadOffset));
     append_i32(out, 1);
     append_i64(out, -1);
-    append_u32(out, 0xFFFFFFFFu);
+    append_u32(out, kAllBits32);
 }
 
 void append_import(std::vector<std::uint8_t>& out, std::uint32_t class_package_index,
@@ -208,14 +232,14 @@ void append_export(std::vector<std::uint8_t>& out, std::int32_t outer_index,
 }
 
 std::vector<std::uint8_t> build_extended_fixture() {
-    const char* names[12] = {
+    const char* names[kExtendedNameCount] = {
         "None", "/Script/CoreUObject", "Class", "Object",
         "Package", "TV01", "SoftPkgA", "SoftPkgB",
         "SoftPackage", "SoftAsset", "OtherPkg", "OtherAsset"
     };
 
     std::vector<std::uint8_t> names_section;
-    for (std::size_t index = 0; index < 12U; ++index) {
+    for (std::size_t index = 0; index < kExtendedNameCount; ++index) {
         append_name_entry(names_section, names[index]);
     }
 
@@ -247,11 +271,12 @@ std::vector<std::uint8_t> build_extended_fixture() {
     std::vector<std::uint8_t> ith_section;
     append_i32(ith_section, 0);
 
-    const std::size_t dependency_offset = 824;
-    const std::size_t payload_offset = 844;
+    const std::size_t dependency_offset = kExtendedRegistryDependencyOffset;
+    const std::size_t payload_offset = kExtendedPayloadOffset;
 
     std::vector<std::uint8_t> exports_section;
-    append_export(exports_section, 0, 5, 13, payload_offset, 9);
+    append_export(exports_section, 0, 5, kExtendedPayloadSize, payload_offset,
+                  kExtendedScriptSerializationEnd);
 
     std::vector<std::uint8_t> registry_section;
     append_i64(registry_section, static_cast<std::int64_t>(dependency_offset));
@@ -277,13 +302,13 @@ std::vector<std::uint8_t> build_extended_fixture() {
     out.insert(out.end(), registry_section.begin(), registry_section.end());
     out.push_back(0u);
     append_name_ref(out, 0, 0);
-    append_zeros(out, 4);
+    append_zeros(out, kEndTagPaddingSize);
     append_u32(out, kPackageTag);
     return out;
 }
 
 void append_trailer_footer(std::vector<std::uint8_t>& out, std::uint64_t trailer_length) {
-    const std::uint64_t footer_tag = 0x29BFCA045138DE76ULL;
+    const std::uint64_t footer_tag = kTrailerFooterMagic;
     for (unsigned int shift = 0; shift < 64u; shift += 8u) {
         out.push_back(static_cast<std::uint8_t>((footer_tag >> shift) & 0xFFu));
     }
@@ -296,10 +321,9 @@ void append_trailer_footer(std::vector<std::uint8_t>& out, std::uint64_t trailer
 std::vector<std::uint8_t> build_trailer_fixture() {
     std::vector<std::uint8_t> out = test_fixtures::build_f1_package();
     const std::size_t trailer_offset = out.size();
-    const std::size_t trailer_length = 48;
+    const std::size_t trailer_length = kTrailerLength;
 
-    const std::uint32_t payload_toc_field =
-        static_cast<std::uint32_t>(test_fixtures::kF1SummarySize - 12U);
+    const std::uint32_t payload_toc_field = static_cast<std::uint32_t>(kPayloadTocFieldOffset);
     out[payload_toc_field] = static_cast<std::uint8_t>(trailer_offset & 0xFFu);
     out[payload_toc_field + 1U] = static_cast<std::uint8_t>((trailer_offset >> 8u) & 0xFFu);
     out[payload_toc_field + 2U] =
@@ -311,12 +335,12 @@ std::vector<std::uint8_t> build_trailer_fixture() {
     out[payload_toc_field + 6U] = 0;
     out[payload_toc_field + 7U] = 0;
 
-    const std::uint64_t header_tag = 0xD1C43B2E80A5F697ULL;
+    const std::uint64_t header_tag = kTrailerHeaderMagic;
     for (unsigned int shift = 0; shift < 64u; shift += 8u) {
         out.push_back(static_cast<std::uint8_t>((header_tag >> shift) & 0xFFu));
     }
-    append_i32(out, 2);
-    append_u32(out, 28u);
+    append_i32(out, static_cast<std::int32_t>(kTrailerVersion));
+    append_u32(out, kTrailerHeaderFixedSize);
     append_i64(out, 0);
     append_i32(out, 0);
     append_trailer_footer(out, trailer_length);
@@ -358,21 +382,24 @@ void test_extended_soft_reference_fixture() {
     CHECK(error.section[0] == '\0');
 
     bytes.clear();
-    CHECK(lu_package_name_count(package) == 12U);
-    CHECK(lu_package_import_count(package) == 2U);
-    CHECK(lu_package_export_count(package) == 1U);
-    CHECK(lu_package_soft_package_reference_count(package) == 2U);
-    CHECK(lu_package_soft_object_path_count(package) == 2U);
+    CHECK(lu_package_name_count(package) == static_cast<std::uint32_t>(kExtendedNameCount));
+    CHECK(lu_package_import_count(package) == static_cast<std::uint32_t>(kExtendedImportCount));
+    CHECK(lu_package_export_count(package) == static_cast<std::uint32_t>(kExtendedExportCount));
+    CHECK(lu_package_soft_package_reference_count(package) ==
+          static_cast<std::uint32_t>(kExtendedSoftRefCount));
+    CHECK(lu_package_soft_object_path_count(package) ==
+          static_cast<std::uint32_t>(kExtendedSoftPathCount));
 
     lu_package_info info;
     std::memset(&info, 0xAA, sizeof(info));
     CHECK(lu_package_get_info(package, &info, &error) == LU_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(lu_package_info)));
-    CHECK(info.name_count == 12U);
-    CHECK(info.import_count == 2U);
-    CHECK(info.export_count == 1U);
-    CHECK(info.soft_package_reference_count == 2U);
-    CHECK(info.soft_object_path_count == 2U);
+    CHECK(info.name_count == static_cast<std::uint32_t>(kExtendedNameCount));
+    CHECK(info.import_count == static_cast<std::uint32_t>(kExtendedImportCount));
+    CHECK(info.export_count == static_cast<std::uint32_t>(kExtendedExportCount));
+    CHECK(info.soft_package_reference_count ==
+          static_cast<std::uint32_t>(kExtendedSoftRefCount));
+    CHECK(info.soft_object_path_count == static_cast<std::uint32_t>(kExtendedSoftPathCount));
     CHECK(info.total_header_size == static_cast<std::int32_t>(kExtendedPayloadOffset));
     CHECK(info.bulk_data_start_offset ==
           static_cast<std::int64_t>(kExtendedBulkDataStart));
@@ -434,7 +461,7 @@ void test_extended_soft_reference_fixture() {
     std::size_t payload_size = 0;
     CHECK(lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) ==
           LU_OK);
-    CHECK(payload_size == 13U);
+    CHECK(payload_size == kExtendedPayloadSize);
     CHECK(payload != nullptr);
     if (payload != nullptr) {
         CHECK(payload[0] == 0U);
@@ -456,7 +483,7 @@ void test_extended_soft_reference_fixture() {
 
 void test_trailer_and_info_fields() {
     std::vector<std::uint8_t> bytes = build_trailer_fixture();
-    CHECK(bytes.size() == test_fixtures::kF1Size + 48U);
+    CHECK(bytes.size() == test_fixtures::kF1Size + kTrailerLength);
 
     lu_error error;
     lu_open_options options;
@@ -492,7 +519,7 @@ void test_trailer_and_info_fields() {
 
     /* A bad trailer footer magic is a structural error. */
     std::vector<std::uint8_t> bad_trailer = bytes;
-    bad_trailer[bad_trailer.size() - 20U] ^= 0xFFU;
+    bad_trailer[bad_trailer.size() - kTrailerFooterSize] ^= 0xFFU;
     lu_package* malformed =
         lu_package_open_memory(bad_trailer.data(), bad_trailer.size(), nullptr, &error);
     CHECK(malformed == nullptr);
@@ -565,7 +592,7 @@ void test_open_memory_options_and_errors() {
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<std::uint8_t> truncated = bytes;
-    truncated.resize(300U);
+    truncated.resize(kTruncatedPrefixSize);
     CHECK(lu_package_open_memory(truncated.data(), truncated.size(), nullptr, &error) ==
           nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
@@ -726,7 +753,7 @@ void test_queries_invalid_arguments_and_lifetimes() {
     CHECK(kept_kind == LU_REFERENCE_NULL);
 
     lu_string path{};
-    CHECK(lu_package_resolve_reference(package, 3, &path, &error) ==
+    CHECK(lu_package_resolve_reference(package, kMissingExportReference, &path, &error) ==
           LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.category[0] != '\0');
@@ -734,11 +761,11 @@ void test_queries_invalid_arguments_and_lifetimes() {
     lu_string_release(&path);
 
     const std::uint8_t* payload = reinterpret_cast<const std::uint8_t*>(&package);
-    std::size_t payload_size = 123U;
+    std::size_t payload_size = kSentinelPayloadSize;
     CHECK(lu_package_get_export_payload(package, 0U, nullptr, &payload_size, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(payload_size == 123U);
+    CHECK(payload_size == kSentinelPayloadSize);
     CHECK(lu_package_get_export_payload(package, 0U, &payload, nullptr, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(payload != nullptr);

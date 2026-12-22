@@ -19,7 +19,6 @@
 namespace {
 
 int GFailures = 0;
-
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
@@ -40,39 +39,31 @@ constexpr std::size_t kRegistryDependencyImportBitsetSize = 8U,
 constexpr std::int32_t kUe4Version = 522, kOlderUe4Version = 521, kNewerUe4Version = 523;
 constexpr std::int32_t kUe5Version = 1018;
 constexpr std::size_t kWorldTileDirectOffset = 8U;
-
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
 }
-
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     for (unsigned int shift = 0; shift < 32U; shift += 8U) {
         out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
 }
-
 void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     append_u32(out, static_cast<std::uint32_t>(value));
 }
-
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
         out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
 }
-
 void append_i64(std::vector<std::uint8_t>& out, std::int64_t value) {
     append_u64(out, static_cast<std::uint64_t>(value));
 }
-
 void append_f32(std::vector<std::uint8_t>& out, float value) {
     append_u32(out, std::bit_cast<std::uint32_t>(value));
 }
-
 void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
     out.insert(out.end(), count, 0U);
 }
-
 void append_fstring(std::vector<std::uint8_t>& out, std::string_view text) {
     if (text.empty()) {
         append_i32(out, 0);
@@ -84,27 +75,23 @@ void append_fstring(std::vector<std::uint8_t>& out, std::string_view text) {
     }
     out.push_back(0U);
 }
-
 void append_utf8_string(std::vector<std::uint8_t>& out, std::string_view text) {
     append_i32(out, static_cast<std::int32_t>(text.size()));
     for (char value : text) {
         out.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(value)));
     }
 }
-
 void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index,
                      std::int32_t number = 0) {
     append_i32(out, index);
     append_i32(out, number);
 }
-
 void append_guid(std::vector<std::uint8_t>& out, const libuasset::Guid& guid) {
     append_u32(out, guid.a);
     append_u32(out, guid.b);
     append_u32(out, guid.c);
     append_u32(out, guid.d);
 }
-
 void write_u32_at(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
     if (offset + 4U > bytes.size()) {
         return;
@@ -114,11 +101,9 @@ void write_u32_at(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uin
             static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
-
 void write_i32_at(std::vector<std::uint8_t>& bytes, std::size_t offset, std::int32_t value) {
     write_u32_at(bytes, offset, static_cast<std::uint32_t>(value));
 }
-
 void write_i64_at(std::vector<std::uint8_t>& bytes, std::size_t offset, std::int64_t value) {
     if (offset + 8U > bytes.size()) {
         return;
@@ -183,7 +168,6 @@ std::vector<std::uint8_t> build_metadata_blob() {
     append_fstring(out, "RootValue");
     return out;
 }
-
 void append_import(std::vector<std::uint8_t>& out, std::int32_t class_package_index,
                    std::int32_t class_name_index, std::int32_t outer_index,
                    std::int32_t object_name_index, std::int32_t package_name_index) {
@@ -522,7 +506,6 @@ bool roundtrip_package(const libuasset::Package& package,
     reloaded = std::move(*reopened);
     return true;
 }
-
 void expect_load_failure(const std::vector<std::uint8_t>& bytes,
                          libuasset::ErrorCategory expected, const char* label) {
     libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
@@ -536,7 +519,6 @@ void expect_load_failure(const std::vector<std::uint8_t>& bytes,
         ++GFailures;
     }
 }
-
 void expect_registry_mutation_failure(const BuiltFixture& fixture, std::size_t offset,
                                       bool wide, std::int64_t value, const char* label) {
     std::vector<std::uint8_t> bytes = fixture.bytes;
@@ -547,7 +529,6 @@ void expect_registry_mutation_failure(const BuiltFixture& fixture, std::size_t o
     }
     expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure, label);
 }
-
 void check_metadata_fields(const libuasset::Package& package, const FixtureLayout& layout) {
     CHECK(package.metadata.present && package.metadata.offset == layout.metadata_offset);
     CHECK(package.metadata.end_offset == layout.metadata_offset + layout.metadata_size);
@@ -574,7 +555,6 @@ void check_metadata_fields(const libuasset::Package& package, const FixtureLayou
               package.metadata.root_entries[0].value.to_utf8() == "RootValue");
     }
 }
-
 void check_registry_fields(const libuasset::Package& package, const FixtureLayout& layout) {
     CHECK(package.soft_package_references.references.size() == 1U &&
           package.soft_package_references.references[0].index == kNameDependencyPackage);
@@ -615,7 +595,6 @@ void check_registry_fields(const libuasset::Package& package, const FixtureLayou
               extra.flags == 3U);
     }
 }
-
 void check_world_tile_fields(const libuasset::WorldTileInfo& info) {
     CHECK(info.position_x == 1 && info.position_y == 2 && info.position_z == 3);
     CHECK(info.bounds[0] == -1.0F && info.bounds[1] == -2.0F && info.bounds[2] == -3.5F);
@@ -631,7 +610,6 @@ void check_world_tile_fields(const libuasset::WorldTileInfo& info) {
         CHECK(info.lod_info[0].reserved2 == 66 && info.lod_info[0].reserved3 == 77);
     }
 }
-
 void check_world_tile_package(const libuasset::Package& package, const FixtureLayout& layout) {
     CHECK(package.world_tile_info.present && package.world_tile_info.offset == layout.world_tile_offset);
     CHECK(package.world_tile_info.end_offset == layout.world_tile_offset + layout.world_tile_size);
@@ -639,7 +617,6 @@ void check_world_tile_package(const libuasset::Package& package, const FixtureLa
     CHECK(package.world_tile_range.end == layout.world_tile_offset + layout.world_tile_size);
     check_world_tile_fields(package.world_tile_info.info);
 }
-
 void test_metadata_section() {
     const FixtureOptions options{kUe4Version, true, false};
     const BuiltFixture fixture = build_fixture(options);
@@ -659,7 +636,6 @@ void test_metadata_section() {
         check_registry_fields(reloaded, fixture.layout);
     }
 }
-
 void test_asset_registry_section() {
     const FixtureOptions options{kUe4Version, false, false};
     const BuiltFixture fixture = build_fixture(options);
@@ -677,7 +653,6 @@ void test_asset_registry_section() {
         check_registry_fields(reloaded, fixture.layout);
     }
 }
-
 void test_asset_registry_rejections() {
     const BuiltFixture fixture = build_fixture(FixtureOptions{kUe4Version, false, false});
     expect_registry_mutation_failure(
@@ -695,7 +670,6 @@ void test_asset_registry_rejections() {
         fixture, fixture.layout.dep_offset + kRegistryDependencyExtraDepsOffset, false, 4,
         "truncated ExtraPackageDependencies");
 }
-
 void test_world_tile_section() {
     const FixtureOptions options{kUe4Version, false, true};
     const BuiltFixture fixture = build_fixture(options);
@@ -713,7 +687,6 @@ void test_world_tile_section() {
         check_world_tile_package(reloaded, fixture.layout);
     }
 }
-
 void test_world_tile_version_gates() {
     const BuiltFixture older = build_fixture(FixtureOptions{kOlderUe4Version, false, true});
     {

@@ -15,7 +15,6 @@
 namespace {
 
 int GFailures = 0;
-
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
@@ -71,51 +70,42 @@ constexpr std::uint32_t kCrc32TopBit = 0x80000000U;
 constexpr std::size_t kBitsPerByte = 8U;
 constexpr std::size_t kBitsPerU64 = 64U;
 constexpr std::uint32_t kByteMask = 0xFFU;
-
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
 }
-
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
     append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
 }
-
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 16U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 24U) & 0xFFU));
 }
-
 void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     append_u32(out, static_cast<std::uint32_t>(value));
 }
-
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
         append_u8(out, static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
 }
-
 void append_i64(std::vector<std::uint8_t>& out, std::int64_t value) {
     append_u64(out, static_cast<std::uint64_t>(value));
 }
-
 void append_be_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     append_u8(out, static_cast<std::uint8_t>((value >> 24U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 16U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
 }
-
 void append_be_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
         const unsigned int byte_shift = 56U - shift;
         append_u8(out, static_cast<std::uint8_t>((value >> byte_shift) & 0xFFU));
     }
 }
-
 void patch_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_t value) {
     if (offset + 4U > data.size()) {
         return;
@@ -125,7 +115,6 @@ void patch_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_
     data[offset + 2U] = static_cast<std::uint8_t>((value >> 16U) & 0xFFU);
     data[offset + 3U] = static_cast<std::uint8_t>((value >> 24U) & 0xFFU);
 }
-
 void patch_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
         if (offset + (shift / 8U) < data.size()) {
@@ -134,7 +123,6 @@ void patch_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_
         }
     }
 }
-
 std::uint32_t read_u32(const std::vector<std::uint8_t>& data, std::size_t offset) {
     if (offset + 4U > data.size()) {
         return 0;
@@ -144,7 +132,6 @@ std::uint32_t read_u32(const std::vector<std::uint8_t>& data, std::size_t offset
            (static_cast<std::uint32_t>(data[offset + 2U]) << 16U) |
            (static_cast<std::uint32_t>(data[offset + 3U]) << 24U);
 }
-
 void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
     for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
         bytes[index] = 0;
@@ -155,7 +142,6 @@ void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
         bytes[kSavedHashOffset + index] = digest[index];
     }
 }
-
 std::uint32_t crc32_mpeg(std::span<const std::uint8_t> data) {
     std::uint32_t crc = kCrc32Initial;
     for (std::uint8_t byte : data) {
@@ -170,7 +156,6 @@ std::uint32_t crc32_mpeg(std::span<const std::uint8_t> data) {
     }
     return crc;
 }
-
 std::vector<std::uint8_t> build_uncompressed_buffer(
     const std::vector<std::uint8_t>& raw) {
     std::vector<std::uint8_t> buffer;
@@ -200,7 +185,6 @@ std::vector<std::uint8_t> build_uncompressed_buffer(
     buffer.insert(buffer.end(), raw.begin(), raw.end());
     return buffer;
 }
-
 struct TrailerEntry {
     std::array<std::uint8_t, 20> identifier{};
     std::int64_t offset_in_file = 0;
@@ -210,7 +194,6 @@ struct TrailerEntry {
     std::uint16_t filter_flags = 0;
     std::uint8_t access_mode = 0;
 };
-
 std::vector<std::uint8_t> build_trailer(
     std::int32_t version, const std::vector<TrailerEntry>& entries,
     const std::vector<std::uint8_t>& payload_data) {
@@ -245,7 +228,6 @@ std::vector<std::uint8_t> build_trailer(
     append_u32(trailer, kPackageTag);
     return trailer;
 }
-
 std::array<std::uint8_t, 20> make_identifier(std::uint8_t seed) {
     std::array<std::uint8_t, 20> identifier{};
     for (std::size_t index = 0; index < identifier.size(); ++index) {
@@ -266,7 +248,6 @@ TrailerEntry make_local_entry(std::uint8_t seed, std::uint64_t compressed_size,
     entry.access_mode = 0;
     return entry;
 }
-
 std::vector<std::uint8_t> attach_trailer(std::vector<std::uint8_t> package,
                                          const std::vector<std::uint8_t>& trailer) {
     const std::size_t trailer_offset = package.size();
@@ -275,14 +256,12 @@ std::vector<std::uint8_t> attach_trailer(std::vector<std::uint8_t> package,
     update_saved_hash(package, trailer_offset);
     return package;
 }
-
 libuasset::ValueResult<libuasset::Package> load_package(
     const std::vector<std::uint8_t>& bytes, bool verify_saved_hash) {
     libuasset::OpenOptions options;
     options.verify_saved_hash = verify_saved_hash;
     return libuasset::load_package_from_memory(bytes, options);
 }
-
 std::vector<std::uint8_t> build_v2_local_trailer_package(
     const std::vector<std::uint8_t>& base) {
     const std::vector<std::uint8_t> raw = {'H', 'i'};
@@ -293,7 +272,6 @@ std::vector<std::uint8_t> build_v2_local_trailer_package(
     };
     return attach_trailer(base, build_trailer(2, entries, buffer));
 }
-
 void test_empty_v2_trailer() {
     const std::vector<std::uint8_t> bytes = attach_trailer(
         test_fixtures::build_f1_package(), build_trailer(2, {}, {}));
@@ -328,7 +306,6 @@ void test_empty_v2_trailer() {
         CHECK(written->bytes == bytes);
     }
 }
-
 void test_empty_v1_trailer() {
     const std::vector<std::uint8_t> bytes = attach_trailer(
         test_fixtures::build_f1_package(), build_trailer(1, {}, {}));
@@ -355,7 +332,6 @@ void test_empty_v1_trailer() {
         CHECK(written->bytes == bytes);
     }
 }
-
 void test_v1_virtualized_trailer() {
     TrailerEntry entry;
     entry.identifier = make_identifier(0x40U);
@@ -398,7 +374,6 @@ void test_v1_virtualized_trailer() {
         CHECK(written->bytes == bytes);
     }
 }
-
 void test_v1_local_trailer() {
     const std::vector<std::uint8_t> raw = {'O', 'K'};
     const std::vector<std::uint8_t> buffer = build_uncompressed_buffer(raw);
@@ -440,7 +415,6 @@ void test_v1_local_trailer() {
         CHECK(written->bytes == bytes);
     }
 }
-
 void test_v2_local_trailer_and_saved_hash_coverage() {
     const std::vector<std::uint8_t> bytes =
         build_v2_local_trailer_package(test_fixtures::build_f1_package());
@@ -523,7 +497,6 @@ void test_v2_local_trailer_and_saved_hash_coverage() {
         CHECK(package_reloaded.error().category == libuasset::ErrorCategory::hash_mismatch);
     }
 }
-
 void test_payload_shifted_trailer_rewrite() {
     const std::vector<std::uint8_t> original =
         build_v2_local_trailer_package(test_fixtures::build_f6_base_package());
@@ -604,7 +577,6 @@ void test_payload_shifted_trailer_rewrite() {
         load_package(trailer_changed, true);
     CHECK(trailer_reloaded.has_value());
 }
-
 void test_two_non_overlapping_local_payloads() {
     const std::vector<std::uint8_t> raw_a = {'A'};
     const std::vector<std::uint8_t> raw_b = {'B', 'C'};
@@ -637,7 +609,6 @@ void test_two_non_overlapping_local_payloads() {
         CHECK(loaded->trailer.entries[1].compressed_size == buffer_b.size());
     }
 }
-
 void test_overlapping_local_payloads_rejected() {
     const std::vector<std::uint8_t> raw = {'H', 'i'};
     const std::vector<std::uint8_t> buffer = build_uncompressed_buffer(raw);
@@ -655,7 +626,6 @@ void test_overlapping_local_payloads_rejected() {
         CHECK(loaded.error().category == libuasset::ErrorCategory::malformed_structure);
     }
 }
-
 void expect_trailer_load_failure(const std::vector<std::uint8_t>& bytes,
                                  const char* label) {
     libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
@@ -664,7 +634,6 @@ void expect_trailer_load_failure(const std::vector<std::uint8_t>& bytes,
         ++GFailures;
     }
 }
-
 void test_trailer_negative_cases() {
     const std::vector<std::uint8_t> valid =
         build_v2_local_trailer_package(test_fixtures::build_f1_package());
@@ -799,7 +768,6 @@ void test_trailer_negative_cases() {
 }
 
 } // namespace
-
 int main() {
     test_empty_v2_trailer();
     test_empty_v1_trailer();
