@@ -105,6 +105,8 @@ struct TaggedPropertyTag {
     /** True when the external-objects extension is experimental. */
     bool experimental_external_objects = false;
 
+    /** True when a future encoding flag is present; semantic edits must not interpret it. */
+    bool has_unknown_flags = false;
     /** True when the BinaryOrNativeSerialize flag is set. */
     bool has_binary_or_native_serialize = false;
     /** True when the BoolTrue flag/value is set. */
@@ -157,11 +159,14 @@ struct TaggedPropertyStream {
  * @param names Name table used to validate name references.
  * @param limits Parsing limits.
  * @param diagnostics Receives non-fatal warnings.
+ * @param byte_swapped True for a big-endian tagged stream.
+ * @param retain_raw Keep an owned copy of the consumed bytes for raw replacement.
  * @return Parsed stream or malformed_property/malformed_structure Error.
  */
 ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
-    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics);
+    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics,
+    bool byte_swapped = false, bool retain_raw = true);
 
 /**
  * Replaces a property value region in a parsed tagged property stream.

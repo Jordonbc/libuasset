@@ -22,6 +22,8 @@ struct ParseLimits {
     std::size_t max_nesting_depth = 64;
     /** Maximum elements allowed in a container/array. */
     std::size_t max_container_elements = 1U << 24;
+    /** Maximum non-terminating tags materialized for a single tagged stream. */
+    std::size_t max_property_tags = 1U << 16;
     /** Maximum entries allowed in a package section/table. */
     std::size_t max_section_entries = 1U << 24;
     /** Maximum entries allowed in a metadata section. */
