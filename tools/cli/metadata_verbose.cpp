@@ -14,6 +14,10 @@ namespace cli {
 namespace {
 
 constexpr std::size_t kVerboseLabelWidth = 36U;
+constexpr std::int32_t kLocMetadataTypeBool = 1;
+constexpr std::int32_t kLocMetadataTypeString = 2;
+constexpr std::int32_t kLocMetadataTypeArray = 3;
+constexpr std::int32_t kLocMetadataTypeObject = 4;
 
 void write_heading(std::ostream& out, const TerminalStyle& style, const std::string& title) {
     out << apply_style(style, TextStyle::heading, title) << "\n";
@@ -51,6 +55,56 @@ std::string engine_changelist_text(const EngineVersionMetadata& version) {
         return "absent";
     }
     return std::to_string(version.changelist_number);
+}
+
+std::string format_word_list(const std::vector<std::uint32_t>& words) {
+    if (words.empty()) {
+        return "none";
+    }
+    std::string text;
+    for (std::size_t index = 0U; index < words.size(); ++index) {
+        if (index > 0U) {
+            text += ", ";
+        }
+        text += format_hex32(words[index]);
+    }
+    return text;
+}
+
+std::string loc_metadata_value_label(const LocMetadataValueMetadata& value) {
+    switch (value.type) {
+    case kLocMetadataTypeBool:
+        return std::string("bool(") + yes_no(value.bool_value) + ")";
+    case kLocMetadataTypeString:
+        return "string(\"" + value.string_value + "\")";
+    case kLocMetadataTypeArray:
+        return "array(" + std::to_string(value.array_values.size()) + ")";
+    case kLocMetadataTypeObject:
+        return "object(" + std::to_string(value.object_entries.size()) + ")";
+    default:
+        return "type(" + std::to_string(value.type) + ")";
+    }
+}
+
+void render_loc_metadata_value(const LocMetadataValueMetadata& value, std::size_t indent,
+                               const TerminalStyle& style, std::ostream& out) {
+    const std::string prefix(indent, ' ');
+    if (value.type == kLocMetadataTypeArray) {
+        for (std::size_t index = 0U; index < value.array_values.size(); ++index) {
+            const LocMetadataValueMetadata& child = value.array_values[index];
+            write_item(out, style, prefix + "[" + std::to_string(index) + "] " +
+                                       loc_metadata_value_label(child));
+            render_loc_metadata_value(child, indent + 2U, style, out);
+        }
+        return;
+    }
+    if (value.type == kLocMetadataTypeObject) {
+        for (const LocMetadataEntryMetadata& entry : value.object_entries) {
+            write_item(out, style, prefix + entry.key + " = " +
+                                       loc_metadata_value_label(entry.value));
+            render_loc_metadata_value(entry.value, indent + 2U, style, out);
+        }
+    }
 }
 
 std::string legacy_file_version_text(const PackageSnapshot& snapshot) {
@@ -298,6 +352,10 @@ void render_asset_information(const PackageSnapshot& snapshot, const TerminalSty
     write_field(out, style, "SoftPackageUsedInGame bits",
                 std::to_string(snapshot.details.asset_registry_soft_package_used_bits) + " / " +
                     std::to_string(snapshot.details.asset_registry_soft_package_used_bit_count));
+    write_field(out, style, "ImportUsedInGame words",
+                format_word_list(snapshot.import_used_in_game_words));
+    write_field(out, style, "SoftPackageUsedInGame words",
+                format_word_list(snapshot.soft_package_used_in_game_words));
     write_field(out, style, "Extra package dependencies",
                 std::to_string(snapshot.extra_dependencies.size()));
     for (std::size_t index = 0U; index < snapshot.extra_dependencies.size(); ++index) {
@@ -467,17 +525,26 @@ void render_extra_sections(const PackageSnapshot& snapshot, const TerminalStyle&
                        "\" source=\"" + entry.source_string + "\" contexts=" +
                        std::to_string(entry.info.context_count) + " metadata=" +
                        std::to_string(entry.info.source_metadata_entry_count));
+        write_item(out, style,
+                   "  source_metadata = " + loc_metadata_value_label(entry.source_metadata));
+        render_loc_metadata_value(entry.source_metadata, 4U, style, out);
         for (std::size_t context_index = 0U; context_index < entry.contexts.size();
              ++context_index) {
             const GatherableTextContextMetadata& context = entry.contexts[context_index];
             std::string line = "  [" + std::to_string(context_index) + "] key=\"" +
                                context.key_name + "\" site=\"" + context.site_description +
                                "\" editor_only=" + yes_no(context.info.is_editor_only != 0U) +
-                               " optional=" + yes_no(context.info.is_optional != 0U);
+                               " optional=" + yes_no(context.info.is_optional != 0U) +
+                               " info_metadata=" +
+                               loc_metadata_value_label(context.info_metadata) +
+                               " key_metadata=" +
+                               loc_metadata_value_label(context.key_metadata);
             if (context.info.has_dev_notes != 0U) {
                 line += " dev_notes=\"" + context.dev_notes + "\"";
             }
             write_item(out, style, line);
+            render_loc_metadata_value(context.info_metadata, 4U, style, out);
+            render_loc_metadata_value(context.key_metadata, 4U, style, out);
         }
     }
     write_heading(out, style,

@@ -247,6 +247,52 @@ std::vector<std::uint8_t> build_package_metadata() {
     return out;
 }
 
+std::vector<std::uint8_t> build_gatherable_text() {
+    std::vector<std::uint8_t> out;
+    append_fstring(out, "TestNS");
+    append_fstring(out, "Hello %s");
+    // Source metadata: bool, string, nested array/object and nested object.
+    append_i32(out, 4);
+    append_fstring(out, "Flag");
+    append_i32(out, 1);
+    append_u32(out, 1U);
+    append_fstring(out, "Name");
+    append_i32(out, 2);
+    append_fstring(out, "Value");
+    append_fstring(out, "List");
+    append_i32(out, 3);
+    append_i32(out, 2);
+    append_i32(out, 2);
+    append_fstring(out, "Alpha");
+    append_i32(out, 4);
+    append_i32(out, 1);
+    append_fstring(out, "Nested");
+    append_i32(out, 1);
+    append_u32(out, 0U);
+    append_fstring(out, "Child");
+    append_i32(out, 4);
+    append_i32(out, 1);
+    append_fstring(out, "Number");
+    append_i32(out, 2);
+    append_fstring(out, "42");
+    // One context. FMB version 192 predates AddDevNotesToFText (260), so no
+    // dev_notes string is serialized.
+    append_i32(out, 1);
+    append_fstring(out, "KeyA");
+    append_fstring(out, "SiteA");
+    append_u32(out, 0U);
+    append_u32(out, 1U);
+    append_i32(out, 1);
+    append_fstring(out, "Info");
+    append_i32(out, 2);
+    append_fstring(out, "InfoVal");
+    append_i32(out, 1);
+    append_fstring(out, "KeyMeta");
+    append_i32(out, 1);
+    append_u32(out, 1U);
+    return out;
+}
+
 std::vector<std::uint8_t> build_imports() {
     std::vector<std::uint8_t> out;
     append_import(out, kNameCorePackage, kNamePackage, 0, kNameCorePackage, kNameNone);
@@ -385,7 +431,13 @@ std::vector<std::uint8_t> build_world_tile() {
 
 std::vector<std::uint8_t> build_import_type_hierarchies() {
     std::vector<std::uint8_t> out;
-    append_i32(out, 0); // EntryCount matches summary count
+    append_i32(out, 1); // EntryCount matches summary count
+    append_i32(out, 2); // package index -> export 1
+    append_i32(out, 1); // super type count
+    append_name_ref(out, kNameTestAssetC);
+    append_name_ref(out, kNameGameTest);
+    append_name_ref(out, kNameBlueprint);
+    append_name_ref(out, kNameEnginePackage);
     return out;
 }
 
@@ -457,7 +509,7 @@ std::vector<std::uint8_t> build_summary(const SummaryFields& fields) {
     append_i32(out, 1); // SoftObjectPathsCount
     append_i32(out, fields.soft_path_offset);
     append_fstring(out, "TestLoc");
-    append_i32(out, 0); // GatherableTextDataCount
+    append_i32(out, 1); // GatherableTextDataCount
     append_i32(out, fields.gatherable_offset);
     append_i32(out, static_cast<std::int32_t>(kExportCount));
     append_i32(out, fields.export_offset);
@@ -473,7 +525,7 @@ std::vector<std::uint8_t> build_summary(const SummaryFields& fields) {
     append_i32(out, fields.soft_ref_offset);
     append_i32(out, fields.searchable_offset);
     append_i32(out, fields.thumbnail_table_offset);
-    append_i32(out, 0); // ImportTypeHierarchiesCount
+    append_i32(out, 1); // ImportTypeHierarchiesCount
     append_i32(out, fields.ith_offset);
     append_bytes(out, kPersistentGuidBytes, 16U);
     append_i32(out, 2); // GenerationCount
@@ -506,6 +558,7 @@ namespace test_fixtures {
 
 std::vector<std::uint8_t> build_metadata_rich_package() {
     const std::vector<std::uint8_t> names = build_names();
+    const std::vector<std::uint8_t> gatherable_text = build_gatherable_text();
     const std::vector<std::uint8_t> soft_paths = build_soft_object_paths();
     const std::vector<std::uint8_t> metadata = build_package_metadata();
     const std::vector<std::uint8_t> imports = build_imports();
@@ -527,7 +580,8 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     fields.name_offset = static_cast<std::int32_t>(cursor);
     cursor += names.size();
     fields.gatherable_offset = static_cast<std::int32_t>(cursor);
-    fields.cell_offset = fields.gatherable_offset;
+    cursor += gatherable_text.size();
+    fields.cell_offset = static_cast<std::int32_t>(cursor);
     fields.soft_path_offset = static_cast<std::int32_t>(cursor);
     cursor += soft_paths.size();
     fields.metadata_offset = static_cast<std::int32_t>(cursor);
@@ -582,6 +636,7 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     };
     append(summary);
     append(names);
+    append(gatherable_text);
     append(soft_paths);
     append(metadata);
     append(imports);

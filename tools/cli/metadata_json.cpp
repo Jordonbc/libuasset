@@ -1,143 +1,26 @@
 #include "metadata_report.h"
 
-#include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <iostream>
 #include <string>
-#include <string_view>
 #include <vector>
 
 #include "format.h"
+#include "json_writer.h"
+#include "metadata_json_sections.h"
 #include "metadata_values.h"
 
 namespace cli {
 
 namespace {
 
-class JsonWriter {
-public:
-    explicit JsonWriter(std::ostream& out) : out_(out) {
-        out_ << "{";
-        scopes_.push_back(Scope{true, true});
+void write_unsigned_array(JsonWriter& writer, const std::vector<std::uint32_t>& values) {
+    writer.begin_array();
+    for (std::uint32_t value : values) {
+        writer.unsigned_number(value);
     }
-
-    void key(std::string_view name) {
-        Scope& scope = scopes_.back();
-        if (!scope.first) {
-            out_ << ",";
-        }
-        scope.first = false;
-        newline_indent(scopes_.size());
-        write_quoted(name);
-        out_ << ": ";
-        after_key_ = true;
-    }
-
-    void string(std::string_view value) {
-        before_value();
-        write_quoted(value);
-    }
-
-    void boolean(bool value) {
-        before_value();
-        out_ << (value ? "true" : "false");
-    }
-
-    void null_value() {
-        before_value();
-        out_ << "null";
-    }
-
-    void signed_number(std::int64_t value) {
-        before_value();
-        out_ << value;
-    }
-
-    void unsigned_number(std::uint64_t value) {
-        before_value();
-        out_ << value;
-    }
-
-    void real_number(double value) {
-        if (!std::isfinite(value)) {
-            null_value();
-            return;
-        }
-        char buffer[64];
-        std::snprintf(buffer, sizeof(buffer), "%.9g", value);
-        before_value();
-        out_ << buffer;
-    }
-
-    void begin_object() {
-        before_value();
-        out_ << "{";
-        scopes_.push_back(Scope{true, true});
-    }
-
-    void end_object() {
-        const Scope scope = scopes_.back();
-        scopes_.pop_back();
-        if (!scope.first) {
-            newline_indent(scopes_.size());
-        }
-        out_ << "}";
-        after_key_ = false;
-    }
-
-    void begin_array() {
-        before_value();
-        out_ << "[";
-        scopes_.push_back(Scope{false, true});
-    }
-
-    void end_array() {
-        const Scope scope = scopes_.back();
-        scopes_.pop_back();
-        if (!scope.first) {
-            newline_indent(scopes_.size());
-        }
-        out_ << "]";
-        after_key_ = false;
-    }
-
-    void finish() { out_ << "\n"; }
-
-private:
-    struct Scope {
-        bool object = true;
-        bool first = true;
-    };
-
-    void newline_indent(std::size_t depth) {
-        out_ << "\n";
-        for (std::size_t index = 0U; index < depth; ++index) {
-            out_ << "  ";
-        }
-    }
-
-    void write_quoted(std::string_view value) {
-        out_ << "\"" << json_escape(value) << "\"";
-    }
-
-    void before_value() {
-        if (after_key_) {
-            after_key_ = false;
-            return;
-        }
-        Scope& scope = scopes_.back();
-        if (!scope.first) {
-            out_ << ",";
-        }
-        scope.first = false;
-        newline_indent(scopes_.size());
-    }
-
-    std::ostream& out_;
-    std::vector<Scope> scopes_;
-    bool after_key_ = false;
-};
+    writer.end_array();
+}
 
 void write_string_array(JsonWriter& writer, const std::vector<std::string>& values) {
     writer.begin_array();
@@ -295,288 +178,6 @@ void write_metadata_object(JsonWriter& writer, const MetadataObjectMetadata& obj
         writer.key("value");
         writer.string(tag.second);
         writer.end_object();
-    }
-    writer.end_array();
-    writer.end_object();
-}
-
-void write_diagnostic(JsonWriter& writer, const DiagnosticMetadata& diagnostic) {
-    writer.begin_object();
-    writer.key("severity");
-    writer.string(severity_name(diagnostic.severity));
-    writer.key("category");
-    writer.string(diagnostic.category);
-    writer.key("section");
-    writer.string(diagnostic.section);
-    writer.key("has_offset");
-    writer.boolean(diagnostic.has_offset);
-    writer.key("offset");
-    writer.unsigned_number(diagnostic.offset);
-    writer.key("message");
-    writer.string(diagnostic.message);
-    writer.end_object();
-}
-
-void write_section(JsonWriter& writer, const SectionMetadata& section) {
-    writer.begin_object();
-    writer.key("name");
-    writer.string(section.name);
-    writer.key("present");
-    writer.boolean(section.present);
-    writer.key("offset");
-    writer.unsigned_number(section.offset);
-    writer.key("end_offset");
-    writer.unsigned_number(section.end_offset);
-    writer.key("size");
-    writer.unsigned_number(section.size);
-    writer.end_object();
-}
-
-void write_world_tile(JsonWriter& writer, const WorldTileMetadata& world_tile) {
-    writer.begin_object();
-    writer.key("present");
-    writer.boolean(world_tile.info.present != 0U);
-    if (world_tile.info.present != 0U) {
-        writer.key("position_x");
-        writer.signed_number(world_tile.info.position_x);
-        writer.key("position_y");
-        writer.signed_number(world_tile.info.position_y);
-        writer.key("position_z");
-        writer.signed_number(world_tile.info.position_z);
-        writer.key("bounds");
-        writer.begin_array();
-        for (float bound : world_tile.info.bounds) {
-            writer.real_number(static_cast<double>(bound));
-        }
-        writer.end_array();
-        writer.key("layer_name");
-        writer.string(world_tile.layer_name);
-        writer.key("layer_reserved0");
-        writer.signed_number(world_tile.info.layer_reserved0);
-        writer.key("layer_reserved1_x");
-        writer.signed_number(world_tile.info.layer_reserved1_x);
-        writer.key("layer_reserved1_y");
-        writer.signed_number(world_tile.info.layer_reserved1_y);
-        writer.key("layer_streaming_distance");
-        writer.signed_number(world_tile.info.layer_streaming_distance);
-        writer.key("layer_distance_streaming_enabled");
-        writer.boolean(world_tile.info.layer_distance_streaming_enabled != 0U);
-        writer.key("hide_in_tile_view");
-        writer.boolean(world_tile.info.hide_in_tile_view != 0U);
-        writer.key("parent_tile_package_name");
-        writer.string(world_tile.parent_tile_package_name);
-        writer.key("z_order");
-        writer.signed_number(world_tile.info.z_order);
-        writer.key("lod_count");
-        writer.unsigned_number(world_tile.info.lod_count);
-        writer.key("lods");
-        writer.begin_array();
-        for (const WorldTileLodMetadata& lod_entry : world_tile.lods) {
-            const lu_world_tile_lod_info& lod = lod_entry.info;
-            writer.begin_object();
-            writer.key("relative_streaming_distance");
-            writer.signed_number(lod.relative_streaming_distance);
-            writer.key("reserved0");
-            writer.real_number(static_cast<double>(lod.reserved0));
-            writer.key("reserved1");
-            writer.real_number(static_cast<double>(lod.reserved1));
-            writer.key("reserved2");
-            writer.signed_number(lod.reserved2);
-            writer.key("reserved3");
-            writer.signed_number(lod.reserved3);
-            writer.end_object();
-        }
-        writer.end_array();
-    }
-    writer.end_object();
-}
-
-void write_trailer(JsonWriter& writer, const TrailerMetadata& trailer) {
-    writer.begin_object();
-    writer.key("present");
-    writer.boolean(trailer.info.present != 0U);
-    writer.key("version");
-    writer.signed_number(trailer.info.version);
-    writer.key("num_payloads");
-    writer.signed_number(trailer.info.num_payloads);
-    writer.key("header_length");
-    writer.unsigned_number(trailer.info.header_length);
-    writer.key("payloads_data_length");
-    writer.unsigned_number(trailer.info.payloads_data_length);
-    writer.key("trailer_length");
-    writer.unsigned_number(trailer.info.trailer_length);
-    writer.key("offset");
-    writer.unsigned_number(trailer.info.offset);
-    writer.key("entries");
-    writer.begin_array();
-    for (const TrailerEntryMetadata& entry : trailer.entries) {
-        writer.begin_object();
-        writer.key("identifier");
-        writer.string(entry.identifier_hex);
-        writer.key("access_mode");
-        writer.unsigned_number(entry.info.access_mode);
-        writer.key("access_mode_name");
-        writer.string(entry.access_mode_name);
-        writer.key("offset_in_file");
-        writer.signed_number(entry.info.offset_in_file);
-        writer.key("compressed_size");
-        writer.unsigned_number(entry.info.compressed_size);
-        writer.key("raw_size");
-        writer.unsigned_number(entry.info.raw_size);
-        writer.key("flags");
-        writer.unsigned_number(entry.info.flags);
-        writer.key("filter_flags");
-        writer.unsigned_number(entry.info.filter_flags);
-        writer.end_object();
-    }
-    writer.end_array();
-    writer.end_object();
-}
-
-void write_structure(JsonWriter& writer, const PackageSnapshot& snapshot) {
-    writer.begin_object();
-    writer.key("total_header_size");
-    writer.signed_number(snapshot.info.total_header_size);
-    writer.key("total_header_size_bytes");
-    writer.signed_number(snapshot.info.total_header_size);
-    writer.key("summary_end_offset");
-    writer.unsigned_number(snapshot.details.summary_end_offset);
-    writer.key("end_tag_offset");
-    writer.unsigned_number(snapshot.details.end_tag_offset);
-    writer.key("name_count");
-    writer.unsigned_number(snapshot.info.name_count);
-    writer.key("import_count");
-    writer.unsigned_number(snapshot.info.import_count);
-    writer.key("export_count");
-    writer.unsigned_number(snapshot.info.export_count);
-    writer.key("depends_export_count");
-    writer.unsigned_number(snapshot.info.depends_export_count);
-    writer.key("dependency_entry_count");
-    writer.unsigned_number(snapshot.details.depends_entry_count);
-    writer.key("soft_package_reference_count");
-    writer.unsigned_number(snapshot.info.soft_package_reference_count);
-    writer.key("soft_object_path_count");
-    writer.unsigned_number(snapshot.info.soft_object_path_count);
-    writer.key("gatherable_text_count");
-    writer.unsigned_number(snapshot.details.gatherable_text_count);
-    writer.key("metadata_object_entry_count");
-    writer.unsigned_number(snapshot.details.metadata_object_entry_count);
-    writer.key("metadata_root_entry_count");
-    writer.unsigned_number(snapshot.details.metadata_root_entry_count);
-    writer.key("searchable_name_entry_count");
-    writer.unsigned_number(snapshot.details.searchable_name_entry_count);
-    writer.key("searchable_name_total_count");
-    writer.unsigned_number(snapshot.details.searchable_name_total_count);
-    writer.key("thumbnail_count");
-    writer.unsigned_number(snapshot.details.thumbnail_count);
-    writer.key("thumbnail_payload_bytes");
-    writer.unsigned_number(snapshot.details.thumbnail_payload_bytes);
-    writer.key("asset_registry_object_count");
-    writer.unsigned_number(snapshot.details.asset_registry_object_count);
-    writer.key("asset_registry_tag_count");
-    writer.unsigned_number(snapshot.details.asset_registry_tag_total_count);
-    writer.key("asset_registry_extra_dependency_count");
-    writer.unsigned_number(snapshot.details.asset_registry_extra_dependency_count);
-    writer.key("asset_registry_import_used_bits");
-    writer.unsigned_number(snapshot.details.asset_registry_import_used_bits);
-    writer.key("asset_registry_import_used_bit_count");
-    writer.signed_number(snapshot.details.asset_registry_import_used_bit_count);
-    writer.key("asset_registry_soft_package_used_bits");
-    writer.unsigned_number(snapshot.details.asset_registry_soft_package_used_bits);
-    writer.key("asset_registry_soft_package_used_bit_count");
-    writer.signed_number(snapshot.details.asset_registry_soft_package_used_bit_count);
-    writer.key("import_type_hierarchy_count");
-    writer.unsigned_number(snapshot.details.import_type_hierarchy_count);
-    writer.key("preload_dependency_count");
-    writer.signed_number(snapshot.details.preload_dependency_count);
-    writer.key("preload_dependency_loaded_count");
-    writer.unsigned_number(snapshot.details.preload_dependency_loaded_count);
-    writer.key("names_referenced_from_export_data_count");
-    writer.signed_number(snapshot.details.names_referenced_from_export_data_count);
-    writer.key("num_texture_allocations");
-    writer.signed_number(snapshot.details.num_texture_allocations);
-    writer.key("has_num_texture_allocations");
-    writer.boolean(snapshot.details.has_num_texture_allocations != 0U);
-    writer.key("offset_table_present");
-    writer.boolean(snapshot.details.has_offset_table != 0U);
-    writer.key("offset_table_version");
-    writer.unsigned_number(snapshot.details.offset_table_version);
-    writer.key("offset_table_entry_size");
-    writer.unsigned_number(snapshot.details.offset_table_entry_size);
-    writer.key("offset_table_row_count");
-    writer.unsigned_number(snapshot.details.offset_table_row_count);
-    writer.key("offset_table_nested_count");
-    writer.unsigned_number(snapshot.details.offset_table_nested_count);
-    writer.key("offset_table_overflow_offset");
-    writer.unsigned_number(snapshot.details.offset_table_overflow_offset);
-    writer.key("offset_table_end_offset");
-    writer.unsigned_number(snapshot.details.offset_table_end_offset);
-    writer.key("bulk_data_start_offset");
-    writer.signed_number(snapshot.info.bulk_data_start_offset);
-    writer.key("bulk_data_region_size");
-    writer.unsigned_number(snapshot.details.bulk_data_region_size);
-    writer.key("payload_toc_offset");
-    writer.signed_number(snapshot.info.payload_toc_offset);
-    writer.key("data_resource_offset");
-    writer.signed_number(snapshot.info.data_resource_offset);
-    writer.key("has_package_trailer");
-    writer.boolean(snapshot.details.has_package_trailer != 0U);
-    writer.key("world_tile_present");
-    writer.boolean(snapshot.details.has_world_tile != 0U);
-    writer.key("sections");
-    writer.begin_array();
-    for (const SectionMetadata& section : snapshot.sections) {
-        write_section(writer, section);
-    }
-    writer.end_array();
-    writer.end_object();
-}
-
-void write_validation(JsonWriter& writer, const PackageSnapshot& snapshot) {
-    writer.begin_object();
-    writer.key("status");
-    writer.string(snapshot.validation_ok ? "ok" : "error");
-    writer.key("structural_validation");
-    writer.string(snapshot.validation_ok ? "ok" : "failed");
-    writer.key("ok");
-    writer.boolean(snapshot.validation_ok);
-    writer.key("verify_hash_requested");
-    writer.boolean(snapshot.verify_hash_requested);
-    writer.key("warning_count");
-    writer.unsigned_number(snapshot.warning_count);
-    writer.key("error_count");
-    writer.unsigned_number(snapshot.error_count);
-    writer.key("info_count");
-    writer.unsigned_number(snapshot.info_diagnostic_count);
-    writer.key("diagnostic_count");
-    writer.unsigned_number(snapshot.diagnostics.size());
-    if (!snapshot.validation_ok) {
-        writer.key("error");
-        writer.begin_object();
-        writer.key("category");
-        writer.string(snapshot.validation_category);
-        writer.key("section");
-        writer.string(snapshot.validation_section);
-        writer.key("message");
-        writer.string(snapshot.validation_message);
-        writer.key("has_offset");
-        writer.boolean(snapshot.validation_has_offset);
-        writer.key("offset");
-        writer.unsigned_number(snapshot.validation_offset);
-        writer.end_object();
-    }
-    writer.key("diagnostics");
-    writer.begin_array();
-    for (const DiagnosticMetadata& diagnostic : snapshot.diagnostics) {
-        write_diagnostic(writer, diagnostic);
-    }
-    writer.end_array();
-    writer.key("unsupported_features");
-    writer.begin_array();
-    for (const DiagnosticMetadata& diagnostic : snapshot.diagnostics) {
-        if (diagnostic.category.rfind("unsupported", 0U) == 0U) {
-            writer.string(diagnostic.message);
-        }
     }
     writer.end_array();
     writer.end_object();
@@ -818,6 +419,10 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
     writer.unsigned_number(snapshot.details.asset_registry_soft_package_used_bits);
     writer.key("soft_package_used_in_game_bit_count");
     writer.signed_number(snapshot.details.asset_registry_soft_package_used_bit_count);
+    writer.key("import_used_in_game_words");
+    write_unsigned_array(writer, snapshot.import_used_in_game_words);
+    writer.key("soft_package_used_in_game_words");
+    write_unsigned_array(writer, snapshot.soft_package_used_in_game_words);
     writer.key("extra_package_dependencies");
     writer.begin_array();
     for (const ExtraDependencyMetadata& dependency : snapshot.extra_dependencies) {
@@ -841,7 +446,7 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
     writer.end_object();
 
     writer.key("structure");
-    write_structure(writer, snapshot);
+    write_json_structure(writer, snapshot);
 
     writer.key("metadata");
     writer.begin_object();
@@ -863,6 +468,8 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
     }
     writer.end_array();
     writer.end_object();
+
+    write_json_extra_sections(writer, snapshot);
 
     writer.key("searchable_names");
     writer.begin_array();
@@ -907,11 +514,11 @@ void render_json(const PackageSnapshot& snapshot, std::ostream& out) {
     writer.key("soft_object_paths");
     write_string_array(writer, snapshot.soft_object_paths);
     writer.key("world_tile");
-    write_world_tile(writer, snapshot.world_tile);
+    write_json_world_tile(writer, snapshot.world_tile);
     writer.key("trailer");
-    write_trailer(writer, snapshot.trailer);
+    write_json_trailer(writer, snapshot.trailer);
     writer.key("validation");
-    write_validation(writer, snapshot);
+    write_json_validation(writer, snapshot);
 
     writer.key("legacy_file_version");
     writer.signed_number(snapshot.info.legacy_file_version);

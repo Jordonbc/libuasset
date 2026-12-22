@@ -1,12 +1,17 @@
 #include "metadata_snapshot.h"
 
+#include <cstdint>
 #include <cstring>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace cli {
 
 namespace {
+
+constexpr std::int32_t kLocMetadataKindArray = 3;
+constexpr std::int32_t kLocMetadataKindObject = 4;
 
 std::string take_string(lu_string& value) {
     if (value.data == nullptr) {
@@ -15,6 +20,98 @@ std::string take_string(lu_string& value) {
     std::string text(value.data, value.length);
     lu_string_release(&value);
     return text;
+}
+
+bool fetch_loc_metadata_node(lu_package* package, std::uint32_t text_index,
+                             std::uint32_t context_index, lu_loc_metadata_slot slot,
+                             const std::vector<std::uint32_t>& path,
+                             LocMetadataValueMetadata& out,
+                             lu_loc_metadata_value_info& out_info, std::string& out_key,
+                             lu_error& error) {
+    lu_loc_metadata_value_info info{};
+    lu_string key{};
+    lu_string string_value{};
+    lu_error local;
+    lu_error_clear(&local);
+    const std::uint32_t* path_data = path.empty() ? nullptr : path.data();
+    const lu_status status = lu_package_get_gatherable_text_metadata(
+        package, text_index, context_index, slot, path_data,
+        static_cast<std::uint32_t>(path.size()), &info, &key, &string_value, &local);
+    if (status != LU_OK) {
+        lu_string_release(&key);
+        lu_string_release(&string_value);
+        error = local;
+        return false;
+    }
+    out.type = info.type;
+    out.bool_value = info.bool_value != 0U;
+    out.string_value = take_string(string_value);
+    out_key = take_string(key);
+    out_info = info;
+    return true;
+}
+
+bool collect_loc_metadata_children(lu_package* package, std::uint32_t text_index,
+                                   std::uint32_t context_index, lu_loc_metadata_slot slot,
+                                   const lu_loc_metadata_value_info& info,
+                                   std::vector<std::uint32_t>& path,
+                                   LocMetadataValueMetadata& target, lu_error& error) {
+    if (info.type == kLocMetadataKindArray) {
+        target.array_values.clear();
+        target.array_values.reserve(info.element_count);
+        for (std::uint32_t index = 0U; index < info.element_count; ++index) {
+            path.push_back(index);
+            LocMetadataValueMetadata child;
+            lu_loc_metadata_value_info child_info{};
+            std::string child_key;
+            if (!fetch_loc_metadata_node(package, text_index, context_index, slot, path, child,
+                                         child_info, child_key, error) ||
+                !collect_loc_metadata_children(package, text_index, context_index, slot,
+                                               child_info, path, child, error)) {
+                return false;
+            }
+            target.array_values.push_back(std::move(child));
+            path.pop_back();
+        }
+        return true;
+    }
+    if (info.type == kLocMetadataKindObject) {
+        target.object_entries.clear();
+        target.object_entries.reserve(info.entry_count);
+        for (std::uint32_t index = 0U; index < info.entry_count; ++index) {
+            path.push_back(index);
+            LocMetadataEntryMetadata entry;
+            lu_loc_metadata_value_info child_info{};
+            if (!fetch_loc_metadata_node(package, text_index, context_index, slot, path,
+                                         entry.value, child_info, entry.key, error) ||
+                !collect_loc_metadata_children(package, text_index, context_index, slot,
+                                               child_info, path, entry.value, error)) {
+                return false;
+            }
+            target.object_entries.push_back(std::move(entry));
+            path.pop_back();
+        }
+    }
+    return true;
+}
+
+bool collect_loc_metadata_object(lu_package* package, std::uint32_t text_index,
+                                 std::uint32_t context_index, lu_loc_metadata_slot slot,
+                                 LocMetadataValueMetadata& out, lu_error& error) {
+    std::vector<std::uint32_t> path;
+    LocMetadataValueMetadata root;
+    lu_loc_metadata_value_info info{};
+    std::string root_key;
+    if (!fetch_loc_metadata_node(package, text_index, context_index, slot, path, root, info,
+                                 root_key, error)) {
+        return false;
+    }
+    if (!collect_loc_metadata_children(package, text_index, context_index, slot, info, path,
+                                       root, error)) {
+        return false;
+    }
+    out = std::move(root);
+    return true;
 }
 
 bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error& error) {
@@ -35,6 +132,10 @@ bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error
         entry.info = info;
         entry.namespace_name = take_string(namespace_name);
         entry.source_string = take_string(source_string);
+        if (!collect_loc_metadata_object(package, index, 0U, LU_LOC_METADATA_SOURCE,
+                                         entry.source_metadata, error)) {
+            return false;
+        }
         entry.contexts.reserve(info.context_count);
         for (std::uint32_t context_index = 0U; context_index < info.context_count;
              ++context_index) {
@@ -55,6 +156,14 @@ bool collect_gatherable_text(lu_package* package, PackageSnapshot& out, lu_error
             context.key_name = take_string(key_name);
             context.site_description = take_string(site_description);
             context.dev_notes = take_string(dev_notes);
+            if (!collect_loc_metadata_object(package, index, context_index,
+                                             LU_LOC_METADATA_CONTEXT_INFO,
+                                             context.info_metadata, error) ||
+                !collect_loc_metadata_object(package, index, context_index,
+                                             LU_LOC_METADATA_CONTEXT_KEY,
+                                             context.key_metadata, error)) {
+                return false;
+            }
             entry.contexts.push_back(std::move(context));
         }
         out.gatherable_text.push_back(std::move(entry));
@@ -162,6 +271,11 @@ bool collect_preload_dependencies(lu_package* package, PackageSnapshot& out, lu_
     return true;
 }
 
+struct BitsetTarget {
+    lu_asset_registry_bitset kind;
+    std::vector<std::uint32_t>* words;
+};
+
 } // namespace
 
 bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error& error) {
@@ -169,6 +283,31 @@ bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error&
            collect_import_type_hierarchies(package, out, error) &&
            collect_offset_table(package, out, error) &&
            collect_preload_dependencies(package, out, error);
+}
+
+bool collect_registry_bitsets(lu_package* package, PackageSnapshot& out, lu_error& error) {
+    const BitsetTarget targets[2] = {
+        {LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, &out.import_used_in_game_words},
+        {LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME,
+         &out.soft_package_used_in_game_words},
+    };
+    for (const BitsetTarget& target : targets) {
+        const std::uint32_t count =
+            lu_package_asset_registry_bitset_word_count(package, target.kind);
+        target.words->reserve(count);
+        for (std::uint32_t index = 0U; index < count; ++index) {
+            std::uint32_t word = 0U;
+            lu_error local;
+            lu_error_clear(&local);
+            if (lu_package_get_asset_registry_bitset_word(package, target.kind, index, &word,
+                                                          &local) != LU_OK) {
+                error = local;
+                return false;
+            }
+            target.words->push_back(word);
+        }
+    }
+    return true;
 }
 
 } // namespace cli

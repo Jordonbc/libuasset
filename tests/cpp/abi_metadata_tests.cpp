@@ -88,6 +88,8 @@ void test_rich_package_metadata() {
     CHECK(details.thumbnail_count == 1U);
     CHECK(details.thumbnail_payload_bytes == 4U);
     CHECK(details.chunk_id_count == 1U);
+    CHECK(details.gatherable_text_count == 1U);
+    CHECK(details.import_type_hierarchy_count == 1U);
     CHECK(details.preload_dependency_loaded_count == 1U);
     CHECK(details.has_world_tile != 0U);
     CHECK(details.has_package_trailer != 0U);
@@ -340,6 +342,180 @@ void test_rich_package_metadata() {
     lu_package_release(package);
 }
 
+void test_gatherable_and_extra_metadata() {
+    const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
+    lu_error error;
+    lu_error_clear(&error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+
+    CHECK(lu_package_gatherable_text_count(package) == 1U);
+    lu_gatherable_text_info text_info{};
+    lu_string namespace_name{};
+    lu_string source_string{};
+    CHECK(lu_package_get_gatherable_text_entry(package, 0U, &text_info, &namespace_name,
+                                               &source_string, &error) == LU_OK);
+    CHECK(text_info.struct_size == static_cast<std::uint32_t>(sizeof(lu_gatherable_text_info)));
+    CHECK(text_info.context_count == 1U && text_info.source_metadata_entry_count == 4U);
+    CHECK(take_string(namespace_name) == "TestNS");
+    CHECK(take_string(source_string) == "Hello %s");
+    CHECK(lu_package_get_gatherable_text_entry(package, 1U, &text_info, &namespace_name,
+                                               &source_string, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_string_release(&namespace_name);
+    lu_string_release(&source_string);
+
+    lu_gatherable_text_context_info context_info{};
+    lu_string key_name{};
+    lu_string site_description{};
+    lu_string dev_notes{};
+    CHECK(lu_package_get_gatherable_text_context(package, 0U, 0U, &context_info, &key_name,
+                                                 &site_description, &dev_notes, &error) == LU_OK);
+    CHECK(context_info.is_editor_only == 0U && context_info.is_optional != 0U &&
+          context_info.has_dev_notes == 0U);
+    CHECK(context_info.info_metadata_entry_count == 1U &&
+          context_info.key_metadata_entry_count == 1U);
+    CHECK(take_string(key_name) == "KeyA" && take_string(site_description) == "SiteA");
+    CHECK(take_string(dev_notes).empty());
+    CHECK(lu_package_get_gatherable_text_context(package, 0U, 1U, &context_info, &key_name,
+                                                 &site_description, &dev_notes, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_string_release(&key_name);
+    lu_string_release(&site_description);
+    lu_string_release(&dev_notes);
+
+    lu_loc_metadata_value_info meta_info{};
+    lu_string meta_key{};
+    lu_string meta_string{};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 0U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_OBJECT));
+    CHECK(meta_info.entry_count == 4U && meta_info.element_count == 0U);
+    CHECK(take_string(meta_key).empty() && take_string(meta_string).empty());
+
+    const std::uint32_t flag_path[1] = {0U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, flag_path, 1U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_BOOL));
+    CHECK(meta_info.bool_value != 0U);
+    CHECK(take_string(meta_key) == "Flag" && take_string(meta_string).empty());
+
+    const std::uint32_t list_path[1] = {2U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, list_path, 1U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_ARRAY));
+    CHECK(meta_info.element_count == 2U && meta_info.entry_count == 0U);
+    CHECK(take_string(meta_key) == "List" && take_string(meta_string).empty());
+
+    const std::uint32_t nested_path[3] = {2U, 1U, 0U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, nested_path, 3U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_BOOL));
+    CHECK(meta_info.bool_value == 0U);
+    CHECK(take_string(meta_key) == "Nested" && take_string(meta_string).empty());
+
+    const std::uint32_t number_path[2] = {3U, 0U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, number_path, 2U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING));
+    CHECK(take_string(meta_key) == "Number" && take_string(meta_string) == "42");
+
+    const std::uint32_t entry_path[1] = {0U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_CONTEXT_INFO, entry_path, 1U, &meta_info,
+              &meta_key, &meta_string, &error) == LU_OK);
+    CHECK(take_string(meta_key) == "Info" && take_string(meta_string) == "InfoVal");
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_CONTEXT_KEY, entry_path, 1U, &meta_info,
+              &meta_key, &meta_string, &error) == LU_OK);
+    CHECK(meta_info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_BOOL));
+    CHECK(meta_info.bool_value != 0U && take_string(meta_key) == "KeyMeta");
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, static_cast<lu_loc_metadata_slot>(9), nullptr, 0U, &meta_info,
+              &meta_key, &meta_string, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 1U, LU_LOC_METADATA_CONTEXT_INFO, nullptr, 0U, &meta_info,
+              &meta_key, &meta_string, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 1U, &meta_info, &meta_key,
+              &meta_string, &error) == LU_ERROR_INVALID_ARGUMENT);
+    const std::uint32_t invalid_path[2] = {0U, 0U};
+    CHECK(lu_package_get_gatherable_text_metadata(
+              package, 0U, 0U, LU_LOC_METADATA_SOURCE, invalid_path, 2U, &meta_info,
+              &meta_key, &meta_string, &error) == LU_ERROR_INVALID_ARGUMENT);
+    lu_string_release(&meta_key);
+    lu_string_release(&meta_string);
+
+    CHECK(lu_package_import_type_hierarchy_count(package) == 1U);
+    std::int32_t package_index = 0;
+    std::uint32_t super_count = 0U;
+    CHECK(lu_package_get_import_type_hierarchy_entry(package, 0U, &package_index, &super_count,
+                                                      &error) == LU_OK);
+    CHECK(package_index == 2 && super_count == 1U);
+    lu_string type_name{};
+    lu_string package_name{};
+    lu_string class_name{};
+    lu_string class_package_name{};
+    CHECK(lu_package_get_import_type_resource(package, 0U, 0U, &type_name, &package_name,
+                                              &class_name, &class_package_name, &error) ==
+          LU_OK);
+    CHECK(take_string(type_name) == "TestAsset_C");
+    CHECK(take_string(package_name) == "/Game/Test");
+    CHECK(take_string(class_name) == "Blueprint");
+    CHECK(take_string(class_package_name) == "/Script/Engine");
+    CHECK(lu_package_get_import_type_resource(package, 0U, 1U, &type_name, &package_name,
+                                              &class_name, &class_package_name, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_string_release(&type_name);
+    lu_string_release(&package_name);
+    lu_string_release(&class_name);
+    lu_string_release(&class_package_name);
+
+    CHECK(lu_package_offset_table_row_count(package) == 0U);
+    CHECK(lu_package_offset_table_nested_offset_count(package) == 0U);
+    lu_offset_table_row_info row{};
+    CHECK(lu_package_get_offset_table_row(package, 0U, &row, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    std::uint64_t nested_offset = 0U;
+    CHECK(lu_package_get_offset_table_nested_offset(package, 0U, &nested_offset, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+
+    CHECK(lu_package_preload_dependency_count(package) == 1U);
+    std::int32_t dependency = 0;
+    CHECK(lu_package_get_preload_dependency(package, 0U, &dependency, &error) == LU_OK);
+    CHECK(dependency == 2);
+    CHECK(lu_package_get_preload_dependency(package, 1U, &dependency, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+
+    CHECK(lu_package_asset_registry_bitset_word_count(
+              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME) == 1U);
+    std::uint32_t word = 0U;
+    CHECK(lu_package_get_asset_registry_bitset_word(
+              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) == LU_OK);
+    CHECK(word == 0x2AU);
+    CHECK(lu_package_get_asset_registry_bitset_word(
+              package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 1U, &word, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_asset_registry_bitset_word_count(
+              package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME) == 1U);
+    CHECK(lu_package_get_asset_registry_bitset_word(
+              package, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
+          LU_OK);
+    CHECK(word == 1U);
+    CHECK(lu_package_get_asset_registry_bitset_word(
+              package, static_cast<lu_asset_registry_bitset>(7), 0U, &word, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_package_release(package);
+}
+
 void test_warning_diagnostic_detail() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
@@ -371,6 +547,7 @@ void test_warning_diagnostic_detail() {
 
 int main() {
     test_rich_package_metadata();
+    test_gatherable_and_extra_metadata();
     test_warning_diagnostic_detail();
     if (GFailures == 0) {
         std::cout << "[PASS] integration.cpp.abi_metadata\n";

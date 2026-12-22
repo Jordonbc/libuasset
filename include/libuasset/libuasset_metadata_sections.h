@@ -57,6 +57,62 @@ typedef struct lu_offset_table_row_info {
     uint64_t size;
 } lu_offset_table_row_info;
 
+/**
+ * Location of a localization metadata object tied to a gatherable text entry.
+ */
+typedef enum lu_loc_metadata_slot {
+    /** Source metadata attached to the gatherable text entry. */
+    LU_LOC_METADATA_SOURCE = 0,
+    /** Site context info metadata attached to a context. */
+    LU_LOC_METADATA_CONTEXT_INFO = 1,
+    /** Site context key metadata attached to a context. */
+    LU_LOC_METADATA_CONTEXT_KEY = 2
+} lu_loc_metadata_slot;
+
+/**
+ * Serialized type discriminator of a localization metadata value.
+ */
+typedef enum lu_loc_metadata_kind {
+    /** Unknown or invalid metadata type. */
+    LU_LOC_METADATA_KIND_UNKNOWN = 0,
+    /** Boolean metadata value. */
+    LU_LOC_METADATA_KIND_BOOL = 1,
+    /** String metadata value. */
+    LU_LOC_METADATA_KIND_STRING = 2,
+    /** Array of typed metadata values. */
+    LU_LOC_METADATA_KIND_ARRAY = 3,
+    /** Nested object of keyed metadata entries. */
+    LU_LOC_METADATA_KIND_OBJECT = 4
+} lu_loc_metadata_kind;
+
+/**
+ * Localization metadata node summary.
+ */
+typedef struct lu_loc_metadata_value_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Serialized metadata type discriminator (lu_loc_metadata_kind). */
+    int32_t type;
+    /** Boolean payload when type is boolean. */
+    uint8_t bool_value;
+    /** Reserved padding. */
+    uint8_t reserved[3];
+    /** Number of object entries when type is object. */
+    uint32_t entry_count;
+    /** Number of array elements when type is array. */
+    uint32_t element_count;
+} lu_loc_metadata_value_info;
+
+/**
+ * Asset registry dependency bitset selector.
+ */
+typedef enum lu_asset_registry_bitset {
+    /** ImportUsedInGame bitset. */
+    LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME = 0,
+    /** SoftPackageUsedInGame bitset. */
+    LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME = 1
+} lu_asset_registry_bitset;
+
 /* Package metadata section queries. */
 LU_API uint32_t lu_package_metadata_object_count(lu_package* package);
 LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
@@ -152,6 +208,58 @@ LU_API lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t 
                                                   lu_diagnostic_info* out_info,
                                                   lu_string* out_category, lu_string* out_section,
                                                   lu_string* out_message, lu_error* error);
+
+/* Asset registry dependency bitset queries. */
+/**
+ * Returns the number of 32-bit storage words in an asset registry bitset.
+ *
+ * @param package Package handle, or NULL to return 0.
+ * @param kind Bitset selector.
+ * @return Word count, or 0 for invalid arguments.
+ */
+LU_API uint32_t lu_package_asset_registry_bitset_word_count(
+    lu_package* package, lu_asset_registry_bitset kind);
+/**
+ * Copies one 32-bit storage word from an asset registry bitset.
+ *
+ * @param package Non-NULL package handle.
+ * @param kind Bitset selector.
+ * @param word_index Word index within the bitset.
+ * @param out_word Non-NULL output receiving the raw word.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
+LU_API lu_status lu_package_get_asset_registry_bitset_word(lu_package* package,
+                                                           lu_asset_registry_bitset kind,
+                                                           uint32_t word_index,
+                                                           uint32_t* out_word,
+                                                           lu_error* error);
+
+/* Gatherable text localization metadata queries. */
+/**
+ * Queries a localization metadata node by a path from the metadata object root.
+ *
+ * An empty path reports the root object summary. Each path component selects
+ * an object entry or an array element according to the preceding value type.
+ * Source metadata ignores context_index; context slots require a valid context.
+ *
+ * @param package Non-NULL package handle.
+ * @param text_index Gatherable text entry index.
+ * @param context_index Context index for context slots.
+ * @param slot Metadata object location.
+ * @param path Path component array; may be NULL when path_length is 0.
+ * @param path_length Number of path components.
+ * @param out_info Non-NULL output node summary.
+ * @param out_key Non-NULL output receiving the object entry key or empty text.
+ * @param out_string Non-NULL output receiving the string payload or empty text.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
+LU_API lu_status lu_package_get_gatherable_text_metadata(
+    lu_package* package, uint32_t text_index, uint32_t context_index,
+    lu_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
+    lu_loc_metadata_value_info* out_info, lu_string* out_key, lu_string* out_string,
+    lu_error* error);
 
 #ifdef __cplusplus
 }

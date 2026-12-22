@@ -132,17 +132,34 @@ struct SearchableNameMetadata {
     std::vector<std::string> names;
 };
 
+struct LocMetadataEntryMetadata;
+struct LocMetadataValueMetadata {
+    std::int32_t type = 0;
+    bool bool_value = false;
+    std::string string_value;
+    std::vector<LocMetadataValueMetadata> array_values;
+    std::vector<LocMetadataEntryMetadata> object_entries;
+};
+
+struct LocMetadataEntryMetadata {
+    std::string key;
+    LocMetadataValueMetadata value;
+};
+
 struct GatherableTextContextMetadata {
     lu_gatherable_text_context_info info{};
     std::string key_name;
     std::string site_description;
     std::string dev_notes;
+    LocMetadataValueMetadata info_metadata;
+    LocMetadataValueMetadata key_metadata;
 };
 
 struct GatherableTextMetadata {
     lu_gatherable_text_info info{};
     std::string namespace_name;
     std::string source_string;
+    LocMetadataValueMetadata source_metadata;
     std::vector<GatherableTextContextMetadata> contexts;
 };
 
@@ -244,6 +261,8 @@ struct PackageSnapshot {
     std::vector<ImportMetadata> imports;
     std::vector<RegistryObjectMetadata> registry_objects;
     std::vector<ExtraDependencyMetadata> extra_dependencies;
+    std::vector<std::uint32_t> import_used_in_game_words;
+    std::vector<std::uint32_t> soft_package_used_in_game_words;
     std::vector<MetadataObjectMetadata> metadata_objects;
     std::vector<MetadataRootMetadata> metadata_roots;
     std::vector<SearchableNameMetadata> searchable_names;
@@ -310,6 +329,16 @@ bool collect_package_metadata(lu_package* package, const std::string& path, bool
  * @return True on success, false on error.
  */
 bool collect_extra_sections(lu_package* package, PackageSnapshot& out, lu_error& error);
+
+/**
+ * Collects raw asset registry dependency bitset words.
+ *
+ * @param package Open package handle.
+ * @param out Snapshot receiving the bitset word arrays.
+ * @param error Receives diagnostic detail on failure.
+ * @return True on success, false on error.
+ */
+bool collect_registry_bitsets(lu_package* package, PackageSnapshot& out, lu_error& error);
 
 /**
  * Executes the info/default metadata inspection command.

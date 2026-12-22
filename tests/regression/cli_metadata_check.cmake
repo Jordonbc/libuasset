@@ -88,6 +88,14 @@ function(require_json_true json_string label)
     endif()
 endfunction()
 
+function(require_json_false json_string label)
+    json_get_value("${json_string}" actual "${label}" ${ARGN})
+    if(actual)
+        message(FATAL_ERROR
+            "Expected ${label} to be false, got '${actual}'\nOutput:\n${json_string}")
+    endif()
+endfunction()
+
 # --- Direct path invocation and info equivalence -------------------------
 
 run_cli(0 direct_out direct_err "direct rich package" "${rich_umap}")
@@ -97,8 +105,8 @@ require_contains(direct_out "Package type: Map (.umap)" "direct dashboard packag
 require_contains(direct_out "Asset class: Blueprint" "direct dashboard asset class")
 require_contains(direct_out "Asset summary: TestAsset (Blueprint) parent /Script/Engine.Actor"
     "direct dashboard asset summary")
-require_contains(direct_out "File size: 1.83 KiB (1869 B)" "direct dashboard file size")
-require_contains(direct_out "Header size: 1.69 KiB (1733 B)" "direct dashboard header size")
+require_contains(direct_out "File size: 2.11 KiB (2159 B)" "direct dashboard file size")
+require_contains(direct_out "Header size: 1.98 KiB (2023 B)" "direct dashboard header size")
 require_contains(direct_out "Saved engine version: 5.9.0-381232 +++UE5+Release-5.9"
     "direct dashboard saved engine version")
 require_contains(direct_out "Compatible engine version: 5.8.1-360000 +++UE5+Release-5.8"
@@ -174,8 +182,10 @@ run_cli(0 rich_verbose verbose_err "verbose rich package" "${rich_umap}" --verbo
 foreach(heading IN ITEMS
         "FILE INFORMATION" "PACKAGE INFORMATION" "VERSION INFORMATION"
         "ASSET INFORMATION" "PACKAGE STRUCTURE" "NAMES (24)" "IMPORTS (6)"
-        "EXPORTS (2)" "PACKAGE METADATA" "SEARCHABLE NAMES" "THUMBNAILS (1)"
-        "WORLD TILE INFO" "PACKAGE TRAILER" "VALIDATION")
+        "EXPORTS (2)" "PACKAGE METADATA" "SEARCHABLE NAMES" "GATHERABLE TEXT (1)"
+        "IMPORT TYPE HIERARCHIES (1)" "OFFSET TABLE ROWS (0, nested=0)"
+        "PRELOAD DEPENDENCIES (1)" "THUMBNAILS (1)" "WORLD TILE INFO"
+        "PACKAGE TRAILER" "VALIDATION")
     require_contains(rich_verbose "${heading}" "verbose heading ${heading}")
 endforeach()
 require_contains(rich_verbose "AABBCCDD-1122-3344-5566-778899AABBCC" "verbose GUID")
@@ -193,12 +203,23 @@ require_contains(rich_verbose "TagA = ValA" "verbose registry tag")
 require_contains(rich_verbose "RootKey = RootVal" "verbose metadata root")
 require_contains(rich_verbose "MetaTagKey = MetaVal" "verbose metadata object tag")
 require_contains(rich_verbose "SearchableName" "verbose searchable name")
+require_contains(rich_verbose "Flag = bool(yes)" "verbose gatherable metadata bool")
+require_contains(rich_verbose "Name = string(\"Value\")" "verbose gatherable metadata string")
+require_contains(rich_verbose "Nested = bool(no)" "verbose gatherable nested metadata")
+require_contains(rich_verbose "Number = string(\"42\")" "verbose gatherable object metadata")
+require_contains(rich_verbose "Info = string(\"InfoVal\")" "verbose context info metadata")
+require_contains(rich_verbose "KeyMeta = bool(yes)" "verbose context key metadata")
+require_contains(rich_verbose "type=TestAsset_C package=/Game/Test class=Blueprint class_package=/Script/Engine"
+    "verbose import type hierarchy resource")
+require_contains(rich_verbose "ImportUsedInGame words" "verbose registry bitset words")
+require_contains(rich_verbose "0x0000002A" "verbose registry bitset value")
+require_contains(rich_verbose "raw=2" "verbose preload dependency")
 require_contains(rich_verbose "LayerA" "verbose world tile layer")
 require_contains(rich_verbose "ParentTile" "verbose world tile parent")
 require_contains(rich_verbose "present (version=2, entries=0)" "verbose trailer summary")
 require_contains(rich_verbose "Sections (19)" "verbose sections")
 require_contains(rich_verbose "offset=397" "verbose section offsets")
-require_contains(rich_verbose "Serial offset: 1733" "verbose export offsets")
+require_contains(rich_verbose "Serial offset: 2023" "verbose export offsets")
 require_contains(rich_verbose "World tile info" "verbose world tile info")
 
 run_cli(0 rich_verbose_info verbose_err "verbose info rich package" info "${rich_umap}" --verbose)
@@ -215,7 +236,7 @@ require_contains(f1_verbose "all zero" "f1 verbose diagnostic message")
 
 run_cli(0 rich_json json_err "json rich package" "${rich_umap}" --json)
 require_json_equal("${rich_json}" "metadata_rich.umap" "json file.filename" file filename)
-require_json_equal("${rich_json}" "1869" "json file.size_bytes" file size_bytes)
+require_json_equal("${rich_json}" "2159" "json file.size_bytes" file size_bytes)
 require_json_equal("${rich_json}" "0x9E2A83C1" "json file.signature" file signature)
 require_json_equal("${rich_json}" "/Game/Test" "json package.name" package name)
 require_json_equal("${rich_json}" "AABBCCDD-1122-3344-5566-778899AABBCC"
@@ -283,6 +304,74 @@ require_json_true("${rich_json}" "json structure trailer present"
 require_json_equal("${rich_json}" "LayerA" "json world tile layer" world_tile layer_name)
 require_json_equal("${rich_json}" "2" "json trailer version" trailer version)
 require_json_true("${rich_json}" "json trailer present" trailer present)
+require_json_equal("${rich_json}" "1" "json structure gatherable text count"
+    structure gatherable_text_count)
+require_json_equal("${rich_json}" "1" "json structure hierarchy count"
+    structure import_type_hierarchy_count)
+require_json_equal("${rich_json}" "1" "json structure preload loaded count"
+    structure preload_dependency_loaded_count)
+string(JSON gatherable_len ERROR_VARIABLE gatherable_error LENGTH "${rich_json}" gatherable_text)
+if(gatherable_error OR NOT gatherable_len EQUAL 1)
+    message(FATAL_ERROR "Expected one gatherable text entry in JSON, got '${gatherable_len}'")
+endif()
+require_json_equal("${rich_json}" "TestNS" "json gatherable namespace" gatherable_text 0 namespace)
+require_json_equal("${rich_json}" "Hello %s" "json gatherable source"
+    gatherable_text 0 source_string)
+require_json_equal("${rich_json}" "4" "json gatherable source metadata count"
+    gatherable_text 0 source_metadata_entry_count)
+require_json_equal("${rich_json}" "object" "json gatherable source metadata type"
+    gatherable_text 0 source_metadata type)
+require_json_equal("${rich_json}" "List" "json gatherable nested key"
+    gatherable_text 0 source_metadata entries 2 key)
+require_json_equal("${rich_json}" "array" "json gatherable array type"
+    gatherable_text 0 source_metadata entries 2 value type)
+require_json_equal("${rich_json}" "Alpha" "json gatherable array value"
+    gatherable_text 0 source_metadata entries 2 value values 0 value)
+require_json_equal("${rich_json}" "Nested" "json gatherable array object key"
+    gatherable_text 0 source_metadata entries 2 value values 1 entries 0 key)
+require_json_false("${rich_json}" "json gatherable array object bool"
+    gatherable_text 0 source_metadata entries 2 value values 1 entries 0 value value)
+require_json_equal("${rich_json}" "42" "json gatherable nested object value"
+    gatherable_text 0 source_metadata entries 3 value entries 0 value value)
+require_json_equal("${rich_json}" "KeyA" "json gatherable context key"
+    gatherable_text 0 contexts 0 key_name)
+require_json_true("${rich_json}" "json gatherable context optional"
+    gatherable_text 0 contexts 0 is_optional)
+require_json_equal("${rich_json}" "InfoVal" "json gatherable context info metadata"
+    gatherable_text 0 contexts 0 info_metadata entries 0 value value)
+require_json_true("${rich_json}" "json gatherable context key metadata"
+    gatherable_text 0 contexts 0 key_metadata entries 0 value value)
+string(JSON hierarchy_len ERROR_VARIABLE hierarchy_error LENGTH
+    "${rich_json}" import_type_hierarchies)
+if(hierarchy_error OR NOT hierarchy_len EQUAL 1)
+    message(FATAL_ERROR "Expected one import type hierarchy in JSON, got '${hierarchy_len}'")
+endif()
+require_json_equal("${rich_json}" "2" "json hierarchy package index"
+    import_type_hierarchies 0 package_index)
+require_json_equal("${rich_json}" "/Game/Test.TestAsset_C" "json hierarchy resolved path"
+    import_type_hierarchies 0 resolved_path)
+require_json_equal("${rich_json}" "TestAsset_C" "json hierarchy type name"
+    import_type_hierarchies 0 super_types 0 type_name)
+require_json_equal("${rich_json}" "/Game/Test" "json hierarchy package name"
+    import_type_hierarchies 0 super_types 0 package_name)
+require_json_equal("${rich_json}" "Blueprint" "json hierarchy class name"
+    import_type_hierarchies 0 super_types 0 class_name)
+require_json_equal("${rich_json}" "/Script/Engine" "json hierarchy class package"
+    import_type_hierarchies 0 super_types 0 class_package_name)
+require_json_equal("${rich_json}" "0" "json offset table row count"
+    offset_table row_count)
+require_json_equal("${rich_json}" "0" "json offset table nested count"
+    offset_table nested_offset_count)
+string(JSON preload_len ERROR_VARIABLE preload_error LENGTH "${rich_json}" preload_dependencies)
+if(preload_error OR NOT preload_len EQUAL 1)
+    message(FATAL_ERROR "Expected one preload dependency in JSON, got '${preload_len}'")
+endif()
+require_json_equal("${rich_json}" "2" "json preload dependency"
+    preload_dependencies 0)
+require_json_equal("${rich_json}" "42" "json registry import words"
+    asset_registry dependency import_used_in_game_words 0)
+require_json_equal("${rich_json}" "1" "json registry soft package words"
+    asset_registry dependency soft_package_used_in_game_words 0)
 require_json_equal("${rich_json}" "ok" "json validation status" validation status)
 require_json_true("${rich_json}" "json validation ok" validation ok)
 require_json_equal("${rich_json}" "0" "json validation warning_count"

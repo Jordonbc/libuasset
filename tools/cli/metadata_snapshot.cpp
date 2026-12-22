@@ -329,7 +329,7 @@ bool collect_registry(lu_package* package, bool full, PackageSnapshot& out, lu_e
         }
         out.extra_dependencies.push_back(std::move(entry));
     }
-    return true;
+    return collect_registry_bitsets(package, out, error);
 }
 
 bool collect_metadata_entries(lu_package* package, PackageSnapshot& out, lu_error& error) {
