@@ -39,6 +39,7 @@ inline constexpr std::int32_t kMaxSupportedLicenseeVersion = kCurrentLicenseeVer
 namespace ue4_version {
 inline constexpr std::int32_t kOldestLoadable = 214;
 inline constexpr std::int32_t kWorldLevelInfo = 224;
+inline constexpr std::int32_t kAddedCookedToUClass = 241;
 inline constexpr std::int32_t kAddedChunkId = 278;
 inline constexpr std::int32_t kArrayPropertyInnerTags = 282;
 inline constexpr std::int32_t kChunkIdsArray = 326;
@@ -50,6 +51,7 @@ inline constexpr std::int32_t kCasePreservingName = 400;
 inline constexpr std::int32_t kTextHistoryDateTimeZone = 422;
 inline constexpr std::int32_t kStructGuidInPropertyTag = 441;
 inline constexpr std::int32_t kCompatibleEngineVersion = 444;
+inline constexpr std::int32_t kSerializeBlueprintEventGraphFastCallsInUFunction = 451;
 inline constexpr std::int32_t kSerializeTextInPackages = 459;
 inline constexpr std::int32_t kNativeImmutableStructs = 466;
 inline constexpr std::int32_t kCookedAssetsInEditor = 485;

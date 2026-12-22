@@ -40,7 +40,7 @@ struct PropertyTypeEntry {
 constexpr PropertyTypeEntry kPropertyTypes[] = {
     {"Int8Property", LU_SCHEMA_PROPERTY_INT8},
     {"Int16Property", LU_SCHEMA_PROPERTY_INT16},
-    {"Int32Property", LU_SCHEMA_PROPERTY_INT32},
+    {"IntProperty", LU_SCHEMA_PROPERTY_INT32},
     {"Int64Property", LU_SCHEMA_PROPERTY_INT64},
     {"UInt16Property", LU_SCHEMA_PROPERTY_UINT16},
     {"UInt32Property", LU_SCHEMA_PROPERTY_UINT32},
