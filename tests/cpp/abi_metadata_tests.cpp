@@ -1,3 +1,4 @@
+#include <libuasset/libuasset_metadata.h>
 #include <libuasset/libuasset.h>
 
 #include <cmath>
