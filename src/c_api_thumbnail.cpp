@@ -30,6 +30,7 @@ extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package,
     if (error != nullptr) {
         using libuasset::c_api_detail::copy_c_string;
         error->code = LU_ERROR_INVALID_ARGUMENT;
+        error->severity = LU_SEVERITY_ERROR;
         copy_c_string(error->category, sizeof(error->category), lu_status_name(error->code));
         copy_c_string(error->section, sizeof(error->section), "thumbnails");
         copy_c_string(error->message, sizeof(error->message), problem);

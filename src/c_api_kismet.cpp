@@ -2,8 +2,11 @@
 
 #include <cstring>
 #include <new>
+#include <span>
 #include <vector>
 
+#include "binary_io.h"
+#include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_native_object.h"
 
@@ -21,6 +24,14 @@ struct lu_kismet_bytecode {
     uint8_t has_script_bytecode = 0U;
     /** Copied bytecode bytes. */
     std::vector<uint8_t> bytes;
+    /** Nonzero when offsets were derived and verified against the payload. */
+    uint8_t offset_known = 0U;
+    /** Verified payload-relative ScriptBytecodeSize field offset. */
+    uint64_t sizes_offset = 0U;
+    /** Verified payload-relative bytecode start offset. */
+    uint64_t bytecode_offset = 0U;
+    /** Verified payload-relative bytecode end offset. */
+    uint64_t bytecode_end_offset = 0U;
 };
 
 namespace {
@@ -29,9 +40,83 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "kismet";
+constexpr uint64_t kInt32Bytes = 4U;
+constexpr uint64_t kNameBytes = 8U;
+constexpr uint64_t kGuidBytes = 16U;
 
 lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
     return libuasset::c_api_detail::tagged_error(error, code, message, GSection);
+}
+
+/** Computes and verifies payload-relative script size and bytecode offsets. */
+bool derive_offsets(const libuasset::Package& package, uint32_t export_index,
+                    const lu_native_object_info& info, const std::vector<uint8_t>& bytes,
+                    lu_kismet_bytecode& snapshot) {
+    std::span<const std::uint8_t> payload;
+    if (!package.get_export_payload(export_index, payload)) {
+        return false;
+    }
+    uint64_t tail = 0U;
+    if (info.kind == LU_NATIVE_OBJECT_STRUCT) {
+        tail = info.has_struct_flags != 0U ? kInt32Bytes : 0U;
+    } else if (info.kind == LU_NATIVE_OBJECT_FUNCTION) {
+        tail = kInt32Bytes; /* FunctionFlags */
+        if (info.has_rep_offset != 0U) {
+            tail += 2U;
+        }
+        if (info.has_event_graph != 0U) {
+            tail += kInt32Bytes + kInt32Bytes;
+        }
+    } else if (info.kind == LU_NATIVE_OBJECT_CLASS) {
+        tail = kInt32Bytes + static_cast<uint64_t>(info.func_map_count) * (kNameBytes + kInt32Bytes) +
+               kInt32Bytes + /* ClassFlags */
+               kInt32Bytes + /* ClassWithin */
+               kNameBytes +  /* ClassConfigName */
+               kInt32Bytes +
+               static_cast<uint64_t>(info.interface_count) * (kInt32Bytes + kInt32Bytes + kInt32Bytes) +
+               kInt32Bytes + /* ClassGeneratedBy */
+               kInt32Bytes + /* bDeprecatedForceScriptOrder bool32 */
+               kNameBytes +  /* dummy FName */
+               (info.has_is_cooked != 0U ? kInt32Bytes : 0U) + kInt32Bytes /* CDO ref */;
+    } else {
+        return false;
+    }
+    if (info.trailing_offset < tail || info.trailing_offset > payload.size()) {
+        return false;
+    }
+    const uint64_t bytecode_end = info.trailing_offset - tail;
+    const uint64_t serialized = info.serialized_script_size;
+    if (bytecode_end < serialized || bytecode_end - serialized < 2U * kInt32Bytes) {
+        return false;
+    }
+    const uint64_t bytecode_offset = bytecode_end - serialized;
+    const uint64_t sizes_offset = bytecode_offset - 2U * kInt32Bytes;
+    if (sizes_offset < info.native_tail_offset || bytecode_end > payload.size()) {
+        return false;
+    }
+    libuasset::BinaryReader reader(payload.subspan(static_cast<std::size_t>(sizes_offset),
+                                                   static_cast<std::size_t>(2U * kInt32Bytes)),
+                                   package.byte_swapped);
+    std::int32_t stored_buffer_size = 0;
+    std::int32_t stored_serialized_size = 0;
+    if (!reader.read_i32(stored_buffer_size) || !reader.read_i32(stored_serialized_size)) {
+        return false;
+    }
+    if (stored_buffer_size < 0 || stored_serialized_size < 0 ||
+        static_cast<uint32_t>(stored_buffer_size) != info.script_bytecode_size ||
+        static_cast<uint32_t>(stored_serialized_size) != info.serialized_script_size) {
+        return false;
+    }
+    if (bytes.size() != serialized || payload.size() < bytecode_end ||
+        (bytes.size() != 0U &&
+         std::memcmp(payload.data() + bytecode_offset, bytes.data(), bytes.size()) != 0)) {
+        return false;
+    }
+    snapshot.offset_known = 1U;
+    snapshot.sizes_offset = sizes_offset;
+    snapshot.bytecode_offset = bytecode_offset;
+    snapshot.bytecode_end_offset = bytecode_end;
+    return true;
 }
 
 } // namespace
@@ -73,6 +158,8 @@ lu_status lu_kismet_decode_bytecode(lu_package* package, uint32_t export_index,
                 if (bytes != nullptr && size != 0U) {
                     snapshot->bytes.assign(bytes, bytes + size);
                 }
+                (void)derive_offsets(package->package, export_index, info, snapshot->bytes,
+                                     *snapshot);
                 lu_native_object_release(native);
                 *out = snapshot;
                 return LU_OK;
@@ -100,6 +187,12 @@ lu_status lu_kismet_bytecode_get_info(const lu_kismet_bytecode* bytecode,
             info.script_bytecode_size = bytecode->script_bytecode_size;
             info.serialized_script_size = bytecode->serialized_script_size;
             info.stored_bytecode_size = static_cast<uint64_t>(bytecode->bytes.size());
+            info.bytecode_offset_known = bytecode->offset_known;
+            if (bytecode->offset_known != 0U) {
+                info.script_sizes_offset = bytecode->sizes_offset;
+                info.bytecode_offset = bytecode->bytecode_offset;
+                info.bytecode_end_offset = bytecode->bytecode_end_offset;
+            }
             info.has_script_bytecode = bytecode->has_script_bytecode;
             info.serialized_size_matches_blob =
                 (bytecode->bytes.size() ==

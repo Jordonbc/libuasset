@@ -15,6 +15,7 @@ lu_status allocation_error(lu_error* error) noexcept {
     if (error != nullptr) {
         lu_error_clear(error);
         error->code = LU_ERROR_INTERNAL;
+        error->severity = LU_SEVERITY_ERROR;
         copy_c_string(error->category, sizeof(error->category), "internal-error");
         copy_c_string(error->message, sizeof(error->message), "Custom version allocation failed");
     }

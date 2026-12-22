@@ -113,6 +113,7 @@ libuasset::Status node_info(const lu_property_value* value, std::uint32_t index,
 /** Extracts a bool value from a root node. */
 libuasset::Status node_bool(const lu_property_value* value, const lu_value_node_info& info,
                             bool& out) {
+    (void)value;
     if (info.kind == LU_VALUE_BOOL) {
         out = info.boolean != 0U;
         return {};
@@ -203,7 +204,7 @@ libuasset::Status node_object_ref(const lu_value_node_info& info, std::int32_t& 
 }
 
 /** Decodes a vector property from wire bytes or X/Y/Z children. */
-libuasset::Status node_vector(const libuasset::Package& package, const lu_property_value* value,
+[[maybe_unused]] libuasset::Status node_vector(const libuasset::Package& package, const lu_property_value* value,
                               const lu_value_node_info& info, double out[3]) {
     lu_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
@@ -243,7 +244,7 @@ libuasset::Status node_vector(const libuasset::Package& package, const lu_proper
         if (!status) {
             return status;
         }
-        lu_string label = {0};
+        lu_string label{nullptr, 0U};
         if (lu_property_value_get_property_name(value, child, &label, nullptr) == LU_OK) {
             for (std::size_t index = 0U; index < 3U; ++index) {
                 if (label.data != nullptr &&
@@ -279,7 +280,7 @@ bool decode_component_wire(const lu_package* package, const lu_property_value* v
         if (info.kind != LU_VALUE_STRUCT && info.kind != LU_VALUE_NONE) {
             continue;
         }
-        lu_string label = {0};
+        lu_string label{nullptr, 0U};
         if (lu_property_value_get_property_name(value, index, &label, nullptr) != LU_OK) {
             continue;
         }
@@ -318,28 +319,6 @@ bool decode_component_wire(const lu_package* package, const lu_property_value* v
         return true;
     }
     return false;
-}
-
-/** Finds a named child node and returns its index. */
-std::optional<std::uint32_t> find_child(const lu_property_value* value, const lu_value_node_info& info,
-                                        const char* name) {
-    std::uint32_t child = info.first_child;
-    while (child != LU_VALUE_NO_INDEX) {
-        lu_value_node_info child_info;
-        if (!node_info(value, child, child_info)) {
-            return std::nullopt;
-        }
-        lu_string label = {0};
-        if (lu_property_value_get_property_name(value, child, &label, nullptr) == LU_OK) {
-            const bool match = label.data != nullptr && std::strcmp(label.data, name) == 0;
-            lu_string_release(&label);
-            if (match) {
-                return child;
-            }
-        }
-        child = child_info.next_sibling;
-    }
-    return std::nullopt;
 }
 
 /** Iterates children and extracts name refs/object refs. */

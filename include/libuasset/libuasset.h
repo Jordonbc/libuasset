@@ -103,6 +103,8 @@ typedef struct lu_error {
     uint32_t struct_size;
     /** Status code corresponding to category. */
     lu_status code;
+    /** Severity of the recorded failure (LU_SEVERITY_ERROR for failures). */
+    lu_severity severity;
     /** Short machine-readable error category name. */
     char category[64];
     /** Human-readable error message. */
@@ -383,7 +385,7 @@ LU_API void lu_write_options_init(lu_write_options* options);
  * - Error outputs may be NULL; when non-NULL they are cleared on success and
  *   filled with a bounded diagnostic on failure.
  *
- * Thread-safety contract (ABI-022):
+ * Thread-safety contract:
  * - Operations on independent lu_package handles are safe to run concurrently,
  *   including open/create/write/query/validate/release of separate handles.
  * - Read-only queries on the same handle are safe to run concurrently provided

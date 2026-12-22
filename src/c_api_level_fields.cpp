@@ -78,7 +78,7 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                     result.initial_runtime_state_name.number = name.number;
                     state_text = resolved_name_text(source, name);
                 } else {
-                    lu_string text = {0};
+                    lu_string text{nullptr, 0U};
                     if (lu_property_value_get_name_text(value, 0U, &text, nullptr) == LU_OK) {
                         state_text = text.data != nullptr ? text.data : "";
                         lu_string_release(&text);
@@ -348,7 +348,7 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                     decoded.info.world_asset_package_name.number = info.soft_package_name.number;
                     decoded.info.world_asset_asset_name.index = info.soft_asset_name.index;
                     decoded.info.world_asset_asset_name.number = info.soft_asset_name.number;
-                    lu_string sub = {0};
+                    lu_string sub{nullptr, 0U};
                     if (lu_property_value_get_sub_path(value, 0U, &sub, nullptr) == LU_OK) {
                         decoded.world_asset_subpath = sub.data != nullptr ? sub.data : "";
                         lu_string_release(&sub);

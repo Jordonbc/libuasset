@@ -21,6 +21,31 @@ extern "C" {
 #define LU_FTEXT_GATE_PRESENT 2U
 
 /**
+ * Caller callback decoding one NamedFormat argument-key string whose exact
+ * string class is unresolved by specification U-001.
+ *
+ * The callback receives the remaining bytes at the key position and must set
+ * consumed to the exact positive number of bytes read (at most available_size)
+ * and out_key_text to an owned NUL-terminated UTF-8 string allocated with
+ * malloc-compatible storage. On success the library adopts out_key_text and
+ * releases it with lu_string_release; on error out_key_text, if set, is also
+ * released by the library. The callback must not throw. error may be NULL.
+ */
+typedef lu_status (*lu_ftext_named_format_key_decoder)(
+    void* user_data, const uint8_t* data, size_t available_size, size_t* consumed,
+    lu_string* out_key_text, lu_error* error);
+
+/** Caller-supplied NamedFormat argument-key schema hook. */
+typedef struct lu_ftext_named_format_hook {
+    /** Size of this structure in bytes, set by the caller (0 or sizeof). */
+    uint32_t struct_size;
+    /** Opaque caller pointer passed unchanged to decode; lifetime caller-owned. */
+    void* user_data;
+    /** Required callback when this hook is supplied. */
+    lu_ftext_named_format_key_decoder decode;
+} lu_ftext_named_format_hook;
+
+/**
  * Caller-supplied FText layout gates for external-schema resolution.
  *
  * Gates not relevant to the selected history or argument type are ignored.
@@ -42,8 +67,12 @@ typedef struct lu_ftext_decode_gates {
     uint8_t options_always_sign;
     /** AsCurrency stores a leading CurrencyCode FString. */
     uint8_t currency_code_present;
+    /** FFormatArgumentData UInt width: absent = 32-bit, present = 64-bit. */
+    uint8_t argument_data_uint64_support;
     /** Reserved padding; must be zero. */
-    uint8_t reserved[2];
+    uint8_t reserved[7];
+    /** Optional NamedFormat key codec hook; NULL leaves U-001 unresolved. */
+    const lu_ftext_named_format_hook* named_format_hook;
 } lu_ftext_decode_gates;
 
 /**
@@ -53,10 +82,12 @@ typedef struct lu_ftext_decode_gates {
  * The package supplies stored versions, byte order, names and reference
  * tables. gates may be NULL (all auto); for pre-FTEXT_HISTORY packages the
  * caller must explicitly supply legacy_namespace_key because the namespace/
- * key gate ordinal is not enumerated. Decoding consumes exactly one FText
- * record and reports its encoded size in consumed without requiring the
- * input to end there. Nested FText values inherit the same gates. Unknown
- * histories, unresolved gates and unsupported NamedFormat arguments return
+ * key gate ordinal is not enumerated. gates->named_format_hook may be NULL;
+ * without it NamedFormat count>0 returns LU_ERROR_SCHEMA_UNRESOLVED (U-001),
+ * while provided it decodes argument keys and pairs. Decoding consumes exactly
+ * one FText record and reports its encoded size in consumed without requiring
+ * the input to end there. Nested FText values inherit the same gates and hook.
+ * Unknown histories, unresolved gates and unsupported arguments return
  * LU_ERROR_SCHEMA_UNRESOLVED. On success release the snapshot with
  * lu_property_value_release; outputs are unchanged on error.
  */
@@ -65,6 +96,17 @@ LU_API lu_status lu_package_decode_ftext_value(const lu_package* package, const 
                                                const lu_ftext_decode_gates* gates,
                                                lu_property_value** out_value, size_t* consumed,
                                                lu_error* error);
+
+/**
+ * Read one plain tagged TextProperty by ordinal from a caller-verified stream
+ * and decode it with the supplied gates/hook. Modern and legacy tag
+ * generations are accepted. The resulting snapshot is relative to the
+ * property value region and carries the property name. On error out_value is
+ * unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_get_ftext_property_value(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
+    const lu_ftext_decode_gates* gates, lu_property_value** out_value, lu_error* error);
 
 /** Decode one standalone FFormatArgumentValue into a snapshot. */
 LU_API lu_status lu_package_decode_ftext_argument_value(
@@ -75,10 +117,9 @@ LU_API lu_status lu_package_decode_ftext_argument_value(
 /**
  * Decode one standalone FFormatArgumentData into a snapshot.
  *
- * The gates argument_name_is_fstring, argument_data_has_variant_type and
- * argument_data_int64_support select the layout when stored versions cannot
- * prove it. The UInt value width is not specified by 12.3 section 1.5 and is
- * rejected as schema_unresolved. consumed reports bytes read.
+ * The gates argument_name_is_fstring, argument_data_has_variant_type,
+ * argument_data_int64_support and argument_data_uint64_support select the
+ * layout when stored versions cannot prove it. consumed reports bytes read.
  */
 LU_API lu_status lu_package_decode_ftext_argument_data(
     const lu_package* package, const uint8_t* data, size_t size,

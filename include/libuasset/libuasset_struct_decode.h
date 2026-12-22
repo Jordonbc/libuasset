@@ -65,8 +65,8 @@ LU_API lu_status lu_package_decode_immutable_struct_value(
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using a
- * decoded schema-list field tree from Agent 4's `lu_package_decode_schema_list`
- * / registry handshake.
+ * decoded schema-list field tree from `lu_package_decode_schema_list` /
+ * schema-registry output.
  *
  * struct_node_index must identify the schema list's ROOT node (typically 0).
  * Top-level PROPERTY fields are converted to ordered immutable field

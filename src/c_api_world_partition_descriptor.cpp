@@ -57,6 +57,21 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
                                libuasset::kFortniteReleaseBranchCustomObjectVersionKey)) {
                     result.fortnite_release = entry.version;
                     result.has_fortnite_release = 1U;
+                } else if (same_guid(entry.key, libuasset::kReleaseObjectVersionKey)) {
+                    result.release = entry.version;
+                    result.has_release = 1U;
+                } else if (same_guid(entry.key, libuasset::kEditorObjectVersionKey)) {
+                    result.editor = entry.version;
+                    result.has_editor = 1U;
+                } else if (same_guid(entry.key, libuasset::kBlueprintsObjectVersionKey)) {
+                    result.blueprints = entry.version;
+                    result.has_blueprints = 1U;
+                } else if (same_guid(entry.key, libuasset::kCoreObjectVersionKey)) {
+                    result.core = entry.version;
+                    result.has_core = 1U;
+                } else if (same_guid(entry.key, libuasset::kWorldSettingVersionKey)) {
+                    result.world_setting = entry.version;
+                    result.has_world_setting = 1U;
                 }
             }
             const std::uint8_t present =

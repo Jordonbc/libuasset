@@ -38,6 +38,36 @@ Status read_limited_count(BinaryReader& reader, std::int32_t& count, std::string
     return {};
 }
 
+Status read_bounded_collection_count(BinaryReader& reader, std::int32_t& count,
+                                     std::uint64_t min_element_bytes, std::size_t max_entries,
+                                     std::string_view section) {
+    const Status status = reader.read_i32(count);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    if (count < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Negative collection count in " + std::string(section),
+                                          std::string(section),
+                                          reader.position() - kInt32SizeBytes));
+    }
+    const std::uint64_t unsigned_count = static_cast<std::uint64_t>(count);
+    if (unsigned_count > static_cast<std::uint64_t>(max_entries)) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Collection count " + std::to_string(unsigned_count) + " exceeds limit " +
+                std::to_string(max_entries) + " in " + std::string(section),
+            std::string(section), reader.position() - kInt32SizeBytes));
+    }
+    if (min_element_bytes != 0U && unsigned_count > reader.remaining() / min_element_bytes) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Collection count exceeds remaining input in " + std::string(section),
+            std::string(section), reader.position()));
+    }
+    return {};
+}
+
 std::uint64_t combine_40(std::uint8_t high, std::uint32_t low) noexcept {
     return (static_cast<std::uint64_t>(high) << kBitsPerUint32) |
            static_cast<std::uint64_t>(low);

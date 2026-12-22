@@ -62,6 +62,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             lu_tagged_property_list* list = nullptr;
             const lu_status discovery = lu_package_read_export_properties(
                 const_cast<lu_package*>(package), export_index, &frame, &list, error);
+            result.tagged_property_count = lu_tagged_property_list_count(list);
             lu_tagged_property_list_release(list);
             std::size_t tail = 0U;
             if (discovery == LU_OK && frame.native_tail_offset <= payload.size()) {

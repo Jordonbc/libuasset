@@ -61,7 +61,7 @@ static int writer_write(void* user, const uint8_t* data, size_t size) {
 
 static void test_capabilities(void) {
     CHECK(lu_abi_version() == LU_ABI_VERSION);
-    CHECK(strcmp(lu_abi_version_string(), "2") == 0);
+    CHECK(strcmp(lu_abi_version_string(), "3") == 0);
     lu_capabilities caps;
     memset(&caps, 0x5A, sizeof(caps));
     CHECK(lu_library_get_capabilities(&caps, NULL) == LU_OK);
@@ -72,15 +72,28 @@ static void test_capabilities(void) {
     CHECK((caps.package_features & LU_CAP_PACKAGE_OPEN_STREAM) != 0U);
     CHECK((caps.package_features & LU_CAP_PACKAGE_CONFIGURABLE_LIMITS) != 0U);
     CHECK((caps.package_features & LU_CAP_PACKAGE_ORIGINAL_BYTES_VIEW) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_MAPPED_FILE_INPUT) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_UNKNOWN_RANGE_DESCRIPTORS) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_ERROR_SEVERITY) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_PROPERTY_LOOKUP) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_CLASS_SCHEMA_LAYOUTS) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_WORLD_PARTITION_NATIVE) != 0U);
     CHECK((caps.section_features & LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION) != 0U);
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_UNKNOWN_PRESERVATION) != 0U);
+    CHECK((caps.property_type_features & LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_SCHEMA_LIST) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_BLUEPRINT_GRAPH_VALIDATION) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_WORLD_PARTITION_OFPA) != 0U);
     CHECK(caps.max_property_value_bytes == (8U << 20) && caps.max_property_nodes == 65536U);
     lu_capabilities unchanged = caps;
     CHECK(lu_library_get_capabilities(NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     lu_error error = {0};
     CHECK(lu_library_get_capabilities(NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.severity == LU_SEVERITY_ERROR);
+    CHECK(error.struct_size == sizeof(error));
+    lu_error_clear(&error);
+    CHECK(error.severity == LU_SEVERITY_INFO);
     CHECK(memcmp(&caps, &unchanged, sizeof(caps)) == 0);
 }
 

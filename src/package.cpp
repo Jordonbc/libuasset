@@ -265,10 +265,10 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     return {};
 }
 
-ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> bytes,
-                                              const OpenOptions& options) {
+static ValueResult<Package> load_package_from_storage(ByteStorage storage,
+                                                      const OpenOptions& options) {
     OpenOptions effective = options;
-    if (bytes.size() < kMinimumPackageSize) {
+    if (storage.size() < kMinimumPackageSize) {
         return std::unexpected(add_source_context(
             make_error(ErrorCategory::malformed_structure,
                        "Package is shorter than the advisory 32-byte minimum", "summary", 0),
@@ -276,7 +276,7 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     }
     Package package;
     package.loaded_from_source = true;
-    package.original_bytes.assign(bytes.begin(), bytes.end());
+    package.original_bytes = std::move(storage);
     BinaryReader reader(package.original_bytes);
 
     ValueResult<PackageSummary> summary_result =
@@ -632,6 +632,17 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     return package;
 }
 
+ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> bytes,
+                                              const OpenOptions& options) {
+    ByteStorage storage;
+    storage.assign(bytes.begin(), bytes.end());
+    return load_package_from_storage(std::move(storage), options);
+}
+ValueResult<Package> load_package_from_mapped_memory(std::span<const std::uint8_t> bytes,
+                                                     std::shared_ptr<const void> owner,
+                                                     const OpenOptions& options) {
+    return load_package_from_storage(ByteStorage::from_mapped(bytes, std::move(owner)), options);
+}
 ValueResult<Package> create_empty_package() {
     Package package;
     package.programmatic = true;

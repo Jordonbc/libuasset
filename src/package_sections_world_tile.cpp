@@ -99,15 +99,10 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     }
     info.parent_tile_package_name = std::move(*parent_name);
     std::int32_t lod_count = 0;
-    status = read_limited_count(section_reader, lod_count, "world-tile-info", limits);
+    status = read_bounded_collection_count(section_reader, lod_count, kWorldTileLodEntrySize,
+                                           limits.max_container_elements, "world-tile-info");
     if (!status) {
         return status;
-    }
-    if (static_cast<std::uint64_t>(lod_count) >
-        section_reader.remaining() / kWorldTileLodEntrySize) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "World tile LOD list exceeds remaining input",
-                                          "world-tile-info", section_reader.position()));
     }
     info.lod_info.resize(static_cast<std::size_t>(lod_count));
     for (WorldTileLodInfo& lod : info.lod_info) {

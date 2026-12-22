@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_ASSET_TYPES_H
 
 #include "libuasset.h"
+#include "libuasset_tagged.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -419,6 +420,8 @@ typedef struct lu_asset_export_inspection {
     uint8_t reserved[2];
     /** Material inline shader-map block count. */
     uint32_t shader_map_block_count;
+    /** Number of top-level tagged properties in the export stream. */
+    uint32_t tagged_property_count;
     /** DataTable NumRows when has_data_table_section is nonzero. */
     int32_t data_table_row_count;
     /** USoundWave native Flags word when has_sound_wave_flags is nonzero. */
@@ -436,6 +439,53 @@ typedef struct lu_asset_export_inspection {
     /** Reserved padding; zero. */
     uint64_t reserved2;
 } lu_asset_export_inspection;
+
+/** Decoded UMaterialInstance native cached-data prefix. */
+typedef struct lu_material_instance_prefix_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when bSavedCachedData bool was read. */
+    uint8_t has_saved_cached_data;
+    /** Decoded bSavedCachedData. */
+    uint8_t saved_cached_data;
+    /** Nonzero when cached expression data follows opaque. */
+    uint8_t has_opaque_cached_data;
+    /** Reserved padding; zero. */
+    uint8_t reserved[5];
+    /** Offset where cached data/static permutation/BasePropertyOverrides begins opaque. */
+    uint64_t opaque_tail_offset;
+} lu_material_instance_prefix_info;
+
+/**
+ * Decodes UMaterialInstance bSavedCachedData when the stored gate applies.
+ *
+ * When has_saved_cached_data_gate is zero consumes zero bytes. When nonzero
+ * reads a 4-byte generic bool. If true, the following tagged
+ * FMaterialInstanceCachedData and eventual static-permutation shader resource /
+ * BasePropertyOverrides block are preserved opaque (BasePropertyOverrides bit
+ * order is unresolved); opaque_tail_offset marks their start. Parameters are
+ * ordinary tagged properties reachable through the property APIs.
+ */
+LU_API lu_status lu_material_instance_prefix_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    lu_material_instance_prefix_info* out, size_t* out_consumed, lu_error* error);
+
+/**
+ * Finds a named top-level reflected tagged property in an export.
+ *
+ * Matches the resolved property name (including any numeric suffix). On
+ * success out_present is 1, out_ordinal receives the tag ordinal accepted by
+ * lu_package_decode_export_property_value, and out_info receives tag metadata.
+ * Missing properties set out_present to 0 and leave other outputs unchanged.
+ * This works for documented tagged fields across asset families (for example
+ * AssetBundleData, WidgetTree/RootWidget/AllWidgets, BehaviorTree RootNode/
+ * BlackboardAsset, BlackboardData Parent/Keys, InputAction Triggers/Modifiers,
+ * InputMappingContext Mappings/DefaultKeyMappings).
+ */
+LU_API lu_status lu_package_find_asset_tagged_property(
+    const lu_package* package, uint32_t export_index, const char* property_name,
+    uint8_t* out_present, uint32_t* out_ordinal, lu_tagged_property_info* out_info,
+    lu_error* error);
 
 /** Opaque decoded UDataTable row framing. */
 typedef struct lu_data_table_rows lu_data_table_rows;

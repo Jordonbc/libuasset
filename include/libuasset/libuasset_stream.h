@@ -49,6 +49,32 @@ typedef struct lu_write_callbacks {
  */
 LU_API lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
                                           const lu_open_options* options, lu_error* error);
+/**
+ * Maps a package file read-only and parses it without copying the whole file.
+ *
+ * Uses POSIX mmap on Linux and CreateFileMapping/MapViewOfFile on Windows. The
+ * returned package owns the mapping until lu_package_release; original-byte
+ * pointers and borrowed export/thumbnail/trailer views remain valid for that
+ * lifetime. Path classification and split-segment sibling checks match
+ * lu_package_open_file; open options and error contract are identical.
+ *
+ * This removes the whole-file copy but header sections are still parsed
+ * eagerly during open (lazy/selective section parsing remains out of scope).
+ *
+ * @param path_utf8 Non-empty UTF-8 path to a regular package file.
+ * @param options Optional open options; NULL uses defaults.
+ * @param error Optional structured error output.
+ * @return New mapped package handle owned by the caller, or NULL on failure.
+ */
+LU_API lu_package* lu_package_open_file_mapped(const char* path_utf8,
+                                               const lu_open_options* options, lu_error* error);
+/**
+ * Returns nonzero when a live package's source bytes are memory-mapped.
+ *
+ * NULL and programmatic packages return 0. Loaded memory/stream packages
+ * return 0; packages opened via lu_package_open_file_mapped return 1.
+ */
+LU_API uint8_t lu_package_is_memory_mapped(const lu_package* package);
 
 /**
  * Serializes a package and delivers the complete byte image to a write callback.

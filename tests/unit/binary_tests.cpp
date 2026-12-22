@@ -789,7 +789,7 @@ int main() {
     test_engine_version_fields();
     test_tv09_scalar_direct_values();
     if (GFailures == 0) {
-        std::cout << "[PASS] unit.binary_primitives\n";
+        std::cout << "[PASS] unit.binary\n";
         return 0;
     }
     std::cerr << GFailures << " binary primitive check(s) failed\n";

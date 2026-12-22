@@ -31,6 +31,7 @@ lu_status lu_package_set_primary_offset_table(lu_package* package, uint8_t enabl
     if (error != nullptr) {
         lu_error_clear(error);
         error->code = LU_ERROR_INTERNAL;
+        error->severity = LU_SEVERITY_ERROR;
         copy_c_string(error->category, sizeof(error->category), "internal-error");
         copy_c_string(error->message, sizeof(error->message), "Offset table allocation failed");
     }

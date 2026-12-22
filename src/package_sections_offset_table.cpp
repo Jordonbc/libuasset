@@ -35,6 +35,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                          Diagnostics& diagnostics) {
     rows.clear();
     table_offsets.clear();
+    table_ranges.clear();
     present = false;
     offset = table_offset;
     if (table_offset == 0) {
@@ -180,6 +181,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             return read_status;
         }
         table_offsets.push_back(current);
+        table_ranges.push_back(OffsetTableRange{current, current + table_bytes});
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {
             const std::uint64_t wire_offset = current + table_reader.position();
             std::span<const std::uint8_t> row_fourcc;

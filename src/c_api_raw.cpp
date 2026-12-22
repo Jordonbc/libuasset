@@ -1,8 +1,6 @@
 #include "libuasset/libuasset_raw.h"
 
 #include <cstdint>
-#include <span>
-#include <vector>
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
@@ -17,7 +15,7 @@ lu_status lu_package_get_original_bytes(const lu_package* package, const uint8_t
                                                      "Package and output pointers are required",
                                                      "raw-package");
     }
-    const std::vector<std::uint8_t>& bytes = package->package.original_bytes;
+    const libuasset::ByteStorage& bytes = package->package.original_bytes;
     *out_data = bytes.empty() ? nullptr : bytes.data();
     *out_size = bytes.size();
     return LU_OK;

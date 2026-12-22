@@ -27,6 +27,43 @@ bool has_flag(std::uint32_t flags, std::uint32_t bit) noexcept {
 
 } // namespace
 
+lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* record,
+                                                    lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (record == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Record is required",
+                                    GSection);
+            }
+            if (has_flag(record->flags, libuasset::bulk_flags::kSerializeCompressedZLIB)) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_COMPRESSION,
+                                    "Compressed bulk payload form is unsupported", GSection);
+            }
+            if (has_flag(record->flags, libuasset::bulk_flags::kPayloadInSeparateFile)) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_SEGMENT,
+                                    "Separate-file/split bulk payload form is unsupported",
+                                    GSection);
+            }
+            if (has_flag(record->flags, libuasset::bulk_flags::kMemoryMappedPayload)) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                                    "Memory-mapped cooked bulk payload form is unsupported",
+                                    GSection);
+            }
+            if (has_flag(record->flags, libuasset::bulk_flags::kDuplicateNonOptionalPayload)) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Duplicate payload extension is not decoded", GSection);
+            }
+            if (has_flag(record->flags, libuasset::bulk_flags::kWorkspaceDomainPayload)) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Workspace-domain sidecar payload form is unsupported",
+                                    GSection);
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk placement support validation failure");
+}
+
 lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
                                   uint64_t stream_position_after_record,
                                   lu_editor_bulk_placement_info* out, size_t* out_consumed,

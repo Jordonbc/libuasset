@@ -680,7 +680,7 @@ int main(int argc, char** argv) {
     test_error_handling();
 
     if (GFailures == 0) {
-        std::cout << "[PASS] cpp.abi_consumer\n";
+        std::cout << "[PASS] integration.cpp.abi_consumer\n";
         return 0;
     }
     std::cerr << GFailures << " C++ ABI consumer check(s) failed\n";

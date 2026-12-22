@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 /** ABI layout/version identifier returned by lu_abi_version(). */
-#define LU_ABI_VERSION 2U
+#define LU_ABI_VERSION 3U
 
 /* Package lifecycle and I/O feature bits (lu_capabilities.package_features). */
 #define LU_CAP_PACKAGE_OPEN_MEMORY (1ULL << 0)
@@ -40,6 +40,19 @@ extern "C" {
 #define LU_CAP_PACKAGE_OBJECT_GRAPH (1ULL << 26)
 #define LU_CAP_PACKAGE_SCHEMA_REGISTRY (1ULL << 27)
 #define LU_CAP_PACKAGE_SCHEMA_PROPERTY_MATCH (1ULL << 28)
+#define LU_CAP_PACKAGE_MAPPED_FILE_INPUT (1ULL << 29)
+#define LU_CAP_PACKAGE_UNKNOWN_RANGE_DESCRIPTORS (1ULL << 30)
+#define LU_CAP_PACKAGE_ERROR_SEVERITY (1ULL << 31)
+#define LU_CAP_PACKAGE_PROPERTY_LOOKUP (1ULL << 32)
+#define LU_CAP_PACKAGE_ENUM_OBJECT_REFLECTION (1ULL << 33)
+#define LU_CAP_PACKAGE_CLASS_SCHEMA_LAYOUTS (1ULL << 34)
+#define LU_CAP_PACKAGE_PROPERTY_DELTA_DEFAULTS (1ULL << 35)
+#define LU_CAP_PACKAGE_NATIVE_OBJECT_REGISTRY (1ULL << 36)
+#define LU_CAP_PACKAGE_LAZY_GUID_REMAP_CLASSIFY (1ULL << 37)
+#define LU_CAP_PACKAGE_WORLD_PARTITION_NATIVE (1ULL << 38)
+#define LU_CAP_PACKAGE_OFPA_VALIDATION (1ULL << 39)
+#define LU_CAP_PACKAGE_ASSET_TAGGED_LOOKUP (1ULL << 40)
+#define LU_CAP_PACKAGE_BULK_PLACEMENT_VALIDATION (1ULL << 41)
 
 /* Parsed package section feature bits (lu_capabilities.section_features). */
 #define LU_CAP_SECTION_NAMES (1ULL << 0)
@@ -95,6 +108,10 @@ extern "C" {
 #define LU_CAP_PROPERTY_ENUM_TYPE_TREE_VALIDATION (1ULL << 25)
 #define LU_CAP_PROPERTY_STRUCT_IDENTITY (1ULL << 26)
 #define LU_CAP_PROPERTY_SNAPSHOT_DIAGNOSTICS (1ULL << 27)
+#define LU_CAP_PROPERTY_LIST_DIAGNOSTICS (1ULL << 28)
+#define LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS (1ULL << 29)
+#define LU_CAP_PROPERTY_DELEGATE_PAYLOAD_HOOKS (1ULL << 30)
+#define LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS (1ULL << 31)
 
 /* Native structure / object feature bits. */
 #define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
@@ -122,6 +139,14 @@ extern "C" {
 #define LU_CAP_STRUCT_SCHEMA_REGISTRY (1ULL << 22)
 #define LU_CAP_STRUCT_COMPRESSED_BLOCK_TABLE (1ULL << 23)
 #define LU_CAP_STRUCT_IMMUTABLE_SCHEMA_DECODE (1ULL << 24)
+#define LU_CAP_STRUCT_BLUEPRINT_OBJECTS (1ULL << 25)
+#define LU_CAP_STRUCT_BLUEPRINT_GRAPH_VALIDATION (1ULL << 26)
+#define LU_CAP_STRUCT_BLUEPRINT_VARIANTS (1ULL << 27)
+#define LU_CAP_STRUCT_KISMET_FRAMING (1ULL << 28)
+#define LU_CAP_STRUCT_WORLD_PARTITION_NATIVE (1ULL << 29)
+#define LU_CAP_STRUCT_WORLD_PARTITION_OFPA (1ULL << 30)
+#define LU_CAP_STRUCT_ASSET_PREFIX_FIELDS (1ULL << 31)
+#define LU_CAP_STRUCT_CLASS_SCHEMA_LAYOUTS (1ULL << 32)
 
 /**
  * Runtime capability and configured format-limit discovery.
@@ -178,7 +203,7 @@ typedef struct lu_capabilities {
 /** Returns the numeric public ABI version. */
 LU_API uint32_t lu_abi_version(void);
 
-/** Returns a static string naming the public ABI version ("2"). */
+/** Returns a static string naming the public ABI version ("3"). */
 LU_API const char* lu_abi_version_string(void);
 
 /**

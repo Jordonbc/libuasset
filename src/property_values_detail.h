@@ -27,8 +27,8 @@ struct DecodeState {
     const Package& package;
     /** Stored version view from package. */
     VersionView versions;
-    /** Bounded parsing limits. */
-    const ParseLimits& limits;
+    /** Bounded parsing limits copied for the lifetime of this decode state. */
+    ParseLimits limits;
     /** True when package words are byte-swapped. */
     bool byte_swapped;
     /** Accumulated snapshot output. */
@@ -136,6 +136,56 @@ ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
 
 /** Renders a type descriptor as its parenthesized type expression. */
 std::string render_property_type(const PropertyTypeSpec& type);
+
+/** Normalizes a structural error into a property-value diagnostic. */
+Error value_error(Error error);
+
+/** Builds a schema-unresolved property-value error. */
+Error unresolved_error(const char* message, std::uint64_t offset);
+
+/** Reads and validates one bare FName reference from the reader. */
+ValueResult<NameRef> read_name_ref_checked(DecodeState& state, BinaryReader& reader);
+
+/** Resolves and stores the spelling of a validated FName reference. */
+Status assign_name_text(DecodeState& state, ValueTextSpan& slot, const NameRef& reference);
+
+/** Reads a validated package index and stores its canonical path text. */
+Status decode_package_reference(DecodeState& state, std::int32_t index, std::uint64_t offset,
+                                DecodedValueNode& node, std::string& path_out);
+
+/** Decodes a NameProperty value (eight-byte FName reference). */
+ValueResult<std::uint32_t> decode_name_value(DecodeState& state, BinaryReader& reader,
+                                             std::uint64_t base_offset, std::uint32_t parent,
+                                             std::uint32_t role);
+
+/** Decodes one standard FString value. */
+ValueResult<std::uint32_t> decode_fstring_value(DecodeState& state, BinaryReader& reader,
+                                                std::uint64_t base_offset, std::uint32_t parent,
+                                                std::uint32_t role);
+
+/** Decodes a compact UTF-8 or ANSI string value. */
+ValueResult<std::uint32_t> decode_compact_string_value(DecodeState& state, BinaryReader& reader,
+                                                       std::uint64_t base_offset,
+                                                       std::uint32_t node_kind,
+                                                       std::uint32_t parent, std::uint32_t role);
+
+/** Decodes a SoftObjectProperty / SoftClassProperty path storage value. */
+ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryReader& reader,
+                                                  std::uint64_t base_offset,
+                                                  std::uint32_t node_kind,
+                                                  std::uint32_t parent, std::uint32_t role);
+
+/** Decodes DelegateProperty or multicast delegate values. */
+ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReader& reader,
+                                                 std::uint64_t base_offset,
+                                                 const PropertyTypeSpec& type,
+                                                 std::uint32_t parent, std::uint32_t role,
+                                                 std::size_t depth);
+
+/** Decodes FieldPathProperty value bytes. */
+ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryReader& reader,
+                                                   std::uint64_t base_offset,
+                                                   std::uint32_t parent, std::uint32_t role);
 
 /** Decodes one plain or enum-backed ByteProperty value; defined in enum unit. */
 ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,

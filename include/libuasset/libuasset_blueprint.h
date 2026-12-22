@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_BLUEPRINT_H
 
 #include "libuasset.h"
+#include "libuasset_ftext.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -391,10 +392,14 @@ LU_API void lu_blueprint_pin_list_release(lu_blueprint_pin_list* list);
  *
  * body and body_size identify the complete pin body bytes that produced the
  * span (standalone lu_blueprint_decode_pin input, or one pin body inside a pin
- * list). format supplies byte order and validation rules. None histories with
- * a culture-invariant string and Base histories yield their source text;
- * formatting/table histories return LU_ERROR_UNSUPPORTED_OPERATION because
- * their display text depends on data outside the stored record. out receives
+ * list). format supplies byte order and validation rules; gates may be NULL
+ * (all auto) or supply FText layout gates. The record is decoded
+ * through lu_package_decode_ftext_value. None culture-invariant strings, Base
+ * SourceString, Transform of an ASCII materialized source, and format
+ * histories with zero arguments materialize their source/template text.
+ * Histories that require runtime formatting, culture, string-table or
+ * generator data return LU_ERROR_UNSUPPORTED_OPERATION; unknown histories or
+ * unresolved gates propagate the public FText decoder rejection. out receives
  * an owned lu_string released with lu_string_release. On failure out is
  * unchanged. error may be NULL.
  */
@@ -402,6 +407,7 @@ LU_API lu_status lu_blueprint_pin_text_materialize(const lu_package* package, co
                                                    size_t body_size,
                                                    const lu_blueprint_format* format,
                                                    const lu_blueprint_text_span* span,
+                                                   const lu_ftext_decode_gates* gates,
                                                    lu_string* out, lu_error* error);
 
 /**

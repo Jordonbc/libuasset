@@ -3,10 +3,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "binary_types.h"
@@ -18,6 +20,127 @@
 #include "versioning.h"
 
 namespace libuasset {
+
+/**
+ * Tagged byte storage used for a package's original source buffer.
+ *
+ * Owned storage is a shared immutable vector (copying a Package shares it).
+ * Mapped storage is a read-only view into an externally owned mapping held by
+ * a shared lifetime token, so memory-mapped opens avoid copying the file.
+ */
+class ByteStorage {
+public:
+    /** Constructs empty owned storage. */
+    ByteStorage() = default;
+
+    /**
+     * Wraps an owning vector.
+     *
+     * @param bytes Bytes to own.
+     */
+    explicit ByteStorage(std::vector<std::uint8_t> bytes)
+        : owned_(std::make_shared<const std::vector<std::uint8_t>>(std::move(bytes))) {}
+
+    /**
+     * Wraps a borrowed read-only view with a lifetime owner token.
+     *
+     * @param view Borrowed bytes; must remain valid while owner is alive.
+     * @param owner Shared token keeping the mapped region alive.
+     * @return Mapped byte storage.
+     */
+    static ByteStorage from_mapped(std::span<const std::uint8_t> view,
+                                   std::shared_ptr<const void> owner) {
+        ByteStorage storage;
+        storage.mapped_owner_ = std::move(owner);
+        storage.mapped_data_ = view.data();
+        storage.mapped_size_ = view.size();
+        return storage;
+    }
+
+    /** True when storage is backed by a mapped region. */
+    bool is_mapped() const noexcept { return mapped_owner_ != nullptr; }
+
+    /** Returns the number of stored bytes. */
+    std::size_t size() const noexcept {
+        return owned_ != nullptr ? owned_->size() : mapped_size_;
+    }
+
+    /** Returns true when no bytes are stored. */
+    bool empty() const noexcept { return size() == 0U; }
+
+    /** Returns a pointer to stored bytes, or nullptr when empty. */
+    const std::uint8_t* data() const noexcept {
+        if (owned_ != nullptr) {
+            return owned_->data();
+        }
+        return mapped_data_;
+    }
+
+    /** Returns the byte at index; index must be in range. */
+    std::uint8_t operator[](std::size_t index) const noexcept { return data()[index]; }
+
+    /** Returns the first byte pointer. */
+    const std::uint8_t* begin() const noexcept { return data(); }
+
+    /** Returns the one-past-last byte pointer. */
+    const std::uint8_t* end() const noexcept { return data() + size(); }
+
+    /**
+     * Replaces contents with an owned copy of [first, last).
+     *
+     * @param first Input iterator.
+     * @param last End iterator.
+     */
+    template <typename InputIterator> void assign(InputIterator first, InputIterator last) {
+        mapped_owner_.reset();
+        mapped_data_ = nullptr;
+        mapped_size_ = 0U;
+        auto bytes = std::make_shared<std::vector<std::uint8_t>>(first, last);
+        owned_ = std::move(bytes);
+    }
+
+    /** Clears contents. */
+    void clear() noexcept {
+        owned_.reset();
+        mapped_owner_.reset();
+        mapped_data_ = nullptr;
+        mapped_size_ = 0U;
+    }
+
+    /** Implicit borrowing view suitable for existing span-based readers. */
+    operator std::span<const std::uint8_t>() const noexcept {
+        const std::uint8_t* bytes = data();
+        const std::size_t count = size();
+        return count == 0U ? std::span<const std::uint8_t>()
+                           : std::span<const std::uint8_t>(bytes, count);
+    }
+
+    /** Returns an owned copy of the stored bytes. */
+    std::vector<std::uint8_t> copy() const {
+        const std::size_t count = size();
+        if (count == 0U) {
+            return {};
+        }
+        const std::uint8_t* bytes = data();
+        return std::vector<std::uint8_t>(bytes, bytes + count);
+    }
+
+    /** Implicit copy conversion for existing vector-typed consumers. */
+    operator std::vector<std::uint8_t>() const { return copy(); }
+
+    friend bool operator==(const std::vector<std::uint8_t>& left, const ByteStorage& right) {
+        return left == right.copy();
+    }
+    friend bool operator==(const ByteStorage& left, const std::vector<std::uint8_t>& right) {
+        return left.copy() == right;
+    }
+
+private:
+    std::shared_ptr<const std::vector<std::uint8_t>> owned_;
+    std::shared_ptr<const void> mapped_owner_;
+    const std::uint8_t* mapped_data_ = nullptr;
+    std::size_t mapped_size_ = 0U;
+};
 
 /**
  * Half-open byte range of a package section within the original buffer.
@@ -63,8 +186,8 @@ struct Package {
     bool modified = false;
     /** True when the package uses byte-swapped encoding. */
     bool byte_swapped = false;
-    /** Full original package bytes when loaded_from_source is true. */
-    std::vector<std::uint8_t> original_bytes;
+    /** Full original package bytes or mapped read-only view when loaded_from_source. */
+    ByteStorage original_bytes;
 
     /** Parsed package summary header. */
     PackageSummary summary;
@@ -242,6 +365,30 @@ struct Package {
 ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> bytes,
                                               const OpenOptions& options);
 /**
+ * Loads a package from a borrowed read-only buffer kept alive by owner.
+ *
+ * Used by memory-mapped file input; the Package retains owner instead of
+ * copying the bytes. The buffer must stay valid and immutable for owner's
+ * lifetime.
+ *
+ * @param bytes Borrowed package bytes.
+ * @param owner Shared lifetime token for the buffer/mapping.
+ * @param options Load options.
+ * @return Parsed Package, or Error with source context.
+ */
+ValueResult<Package> load_package_from_mapped_memory(std::span<const std::uint8_t> bytes,
+                                                     std::shared_ptr<const void> owner,
+                                                     const OpenOptions& options);
+/**
+ * Maps a package file read-only and parses it without copying the file.
+ *
+ * @param path File path to map.
+ * @param options Load options; source_name defaults to the path string.
+ * @return Parsed Package owning the mapping, or Error with source context.
+ */
+ValueResult<Package> load_package_from_file_mapped(const std::filesystem::path& path,
+                                                   const OpenOptions& options);
+/**
  * Reads and parses a package file after rejecting unsupported path types and
  * cooked split companion segments.
  *
@@ -275,6 +422,42 @@ Status classify_package_path(const std::filesystem::path& path);
  * @return Empty Status when no companion segments exist, or unsupported_segment.
  */
 Status check_split_segments(const std::filesystem::path& path);
+
+/**
+ * Region classification of an unknown/intervening byte range.
+ */
+enum class UnknownRangeRegion : std::uint8_t {
+    /** Gap within the package header region. */
+    header_gap = 0,
+    /** Gap between header/export/other data and the package end tag. */
+    data_gap = 1,
+    /** Gap at/after the package end tag (including around a trailer). */
+    trailer_gap = 2,
+};
+
+/**
+ * One uninterpreted byte range in the original package source buffer.
+ *
+ * Ranges are sorted, non-overlapping complements of parsed sections, export
+ * payloads, offset table blocks, trailer and end tag. Their bytes are always
+ * preserved in original_bytes.
+ */
+struct UnknownByteRange {
+    /** Start offset in the original buffer. */
+    std::uint64_t offset = 0;
+    /** Byte length (nonzero). */
+    std::uint64_t size = 0;
+    /** Logical region classification. */
+    UnknownRangeRegion region = UnknownRangeRegion::data_gap;
+};
+
+/**
+ * Computes uninterpreted/unknown byte ranges of a loaded package buffer.
+ *
+ * @param package Parsed package; returns empty for non-source/programmatic packages.
+ * @return Sorted non-overlapping unknown byte ranges.
+ */
+std::vector<UnknownByteRange> collect_unknown_ranges(const Package& package);
 
 /**
  * Resolves an FName reference to UTF-8, appending "_<number>" when nonzero.

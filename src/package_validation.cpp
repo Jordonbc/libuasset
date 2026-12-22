@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "package_script_span.h"
+#include "package_util.h"
 #include "properties.h"
 #include "property_values.h"
 #include "section_util.h"
@@ -33,6 +34,44 @@ constexpr std::uint8_t kColorVisited = 2U;
 
 /** Sentinel FirstExportDependency value meaning no dependency entries. */
 constexpr std::int32_t kNoExportDependency = -1;
+
+/** Folds ASCII letters for case-insensitive object-name duplicate keys. */
+std::string fold_object_name(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (char value : text) {
+        result.push_back((value >= 'A' && value <= 'Z') ? static_cast<char>(value + ('a' - 'A'))
+                                                        : value);
+    }
+    return result;
+}
+
+/** Resolves the class object's short name for one export's ClassIndex. */
+ValueResult<std::string> resolve_class_object_name(const Package& package,
+                                                   std::int32_t class_index) {
+    if (class_index == 0) {
+        return std::string("Class");
+    }
+    if (class_index > 0) {
+        const std::int64_t index = static_cast<std::int64_t>(class_index) - 1;
+        if (index < 0 || static_cast<std::size_t>(index) >= package.exports.entries().size()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "ClassIndex is outside export table bounds",
+                                              "export-table"));
+        }
+        return resolve_name_ref(package,
+                                package.exports.entries()[static_cast<std::size_t>(index)]
+                                    .object_name);
+    }
+    const std::int64_t index = -static_cast<std::int64_t>(class_index) - 1;
+    if (index < 0 || static_cast<std::size_t>(index) >= package.imports.entries().size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "ClassIndex is outside import table bounds",
+                                          "export-table"));
+    }
+    return resolve_name_ref(
+        package, package.imports.entries()[static_cast<std::size_t>(index)].object_name);
+}
 
 Status validate_outer_chains(const Package& package) {
     const std::size_t export_count = package.exports.entries().size();
@@ -126,17 +165,47 @@ Status validate_object_graph(Package& package) {
         if (!status) {
             return status;
         }
-        if (entry.class_index == 0) {
-            package.diagnostics.info(
-                "Export has ClassIndex 0; valid only when the object is itself a UClass object",
-                "export-table");
-        }
         std::string name;
         ValueResult<std::string> resolved = resolve_name_ref(package, entry.object_name);
         if (resolved) {
             name = *resolved;
         }
-        const std::pair<std::int32_t, std::string> key(entry.outer_index, name);
+        if (entry.class_index == 0) {
+            // Specifications/07-Export-Table.md section 5: ClassIndex 0 is
+            // valid only for the class object class itself (UClass / "Class").
+            if (!object_paths_equal(name, "Class")) {
+                package.diagnostics.warning(
+                    ErrorCategory::malformed_structure,
+                    "Export '" + name +
+                        "' has ClassIndex 0 but does not resolve to the UClass object class "
+                        "('Class'); valid only for the class object class itself",
+                    "export-table");
+            } else {
+                package.diagnostics.info(
+                    "Export has ClassIndex 0 for the UClass object class itself", "export-table");
+            }
+        }
+        if (entry.super_index != 0) {
+            if (entry.super_index == static_cast<std::int32_t>(index + 1U)) {
+                package.diagnostics.warning(ErrorCategory::malformed_structure,
+                                            "Export '" + name +
+                                                "' SuperIndex references itself",
+                                            "export-table");
+            }
+            ValueResult<std::string> class_name =
+                resolve_class_object_name(package, entry.class_index);
+            if (class_name &&
+                (object_paths_equal(*class_name, "Object") ||
+                 object_paths_equal(*class_name, "Package"))) {
+                package.diagnostics.warning(
+                    ErrorCategory::malformed_structure,
+                    "Export '" + name + "' has SuperIndex " +
+                        std::to_string(entry.super_index) + " but its resolved class '" +
+                        *class_name + "' is not a struct/class export",
+                    "export-table");
+            }
+        }
+        const std::pair<std::int32_t, std::string> key(entry.outer_index, fold_object_name(name));
         if (seen_names.find(key) != seen_names.end()) {
             package.diagnostics.warning(ErrorCategory::malformed_structure,
                                         "Duplicate export object name '" + name +

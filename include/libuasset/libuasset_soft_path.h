@@ -23,7 +23,9 @@ enum {
     /** Modern path used the pre-Utf8SubPaths compatibility subpath branch. */
     LU_SOFT_PATH_FLAG_HISTORICAL_SUBPATH = 1U << 0,
     /** The historical encoded subpath wire is preserved (not exposed). */
-    LU_SOFT_PATH_FLAG_RAW_SUBPATH_WIRE = 1U << 1
+    LU_SOFT_PATH_FLAG_RAW_SUBPATH_WIRE = 1U << 1,
+    /** Trailing NULs were allowed/trimmed by the pre-193 compatibility rule. */
+    LU_SOFT_PATH_FLAG_TRAILING_NUL_COMPAT = 1U << 2
 };
 
 /**
@@ -54,6 +56,8 @@ typedef struct lu_soft_path_decoded {
     lu_name_ref legacy_asset_path;
     /** Logical UTF-8 subpath (modern and legacy FName forms). */
     lu_string sub_path;
+    /** Legacy raw modern subpath wire bytes, including length prefix/terminator. */
+    lu_string raw_sub_path_wire;
     /** Legacy single-FString full path. */
     lu_string full_path;
     /** Rendered display path (package.asset:subpath or legacy string). */

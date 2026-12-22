@@ -9,13 +9,57 @@ extern "C" {
 #endif
 
 /**
+ * Caller-defined decoded delegate payload semantic result.
+ *
+ * schema_kind and scalar are caller-defined semantic descriptors; text is an
+ * optional owned text value. Only meaningful when the delegate record has a
+ * payload and a payload hook was supplied.
+ */
+typedef struct lu_delegate_payload_value {
+    /** Size of this structure in bytes, set by the library before the callback. */
+    uint32_t struct_size;
+    /** Caller-defined nonzero schema identifier for the payload. */
+    uint32_t schema_kind;
+    /** Caller-defined scalar semantic value for the payload. */
+    uint64_t scalar;
+    /** Optional owned NUL-terminated text; library adopts malloc-compatible data. */
+    lu_string text;
+} lu_delegate_payload_value;
+
+/**
+ * Callback decoding schema-dependent dynamic delegate payload bytes.
+ *
+ * The callback receives the remaining bytes at the payload position and must
+ * set consumed to the exact positive or zero number of bytes consumed (at
+ * most available_size) and fill out_value. text.data, when set, must be
+ * malloc-compatible because the library releases it with lu_string_release;
+ * on error it is also released by the library. The callback must not throw.
+ * error may be NULL.
+ */
+typedef lu_status (*lu_delegate_payload_decoder)(
+    void* user_data, const uint8_t* data, size_t available_size,
+    lu_delegate_payload_value* out_value, size_t* consumed, lu_error* error);
+
+/** Caller-supplied dynamic delegate payload schema hook. */
+typedef struct lu_delegate_payload_hook {
+    /** Size of this structure in bytes, set by the caller (0 or sizeof). */
+    uint32_t struct_size;
+    /** Opaque caller pointer passed unchanged to decode; lifetime caller-owned. */
+    void* user_data;
+    /** Required callback when this hook is supplied. */
+    lu_delegate_payload_decoder decode;
+} lu_delegate_payload_hook;
+
+/**
  * Decoded FScriptDelegate record.
  *
  * The bound object is a four-byte package index (0 is unbound) and the
- * function is an eight-byte FName reference (None is no function). Dynamic
- * delegate payload bytes require the delegate signature schema and are not
- * guessed: a record with payload returns LU_ERROR_SCHEMA_UNRESOLVED and out
- * remains unchanged.
+ * function is an eight-byte FName reference (None is no function). A record
+ * with dynamic payload bytes requires a supplied payload hook; without one it
+ * returns LU_ERROR_SCHEMA_UNRESOLVED and out remains unchanged. With a hook
+ * payload_text owns malloc-compatible memory and must be released with
+ * lu_script_delegate_value_release (or it is released by list destruction for
+ * list entries).
  */
 typedef struct lu_script_delegate_value {
     /** Size of this structure in bytes, set by the library. */
@@ -32,11 +76,26 @@ typedef struct lu_script_delegate_value {
     uint8_t is_unbound;
     /** Nonzero when the v262 bHasPayload bool was present on the wire. */
     uint8_t has_payload_marker;
-    /** Stored v262 bHasPayload value (always 0 on success). */
+    /** Stored v262 bHasPayload value. */
     uint8_t payload_marker;
     /** Nonzero when the compact v263 function name had a payload suffix. */
     uint8_t compact_payload_suffix;
+    /** Nonzero when a payload was present and decoded through a hook. */
+    uint8_t has_payload;
+    /** Nonzero when the record carried a payload whose bytes consumed 0. */
+    uint8_t reserved0;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Caller semantic schema kind from the payload hook. */
+    uint32_t payload_schema_kind;
+    /** Caller semantic scalar from the payload hook. */
+    uint64_t payload_scalar;
+    /** Owned optional decoded payload text; release with value release. */
+    lu_string payload_text;
 } lu_script_delegate_value;
+
+/** Release owned payload text inside one standalone delegate value and zero it. */
+LU_API void lu_script_delegate_value_release(lu_script_delegate_value* value);
 
 /** Opaque ordered multicast delegate invocation list. */
 typedef struct lu_delegate_list_value lu_delegate_list_value;
@@ -48,50 +107,58 @@ typedef struct lu_delegate_list_value lu_delegate_list_value;
  * before 262 no payload marker, exactly 262 a four-byte bHasPayload bool,
  * and 263+ a literal "[bHasPayload]" suffix in the function FName string.
  * Byte-swapping follows the package. The input must be consumed exactly.
- * A record carrying schema-dependent payload bytes fails with
- * LU_ERROR_SCHEMA_UNRESOLVED. Out is unchanged on error. error may be NULL.
+ * payload_hook may be NULL: a record carrying schema-dependent payload bytes
+ * then fails with LU_ERROR_SCHEMA_UNRESOLVED. On success consumed receives the
+ * exact encoded record size; out is unchanged on error. Callers must release
+ * out with lu_script_delegate_value_release. error may be NULL.
  */
 LU_API lu_status lu_package_decode_script_delegate(lu_package* package, const uint8_t* data,
                                                    size_t size,
+                                                   const lu_delegate_payload_hook* payload_hook,
                                                    lu_script_delegate_value* out,
-                                                   lu_error* error);
+                                                   size_t* consumed, lu_error* error);
 
 /** Read one plain DelegateProperty record by ordinal in a caller-verified
  * tagged stream. Modern and legacy tag generations are accepted. */
 LU_API lu_status lu_package_get_delegate_property(lu_package* package,
                                                   const lu_tagged_stream_range* range,
                                                   uint32_t ordinal,
-                                                  lu_script_delegate_value* out,
-                                                  lu_error* error);
+                                                  const lu_delegate_payload_hook* payload_hook,
+                                                  lu_script_delegate_value* out, lu_error* error);
 
 /**
  * Decode one bounded inline or sparse multicast delegate value.
  *
  * The wire form is identical for both: a non-negative int32 invocation
  * count followed by that many ordered FScriptDelegate records. Negative
- * counts, trailing bytes and schema-dependent payload records are rejected.
- * A zero count is an empty list. On success release the returned list with
- * lu_delegate_list_release; out_list is unchanged on error. error may be NULL.
+ * counts, trailing bytes and schema-dependent payload records without a hook
+ * are rejected. A zero count is an empty list. On success release the returned
+ * list with lu_delegate_list_release; out_list is unchanged on error.
  */
-LU_API lu_status lu_package_decode_multicast_delegate(lu_package* package, const uint8_t* data,
-                                                      size_t size,
-                                                      lu_delegate_list_value** out_list,
-                                                      lu_error* error);
+LU_API lu_status lu_package_decode_multicast_delegate(
+    lu_package* package, const uint8_t* data, size_t size,
+    const lu_delegate_payload_hook* payload_hook, lu_delegate_list_value** out_list,
+    lu_error* error);
 
 /** Read one plain MulticastInline/InlineSparse delegate property value by
  * ordinal in a caller-verified tagged stream. */
 LU_API lu_status lu_package_get_multicast_delegate_property(
     lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    lu_delegate_list_value** out_list, lu_error* error);
+    const lu_delegate_payload_hook* payload_hook, lu_delegate_list_value** out_list,
+    lu_error* error);
 
 /** Number of ordered invocation records in a decoded multicast value. */
 LU_API uint32_t lu_delegate_list_count(const lu_delegate_list_value* list);
 
-/** Copy one stored invocation record. out is unchanged on error. */
+/**
+ * Borrow one stored invocation record. The pointer and its payload_text remain
+ * valid until the list is released; do not call value release on it.
+ * out is unchanged on error.
+ */
 LU_API lu_status lu_delegate_list_get(const lu_delegate_list_value* list, uint32_t index,
-                                      lu_script_delegate_value* out, lu_error* error);
+                                      const lu_script_delegate_value** out, lu_error* error);
 
-/** Release a decoded multicast list. NULL is accepted. */
+/** Release a decoded multicast list and all entry payload texts. NULL accepted. */
 LU_API void lu_delegate_list_release(lu_delegate_list_value* list);
 
 #ifdef __cplusplus

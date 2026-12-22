@@ -4,6 +4,7 @@
 #include <string_view>
 
 #include "binary_io.h"
+#include "libuasset/libuasset_ftext.h"
 #include "property_values_detail.h"
 
 namespace libuasset::ftext_detail {
@@ -28,6 +29,8 @@ struct DecodeGates {
     std::uint8_t argument_data_int64_support = kGateAuto;
     std::uint8_t options_always_sign = kGateAuto;
     std::uint8_t currency_code_present = kGateAuto;
+    std::uint8_t argument_data_uint64_support = kGateAuto;
+    const lu_ftext_named_format_hook* named_format_hook = nullptr;
 };
 
 /** Builds a leaf property type descriptor by type name. */
@@ -74,6 +77,11 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
 /** Decodes the common AsNumber/AsPercent/AsCurrency fields. */
 Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                             std::uint32_t root, std::size_t depth, const DecodeGates& gates);
+
+/** Decodes NamedFormat pair count/arguments after FormatText. */
+Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
+                                     std::uint64_t base_offset, std::uint32_t root,
+                                     std::size_t depth, const DecodeGates& gates);
 
 /** Decodes one pre-FTEXT_HISTORY legacy top-level FText value. */
 ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryReader& reader,

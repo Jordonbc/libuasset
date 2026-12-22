@@ -19,6 +19,7 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_open_options;
 using libuasset::c_api_detail::parse_write_options;
+using libuasset::c_api_detail::path_from_utf8;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -100,6 +101,48 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
                           "Unexpected stream open failure", GSection);
         return nullptr;
     }
+}
+
+lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_options* options,
+                                        lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    libuasset::ValueResult<std::filesystem::path> path = path_from_utf8(path_utf8);
+    if (!path) {
+        set_error(error, path.error());
+        return nullptr;
+    }
+    libuasset::OpenOptions open_options;
+    if (!parse_open_options(options, open_options)) {
+        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                          "lu_open_options.struct_size is too small", GSection);
+        return nullptr;
+    }
+    open_options.source_name = path_utf8;
+    try {
+        libuasset::ValueResult<libuasset::Package> loaded =
+            libuasset::load_package_from_file_mapped(*path, open_options);
+        if (!loaded) {
+            set_error(error, loaded.error());
+            return nullptr;
+        }
+        std::unique_ptr<lu_package> handle = std::make_unique<lu_package>();
+        handle->package = std::move(*loaded);
+        return handle.release();
+    } catch (const std::bad_alloc&) {
+        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+                          "Failed to allocate mapped package handle", GSection);
+        return nullptr;
+    } catch (...) {
+        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+                          "Unexpected mapped package open failure", GSection);
+        return nullptr;
+    }
+}
+
+uint8_t lu_package_is_memory_mapped(const lu_package* package) {
+    return package != nullptr && package->package.original_bytes.is_mapped() ? 1U : 0U;
 }
 
 lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks* callbacks,

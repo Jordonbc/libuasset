@@ -38,7 +38,11 @@ typedef enum lu_blueprint_object_kind {
     /** UEdGraph export. */
     LU_BLUEPRINT_OBJECT_ED_GRAPH = 11,
     /** UEdGraphNode export. */
-    LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE = 12
+    LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE = 12,
+    /** UAnimBlueprintGeneratedClass export (BGC-derived generation layout). */
+    LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS = 13,
+    /** UWidgetBlueprintGeneratedClass export (BGC-derived generation layout). */
+    LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS = 14
 } lu_blueprint_object_kind;
 
 /**
@@ -152,8 +156,35 @@ typedef enum lu_blueprint_tag_decode_state {
     /** Value was bounded but unsupported by the generic decoder; bytes preserved. */
     LU_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED = 1,
     /** Value was decoded by a Blueprint-specific custom decoder. */
-    LU_BLUEPRINT_TAG_CUSTOM = 2
+    LU_BLUEPRINT_TAG_CUSTOM = 2,
+    /** Tag was recognized but skipped by a caller-supplied version/gate context. */
+    LU_BLUEPRINT_TAG_SKIPPED = 3
 } lu_blueprint_tag_decode_state;
+
+/**
+ * Caller-supplied Blueprint native-tail gate context.
+ *
+ * Version ordinals remain in lu_blueprint_format (assembly/custom-version
+ * streams not present in the package). This structure supplies the remaining
+ * in-memory/status gates documented by the Blueprint payload contracts.
+ * Zero-initialized values mean the optional native blocks/skips are absent.
+ */
+typedef struct lu_blueprint_object_context {
+    /** Size of this structure in bytes; 0 or at least sizeof(this). */
+    uint32_t struct_size;
+    /** Nonzero when loading a regenerating Blueprint (suppresses legacy GeneratedClass ref). */
+    uint8_t legacy_regenerating_on_load;
+    /** Nonzero when BGC sparse class data is serializable/not skipped. */
+    uint8_t sparse_class_data_serializable;
+    /** Nonzero when loading a skipped sparse class data block (seek to export end). */
+    uint8_t sparse_class_data_skipped;
+    /** Nonzero when a UserDefinedStruct status is up to date for default-instance storage. */
+    uint8_t user_defined_struct_status_up_to_date;
+    /** Nonzero for CDO/duplicate UserDefinedStruct that skips default-instance Data. */
+    uint8_t user_defined_struct_cdo_or_duplicate;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[3];
+} lu_blueprint_object_context;
 
 /** Metadata and identity of one reflected property tag in wire order. */
 typedef struct lu_blueprint_tag_info {
@@ -322,6 +353,44 @@ typedef struct lu_blueprint_object_info {
     uint8_t has_property_guids_map;
     /** Nonzero when CookedPropertyGuids map was present. */
     uint8_t has_cooked_property_guids_map;
+    /** Number of trailing bytes consumed by recognized native legacy/sparse fields. */
+    uint64_t legacy_tail_consumed;
+    /** Nonzero when legacy UBlueprintCore discarded load bool was present. */
+    uint8_t has_legacy_discarded_bool;
+    /** Stored legacy UBlueprintCore discarded load bool value. */
+    uint8_t legacy_discarded_bool;
+    /** Nonzero when legacy SkeletonGeneratedClass reference was present. */
+    uint8_t has_legacy_skeleton_generated_class;
+    /** Legacy SkeletonGeneratedClass package reference. */
+    int32_t legacy_skeleton_generated_class_ref;
+    /** Nonzero when legacy GeneratedClass reference was present. */
+    uint8_t has_legacy_generated_class;
+    /** Legacy GeneratedClass package reference. */
+    int32_t legacy_generated_class_ref;
+    /** Nonzero when BGC CDO SparseClassDataStruct reference was present. */
+    uint8_t has_sparse_class_struct_ref;
+    /** Stored BGC CDO SparseClassDataStruct package reference. */
+    int32_t sparse_class_struct_ref;
+    /** Nonzero when a BGC CDO sparse class data block was recognized. */
+    uint8_t has_sparse_class_data;
+    /** Nonzero when sparse class data was skipped on load. */
+    uint8_t sparse_class_data_skipped;
+    /** Export-payload-relative start of BGC CDO sparse class data block. */
+    uint64_t sparse_class_data_offset;
+    /** BGC CDO sparse class data block byte length. */
+    uint64_t sparse_class_data_size;
+    /** Nonzero when a UUserDefinedStruct Data default-instance tag was present. */
+    uint8_t has_user_struct_data;
+    /** Nonzero when the UserDefinedStruct Data gate was satisfied. */
+    uint8_t user_struct_data_gate_satisfied;
+    /** Nonzero when UserDefinedStruct Data was skipped by context. */
+    uint8_t user_struct_data_skipped;
+    /** Nonzero when UserDefinedStruct Data was decoded as a tagged nested stream. */
+    uint8_t user_struct_data_decoded;
+    /** Export-payload-relative start of UserDefinedStruct Data value bytes. */
+    uint64_t user_struct_data_offset;
+    /** UserDefinedStruct Data value byte length. */
+    uint64_t user_struct_data_size;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
 } lu_blueprint_object_info;
@@ -337,9 +406,12 @@ typedef struct lu_blueprint_object_info {
  * offset. Unknown tags and unsupported values preserve exact bytes. The format
  * snapshot supplies Blueprint gate values for custom pin/variable records.
  * On failure *out is unchanged. Release with lu_blueprint_object_release.
+ * context may be NULL (zero gate context); it supplies in-memory gate flags
+ * whose version ordinals are in format.
  */
 LU_API lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
                                             const lu_blueprint_format* format,
+                                            const lu_blueprint_object_context* context,
                                             lu_blueprint_object** out, lu_error* error);
 
 /** Copies the object summary. */
@@ -362,10 +434,21 @@ LU_API lu_status lu_blueprint_object_get_tag_raw(const lu_blueprint_object* obje
                                                  const uint8_t** out_data, size_t* out_size,
                                                  lu_error* error);
 
-/** Borrows trailing bytes after the decoded frame. */
+/** Borrows trailing bytes after the decoded frame/native legacy/sparse blocks. */
 LU_API lu_status lu_blueprint_object_get_trailing_bytes(const lu_blueprint_object* object,
                                                         const uint8_t** out_data,
                                                         size_t* out_size, lu_error* error);
+
+/** Borrows the recognized BGC CDO sparse class data bytes until release. */
+LU_API lu_status lu_blueprint_object_get_sparse_class_data_bytes(
+    const lu_blueprint_object* object, const uint8_t** out_data, size_t* out_size,
+    lu_error* error);
+
+/** Borrows exact UUserDefinedStruct Data struct value bytes until release. */
+LU_API lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
+                                                                const uint8_t** out_data,
+                                                                size_t* out_size,
+                                                                lu_error* error);
 
 /** Copies one scalar object reference field; out_present receives 0/1. */
 LU_API lu_status lu_blueprint_object_get_ref(const lu_blueprint_object* object,

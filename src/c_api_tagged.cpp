@@ -46,6 +46,7 @@ lu_status libuasset::c_api_detail::tagged_error(lu_error* error, lu_status code,
     if (error != nullptr) {
         lu_error_clear(error);
         error->code = code;
+        error->severity = LU_SEVERITY_ERROR;
         copy_c_string(error->category, sizeof(error->category), lu_status_name(code));
         copy_c_string(error->message, sizeof(error->message), description);
         copy_c_string(error->section, sizeof(error->section), section);

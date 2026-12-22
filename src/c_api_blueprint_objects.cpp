@@ -115,7 +115,38 @@ libuasset::Guid optional_guid(const DecodedObject& object, uint32_t field_id, bo
     return *value;
 }
 
-/** Fills a public tag metadata structure from a stored record. */
+/** Validates and converts the public gate context. */
+lu_status parse_context(const lu_blueprint_object_context* context,
+                        libuasset::blueprint_objects::ObjectGateContext& out, lu_error* error) {
+    out = {};
+    if (context == nullptr) {
+        return LU_OK;
+    }
+    const std::uint32_t minimum_size =
+        static_cast<std::uint32_t>(sizeof(lu_blueprint_object_context));
+    if (context->struct_size != 0U && context->struct_size < minimum_size) {
+        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    "lu_blueprint_object_context struct_size is too small");
+    }
+    if (context->legacy_regenerating_on_load > 1U ||
+        context->sparse_class_data_serializable > 1U ||
+        context->sparse_class_data_skipped > 1U ||
+        context->user_defined_struct_status_up_to_date > 1U ||
+        context->user_defined_struct_cdo_or_duplicate > 1U) {
+        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                    "lu_blueprint_object_context flags must be 0 or 1");
+    }
+    out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
+    out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
+    out.sparse_class_data_skipped = context->sparse_class_data_skipped != 0U;
+    out.user_defined_struct_status_up_to_date =
+        context->user_defined_struct_status_up_to_date != 0U;
+    out.user_defined_struct_cdo_or_duplicate =
+        context->user_defined_struct_cdo_or_duplicate != 0U;
+    return LU_OK;
+}
+
+/** Fills public tag metadata for a stored record. */
 lu_status fill_tag_info(const DecodedObject& object, const ReflectedTag& record,
                         lu_blueprint_tag_info& target, lu_error* error) {
     target = {};
@@ -166,6 +197,7 @@ lu_status fill_tag_info(const DecodedObject& object, const ReflectedTag& record,
 
 lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
                                      const lu_blueprint_format* format,
+                                     const lu_blueprint_object_context* context,
                                      lu_blueprint_object** out, lu_error* error) {
     return guard_tagged_operation(
         error,
@@ -179,6 +211,11 @@ lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
+            libuasset::blueprint_objects::ObjectGateContext gate_context;
+            const lu_status context_status = parse_context(context, gate_context, error);
+            if (context_status != LU_OK) {
+                return context_status;
+            }
             lu_object_property_frame frame{};
             lu_tagged_property_list* list = nullptr;
             const lu_status frame_status = lu_package_read_export_properties(
@@ -188,7 +225,7 @@ lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
             }
             lu_tagged_property_list_release(list);
             ValueResult<DecodedObject> decoded = libuasset::blueprint_objects::decode_blueprint_object(
-                package->package, export_index, frame, *parsed_format);
+                package->package, export_index, frame, *parsed_format, gate_context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -238,21 +275,50 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.stream_offset = reflected.frame.stream.offset;
             info.stream_length = reflected.frame.stream.length;
             info.native_tail_offset = reflected.frame.native_tail_offset;
-            info.trailing_offset = reflected.frame.native_tail_offset;
-            info.trailing_size = reflected.trailing_bytes.size();
+            const std::uint64_t trailing_consumed =
+                decoded.native_tail_consumed <= reflected.trailing_bytes.size()
+                    ? decoded.native_tail_consumed
+                    : reflected.trailing_bytes.size();
+            const std::uint64_t remaining_trailing =
+                reflected.trailing_bytes.size() - trailing_consumed;
+            info.legacy_tail_consumed = decoded.native_tail_consumed;
+            info.trailing_offset = reflected.frame.native_tail_offset + trailing_consumed;
+            info.trailing_size = remaining_trailing;
             for (std::size_t index = 0; index < 4U; ++index) {
                 info.lazy_guid_words[index] = reflected.frame.lazy_guid_words[index];
             }
             info.has_lazy_guid_marker = reflected.frame.has_lazy_guid_marker;
             info.has_lazy_guid = reflected.frame.has_lazy_guid;
             info.is_class_default_object = reflected.frame.is_class_default_object;
-            info.has_trailing_bytes = !reflected.trailing_bytes.empty() ? 1U : 0U;
+            info.has_trailing_bytes = remaining_trailing != 0U ? 1U : 0U;
             info.has_sparse_class_data_trailing =
-                (reflected.kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS &&
+                ((reflected.kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
+                  reflected.kind == LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
+                  reflected.kind == LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS) &&
                  reflected.frame.is_class_default_object != 0U &&
-                 !reflected.trailing_bytes.empty())
+                 (decoded.has_sparse_class_struct_ref || decoded.has_sparse_class_data ||
+                  decoded.sparse_class_data_skipped || remaining_trailing != 0U))
                     ? 1U
                     : 0U;
+            info.has_legacy_discarded_bool = decoded.has_legacy_discarded_bool ? 1U : 0U;
+            info.legacy_discarded_bool = decoded.legacy_discarded_bool ? 1U : 0U;
+            info.has_legacy_skeleton_generated_class = decoded.has_legacy_skeleton ? 1U : 0U;
+            info.legacy_skeleton_generated_class_ref = decoded.legacy_skeleton_ref;
+            info.has_legacy_generated_class = decoded.has_legacy_generated ? 1U : 0U;
+            info.legacy_generated_class_ref = decoded.legacy_generated_ref;
+            info.has_sparse_class_struct_ref = decoded.has_sparse_class_struct_ref ? 1U : 0U;
+            info.sparse_class_struct_ref = decoded.sparse_class_struct_ref;
+            info.has_sparse_class_data = decoded.has_sparse_class_data ? 1U : 0U;
+            info.sparse_class_data_skipped = decoded.sparse_class_data_skipped ? 1U : 0U;
+            info.sparse_class_data_offset = decoded.sparse_class_data_offset;
+            info.sparse_class_data_size = decoded.sparse_class_data_size;
+            info.has_user_struct_data = decoded.has_user_struct_data ? 1U : 0U;
+            info.user_struct_data_gate_satisfied =
+                decoded.user_struct_data_gate_satisfied ? 1U : 0U;
+            info.user_struct_data_skipped = decoded.user_struct_data_skipped ? 1U : 0U;
+            info.user_struct_data_decoded = decoded.user_struct_data_decoded ? 1U : 0U;
+            info.user_struct_data_offset = decoded.user_struct_data_offset;
+            info.user_struct_data_size = decoded.user_struct_data_size;
             info.has_property_guids_map =
                 find_field_tag(decoded, LU_BLUEPRINT_FIELD_PROPERTY_GUIDS) != nullptr ? 1U : 0U;
             info.has_cooked_property_guids_map =
@@ -405,8 +471,65 @@ lu_status lu_blueprint_object_get_trailing_bytes(const lu_blueprint_object* obje
         return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
     }
     const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
-    *out_data = trailing.empty() ? nullptr : trailing.data();
-    *out_size = trailing.size();
+    const std::uint64_t consumed = object->data.native_tail_consumed;
+    if (consumed > trailing.size()) {
+        return fail(error, LU_ERROR_INTERNAL, "Consumed native tail exceeds trailing bytes");
+    }
+    const std::size_t start = static_cast<std::size_t>(consumed);
+    *out_data = trailing.empty() || start == trailing.size() ? nullptr : trailing.data() + start;
+    *out_size = trailing.size() - start;
+    return LU_OK;
+}
+
+lu_status lu_blueprint_object_get_sparse_class_data_bytes(const lu_blueprint_object* object,
+                                                          const uint8_t** out_data,
+                                                          size_t* out_size, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (object == nullptr || out_data == nullptr || out_size == nullptr) {
+        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+    }
+    *out_data = nullptr;
+    *out_size = 0U;
+    if (!object->data.has_sparse_class_data) {
+        return LU_OK;
+    }
+    const std::uint64_t base = object->data.reflected.frame.native_tail_offset;
+    const std::uint64_t offset = object->data.sparse_class_data_offset;
+    const std::uint64_t size = object->data.sparse_class_data_size;
+    const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
+    if (offset < base || offset - base > trailing.size() || size > trailing.size() - (offset - base)) {
+        return fail(error, LU_ERROR_INTERNAL, "Stored sparse data range is invalid");
+    }
+    *out_data = trailing.data() + static_cast<std::size_t>(offset - base);
+    *out_size = static_cast<size_t>(size);
+    return LU_OK;
+}
+
+lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
+                                                         const uint8_t** out_data,
+                                                         size_t* out_size, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (object == nullptr || out_data == nullptr || out_size == nullptr) {
+        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+    }
+    *out_data = nullptr;
+    *out_size = 0U;
+    if (!object->data.has_user_struct_data) {
+        return LU_OK;
+    }
+    const std::uint64_t base = object->data.reflected.frame.stream.offset;
+    const std::uint64_t offset = object->data.user_struct_data_offset;
+    const std::uint64_t size = object->data.user_struct_data_size;
+    const std::vector<std::uint8_t>& stream = object->data.reflected.stream_bytes;
+    if (offset < base || offset - base > stream.size() || size > stream.size() - (offset - base)) {
+        return fail(error, LU_ERROR_INTERNAL, "Stored UserDefinedStruct Data range is invalid");
+    }
+    *out_data = stream.data() + static_cast<std::size_t>(offset - base);
+    *out_size = static_cast<size_t>(size);
     return LU_OK;
 }
 

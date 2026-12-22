@@ -97,18 +97,6 @@ libuasset::Status read_guid(libuasset::BinaryReader& reader, std::uint32_t out[4
     return {};
 }
 
-/** Reads FName or FTopLevelAssetPath. */
-libuasset::Status read_class_path(libuasset::BinaryReader& reader, const libuasset::Package& package,
-                                  bool top_level, libuasset::NameRef& package_name,
-                                  libuasset::NameRef& asset_name) {
-    if (top_level) {
-        libuasset::Status status = read_name(reader, package, package_name);
-        status = status ? read_name(reader, package, asset_name) : status;
-        return status;
-    }
-    return read_name(reader, package, asset_name);
-}
-
 /** Reads FName or FTopLevelAssetPath into public name structs. */
 libuasset::Status read_class_path(libuasset::BinaryReader& reader, const libuasset::Package& package,
                                   bool top_level, lu_name_ref& package_name,

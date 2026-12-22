@@ -2,6 +2,8 @@
 
 #include <memory>
 #include <span>
+#include <string>
+#include <string_view>
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
@@ -15,6 +17,7 @@ using namespace libuasset::c_api_detail;
 using libuasset::value_detail::DecodeState;
 
 constexpr const char* GSection = "ftext-decode";
+constexpr std::uint64_t GValueWidthCheck = 0U;
 
 bool parse_gates(const lu_ftext_decode_gates* source, ftext_detail::DecodeGates& gates,
                  lu_error* error) {
@@ -25,19 +28,37 @@ bool parse_gates(const lu_ftext_decode_gates* source, ftext_detail::DecodeGates&
                      "lu_ftext_decode_gates.struct_size is too small", GSection);
         return false;
     }
-    if (source->reserved[0] != 0U || source->reserved[1] != 0U) {
-        tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                     "lu_ftext_decode_gates.reserved bytes must be zero", GSection);
-        return false;
+    for (std::uint8_t index = 0; index < 7U; ++index) {
+        if (source->reserved[index] != 0U) {
+            tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                         "lu_ftext_decode_gates.reserved bytes must be zero", GSection);
+            return false;
+        }
     }
-    const std::uint8_t values[] = {
-        source->legacy_namespace_key,      source->argument_name_is_fstring,
-        source->argument_data_has_variant_type, source->argument_data_int64_support,
-        source->options_always_sign,       source->currency_code_present};
+    const std::uint8_t values[] = {source->legacy_namespace_key,
+                                   source->argument_name_is_fstring,
+                                   source->argument_data_has_variant_type,
+                                   source->argument_data_int64_support,
+                                   source->options_always_sign,
+                                   source->currency_code_present,
+                                   source->argument_data_uint64_support};
     for (const std::uint8_t value : values) {
         if (value > ftext_detail::kGatePresent) {
             tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                          "lu_ftext_decode_gates values must be 0, 1 or 2", GSection);
+            return false;
+        }
+    }
+    if (source->named_format_hook != nullptr) {
+        const lu_ftext_named_format_hook* hook = source->named_format_hook;
+        if (hook->struct_size != 0U && hook->struct_size < sizeof(lu_ftext_named_format_hook)) {
+            tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                         "lu_ftext_named_format_hook.struct_size is too small", GSection);
+            return false;
+        }
+        if (hook->decode == nullptr) {
+            tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                         "lu_ftext_named_format_hook.decode callback is required", GSection);
             return false;
         }
     }
@@ -47,6 +68,8 @@ bool parse_gates(const lu_ftext_decode_gates* source, ftext_detail::DecodeGates&
     gates.argument_data_int64_support = source->argument_data_int64_support;
     gates.options_always_sign = source->options_always_sign;
     gates.currency_code_present = source->currency_code_present;
+    gates.argument_data_uint64_support = source->argument_data_uint64_support;
+    gates.named_format_hook = source->named_format_hook;
     return true;
 }
 
@@ -57,6 +80,44 @@ void publish_document(DecodeState& state, const std::uint8_t* data, size_t consu
     std::unique_ptr<lu_property_value> snapshot = std::make_unique<lu_property_value>();
     snapshot->document = std::move(state.doc);
     *out_value = snapshot.release();
+}
+
+lu_status decode_ftext_buffer(const Package& source, const uint8_t* data, size_t size,
+                              const lu_ftext_decode_gates* gates_in,
+                              const std::string* property_name, lu_property_value** out_value,
+                              size_t* consumed, lu_error* error) {
+    ftext_detail::DecodeGates gates{};
+    if (!parse_gates(gates_in, gates, error))
+        return LU_ERROR_INVALID_ARGUMENT;
+    const bool legacy = !source.summary.versions.ue4_at_least(ue4_version::kTextHistory);
+    if (legacy && gates.legacy_namespace_key == ftext_detail::kGateAuto)
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Pre-history FText requires an explicit legacy_namespace_key gate "
+                            "value 1 or 2",
+                            GSection);
+    BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
+    DecodeState state(source, ParseLimits{});
+    state.doc.byte_swapped = source.byte_swapped;
+    const ValueResult<std::uint32_t> root = ftext_detail::decode_text_value_with_gates(
+        state, reader, 0U, ftext_detail::leaf_type("TextProperty"), LU_VALUE_NO_INDEX,
+        LU_VALUE_ROLE_ROOT, 0U, gates);
+    if (!root)
+        return set_error(error, root.error());
+    const size_t used = static_cast<size_t>(reader.position());
+    if (used == 0U)
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "FText record consumed no bytes", GSection);
+    state.doc.nodes[*root].value_offset = 0U;
+    state.doc.nodes[*root].value_size = used;
+    if (property_name != nullptr && !property_name->empty()) {
+        const Status named =
+            state.set_text(state.doc.nodes[*root].property_name_text, *property_name);
+        if (!named)
+            return set_error(error, named.error());
+    }
+    publish_document(state, data, used, out_value);
+    *consumed = used;
+    return LU_OK;
 }
 } // namespace
 
@@ -72,35 +133,65 @@ lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, input, snapshot and consumed outputs are required",
                                     GSection);
-            ftext_detail::DecodeGates gates{};
-            if (!parse_gates(gates_in, gates, error))
-                return LU_ERROR_INVALID_ARGUMENT;
-            const Package& source = package->package;
-            const bool legacy = !source.summary.versions.ue4_at_least(ue4_version::kTextHistory);
-            if (legacy && gates.legacy_namespace_key == ftext_detail::kGateAuto)
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Pre-history FText requires an explicit legacy_namespace_key "
-                                    "gate value 1 or 2",
-                                    GSection);
-            BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
-            value_detail::DecodeState state(source, ParseLimits{});
-            state.doc.byte_swapped = source.byte_swapped;
-            const ValueResult<std::uint32_t> root = ftext_detail::decode_text_value_with_gates(
-                state, reader, 0U, ftext_detail::leaf_type("TextProperty"), LU_VALUE_NO_INDEX,
-                LU_VALUE_ROLE_ROOT, 0U, gates);
-            if (!root)
-                return set_error(error, root.error());
-            const size_t used = static_cast<size_t>(reader.position());
-            if (used == 0U)
-                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                                    "FText record consumed no bytes", GSection);
-            state.doc.nodes[*root].value_offset = 0U;
-            state.doc.nodes[*root].value_size = used;
-            publish_document(state, data, used, out_value);
-            *consumed = used;
-            return LU_OK;
+            return decode_ftext_buffer(package->package, data, size, gates_in, nullptr, out_value,
+                                       consumed, error);
         },
         GSection, "Unexpected FText value decode error");
+}
+
+lu_status lu_package_get_ftext_property_value(lu_package* package,
+                                              const lu_tagged_stream_range* range,
+                                              uint32_t ordinal,
+                                              const lu_ftext_decode_gates* gates,
+                                              lu_property_value** out_value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || range == nullptr || out_value == nullptr)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, range and snapshot output are required", GSection);
+            const ValueResult<ParsedTaggedExport> parsed =
+                parse_tagged_export(package->package, *range);
+            if (!parsed)
+                return set_error(error, parsed.error());
+            const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
+            if (ordinal >= tags.size() || tags[ordinal].terminator)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "FText property ordinal is out of range", GSection);
+            const TaggedPropertyTag& tag = tags[ordinal];
+            if (tag.has_unknown_flags || tag.has_binary_or_native_serialize ||
+                tag.skipped_serialize || tag.bool_true || !tag.has_value_bytes)
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "FText tag has unsupported flags or no value bytes",
+                                    GSection);
+            if (tag.array_index < 0)
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "FText tag array index is negative", GSection);
+            if (tag.modern) {
+                if (tag.type_tree.size() != 1U ||
+                    tag.type_tree.front().name.number != 0 ||
+                    !tag.type_tree.front().children.empty())
+                    return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                        "Modern FText tag has unsupported type parameters",
+                                        GSection);
+            }
+            if (tag.root_type_name != "TextProperty")
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Tag is not a TextProperty", GSection);
+            const std::uint64_t absolute = range->offset + tag.value_offset;
+            if (absolute > parsed->payload.size() ||
+                tag.value_size > parsed->payload.size() - absolute)
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "FText value exceeds the parsed payload", GSection);
+            const std::span<const std::uint8_t> value =
+                parsed->payload.subspan(static_cast<std::size_t>(absolute),
+                                        static_cast<std::size_t>(tag.value_size));
+            const std::string tag_name = tag.name_text;
+            size_t consumed = 0;
+            return decode_ftext_buffer(package->package, value.data(), value.size(), gates,
+                                       &tag_name, out_value, &consumed, error);
+        },
+        GSection, "Unexpected tagged FText value decode error");
 }
 
 lu_status lu_package_decode_ftext_argument_value(const lu_package* package, const uint8_t* data,
@@ -121,7 +212,7 @@ lu_status lu_package_decode_ftext_argument_value(const lu_package* package, cons
                 return LU_ERROR_INVALID_ARGUMENT;
             const Package& source = package->package;
             BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
-            value_detail::DecodeState state(source, ParseLimits{});
+            DecodeState state(source, ParseLimits{});
             state.doc.byte_swapped = source.byte_swapped;
             const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_value(
                 state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U, gates);
@@ -153,7 +244,7 @@ lu_status lu_package_decode_ftext_argument_data(const lu_package* package, const
                 return LU_ERROR_INVALID_ARGUMENT;
             const Package& source = package->package;
             BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
-            value_detail::DecodeState state(source, ParseLimits{});
+            DecodeState state(source, ParseLimits{});
             state.doc.byte_swapped = source.byte_swapped;
             const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_data(
                 state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U, gates);

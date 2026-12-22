@@ -790,7 +790,7 @@ int main(int argc, char** argv) {
     test_queries_invalid_arguments_and_lifetimes();
 
     if (GFailures == 0) {
-        std::cout << "[PASS] cpp.abi_extended\n";
+        std::cout << "[PASS] integration.cpp.abi_extended\n";
         return 0;
     }
     std::cerr << GFailures << " C++ ABI extended check(s) failed\n";

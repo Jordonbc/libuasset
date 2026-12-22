@@ -749,7 +749,7 @@ int main(int argc, char** argv) {
     test_duplicate_name_diagnostics();
 
     if (GFailures == 0) {
-        printf("[PASS] c.abi_consumer\n");
+        printf("[PASS] integration.c.abi_consumer\n");
         return 0;
     }
     fprintf(stderr, "%d C ABI consumer check(s) failed\n", GFailures);

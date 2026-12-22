@@ -88,6 +88,7 @@ void lu_error_clear(lu_error* error) {
     std::memset(error, 0, sizeof(*error));
     error->struct_size = static_cast<std::uint32_t>(sizeof(lu_error));
     error->code = LU_OK;
+    error->severity = LU_SEVERITY_INFO;
 }
 
 void lu_string_release(lu_string* string) {

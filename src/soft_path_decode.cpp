@@ -57,6 +57,8 @@ lu_status export_path(const Package& package, const SoftObjectPath& path, int32_
             out.flags |= LU_SOFT_PATH_FLAG_HISTORICAL_SUBPATH;
         if (!path.legacy_raw_sub_path_wire.empty())
             out.flags |= LU_SOFT_PATH_FLAG_RAW_SUBPATH_WIRE;
+        if (!versions.soft_object_path_trailing_nuls_maintained())
+            out.flags |= LU_SOFT_PATH_FLAG_TRAILING_NUL_COMPAT;
         out.package_name = {path.package_name.index, path.package_name.number};
         out.asset_name = {path.asset_name.index, path.asset_name.number};
         std::string rendered;
@@ -76,8 +78,17 @@ lu_status export_path(const Package& package, const SoftObjectPath& path, int32_
         }
         if (make_lu_string(path.sub_path.bytes, &out.sub_path, error) != LU_OK)
             return error != nullptr ? error->code : LU_ERROR_INTERNAL;
+        if (!path.legacy_raw_sub_path_wire.empty()) {
+            const std::string raw(path.legacy_raw_sub_path_wire.begin(),
+                                  path.legacy_raw_sub_path_wire.end());
+            if (make_lu_string(raw, &out.raw_sub_path_wire, error) != LU_OK) {
+                lu_string_release(&out.sub_path);
+                return error != nullptr ? error->code : LU_ERROR_INTERNAL;
+            }
+        }
         if (make_lu_string(rendered, &out.rendered_path, error) != LU_OK) {
             lu_string_release(&out.sub_path);
+            lu_string_release(&out.raw_sub_path_wire);
             return error != nullptr ? error->code : LU_ERROR_INTERNAL;
         }
         return LU_OK;
@@ -200,6 +211,7 @@ void lu_soft_path_decoded_release(lu_soft_path_decoded* value) {
     if (value == nullptr)
         return;
     lu_string_release(&value->sub_path);
+    lu_string_release(&value->raw_sub_path_wire);
     lu_string_release(&value->full_path);
     lu_string_release(&value->rendered_path);
     *value = {};

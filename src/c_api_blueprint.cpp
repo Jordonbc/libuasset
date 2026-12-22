@@ -476,46 +476,6 @@ const lu_blueprint_pin* lu_blueprint_pin_list_get(const lu_blueprint_pin_list* l
     return &list->entries[static_cast<std::size_t>(index)];
 }
 
-lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uint8_t* body,
-                                            size_t body_size, const lu_blueprint_format* format,
-                                            const lu_blueprint_text_span* span, lu_string* out,
-                                            lu_error* error) {
-    return guard_tagged_operation(
-        error,
-        [&]() -> lu_status {
-            if (package == nullptr || body == nullptr || format == nullptr || span == nullptr ||
-                out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package, body, format, span and output are required");
-            }
-            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
-            if (!parsed_format) {
-                return set_error(error, parsed_format.error());
-            }
-            libuasset::DecodedBlueprintTextSpan decoded_span;
-            decoded_span.offset = span->offset;
-            decoded_span.size = span->size;
-            decoded_span.flags = span->flags;
-            decoded_span.history = span->history;
-            decoded_span.present = span->present != 0U;
-            ValueResult<std::string> text =
-                libuasset::materialize_blueprint_pin_text(package->package,
-                                                          std::span<const std::uint8_t>(body, body_size),
-                                                          decoded_span, *parsed_format);
-            if (!text) {
-                return set_error(error, text.error());
-            }
-            lu_string result{};
-            const lu_status made = make_lu_string(*text, &result, error);
-            if (made != LU_OK) {
-                return made;
-            }
-            *out = result;
-            return LU_OK;
-        },
-        GSection, "Unexpected blueprint pin text materialization failure");
-}
-
 lu_status lu_blueprint_decode_node_pins_explicit(const lu_package* package, uint32_t export_index,
                                                  uint64_t offset,
                                                  const lu_blueprint_format* format,

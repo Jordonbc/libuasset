@@ -705,6 +705,50 @@ LU_API lu_status lu_package_get_dependency_edge(const lu_package* package, uint3
                                                 lu_error* error);
 
 /**
+ * Region classification of an unknown/intervening byte range.
+ */
+typedef enum lu_unknown_range_region {
+    /** Uninterpreted gap within the package header region. */
+    LU_UNKNOWN_RANGE_HEADER = 0,
+    /** Uninterpreted gap between header/export data and the end tag. */
+    LU_UNKNOWN_RANGE_DATA = 1,
+    /** Gap at/after the package end tag, including around a trailer. */
+    LU_UNKNOWN_RANGE_TRAILER = 2
+} lu_unknown_range_region;
+
+/**
+ * Unknown/intervening byte range in a loaded package's original buffer.
+ */
+typedef struct lu_unknown_range_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** lu_unknown_range_region value. */
+    uint32_t region;
+    /** Start offset in the original package buffer. */
+    uint64_t offset;
+    /** Byte length (always nonzero). */
+    uint64_t size;
+} lu_unknown_range_info;
+
+/**
+ * Returns the number of unknown/intervening byte ranges, or 0.
+ *
+ * Ranges are sorted, non-overlapping complements of parsed header sections,
+ * offset-table blocks, export payloads, trailer and end tag in the original
+ * source buffer. Programmatic or non-source packages return 0.
+ */
+LU_API uint32_t lu_package_unknown_range_count(const lu_package* package);
+/**
+ * Copies one unknown/intervening byte range descriptor.
+ *
+ * The underlying bytes remain available via lu_package_get_original_bytes and
+ * are preserved on rewrite.
+ */
+LU_API lu_status lu_package_get_unknown_range(const lu_package* package, uint32_t index,
+                                              lu_unknown_range_info* out_info,
+                                              lu_error* error);
+
+/**
  * Returns the number of asset registry objects, or 0 for a NULL package.
  */
 LU_API uint32_t lu_package_asset_registry_object_count(lu_package* package);

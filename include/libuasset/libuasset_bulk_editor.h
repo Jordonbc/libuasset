@@ -80,6 +80,21 @@ LU_API lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, s
                                          size_t* out_consumed, lu_error* error);
 
 /**
+ * Validates placement/form support for one generic FBulkData record.
+ *
+ * Rejects the documented unsupported cooked/split/workspace/compressed forms:
+ * SerializeCompressedZLIB -> LU_ERROR_UNSUPPORTED_COMPRESSION;
+ * PayloadInSeparateFile (.ubulk/.uptnl/.m.ubulk boundary) ->
+ * LU_ERROR_UNSUPPORTED_SEGMENT; MemoryMappedPayload -> LU_ERROR_UNSUPPORTED_COOKED;
+ * DuplicateNonOptionalPayload and WorkspaceDomainPayload ->
+ * LU_ERROR_UNSUPPORTED_OPERATION. Unknown flags are preserved and accepted.
+ * Inline and end-of-package forms are supported by this check; use
+ * lu_package_validate_bulk_record for package-range resolution.
+ */
+LU_API lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* record,
+                                                           lu_error* error);
+
+/**
  * Derives converted FEditorBulkData flags from a legacy FBulkData record.
  *
  * Sets ReferencesLegacyFile (bit 2), sets LegacyFileIsCompressed (bit 3) when

@@ -24,6 +24,14 @@ typedef struct lu_kismet_bytecode_info {
     uint32_t serialized_script_size;
     /** Actual stored bytecode byte count copied from the native decoder. */
     uint64_t stored_bytecode_size;
+    /** Nonzero when payload-relative script size/blob offsets were derived and verified. */
+    uint8_t bytecode_offset_known;
+    /** Export-payload-relative offset of ScriptBytecodeSize when known. */
+    uint64_t script_sizes_offset;
+    /** Export-payload-relative bytecode blob start when known. */
+    uint64_t bytecode_offset;
+    /** Export-payload-relative bytecode blob end when known. */
+    uint64_t bytecode_end_offset;
     /** Nonzero when a script bytecode section was present. */
     uint8_t has_script_bytecode;
     /** Nonzero when the stored blob length equals SerializedScriptSize. */

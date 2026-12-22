@@ -30,6 +30,16 @@ typedef struct lu_world_partition_versions {
     int32_t ue5_special;
     /** FFortniteReleaseBranchCustomObjectVersion value. */
     int32_t fortnite_release;
+    /** FReleaseObjectVersion value (documented GUID key). */
+    int32_t release;
+    /** FEditorObjectVersion value (documented GUID key). */
+    int32_t editor;
+    /** FBlueprintsObjectVersion value (documented GUID key). */
+    int32_t blueprints;
+    /** FCoreObjectVersion value (documented GUID key). */
+    int32_t core;
+    /** WorldSettingVer value (documented GUID key). */
+    int32_t world_setting;
     /** Nonzero when fortnite_main is present. */
     uint8_t has_fortnite_main;
     /** Nonzero when fortnite_season is present. */
@@ -42,8 +52,18 @@ typedef struct lu_world_partition_versions {
     uint8_t has_ue5_special;
     /** Nonzero when fortnite_release is present. */
     uint8_t has_fortnite_release;
+    /** Nonzero when release is present. */
+    uint8_t has_release;
+    /** Nonzero when editor is present. */
+    uint8_t has_editor;
+    /** Nonzero when blueprints is present. */
+    uint8_t has_blueprints;
+    /** Nonzero when core is present. */
+    uint8_t has_core;
+    /** Nonzero when world_setting is present. */
+    uint8_t has_world_setting;
     /** Reserved padding; zero. */
-    uint8_t reserved[2];
+    uint8_t reserved[3];
 } lu_world_partition_versions;
 
 /**

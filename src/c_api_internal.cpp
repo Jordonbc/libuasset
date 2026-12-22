@@ -80,6 +80,7 @@ lu_status set_error(lu_error* error, const Error& source) {
     }
     lu_error_clear(error);
     error->code = status_from_category(source.category);
+    error->severity = LU_SEVERITY_ERROR;
     error->struct_size = static_cast<std::uint32_t>(sizeof(lu_error));
     copy_c_string(error->category, sizeof(error->category),
                   libuasset::error_category_name(source.category));
@@ -103,6 +104,7 @@ lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory cat
     if (error != nullptr) {
         set_error(error, source);
         error->code = result;
+        error->severity = LU_SEVERITY_ERROR;
         return result;
     }
     return result;

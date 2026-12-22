@@ -1,23 +1,7 @@
+#include "ftext_decode_util.h"
 #include "ftext_value_internal.h"
 
 namespace libuasset::ftext_detail {
-namespace {
-
-constexpr const char* GTextSection = "ftext-value";
-
-Error malformed(const char* message, std::uint64_t offset) {
-    return make_error(ErrorCategory::malformed_property, message, GTextSection, offset);
-}
-
-Error unresolved(const char* message, std::uint64_t offset) {
-    return make_error(ErrorCategory::schema_unresolved, message, GTextSection, offset);
-}
-
-Error normalized(Error error) {
-    return value_detail::normalize_value_error(std::move(error));
-}
-
-} // namespace
 
 ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryReader& reader,
                                                     std::uint64_t base_offset,

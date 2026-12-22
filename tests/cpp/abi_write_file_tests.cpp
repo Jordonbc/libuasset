@@ -250,7 +250,7 @@ int main(int argc, char** argv) {
     test_failed_writes_leave_no_unique_temp_files(work_directory);
 
     if (GFailures == 0) {
-        std::cout << "[PASS] cpp.abi_write_file\n";
+        std::cout << "[PASS] integration.cpp.abi_write_file\n";
         return 0;
     }
     std::cerr << GFailures << " C++ ABI write_file check(s) failed\n";

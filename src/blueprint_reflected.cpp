@@ -18,7 +18,11 @@ constexpr std::string_view GBlueprintCorePath = "/Script/Engine.BlueprintCore";
 constexpr std::string_view GBlueprintGeneratedClassPath =
     "/Script/Engine.BlueprintGeneratedClass";
 constexpr std::string_view GAnimBlueprintPath = "/Script/Engine.AnimBlueprint";
+constexpr std::string_view GAnimBlueprintGeneratedClassPath =
+    "/Script/Engine.AnimBlueprintGeneratedClass";
 constexpr std::string_view GWidgetBlueprintPath = "/Script/UMG.WidgetBlueprint";
+constexpr std::string_view GWidgetBlueprintGeneratedClassPath =
+    "/Script/UMG.WidgetBlueprintGeneratedClass";
 constexpr std::string_view GUserDefinedEnumPath = "/Script/Engine.UserDefinedEnum";
 constexpr std::string_view GUserDefinedStructPath = "/Script/Engine.UserDefinedStruct";
 constexpr std::string_view GBlueprintExtensionPath = "/Script/Engine.BlueprintExtension";
@@ -491,8 +495,14 @@ std::uint32_t classify_object_path(const Package& package, std::int32_t class_in
     if (package_ascii_name_equal(*path, GAnimBlueprintPath)) {
         return LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT;
     }
+    if (package_ascii_name_equal(*path, GAnimBlueprintGeneratedClassPath)) {
+        return LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS;
+    }
     if (package_ascii_name_equal(*path, GWidgetBlueprintPath)) {
         return LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT;
+    }
+    if (package_ascii_name_equal(*path, GWidgetBlueprintGeneratedClassPath)) {
+        return LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
     }
     if (package_ascii_name_equal(*path, GUserDefinedEnumPath)) {
         return LU_BLUEPRINT_OBJECT_USER_DEFINED_ENUM;

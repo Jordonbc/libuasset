@@ -146,6 +146,10 @@ struct MetadataSection {
     /**
      * Parses the metadata section.
      *
+     * The section has no stored byte length: counts and entries are parsed
+     * exactly and any following bytes belong to the next section, so trailing
+     * unread-byte rejection is not possible without an external boundary.
+     *
      * @param reader Reader positioned over the package buffer.
      * @param section_offset Section start offset.
      * @param versions Version view controlling encoding rules.
@@ -616,6 +620,16 @@ struct OffsetTableRow {
 };
 
 /**
+ * Location of one offset table block in the package buffer.
+ */
+struct OffsetTableRange {
+    /** Start offset of the table block. */
+    std::uint64_t offset = 0;
+    /** End offset (exclusive) of the table block. */
+    std::uint64_t end = 0;
+};
+
+/**
  * Legacy package offset table.
  */
 struct OffsetTable {
@@ -633,6 +647,8 @@ struct OffsetTable {
     std::vector<OffsetTableRow> rows;
     /** Offsets of nested tables, when present. */
     std::vector<std::uint64_t> table_offsets;
+    /** Full primary/overflow table byte ranges in package order. */
+    std::vector<OffsetTableRange> table_ranges;
     /** Offset table end offset in the package buffer. */
     std::uint64_t end_offset = 0;
 

@@ -183,6 +183,135 @@ LU_API lu_status lu_world_partition_cityhash64_with_seeds(const uint8_t* data, s
                                                           uint64_t seed0, uint64_t seed1,
                                                           uint64_t* out_hash, lu_error* error);
 
+/** Explicit archive branch used by UWorldPartition::Serialize. */
+typedef enum lu_wp_native_archive_mode {
+    /** Ordinary save/load branch: bCooked bool + gated cooked StreamingPolicy. */
+    LU_WP_NATIVE_ARCHIVE_NORMAL = 0,
+    /** PIE-duplicate branch: ExternalDataLayerManager, StreamingPolicy, names, bIsPIE. */
+    LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE = 1
+} lu_wp_native_archive_mode;
+
+/** Decoded UWorldPartition native serializer prefix. */
+typedef struct lu_wp_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Archive mode used for decoding. */
+    uint32_t archive_mode;
+    /** Nonzero when ExternalDataLayerManager ref was read (PIE branch). */
+    uint8_t has_external_data_layer_manager;
+    /** Nonzero when StreamingPolicy ref was read. */
+    uint8_t has_streaming_policy;
+    /** Nonzero when GeneratedLevelStreamingPackageNames was read (PIE branch). */
+    uint8_t has_generated_package_names;
+    /** Nonzero when bIsPIE bool was read (PIE branch). */
+    uint8_t has_is_pie;
+    /** Decoded bIsPIE. */
+    uint8_t is_pie;
+    /** Nonzero when bCooked bool was read (normal branch). */
+    uint8_t has_cooked;
+    /** Decoded bCooked. */
+    uint8_t is_cooked;
+    /** Nonzero when cooked StreamingPolicy was decoded under its gate. */
+    uint8_t has_cooked_streaming_policy;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** ExternalDataLayerManager package index. */
+    int32_t external_data_layer_manager_ref;
+    /** StreamingPolicy package index. */
+    int32_t streaming_policy_ref;
+    /** Number of generated streaming package name strings. */
+    uint32_t generated_package_name_count;
+    /** Export payload offset after the native prefix (tagged properties follow). */
+    uint64_t native_end_offset;
+} lu_wp_native_info;
+
+/** Opaque decoded UWorldPartition native prefix (owns package name strings). */
+typedef struct lu_wp_native_state lu_wp_native_state;
+
+/**
+ * Decodes UWorldPartition::Serialize native fields for a caller-selected branch.
+ *
+ * Field wire types follow the generic archive operators: object references are
+ * 32-bit package indices validated against the package tables; boolean flags
+ * are 4-byte generic booleans; GeneratedLevelStreamingPackageNames is a
+ * TArray<FString>. Normal branch reads bCooked and, when bCooked and
+ * include_streaming_policy_on_cook_gate is nonzero
+ * (WorldPartitionSerializeStreamingPolicyOnCook, FUE5MainStream 74), reads
+ * StreamingPolicy. PIE-duplicate branch reads ExternalDataLayerManager,
+ * StreamingPolicy, GeneratedLevelStreamingPackageNames and bIsPIE. All other
+ * UWorldPartition fields are tagged properties at native_end_offset.
+ * Release success with lu_wp_native_state_release.
+ */
+LU_API lu_status lu_package_decode_world_partition_native(
+    const lu_package* package, const uint8_t* data, size_t size, uint32_t archive_mode,
+    uint8_t include_streaming_policy_on_cook_gate, lu_wp_native_state** out_state,
+    size_t* out_consumed, lu_error* error);
+/** Copies fixed native prefix metadata. */
+LU_API lu_status lu_wp_native_state_get_info(const lu_wp_native_state* state,
+                                             lu_wp_native_info* out, lu_error* error);
+/** Copies one generated streaming package name as UTF-8. */
+LU_API lu_status lu_wp_native_state_get_generated_package_name(const lu_wp_native_state* state,
+                                                               uint32_t index, lu_string* out_name,
+                                                               lu_error* error);
+/** Releases UWorldPartition native state. NULL is accepted. */
+LU_API void lu_wp_native_state_release(lu_wp_native_state* state);
+
+/**
+ * Returns whether a level actor class retains a direct reference when external.
+ *
+ * Default false; AWorldDataLayers (/Script/Engine.WorldDataLayers) overrides
+ * ShouldLevelKeepRefIfExternal() as documented in spec 20.1 §1.3. PIE
+ * instancing/remapping context is not available in single-package reads.
+ */
+LU_API lu_status lu_ofpa_should_level_keep_ref_if_external(const char* class_path,
+                                                           uint8_t* out_keep, lu_error* error);
+
+/** Classification of an OFPA package path root. */
+typedef enum lu_ofpa_package_kind {
+    LU_OFPA_PACKAGE_NONE = 0,
+    LU_OFPA_PACKAGE_EXTERNAL_ACTORS = 1,
+    LU_OFPA_PACKAGE_EXTERNAL_OBJECTS = 2,
+    LU_OFPA_PACKAGE_CONTENT_BUNDLE = 3,
+    LU_OFPA_PACKAGE_EDL = 4
+} lu_ofpa_package_kind;
+
+/**
+ * Classifies an external package path root and extracts scheme/filename.
+ *
+ * Finds the literal `__ExternalActors__`/`__ExternalObjects__` segment and
+ * optional ContentBundle/EDL prefix; infers Original/Reduced scheme from the
+ * base filename length when 21/22. out_prefix receives the directory prefix up
+ * to the final slash; out_base_filename receives the key filename.
+ */
+LU_API lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_kind,
+                                               uint32_t* out_scheme, uint8_t* out_has_scheme,
+                                               lu_string* out_prefix,
+                                               lu_string* out_base_filename, lu_error* error);
+
+/**
+ * Validates an external package path key against a canonical actor path.
+ *
+ * Derives the 25-char key from actor_path and checks that the package path ends
+ * with the scheme-specific split suffix (modulo plugin/EDL prefix components).
+ * External object packages must use Reduced; actor/content-bundle/EDL roots use
+ * the inferred scheme.
+ */
+LU_API lu_status lu_ofpa_validate_external_package_name(const char* package_path,
+                                                        const char* actor_path,
+                                                        uint8_t* out_matches, lu_error* error);
+
+/**
+ * Interprets documented OFPA load tags DontLoadExternalObjectsTag and
+ * DontLoadExternalFoldersTag.
+ *
+ * Defaults both allow flags to 1; exact tag presence clears the corresponding
+ * allowance. Array pointers must be valid when count is nonzero.
+ */
+LU_API lu_status lu_ofpa_loading_tags_allow_external(const char* const* tags, uint32_t count,
+                                                     uint8_t* out_allow_external_objects,
+                                                     uint8_t* out_allow_external_folders,
+                                                     lu_error* error);
+
 /** One custom-version entry in an ActorMetaData tagged container. */
 typedef struct lu_actor_metadata_version {
     /** Size of this structure in bytes, set by the library. */

@@ -32,6 +32,7 @@ lu_status trailer_view_error(lu_error* error, libuasset::ErrorCategory category,
     if (error != nullptr) {
         lu_error_clear(error);
         error->code = status;
+        error->severity = LU_SEVERITY_ERROR;
         copy_c_string(error->category, sizeof(error->category),
                       libuasset::error_category_name(category));
         copy_c_string(error->message, sizeof(error->message), message);
