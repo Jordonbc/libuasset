@@ -1,0 +1,265 @@
+#pragma once
+
+#include <libuasset/libuasset.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace cli {
+
+struct InfoCommandOptions {
+    std::string path;
+    bool json = false;
+    bool verbose = false;
+    bool verify_hash = false;
+};
+
+struct StringPair {
+    std::string first;
+    std::string second;
+};
+
+struct FileMetadata {
+    std::string path;
+    std::string filename;
+    std::string extension;
+    std::uint64_t size_bytes = 0;
+    std::uint32_t package_tag = 0;
+    bool byte_swapped = false;
+};
+
+struct GuidMetadata {
+    bool present = false;
+    std::string formatted;
+};
+
+struct EngineVersionMetadata {
+    bool present = false;
+    std::uint16_t major = 0;
+    std::uint16_t minor = 0;
+    std::uint16_t patch = 0;
+    bool is_licensee_build = false;
+    std::uint32_t changelist = 0;
+    std::uint32_t changelist_number = 0;
+    std::string branch;
+};
+
+struct GenerationMetadata {
+    std::int32_t export_count = 0;
+    std::int32_t name_count = 0;
+};
+
+struct CustomVersionMetadata {
+    std::string key;
+    std::int32_t version = 0;
+    bool has_friendly_name = false;
+    std::string friendly_name;
+    bool is_registered = false;
+    std::string registered_name;
+};
+
+struct SectionMetadata {
+    std::string name;
+    bool present = false;
+    std::uint64_t offset = 0;
+    std::uint64_t end_offset = 0;
+    std::uint64_t size = 0;
+};
+
+struct DependencyMetadata {
+    std::int32_t raw_index = 0;
+    std::string resolved_path;
+};
+
+struct ExportMetadata {
+    std::uint32_t index = 0;
+    std::string object_name;
+    std::string object_path;
+    std::string class_name;
+    std::string class_path;
+    std::uint8_t class_path_state = LU_METADATA_ABSENT;
+    std::string super_class_path;
+    std::uint8_t super_class_state = LU_METADATA_ABSENT;
+    std::uint8_t parent_class_state = LU_METADATA_ABSENT;
+    std::string parent_class;
+    std::uint8_t generated_class_state = LU_METADATA_ABSENT;
+    std::string generated_class;
+    std::uint32_t object_flags = 0;
+    std::uint32_t package_flags = 0;
+    std::int32_t class_index = 0;
+    std::int32_t super_index = 0;
+    std::int32_t template_index = 0;
+    std::int32_t outer_index = 0;
+    std::int64_t serial_offset = 0;
+    std::int64_t serial_size = 0;
+    std::int64_t script_start = 0;
+    std::int64_t script_end = 0;
+    bool is_asset = false;
+    bool forced_export = false;
+    bool not_for_client = false;
+    bool not_for_server = false;
+    bool is_inherited_instance = false;
+    bool not_always_loaded_for_editor_game = false;
+    bool has_script_offsets = false;
+    std::vector<DependencyMetadata> dependencies;
+};
+
+struct RegistryObjectMetadata {
+    std::string object_path;
+    std::string class_name;
+    std::vector<StringPair> tags;
+};
+
+struct ExtraDependencyMetadata {
+    std::string name;
+    std::uint32_t flags = 0;
+};
+
+struct MetadataObjectMetadata {
+    std::string object_path;
+    std::vector<StringPair> tags;
+};
+
+struct MetadataRootMetadata {
+    std::string key;
+    std::string value;
+};
+
+struct SearchableNameMetadata {
+    std::int32_t package_index = 0;
+    std::string resolved_path;
+    std::vector<std::string> names;
+};
+
+struct ThumbnailMetadata {
+    lu_thumbnail_info info{};
+    std::string object_class_name;
+    std::string object_path;
+};
+
+struct WorldTileLodMetadata {
+    lu_world_tile_lod_info info{};
+};
+
+struct WorldTileMetadata {
+    lu_world_tile_info info{};
+    std::string layer_name;
+    std::string parent_tile_package_name;
+    std::vector<WorldTileLodMetadata> lods;
+};
+
+struct TrailerEntryMetadata {
+    lu_trailer_entry_info info{};
+    std::string identifier_hex;
+    std::string access_mode_name;
+};
+
+struct TrailerMetadata {
+    lu_trailer_info info{};
+    std::vector<TrailerEntryMetadata> entries;
+};
+
+struct DiagnosticMetadata {
+    lu_severity severity = LU_SEVERITY_INFO;
+    std::string category;
+    std::string section;
+    bool has_offset = false;
+    std::uint64_t offset = 0;
+    std::string message;
+};
+
+struct NameEntryMetadata {
+    std::uint32_t index = 0;
+    std::string name;
+};
+
+struct ImportMetadata {
+    std::uint32_t index = 0;
+    std::string class_package;
+    std::string class_name;
+    std::string object_name;
+    std::string package_name;
+    std::int32_t outer_index = 0;
+    bool has_package_name = false;
+    bool import_optional = false;
+};
+
+struct PackageSnapshot {
+    FileMetadata file;
+    lu_package_info info{};
+    lu_package_details details{};
+    std::string package_name;
+    std::string localization_id;
+    std::string flags_decoded;
+    std::string effective_flags_decoded;
+    GuidMetadata legacy_guid;
+    GuidMetadata persistent_guid;
+    GuidMetadata owner_guid;
+    std::string saved_hash_hex;
+    EngineVersionMetadata saved_engine;
+    EngineVersionMetadata compatible_engine;
+    bool has_legacy_engine_changelist = false;
+    std::int32_t legacy_engine_changelist = 0;
+    std::vector<GenerationMetadata> generations;
+    std::vector<CustomVersionMetadata> custom_versions;
+    std::vector<std::int32_t> chunk_ids;
+    std::vector<std::string> additional_packages;
+    std::vector<SectionMetadata> sections;
+    std::vector<ExportMetadata> exports;
+    std::vector<ExportMetadata> assets;
+    std::vector<NameEntryMetadata> names;
+    std::vector<ImportMetadata> imports;
+    std::vector<RegistryObjectMetadata> registry_objects;
+    std::vector<ExtraDependencyMetadata> extra_dependencies;
+    std::vector<MetadataObjectMetadata> metadata_objects;
+    std::vector<MetadataRootMetadata> metadata_roots;
+    std::vector<SearchableNameMetadata> searchable_names;
+    std::vector<ThumbnailMetadata> thumbnails;
+    WorldTileMetadata world_tile;
+    TrailerMetadata trailer;
+    std::vector<std::string> soft_package_references;
+    std::vector<std::string> soft_object_paths;
+    std::vector<DiagnosticMetadata> diagnostics;
+    bool validation_ok = true;
+    std::string validation_category;
+    std::string validation_message;
+    std::string validation_section;
+    bool validation_has_offset = false;
+    std::uint64_t validation_offset = 0;
+    std::uint32_t warning_count = 0;
+    std::uint32_t error_count = 0;
+    std::uint32_t info_diagnostic_count = 0;
+};
+
+/**
+ * Extracts the display filename component from a package path string.
+ *
+ * @param path Path supplied by the user.
+ * @return Final path component.
+ */
+std::string filename_from_path(const std::string& path);
+
+/**
+ * Extracts a lowercase extension including the leading dot from a path.
+ *
+ * @param path Path supplied by the user.
+ * @return Extension such as ".uasset", or empty when absent.
+ */
+std::string extension_from_path(const std::string& path);
+
+/**
+ * Populates a metadata snapshot from a parsed package handle using only the
+ * public C ABI.
+ *
+ * @param package Open package handle.
+ * @param path Package path supplied by the user.
+ * @param full True to collect exhaustive lower-level metadata.
+ * @param out Snapshot overwritten on success.
+ * @param error Receives diagnostic detail if a required C ABI query fails.
+ * @return True on success, false on error.
+ */
+bool collect_package_metadata(lu_package* package, const std::string& path, bool full,
+                              PackageSnapshot& out, lu_error& error);
+
+} // namespace cli
