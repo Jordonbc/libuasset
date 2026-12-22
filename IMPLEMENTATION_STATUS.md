@@ -488,7 +488,7 @@ decoding.
 | REF-007 | Pre-FMB-192 compatibility subpath decoding (ANSI/UTF-16), bounds, trailing-NUL trim before FMB 193, exact raw-wire preservation on rewrite ([08 §6.2](UnrealPackageFormat/Specifications/08-Object-References.md#62-legacy-direct-forms-read-compatibility)) | Yes | Yes | Partial | Yes | [ ] PARTIAL | `read_legacy_modern_subpath` stores raw wire; tests `test_legacy_soft_path_compatibility` (ANSI/wide NUL fixtures); API only formatted path, raw wire/variant not exposed. |
 | REF-008 | Soft-object-path table layout/gate UE5≥1008 and indexed archive-level value rule when table nonempty ([08 §6.3](UnrealPackageFormat/Specifications/08-Object-References.md#63-soft-object-path-table-and-indexed-form)) | Partial | Partial | Partial | Yes | [ ] PARTIAL | Validated enabled nonempty table selects the exact four-byte property index. Bounded modern tagged setter retargets only to an already ordered entry with the same non-null package FName; inline mode is selected only for an empty table. Both endians preserve ordered table and soft-package dependency bytes. No reindexing, insertion or legacy property setter. |
 | REF-009 | Soft package reference list: count/offset rules, consecutive FName refs, API ([08 §7](UnrealPackageFormat/Specifications/08-Object-References.md#7-soft-package-reference-list)) | Yes | Yes | Yes | Yes | [x] IMPLEMENTED | `SoftPackageReferenceList::read/write`, `lu_package_get_soft_package_reference`; tests ABI extended/metadata fixture. |
-| REF-010 | Resolution/comparison/writing summary: preserve unresolved refs, remap when nonemptying/reindexing, no silent loss of lazy GUIDs ([08 §8–9](UnrealPackageFormat/Specifications/08-Object-References.md#8-resolution-and-comparison-requirements)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Read/resolve/preserve works; no remapping for table edits; comparison OOS; lazy GUIDs not understood. |
+| REF-010 | Resolution/comparison/writing summary: preserve unresolved refs, remap when nonemptying/reindexing, no silent loss of lazy GUIDs ([08 §8–9](UnrealPackageFormat/Specifications/08-Object-References.md#8-resolution-and-comparison-requirements)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Read/resolve/preserve works and snapshot decoding resolves reference paths; no remapping for table/reference edits and comparison is out of scope. Lazy GUID annotations are read/preserved for proven exports but not authored or remapped. |
 
 ### 3.10 09 — Dependencies
 
@@ -528,10 +528,13 @@ decoding.
 
 ### 3.13 12 — Property Types (`12-Property-Types/README.md`)
 
-The tag parser frames modern and legacy streams. The C API exposes nine
-fixed-width numeric codecs and bounded standard arrays of those types,
-with same-width scalar and same-count array edits. Other tagged values
-remain opaque.
+The tag parser frames modern and legacy streams. The C ABI exposes bounded
+read-only property-value snapshots covering scalars, Names, strings, FText
+histories, references, delegates, FieldPath, native/tagged structs and
+containers with `UNKNOWN` fallback for unresolved schemas, plus direct/same-size
+codecs and detached Array/Optional authoring for selected schemas. General
+property construction, retyping and loaded-export topology mutation remain
+unsupported.
 
 | ID | Requirement (spec ref) | Read | Write | Public API | Tests | Overall status | Evidence / remaining work |
 |---|---|---|---|---|---|---|---|
@@ -1064,7 +1067,10 @@ Package-structure audit map (verified through §3 rows): package signatures/vers
 
 ### 5.5 Property value types
 
-Tag framing and preservation exist internally, but no type-specific value decoder/encoder or public property API exists. Unless noted otherwise, the rows below are semantic support requirements and are `NOT IMPLEMENTED` rather than credited for opaque span preservation.
+Tag framing, bounded read-only value snapshots and selected same-width/container
+codecs now exist in the public C ABI. Rows below distinguish read decoding from
+encoding and writer/mutation support; opaque preservation is not credited as
+semantic support.
 
 | ID | Requirement | Read | Write | Public API | Tests | Overall status | Evidence / remaining work |
 |---|---|---|---|---|---|---|---|
@@ -1110,7 +1116,10 @@ Tag framing and preservation exist internally, but no type-specific value decode
 
 ### 5.6 Native Unreal structures
 
-Native/tagged struct serialization is not implemented outside the world-tile file section; values remain opaque except soft-object-path sections and tag/meta primitives. Rows reflect required semantic native-structure support.
+Native/tagged struct reading is partially implemented through explicit
+caller-typed codecs and property-value snapshots (`decode_native_structure` /
+`decode_tagged_struct_stream`); serialization/writes remain limited. Rows
+reflect required semantic support rather than opaque preservation.
 
 | ID | Requirement | Read | Write | Public API | Tests | Overall status | Evidence / remaining work |
 |---|---|---|---|---|---|---|---|
