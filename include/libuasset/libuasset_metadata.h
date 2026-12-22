@@ -73,6 +73,12 @@ typedef struct lu_package_details {
     uint32_t depends_entry_count;
     /** Number of generation records. */
     uint32_t generation_count;
+    /** Number of informational diagnostics. */
+    uint32_t diagnostic_info_count;
+    /** Number of warning diagnostics. */
+    uint32_t diagnostic_warning_count;
+    /** Number of error diagnostics. */
+    uint32_t diagnostic_error_count;
     /** Number of gatherable text entries. */
     uint32_t gatherable_text_count;
     /** Number of package metadata object entries. */

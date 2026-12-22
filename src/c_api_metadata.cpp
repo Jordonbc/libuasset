@@ -210,6 +210,15 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
     }
     out_details->depends_entry_count = depends_entries;
     out_details->generation_count = static_cast<std::uint32_t>(summary.generations.size());
+    for (const libuasset::Diagnostic& diagnostic : p.diagnostics.items()) {
+        if (diagnostic.severity == libuasset::Severity::info) {
+            ++out_details->diagnostic_info_count;
+        } else if (diagnostic.severity == libuasset::Severity::warning) {
+            ++out_details->diagnostic_warning_count;
+        } else {
+            ++out_details->diagnostic_error_count;
+        }
+    }
     out_details->gatherable_text_count =
         static_cast<std::uint32_t>(p.gatherable_text.entries.size());
     out_details->metadata_object_entry_count =
