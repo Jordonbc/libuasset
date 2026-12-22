@@ -283,6 +283,12 @@ static void test_graph_and_node_reflected(void) {
           guid_is(real_pin->pin_id, 0x21U, 0x22U, 0x23U, 0x24U));
     CHECK(real_pin->has_friendly_name == 1U && real_pin->has_source_index == 1U &&
           real_pin->source_index == 5);
+    CHECK(real_pin->has_flags == 1U && real_pin->flags == 0xA5U &&
+          real_pin->is_hidden == 1U && real_pin->is_not_connectable == 0U &&
+          real_pin->is_default_value_read_only == 1U &&
+          real_pin->is_default_value_ignored == 0U && real_pin->is_advanced_view == 0U &&
+          real_pin->is_orphaned_pin == 1U && real_pin->has_snapped_child == 0U &&
+          real_pin->has_snapped_parent == 1U);
     lu_blueprint_pin_list_release(list);
 
     list = NULL;

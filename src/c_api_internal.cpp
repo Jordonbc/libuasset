@@ -110,14 +110,45 @@ lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory cat
     return result;
 }
 
-bool parse_open_options(const lu_open_options* options, OpenOptions& out) {
+bool parse_open_options(const lu_open_options* options, OpenOptions& out,
+                        const char** out_error) {
     if (options == nullptr) {
         return true;
     }
-    if (options->struct_size != 0 && options->struct_size < sizeof(lu_open_options)) {
+    if (options->struct_size != 0U && options->struct_size < sizeof(lu_open_options)) {
+        if (out_error != nullptr) {
+            *out_error = "lu_open_options.struct_size is too small";
+        }
         return false;
     }
     out.verify_saved_hash = options->verify_saved_hash != 0U;
+    out.require_compatible_engine = false;
+    out.target_engine = EngineVersion{};
+    if (options->require_compatible_engine == 0U) {
+        return true;
+    }
+    if (options->reserved[0] != 0U || options->reserved[1] != 0U ||
+        options->reserved2 != 0U) {
+        if (out_error != nullptr) {
+            *out_error = "lu_open_options reserved padding must be zero";
+        }
+        return false;
+    }
+    out.require_compatible_engine = true;
+    out.target_engine.major = options->target_engine_major;
+    out.target_engine.minor = options->target_engine_minor;
+    out.target_engine.patch = options->target_engine_patch;
+    out.target_engine.changelist = options->target_engine_changelist;
+    if (options->target_engine_branch != nullptr) {
+        ValueResult<FString> branch = FString::from_utf8(options->target_engine_branch);
+        if (!branch) {
+            if (out_error != nullptr) {
+                *out_error = "lu_open_options.target_engine_branch is not valid UTF-8";
+            }
+            return false;
+        }
+        out.target_engine.branch = std::move(*branch);
+    }
     return true;
 }
 

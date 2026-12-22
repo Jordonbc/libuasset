@@ -130,6 +130,13 @@ ValueResult<PropertyTypeSpec> parse_value_type_descriptor(
 /** Extracts the struct name from a StructProperty type descriptor. */
 bool struct_type_name(const PropertyTypeSpec& type, std::string& out);
 
+/**
+ * Records a StructProperty type descriptor's legacy GUID and modern GUID
+ * child metadata on an existing decoded struct node.
+ */
+Status apply_struct_type_identity(DecodeState& state, std::uint32_t node_index,
+                                  const PropertyTypeSpec& type);
+
 /** Builds the unified value type descriptor for a parsed property tag. */
 ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
                                                        const TaggedPropertyTag& tag);
@@ -199,6 +206,12 @@ ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& r
                                              const PropertyTypeSpec& type,
                                              std::uint32_t parent, std::uint32_t role);
 
+/** Validates an enum type-path type child; rejects empty and None names. */
+Status validate_enum_type_path(const PropertyTypeSpec& path, std::uint64_t offset);
+
+/** Returns true when type is an integral leaf property accepted beneath EnumProperty. */
+bool is_enum_underlying_type(const PropertyTypeSpec& type) noexcept;
+
 /** Decodes one bare value of a type descriptor from the current reader position. */
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
                                               std::uint64_t base_offset,
@@ -242,6 +255,13 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
                                                std::uint32_t parent, std::uint32_t role,
                                                std::size_t depth, bool bare,
                                                const TaggedPropertyTag* source_tag);
+
+/** Decodes OptionalProperty; defined in the optional unit. */
+ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReader& reader,
+                                                 std::uint64_t base_offset,
+                                                 const PropertyTypeSpec& type,
+                                                 std::uint32_t parent, std::uint32_t role,
+                                                 std::size_t depth);
 
 /** Decodes Array/Set/Map/Optional; defined in the container unit. */
 ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryReader& reader,

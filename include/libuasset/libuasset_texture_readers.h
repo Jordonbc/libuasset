@@ -1,0 +1,241 @@
+#ifndef LIBUASSET_LIBUASSET_TEXTURE_READERS_H
+#define LIBUASSET_LIBUASSET_TEXTURE_READERS_H
+
+#include <libuasset/libuasset.h>
+#include <libuasset/libuasset_asset_types.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Decoded UTexture base native prefix.
+ *
+ * UTexture writes FStripDataFlags after Super. The two stored bytes are raw;
+ * bits outside the documented global strip bits are preserved in
+ * unknown_global_bits. Trailing bytes, including editor-only Source data
+ * boundaries and tagged property framing, remain opaque.
+ */
+typedef struct lu_texture_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored GlobalStripFlags byte. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte. */
+    uint8_t class_strip_flags;
+    /** Nonzero when global bit 0 (editor-only) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global bit 1 (audio visual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global bit 2 (needed for cooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Offset where opaque trailing bytes begin. */
+    uint64_t opaque_tail_offset;
+    /** Byte count of opaque trailing bytes. */
+    uint64_t opaque_tail_size;
+} lu_texture_native_info;
+
+/**
+ * Decodes the documented UTexture FStripDataFlags native prefix.
+ *
+ * @param swapped Nonzero for byte-swapped input (strip bytes are unaffected).
+ * @param data Input native bytes.
+ * @param size Input byte count.
+ * @param out Output prefix information.
+ * @param out_consumed Receives the two-byte consumed prefix count.
+ * @param error Optional structured error output.
+ * @return LU_OK or an argument/malformed error.
+ */
+LU_API lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                          lu_texture_native_info* out, size_t* out_consumed,
+                                          lu_error* error);
+
+/**
+ * Decoded UTexture2D native branch and opaque platform-block boundary.
+ *
+ * Always decodes FStripDataFlags and bCooked. When bCooked is true or the
+ * caller reports the cooked path was already entered, decodes the following
+ * bool bSerializeMipData and marks the remaining cooked platform data as an
+ * opaque platform block. In the uncooked branch no platform block is present;
+ * bytes after bCooked remain opaque.
+ */
+typedef struct lu_texture2d_native_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored GlobalStripFlags byte. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte. */
+    uint8_t class_strip_flags;
+    /** Nonzero when global bit 0 (editor-only) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global bit 1 (audio visual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global bit 2 (needed for cooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
+    /** Decoded generic bool bCooked. */
+    uint8_t b_cooked;
+    /** Nonzero when the cooked branch was taken. */
+    uint8_t has_cooked_branch;
+    /** Nonzero when bSerializeMipData was decoded. */
+    uint8_t has_serialize_mip_data;
+    /** Decoded bSerializeMipData when has_serialize_mip_data is nonzero. */
+    uint8_t serialize_mip_data;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Offset of the opaque cooked platform block relative to input start. */
+    uint64_t cooked_platform_block_offset;
+    /** Byte count of the opaque cooked platform block. */
+    uint64_t cooked_platform_block_size;
+    /** Offset where opaque trailing bytes begin. */
+    uint64_t opaque_tail_offset;
+    /** Byte count of opaque trailing bytes. */
+    uint64_t opaque_tail_size;
+} lu_texture2d_native_info;
+
+/**
+ * Decodes the documented UTexture2D FStripDataFlags, bCooked branch and
+ * bSerializeMipData gate.
+ *
+ * The cooked platform block (FTexturePlatformData::SerializeCooked) is never
+ * decoded. Its documented boundary is reported and its bytes remain opaque.
+ * Unresolved legacy placeholder counts and codec/platform layouts are
+ * preserved exactly.
+ *
+ * @param swapped Nonzero for byte-swapped fields.
+ * @param data Input native tail bytes after Super.
+ * @param size Input byte count.
+ * @param exposed_to_cooked_path Nonzero when the caller's cooked-path marker is set.
+ * @param out Output branch information.
+ * @param out_consumed Receives decoded prefix bytes (6 uncooked, 10 cooked branch).
+ * @param error Optional structured error output.
+ * @return LU_OK or an argument/malformed error.
+ */
+LU_API lu_status lu_texture2d_native_decode(
+    uint8_t swapped, const uint8_t* data, size_t size, uint8_t exposed_to_cooked_path,
+    lu_texture2d_native_info* out, size_t* out_consumed, lu_error* error);
+
+/**
+ * Rejects any cooked UTexture2D branch for uncooked-scope processing.
+ *
+ * @param info Decoded UTexture2D native branch information.
+ * @param error Optional structured error output.
+ * @return LU_OK when bCooked is clear and no cooked branch was taken, or
+ *         LU_ERROR_UNSUPPORTED_COOKED.
+ */
+LU_API lu_status lu_texture2d_native_validate_uncooked(const lu_texture2d_native_info* info,
+                                                       lu_error* error);
+
+/** Package-bound UTexture/UTexture2D export inspection result. */
+typedef struct lu_texture_export_inspection {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** lu_asset_family value (TEXTURE or TEXTURE2D). */
+    uint32_t family;
+    /** Nonzero when the reflected property frame was parsed. */
+    uint8_t has_property_frame;
+    /** Nonzero when a texture native prefix was decoded. */
+    uint8_t has_texture_prefix;
+    /** Nonzero when this is UTexture2D rather than base UTexture. */
+    uint8_t is_texture2d;
+    /** Stored GlobalStripFlags byte when prefix is present. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte when prefix is present. */
+    uint8_t class_strip_flags;
+    /** Nonzero when global editor-only strip bit 0 is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global audio visual strip bit 1 is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global needed-for-cooking strip bit 2 is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
+    /** Nonzero when a cooked/editor cooked branch was identified. */
+    uint8_t has_cooked_branch;
+    /** Decoded bCooked for UTexture2D (0 for base Texture). */
+    uint8_t b_cooked;
+    /** Nonzero when a Source tagged property was located. */
+    uint8_t has_source_property;
+    /** Nonzero when an AssetImportData tagged property was located. */
+    uint8_t has_asset_import_data_property;
+    /** Nonzero when a LightingGuid tagged property was located. */
+    uint8_t has_lighting_guid_property;
+    /** Nonzero when opaque trailing native bytes follow the decoded prefix. */
+    uint8_t has_opaque_native_tail;
+    /** Nonzero when bSerializeMipData was decoded. */
+    uint8_t has_serialize_mip_data;
+    /** Decoded bSerializeMipData (0 when absent). */
+    uint8_t serialize_mip_data;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Number of top-level reflected tagged properties. */
+    uint32_t tagged_property_count;
+    /** Export payload offset of the tagged property stream. */
+    uint64_t tagged_stream_offset;
+    /** Tagged property stream length including its terminator. */
+    uint64_t tagged_stream_length;
+    /** Export payload offset where the vector native tail starts. */
+    uint64_t native_tail_offset;
+    /** Byte length of the native tail. */
+    uint64_t native_tail_size;
+    /** Consumed prefix bytes within the native tail. */
+    uint64_t prefix_consumed_size;
+    /** Export payload offset of the opaque cooked platform block (cooked branch only). */
+    uint64_t platform_block_offset;
+    /** Byte length of the opaque cooked platform block. */
+    uint64_t platform_block_size;
+    /** Export payload offset where opaque trailing native bytes begin. */
+    uint64_t opaque_tail_offset;
+    /** Byte length of opaque trailing native bytes. */
+    uint64_t opaque_tail_size;
+    /** Export payload offset of the opaque Source property value bytes when located. */
+    uint64_t source_value_offset;
+    /** Byte length of the opaque Source property value bytes when located. */
+    uint64_t source_value_size;
+    /** Export payload offset of opaque AssetImportData value bytes when located. */
+    uint64_t asset_import_data_value_offset;
+    /** Byte length of opaque AssetImportData value bytes when located. */
+    uint64_t asset_import_data_value_size;
+    /** Export payload offset of opaque LightingGuid value bytes when located. */
+    uint64_t lighting_guid_value_offset;
+    /** Byte length of opaque LightingGuid value bytes when located. */
+    uint64_t lighting_guid_value_size;
+} lu_texture_export_inspection;
+
+/**
+ * Inspects one UTexture or UTexture2D package export.
+ *
+ * The reflected property frame is parsed with existing bounded readers to
+ * recover the tagged stream and native tail. The native prefix/branch is
+ * decoded according to the documented UTexture/UTexture2D order. Top-level
+ * Source, AssetImportData and LightingGuid tagged properties are located only
+ * as opaque value spans; their internal layouts are not parsed or normalized.
+ * Cooked platform data remains opaque with only its boundary reported.
+ *
+ * @param package Non-NULL package handle.
+ * @param export_index Texture or Texture2D export index.
+ * @param exposed_to_cooked_path Nonzero when the caller's cooked-path marker is set.
+ * @param out Output inspection result.
+ * @param error Optional structured error output.
+ * @return LU_OK or an argument/malformed/unsupported error.
+ */
+LU_API lu_status lu_package_inspect_texture_export(
+    const lu_package* package, uint32_t export_index, uint8_t exposed_to_cooked_path,
+    lu_texture_export_inspection* out, lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LIBUASSET_LIBUASSET_TEXTURE_READERS_H */

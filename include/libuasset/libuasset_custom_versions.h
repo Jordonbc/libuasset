@@ -23,6 +23,19 @@ LU_API lu_status lu_package_find_custom_version(const lu_package* package, lu_cu
                                                 lu_error* error);
 
 /**
+ * Evaluates a read-side custom-version gate for one stored key.
+ *
+ * A missing key is an inactive gate and reports 0 through out_at_least; a
+ * stored revision reports 1 when version >= threshold. This mirrors the
+ * read-side gate rule used by internal format decoders and does not alter the
+ * package. out_at_least remains unchanged on failure; error may be NULL.
+ */
+LU_API lu_status lu_package_custom_version_at_least(const lu_package* package,
+                                                    lu_custom_version_key key,
+                                                    int32_t threshold, uint8_t* out_at_least,
+                                                    lu_error* error);
+
+/**
  * Declare a GUID/version in a package created by lu_package_create, before
  * adding the first export. A repeated identical declaration is idempotent;
  * conflicting declarations are rejected without changing the previous value.

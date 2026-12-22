@@ -37,6 +37,35 @@ LU_API lu_status lu_ofpa_actor_key_base36(const char* actor_path, char* out_base
                                           lu_error* error);
 
 /**
+ * Derives the raw FGuid words for a canonical actor path.
+ *
+ * Lowercases ASCII letters, serializes the path as a UTF-16 FString including
+ * the trailing NUL, computes MD5, and reads digest words A..D little-endian.
+ * This is the intermediate GUID stage before Base36 formatting.
+ *
+ * @param actor_path Non-empty canonical actor path UTF-8 text.
+ * @param out_guid_words Required four-word output in A, B, C, D order.
+ * @param error Optional structured error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT / malformed encoding error.
+ */
+LU_API lu_status lu_ofpa_actor_path_guid(const char* actor_path, uint32_t out_guid_words[4],
+                                         lu_error* error);
+
+/**
+ * Formats four GUID words as the 25-character uppercase Base36 key.
+ *
+ * Treats words as the unsigned 128-bit value with Hi=(A<<32)|B and
+ * Lo=(C<<32)|D, zero-padding the uppercase `0-9A-Z` output to 25 characters.
+ *
+ * @param guid_words Required four GUID words in A, B, C, D order.
+ * @param out_base36 Required buffer of at least 26 bytes receiving 25 chars and NUL.
+ * @param error Optional structured error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
+LU_API lu_status lu_world_partition_guid_base36(const uint32_t guid_words[4], char* out_base36,
+                                                lu_error* error);
+
+/**
  * Builds an external actor or external object package path.
  *
  * The result is `<mount_point><__ExternalActors__ or __ExternalObjects__>/`
@@ -256,6 +285,39 @@ LU_API lu_status lu_wp_native_state_get_generated_package_name(const lu_wp_nativ
 /** Releases UWorldPartition native state. NULL is accepted. */
 LU_API void lu_wp_native_state_release(lu_wp_native_state* state);
 
+/** Export-relative boundary for one decoded UWorldPartition native prefix. */
+typedef struct lu_wp_native_export_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Source export index. */
+    uint32_t export_index;
+    /** Export-payload-relative offset where the native prefix begins. */
+    uint64_t native_tail_offset;
+    /** Export-payload byte count from native_tail_offset to payload end. */
+    uint64_t native_tail_size;
+    /** Bytes consumed by the selected native archive branch. */
+    uint64_t consumed_size;
+    /** Export-payload-relative offset immediately after consumed native bytes. */
+    uint64_t opaque_tail_offset;
+    /** Remaining export-payload bytes after the native prefix. */
+    uint64_t opaque_tail_size;
+} lu_wp_native_export_info;
+
+/**
+ * Decodes a package export's UWorldPartition native serializer prefix.
+ *
+ * The export class must resolve to /Script/Engine.WorldPartition. The
+ * documented UObject property frame locates the native tail after the script
+ * stream and lazy GUID marker; the selected archive branch is then decoded with
+ * the same rules as lu_package_decode_world_partition_native. The returned
+ * state owns decoded fields/names; export offsets remain relative to the
+ * export payload and trailing bytes after the native prefix remain opaque.
+ */
+LU_API lu_status lu_package_decode_world_partition_native_export(
+    const lu_package* package, uint32_t export_index, uint32_t archive_mode,
+    uint8_t include_streaming_policy_on_cook_gate, lu_wp_native_state** out_state,
+    lu_wp_native_export_info* out_info, lu_error* error);
+
 /**
  * Returns whether a level actor class retains a direct reference when external.
  *
@@ -390,6 +452,17 @@ LU_API lu_status lu_world_partition_descriptor_classify(
     uint8_t* out_opaque_required, lu_string* out_reason, lu_error* error);
 
 /**
+ * Classifies the descriptor payload owned by one parsed ActorMetaData handle.
+ *
+ * Uses the handle's own stored custom-version entries and descriptor bytes with
+ * the same validation/classification rules as
+ * lu_world_partition_descriptor_classify. Outputs are unchanged on error.
+ */
+LU_API lu_status lu_actor_metadata_classify_descriptor(const lu_actor_metadata* metadata,
+                                                       uint8_t* out_opaque_required,
+                                                       lu_string* out_reason, lu_error* error);
+
+/**
  * Decodes FWorldPartitionRuntimeCellStreamingData from a caller-verified range.
  *
  * Reads an FString PackageName followed by an FSoftObjectPath WorldAsset using
@@ -413,6 +486,22 @@ LU_API lu_status lu_package_get_actor_registry_metadata(const lu_package* packag
                                                         lu_string* out_class_path,
                                                         lu_actor_metadata** out_metadata,
                                                         lu_error* error);
+
+/**
+ * Selects the first asset-registry object carrying both actor metadata tags.
+ *
+ * Scans package asset-registry objects in stored order for the first object
+ * with both exact ActorMetaDataClass and ActorMetaData tags. On success
+ * out_found is 1, out_object_index receives that object's index, and
+ * out_class_path/out_metadata receive the same outputs as
+ * lu_package_get_actor_registry_metadata. When no object matches, out_found is
+ * 0 and the other outputs are unchanged. Malformed matching metadata fails
+ * without changing outputs. Cross-package/World Partition project-wide
+ * scanning is outside this single-package operation.
+ */
+LU_API lu_status lu_package_find_actor_registry_metadata(
+    const lu_package* package, uint8_t* out_found, uint32_t* out_object_index,
+    lu_string* out_class_path, lu_actor_metadata** out_metadata, lu_error* error);
 
 #ifdef __cplusplus
 }

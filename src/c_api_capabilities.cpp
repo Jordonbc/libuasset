@@ -84,7 +84,10 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PACKAGE_LAZY_GUID_REMAP_CLASSIFY |
                 LU_CAP_PACKAGE_WORLD_PARTITION_NATIVE | LU_CAP_PACKAGE_OFPA_VALIDATION |
                 LU_CAP_PACKAGE_ASSET_TAGGED_LOOKUP |
-                LU_CAP_PACKAGE_BULK_PLACEMENT_VALIDATION;
+                LU_CAP_PACKAGE_BULK_PLACEMENT_VALIDATION | LU_CAP_PACKAGE_LOCAL_BULK_PAYLOAD |
+                LU_CAP_PACKAGE_METADATA_STRING_VIEWS | LU_CAP_PACKAGE_SECTION_INSPECTION |
+                LU_CAP_PACKAGE_ALIGNMENT_INSPECTION | LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY |
+                LU_CAP_PACKAGE_DEPENDENCY_VALIDATION;
             result.section_features =
                 LU_CAP_SECTION_NAMES | LU_CAP_SECTION_IMPORTS | LU_CAP_SECTION_EXPORTS |
                 LU_CAP_SECTION_SOFT_OBJECT_PATHS | LU_CAP_SECTION_GATHERABLE_TEXT |
@@ -115,7 +118,8 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PROPERTY_STRUCT_IDENTITY | LU_CAP_PROPERTY_SNAPSHOT_DIAGNOSTICS |
                 LU_CAP_PROPERTY_LIST_DIAGNOSTICS | LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS |
                 LU_CAP_PROPERTY_DELEGATE_PAYLOAD_HOOKS |
-                LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS;
+                LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS |
+                LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION | LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING;
             result.struct_features = LU_CAP_STRUCT_NATIVE_MATH | LU_CAP_STRUCT_NATIVE_GEOMETRY |
                                      LU_CAP_STRUCT_NATIVE_CORE | LU_CAP_STRUCT_TAGGED_STREAM |
                                      LU_CAP_STRUCT_LWC_VARIANTS | LU_CAP_STRUCT_SCHEMA_LIST |
@@ -140,7 +144,8 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                                      LU_CAP_STRUCT_WORLD_PARTITION_NATIVE |
                                      LU_CAP_STRUCT_WORLD_PARTITION_OFPA |
                                      LU_CAP_STRUCT_ASSET_PREFIX_FIELDS |
-                                     LU_CAP_STRUCT_CLASS_SCHEMA_LAYOUTS;
+                                     LU_CAP_STRUCT_CLASS_SCHEMA_LAYOUTS | LU_CAP_STRUCT_FRAME_TIMING |
+                                     LU_CAP_STRUCT_STRING_WIRE_VALIDATION;
             *out = result;
             if (error != nullptr) {
                 lu_error_clear(error);

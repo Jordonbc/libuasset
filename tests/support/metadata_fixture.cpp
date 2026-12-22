@@ -64,22 +64,48 @@ constexpr std::uint32_t kTrailerHeaderTagLow = 0x80A5F697U;
 constexpr std::uint32_t kTrailerHeaderTagHigh = 0xD1C43B2EU;
 constexpr std::uint32_t kTrailerFooterTagLow = 0x5138DE76U;
 constexpr std::uint32_t kTrailerFooterTagHigh = 0x29BFCA04U;
+constexpr unsigned int kTrailerTagWordBits = 32U;
+constexpr std::uint64_t kTrailerHeaderMagic =
+    (static_cast<std::uint64_t>(kTrailerHeaderTagHigh) << kTrailerTagWordBits) |
+    static_cast<std::uint64_t>(kTrailerHeaderTagLow);
+constexpr std::uint64_t kTrailerFooterMagic =
+    (static_cast<std::uint64_t>(kTrailerFooterTagHigh) << kTrailerTagWordBits) |
+    static_cast<std::uint64_t>(kTrailerFooterTagLow);
 constexpr std::uint32_t kTrailerVersion = 2U;
 constexpr std::uint32_t kTrailerHeaderLength = 28U;
 constexpr std::uint64_t kTrailerLength = 48U;
+
+/** Global fixture byte-order switch used only while building swapped fixtures. */
+bool GFixtureByteSwapped = false;
+
+/** Temporarily selects byte-swapped numeric encoding for fixture builders. */
+struct FixtureByteOrderGuard {
+    /** Captures the previous fixture byte-order state. */
+    explicit FixtureByteOrderGuard(bool swapped) : previous(GFixtureByteSwapped) {
+        GFixtureByteSwapped = swapped;
+    }
+    /** Restores the previous fixture byte-order state. */
+    ~FixtureByteOrderGuard() { GFixtureByteSwapped = previous; }
+    FixtureByteOrderGuard(const FixtureByteOrderGuard&) = delete;
+    FixtureByteOrderGuard& operator=(const FixtureByteOrderGuard&) = delete;
+    /** Previous byte-order state. */
+    bool previous;
+};
 
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
 }
 
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
-    out.push_back(static_cast<std::uint8_t>(value & 0xFFU));
-    out.push_back(static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
+    const std::uint16_t encoded = GFixtureByteSwapped ? std::byteswap(value) : value;
+    out.push_back(static_cast<std::uint8_t>(encoded & 0xFFU));
+    out.push_back(static_cast<std::uint8_t>((encoded >> 8U) & 0xFFU));
 }
 
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    const std::uint32_t encoded = GFixtureByteSwapped ? std::byteswap(value) : value;
     for (unsigned int shift = 0U; shift < 32U; shift += 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((encoded >> shift) & 0xFFU));
     }
 }
 
@@ -88,8 +114,9 @@ void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
 }
 
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+    const std::uint64_t encoded = GFixtureByteSwapped ? std::byteswap(value) : value;
     for (unsigned int shift = 0U; shift < 64U; shift += 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
+        out.push_back(static_cast<std::uint8_t>((encoded >> shift) & 0xFFU));
     }
 }
 
@@ -103,6 +130,23 @@ void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
 
 void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data, std::size_t count) {
     out.insert(out.end(), data, data + count);
+}
+
+/** Serialized size of one GUID 32-bit word. */
+constexpr std::size_t kGuidWordSizeBytes = 4U;
+
+/** Appends a GUID as four package-byte-order 32-bit words. */
+void append_guid_words(std::vector<std::uint8_t>& out, const std::uint8_t* data,
+                       std::size_t count) {
+    if (!GFixtureByteSwapped) {
+        append_bytes(out, data, count);
+        return;
+    }
+    for (std::size_t offset = 0U; offset < count; offset += kGuidWordSizeBytes) {
+        for (std::size_t byte = 0U; byte < kGuidWordSizeBytes; ++byte) {
+            out.push_back(data[offset + (kGuidWordSizeBytes - 1U - byte)]);
+        }
+    }
 }
 
 void append_fstring(std::vector<std::uint8_t>& out, std::string_view text) {
@@ -422,14 +466,12 @@ std::vector<std::uint8_t> build_preload_dependencies() {
 
 std::vector<std::uint8_t> build_empty_trailer_v2() {
     std::vector<std::uint8_t> out;
-    append_u32(out, kTrailerHeaderTagLow);
-    append_u32(out, kTrailerHeaderTagHigh);
+    append_u64(out, kTrailerHeaderMagic);
     append_u32(out, kTrailerVersion);
     append_u32(out, kTrailerHeaderLength);
     append_u64(out, 0U); // PayloadsDataLength
     append_i32(out, 0);  // NumPayloads
-    append_u32(out, kTrailerFooterTagLow);
-    append_u32(out, kTrailerFooterTagHigh);
+    append_u64(out, kTrailerFooterMagic);
     append_u64(out, kTrailerLength);
     append_u32(out, kPackageTag);
     return out;
@@ -469,11 +511,11 @@ std::vector<std::uint8_t> build_summary(const SummaryFields& fields) {
     }
     append_i32(out, fields.total_header_size);
     append_i32(out, 3); // custom version count
-    append_bytes(out, kCoreObjectVersionGuid, 16U);
+    append_guid_words(out, kCoreObjectVersionGuid, 16U);
     append_i32(out, 4);
-    append_bytes(out, kEditorObjectVersionGuid, 16U);
+    append_guid_words(out, kEditorObjectVersionGuid, 16U);
     append_i32(out, 3);
-    append_bytes(out, kFortniteMainBranchGuid, 16U);
+    append_guid_words(out, kFortniteMainBranchGuid, 16U);
     append_i32(out, 192);
     append_fstring(out, "/Game/Test");
     append_u32(out, kPackageFlags);
@@ -500,7 +542,7 @@ std::vector<std::uint8_t> build_summary(const SummaryFields& fields) {
     append_i32(out, fields.thumbnail_table_offset);
     append_i32(out, 1); // ImportTypeHierarchiesCount
     append_i32(out, fields.ith_offset);
-    append_bytes(out, kPersistentGuidBytes, 16U);
+    append_guid_words(out, kPersistentGuidBytes, 16U);
     append_i32(out, 2); // GenerationCount
     append_i32(out, 1);
     append_i32(out, 12);
@@ -629,6 +671,11 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     append_u32(out, kPackageTag);
     append(trailer);
     return out;
+}
+
+std::vector<std::uint8_t> build_metadata_rich_package_swapped() {
+    FixtureByteOrderGuard guard(true);
+    return build_metadata_rich_package();
 }
 
 } // namespace test_fixtures

@@ -111,7 +111,7 @@ static int test_graph(void) {
     }
 
     size_t script_end = 0U;
-    script_end = build_script(&script0, ni[9], ni[10], 1, -2, 0);
+    script_end = build_script(&script0, ni[9], ni[10], 1, -2, 1);
     /* Export 0: Root with one ObjectProperty reference to import 1 (-2). */
     if (!add_export(package, -2, 0, ni[6], &script0, (int64_t)script_end, 0U, &index, &error) ||
         index != 0U) {
@@ -156,7 +156,9 @@ static int test_graph(void) {
         node.is_export != 1U || node.package_index != 1 || node.class_ref != -2 ||
         node.outer_ref != 0 || node.has_outer || node.is_subobject ||
         node.object_name.index != ni[6] || node.script_scanned != 1U ||
-        node.is_class_default_object) {
+        node.is_class_default_object || !node.has_lazy_guid_marker || !node.has_lazy_guid ||
+        node.lazy_guid_words[0] != 0x11111111U || node.lazy_guid_words[1] != 0x22222222U ||
+        node.lazy_guid_words[2] != 0x33333333U || node.lazy_guid_words[3] != 0x44444444U) {
         fprintf(stderr,
                 "export 0 node mismatch: export=%u pkg=%d class=%d outer=%d has_outer=%u sub=%u "
                 "name=%u scan=%u cdo=%u\n",
@@ -181,7 +183,7 @@ static int test_graph(void) {
     memset(&node, 0, sizeof(node));
     if (lu_object_graph_get_export_node(graph, 3U, &node, &error) != LU_OK ||
         !node.is_class_default_object || node.object_flags != 0x10U ||
-        node.outer_chain_cycle) {
+        node.outer_chain_cycle || node.has_lazy_guid_marker || node.has_lazy_guid) {
         goto fail;
     }
     memset(chain, 0, sizeof(chain));
@@ -332,8 +334,116 @@ static int test_cycle(void) {
     return 1;
 }
 
+static int test_soft_edges(void) {
+    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+                           "SoftObjProp", "SoftClassProp", "SoftObjectProperty",
+                           "SoftClassProperty", "/Game/Test", "Asset", "/Script/Engine", "Actor"};
+    uint32_t ni[14];
+    lu_package* package = NULL;
+    lu_import_info import;
+    lu_error error;
+    wire script;
+    uint32_t index = 0U;
+    lu_object_graph* graph = NULL;
+    lu_object_graph_edge_info edge;
+    lu_string text;
+    memset(&error, 0, sizeof(error));
+    package = lu_package_create(&error);
+    if (package == NULL)
+        return 0;
+    for (size_t i = 0U; i < sizeof(names) / sizeof(names[0]); ++i) {
+        if (lu_package_add_name(package, names[i], &ni[i], &error) != LU_OK)
+            goto fail;
+    }
+    memset(&import, 0, sizeof(import));
+    import.class_package.index = ni[1];
+    import.class_name.index = ni[2];
+    import.object_name.index = ni[1];
+    if (lu_package_add_import(package, &import, &index, &error) != LU_OK || index != 0U)
+        goto fail;
+    import.class_name.index = ni[3];
+    import.object_name.index = ni[4];
+    import.outer_index = -1;
+    if (lu_package_add_import(package, &import, &index, &error) != LU_OK || index != 1U)
+        goto fail;
+
+    script.pos = 0U;
+    script.bytes[script.pos++] = 0U; /* root class-control */
+    /* SoftObjectProperty inline path: /Game/Test.Asset:Sub */
+    put_name(&script, ni[6], 0U);
+    put_name(&script, ni[8], 0U);
+    put_u32(&script, 0U);
+    put_u32(&script, 8U + 8U + 4U + 3U);
+    script.bytes[script.pos++] = 0U;
+    put_name(&script, ni[10], 0U);
+    put_name(&script, ni[11], 0U);
+    put_u32(&script, 3U);
+    script.bytes[script.pos++] = 'S';
+    script.bytes[script.pos++] = 'u';
+    script.bytes[script.pos++] = 'b';
+    /* SoftClassProperty inline path: /Script/Engine.Actor */
+    put_name(&script, ni[7], 0U);
+    put_name(&script, ni[9], 0U);
+    put_u32(&script, 0U);
+    put_u32(&script, 8U + 8U + 4U);
+    script.bytes[script.pos++] = 0U;
+    put_name(&script, ni[12], 0U);
+    put_name(&script, ni[13], 0U);
+    put_u32(&script, 0U);
+    put_name(&script, 0U, 0U); /* None */
+    const size_t script_end = script.pos;
+    put_u32(&script, 0U); /* lazy marker absent */
+    if (!add_export(package, -2, 0, ni[5], &script, (int64_t)script_end, 0U, &index, &error) ||
+        index != 0U)
+        goto fail;
+    if (lu_package_build_object_graph(package, &graph, &error) != LU_OK || graph == NULL)
+        goto fail;
+    if (lu_object_graph_edge_count(graph) != 2U ||
+        lu_object_graph_export_edge_count(graph, 0U) != 2U)
+        goto fail;
+
+    memset(&edge, 0, sizeof(edge));
+    if (lu_object_graph_get_edge(graph, 0U, &edge, &error) != LU_OK ||
+        edge.kind != LU_OBJECT_GRAPH_REF_SOFT_OBJECT || edge.property_name.index != ni[6] ||
+        edge.target_package_index != 0 || !edge.target_is_valid ||
+        edge.soft_path_table_index != -1 || edge.has_soft_path_table_index ||
+        !edge.has_soft_path_names || edge.soft_package_name.index != ni[10] ||
+        edge.soft_asset_name.index != ni[11])
+        goto fail;
+    memset(&text, 0, sizeof(text));
+    if (lu_object_graph_get_edge_reference_path(graph, 0U, &text, &error) != LU_OK ||
+        text.length != strlen("/Game/Test.Asset:Sub") ||
+        memcmp(text.data, "/Game/Test.Asset:Sub", text.length) != 0) {
+        lu_string_release(&text);
+        goto fail;
+    }
+    lu_string_release(&text);
+    memset(&edge, 0, sizeof(edge));
+    if (lu_object_graph_get_export_edge(graph, 0U, 1U, &edge, &error) != LU_OK ||
+        edge.kind != LU_OBJECT_GRAPH_REF_SOFT_CLASS || edge.property_name.index != ni[7] ||
+        edge.target_package_index != 0 || !edge.target_is_valid ||
+        edge.soft_path_table_index != -1 || !edge.has_soft_path_names ||
+        edge.soft_package_name.index != ni[12] || edge.soft_asset_name.index != ni[13])
+        goto fail;
+    memset(&text, 0, sizeof(text));
+    if (lu_object_graph_get_export_edge_reference_path(graph, 0U, 1U, &text, &error) != LU_OK ||
+        text.length != strlen("/Script/Engine.Actor") ||
+        memcmp(text.data, "/Script/Engine.Actor", text.length) != 0) {
+        lu_string_release(&text);
+        goto fail;
+    }
+    lu_string_release(&text);
+    lu_object_graph_release(graph);
+    lu_package_release(package);
+    return 1;
+fail:
+    lu_object_graph_release(graph);
+    lu_package_release(package);
+    return 0;
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
-    return test_graph() && test_cycle() ? 0 : 1;
+    return test_graph() && test_cycle() && test_soft_edges() ? 0 : 1;
 }

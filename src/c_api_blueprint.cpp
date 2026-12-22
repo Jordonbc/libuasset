@@ -181,6 +181,14 @@ lu_status fill_pin(const DecodedBlueprintPin& source, lu_blueprint_pin& target, 
     copy_pin_ref(source.reference_pass_through, target.reference_pass_through_connection);
     store_guid_bytes(source.persistent_guid, target.persistent_guid);
     target.flags = source.flags;
+    target.is_hidden = source.is_hidden ? 1U : 0U;
+    target.is_not_connectable = source.is_not_connectable ? 1U : 0U;
+    target.is_default_value_read_only = source.is_default_value_read_only ? 1U : 0U;
+    target.is_default_value_ignored = source.is_default_value_ignored ? 1U : 0U;
+    target.is_advanced_view = source.is_advanced_view ? 1U : 0U;
+    target.is_orphaned_pin = source.is_orphaned_pin ? 1U : 0U;
+    target.has_snapped_child = source.has_snapped_child ? 1U : 0U;
+    target.has_snapped_parent = source.has_snapped_parent ? 1U : 0U;
 
     lu_status status = make_lu_string(source.pin_name, &target.pin_name, error);
     if (status != LU_OK) {

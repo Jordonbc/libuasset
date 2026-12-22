@@ -28,6 +28,8 @@ enum {
     N_TARGET_PACKAGE,
     N_TARGET_ASSET,
     N_SOFT_PATH,
+    N_ALIAS_PROPERTY,
+    N_ASSET_OBJECT_PROPERTY,
     N_COUNT,
     SUPPORTS_UTF8 = 192,
     PRESERVES_NUL = 193,
@@ -47,7 +49,9 @@ static const char* const GNames[N_COUNT] = {"None",
                                             "StructProperty",
                                             "/Game/Example/Asset",
                                             "Asset",
-                                            "SoftObjectPath"};
+                                            "SoftObjectPath",
+                                            "AliasSoftRef",
+                                            "AssetObjectProperty"};
 static const lu_custom_version_key GFortniteMain = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
                                                     0x0deac7d6U};
 
@@ -183,6 +187,12 @@ static void tagged_export(void) {
     wire[at++] = NATIVE;
     memcpy(wire + at, GInlineWithNul, sizeof(GInlineWithNul));
     at += sizeof(GInlineWithNul);
+    name(wire, &at, N_ALIAS_PROPERTY);
+    node(wire, &at, N_ASSET_OBJECT_PROPERTY, 0);
+    le32(wire, &at, sizeof(GInlinePart));
+    wire[at++] = 0;
+    memcpy(wire + at, GInlinePart, sizeof(GInlinePart));
+    at += sizeof(GInlinePart);
     name(wire, &at, N_NONE);
     const size_t script_end = at;
     le32(wire, &at, 0); /* no lazy GUID outside the script frame */
@@ -221,7 +231,7 @@ static void tagged_export(void) {
     lu_object_property_frame frame = {0};
     lu_tagged_property_list* list = NULL;
     CHECK(lu_package_read_export_properties(p, 0, &frame, &list, NULL) == LU_OK &&
-          lu_tagged_property_list_count(list) == 2);
+          lu_tagged_property_list_count(list) == 3);
     lu_tagged_property_list_release(list);
     lu_soft_path_value out = {0};
     CHECK(lu_package_get_soft_path_property(p, &frame.stream, 0, &out, NULL) == LU_OK &&
@@ -232,6 +242,10 @@ static void tagged_export(void) {
           out.asset_name.number == 0 && out.table_index == -1 &&
           out.sub_path.length == sizeof(GMultibyte) && out.sub_path.data &&
           !memcmp(out.sub_path.data, GMultibyte, sizeof(GMultibyte)));
+    lu_string_release(&out.sub_path);
+    CHECK(lu_package_get_soft_path_property(p, &frame.stream, 2, &out, NULL) == LU_OK &&
+          out.asset_name.number == 2 && out.table_index == -1 && out.sub_path.length == 4 &&
+          out.sub_path.data && !memcmp(out.sub_path.data, "Part", 4));
     lu_string_release(&out.sub_path);
     const uint8_t* actual = NULL;
     size_t actual_size = 0;
@@ -245,6 +259,9 @@ static void tagged_export(void) {
     CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 1, target, edited,
                                                    sizeof(edited), NULL) ==
           LU_ERROR_UNSUPPORTED_OPERATION); /* Native sibling stays untouched. */
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 2, target, edited,
+                                                   sizeof(edited), NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION); /* Historical alias is read-only. */
     CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, target, invalid,
                                                    sizeof(invalid),
                                                    NULL) == LU_ERROR_INVALID_ARGUMENT);

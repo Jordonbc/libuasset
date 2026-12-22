@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "package_script_span.h"
+#include "package_section_validation.h"
 #include "package_util.h"
 #include "properties.h"
 #include "property_values.h"
@@ -23,209 +24,10 @@ namespace {
 /** Size of an int32 field in bytes. */
 constexpr std::uint64_t kInt32Size = 4U;
 
-/** Outer-chain graph color for unvisited nodes. */
-constexpr std::uint8_t kColorUnvisited = 0U;
-
-/** Outer-chain graph color for nodes on the current chain. */
-constexpr std::uint8_t kColorVisiting = 1U;
-
-/** Outer-chain graph color for fully validated nodes. */
-constexpr std::uint8_t kColorVisited = 2U;
-
 /** Sentinel FirstExportDependency value meaning no dependency entries. */
 constexpr std::int32_t kNoExportDependency = -1;
 
-/** Folds ASCII letters for case-insensitive object-name duplicate keys. */
-std::string fold_object_name(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char value : text) {
-        result.push_back((value >= 'A' && value <= 'Z') ? static_cast<char>(value + ('a' - 'A'))
-                                                        : value);
-    }
-    return result;
-}
-
-/** Resolves the class object's short name for one export's ClassIndex. */
-ValueResult<std::string> resolve_class_object_name(const Package& package,
-                                                   std::int32_t class_index) {
-    if (class_index == 0) {
-        return std::string("Class");
-    }
-    if (class_index > 0) {
-        const std::int64_t index = static_cast<std::int64_t>(class_index) - 1;
-        if (index < 0 || static_cast<std::size_t>(index) >= package.exports.entries().size()) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "ClassIndex is outside export table bounds",
-                                              "export-table"));
-        }
-        return resolve_name_ref(package,
-                                package.exports.entries()[static_cast<std::size_t>(index)]
-                                    .object_name);
-    }
-    const std::int64_t index = -static_cast<std::int64_t>(class_index) - 1;
-    if (index < 0 || static_cast<std::size_t>(index) >= package.imports.entries().size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "ClassIndex is outside import table bounds",
-                                          "export-table"));
-    }
-    return resolve_name_ref(
-        package, package.imports.entries()[static_cast<std::size_t>(index)].object_name);
-}
-
-Status validate_outer_chains(const Package& package) {
-    const std::size_t export_count = package.exports.entries().size();
-    const std::size_t import_count = package.imports.entries().size();
-    const std::size_t node_count = export_count + import_count;
-    std::vector<std::uint8_t> colors(node_count, kColorUnvisited);
-
-    for (std::size_t start = 0; start < node_count; ++start) {
-        if (colors[start] == kColorVisited) {
-            continue;
-        }
-        std::vector<std::size_t> path;
-        std::size_t current = start;
-        while (true) {
-            if (current >= node_count) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Outer chain references an out-of-range package index", "object-graph"));
-            }
-            if (colors[current] == kColorVisiting) {
-                return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Circular outer chain detected", "object-graph"));
-            }
-            if (colors[current] == kColorVisited) {
-                break;
-            }
-            colors[current] = kColorVisiting;
-            path.push_back(current);
-            std::int32_t outer = 0;
-            if (current < export_count) {
-                outer = package.exports.entries()[current].outer_index;
-            } else {
-                outer = package.imports.entries()[current - export_count].outer_index;
-            }
-            if (outer == 0) {
-                break;
-            }
-            if (outer > 0) {
-                const std::int64_t index = static_cast<std::int64_t>(outer) - 1;
-                if (index < 0 || static_cast<std::size_t>(index) >= export_count) {
-                    return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                      "Outer index " + std::to_string(outer) +
-                                                          " is outside export table bounds",
-                                                      "object-graph"));
-                }
-                current = static_cast<std::size_t>(index);
-            } else {
-                const std::int64_t index = -static_cast<std::int64_t>(outer) - 1;
-                if (index < 0 || static_cast<std::size_t>(index) >= import_count) {
-                    return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                      "Outer index " + std::to_string(outer) +
-                                                          " is outside import table bounds",
-                                                      "object-graph"));
-                }
-                current = export_count + static_cast<std::size_t>(index);
-            }
-        }
-        for (std::size_t node : path) {
-            colors[node] = kColorVisited;
-        }
-    }
-    return {};
-}
-
 } // namespace
-
-Status validate_object_graph(Package& package) {
-    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
-
-    std::map<std::pair<std::int32_t, std::string>, std::size_t> seen_names;
-    for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
-        const ExportEntry& entry = package.exports.entries()[index];
-        Status status = validate_package_index(entry.class_index, export_count, import_count,
-                                               "export ClassIndex", 0);
-        if (!status) {
-            return status;
-        }
-        status = validate_package_index(entry.super_index, export_count, import_count,
-                                        "export SuperIndex", 0);
-        if (!status) {
-            return status;
-        }
-        status = validate_package_index(entry.template_index, export_count, import_count,
-                                        "export TemplateIndex", 0);
-        if (!status) {
-            return status;
-        }
-        status = validate_package_index(entry.outer_index, export_count, import_count,
-                                        "export OuterIndex", 0);
-        if (!status) {
-            return status;
-        }
-        std::string name;
-        ValueResult<std::string> resolved = resolve_name_ref(package, entry.object_name);
-        if (resolved) {
-            name = *resolved;
-        }
-        if (entry.class_index == 0) {
-            // Specifications/07-Export-Table.md section 5: ClassIndex 0 is
-            // valid only for the class object class itself (UClass / "Class").
-            if (!object_paths_equal(name, "Class")) {
-                package.diagnostics.warning(
-                    ErrorCategory::malformed_structure,
-                    "Export '" + name +
-                        "' has ClassIndex 0 but does not resolve to the UClass object class "
-                        "('Class'); valid only for the class object class itself",
-                    "export-table");
-            } else {
-                package.diagnostics.info(
-                    "Export has ClassIndex 0 for the UClass object class itself", "export-table");
-            }
-        }
-        if (entry.super_index != 0) {
-            if (entry.super_index == static_cast<std::int32_t>(index + 1U)) {
-                package.diagnostics.warning(ErrorCategory::malformed_structure,
-                                            "Export '" + name +
-                                                "' SuperIndex references itself",
-                                            "export-table");
-            }
-            ValueResult<std::string> class_name =
-                resolve_class_object_name(package, entry.class_index);
-            if (class_name &&
-                (object_paths_equal(*class_name, "Object") ||
-                 object_paths_equal(*class_name, "Package"))) {
-                package.diagnostics.warning(
-                    ErrorCategory::malformed_structure,
-                    "Export '" + name + "' has SuperIndex " +
-                        std::to_string(entry.super_index) + " but its resolved class '" +
-                        *class_name + "' is not a struct/class export",
-                    "export-table");
-            }
-        }
-        const std::pair<std::int32_t, std::string> key(entry.outer_index, fold_object_name(name));
-        if (seen_names.find(key) != seen_names.end()) {
-            package.diagnostics.warning(ErrorCategory::malformed_structure,
-                                        "Duplicate export object name '" + name +
-                                            "' under the same outer index " +
-                                            std::to_string(entry.outer_index),
-                                        "export-table");
-        } else {
-            seen_names.emplace(key, index);
-        }
-    }
-    for (std::size_t index = 0; index < package.imports.entries().size(); ++index) {
-        const ImportEntry& entry = package.imports.entries()[index];
-        Status status = validate_package_index(entry.outer_index, export_count, import_count,
-                                               "import OuterIndex", 0);
-        if (!status) {
-            return status;
-        }
-    }
-    return validate_outer_chains(package);
-}
 
 Status validate_preload_dependencies(const Package& package) {
     const std::int64_t preload_size =
@@ -238,7 +40,7 @@ Status validate_preload_dependencies(const Package& package) {
         std::size_t export_index;
     };
     std::vector<Range> ranges;
-    const auto& exports = package.exports.entries();
+    const std::vector<ExportEntry>& exports = package.exports.entries();
     for (std::size_t index = 0; index < exports.size(); ++index) {
         const ExportEntry& entry = exports[index];
         if (entry.first_export_dependency < kNoExportDependency ||
@@ -305,6 +107,10 @@ Status validate_header_section_ranges(const Package& package) {
     };
     const std::uint64_t header_limit =
         static_cast<std::uint64_t>(package.summary.total_header_size);
+    const Status thumbnail_status = validate_thumbnail_section_structure(package.thumbnails);
+    if (!thumbnail_status) {
+        return thumbnail_status;
+    }
     std::vector<NamedRange> intervals;
     std::vector<RangeSource> sources = {
         {"name table", &package.name_range},
@@ -403,6 +209,10 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
     if (header_size > package_data_end) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "TotalHeaderSize exceeds package data end", "summary"));
+    }
+    if (package_data_end > file_size) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package data end exceeds file size", "summary"));
     }
     if (bulk_start != 0) {
         if (bulk_start < header_size || bulk_start > package_data_end || bulk_start > file_size) {

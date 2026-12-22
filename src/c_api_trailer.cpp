@@ -27,18 +27,8 @@ std::uint64_t read_header_u64(const std::uint8_t* at) noexcept {
 /** Reports a fixed view error without allocating across the C boundary. */
 lu_status trailer_view_error(lu_error* error, libuasset::ErrorCategory category,
                              std::string_view message) {
-    using libuasset::c_api_detail::copy_c_string;
     const lu_status status = libuasset::c_api_detail::status_from_category(category);
-    if (error != nullptr) {
-        lu_error_clear(error);
-        error->code = status;
-        error->severity = LU_SEVERITY_ERROR;
-        copy_c_string(error->category, sizeof(error->category),
-                      libuasset::error_category_name(category));
-        copy_c_string(error->message, sizeof(error->message), message);
-        copy_c_string(error->section, sizeof(error->section), "trailer-payload");
-    }
-    return status;
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, "trailer-payload");
 }
 
 } // namespace
@@ -86,7 +76,8 @@ lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package
                                                                lu_error* error) {
     const std::uint8_t* data = nullptr;
     std::size_t size = 0U;
-    const auto status = lu_package_get_trailer_local_payload(package, index, &data, &size, error);
+    const lu_status status =
+        lu_package_get_trailer_local_payload(package, index, &data, &size, error);
     if (status != LU_OK) {
         return status;
     }
@@ -99,8 +90,8 @@ lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package
         return trailer_view_error(error, ErrorCategory::unsupported_operation,
                                   "Only method-None trailer payload headers are supported");
     }
-    const auto& entry = package->package.trailer.entries[index];
-    const auto raw = read_header_u64(data + kRawSizeOffset);
+    const libuasset::TrailerLookupEntry& entry = package->package.trailer.entries[index];
+    const std::uint64_t raw = read_header_u64(data + kRawSizeOffset);
     if (read_header_u64(data + kStoredSizeOffset) != size || entry.compressed_size != size) {
         return trailer_view_error(error, ErrorCategory::malformed_structure,
                                   "Trailer header stored size disagrees with its local buffer");

@@ -47,10 +47,13 @@ libuasset::ExportEntry make_export(std::int32_t class_index, std::int32_t super_
 }
 
 bool has_message(const libuasset::Package& package, libuasset::Severity severity,
-                 const std::string& needle) {
+                 const std::string& needle, const char* path = nullptr,
+                 const char* limit = nullptr) {
     for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
         if (diagnostic.severity == severity &&
-            diagnostic.message.find(needle) != std::string::npos) {
+            diagnostic.message.find(needle) != std::string::npos &&
+            (path == nullptr || diagnostic.path == path) &&
+            (limit == nullptr || diagnostic.limit == limit)) {
             return true;
         }
     }
@@ -74,14 +77,19 @@ void test_class_super_and_duplicate_semantics() {
 
     CHECK(libuasset::validate_object_graph(package).has_value());
     CHECK(has_message(package, libuasset::Severity::info,
-                      "ClassIndex 0 for the UClass object class itself"));
+                      "ClassIndex 0 for the UClass object class itself", "export[0].ClassIndex",
+                      "zero-allowed-for-UClass-object"));
     CHECK(has_message(package, libuasset::Severity::warning,
-                      "does not resolve to the UClass object class"));
+                      "does not resolve to the UClass object class", "export[1].ClassIndex",
+                      "zero-only-for-UClass-object"));
     CHECK(has_message(package, libuasset::Severity::warning,
-                      "resolved class 'Object' is not a struct/class export"));
-    CHECK(has_message(package, libuasset::Severity::warning, "SuperIndex references itself"));
+                      "resolved class 'Object' is not a struct/class export",
+                      "export[2].SuperIndex", "zero-for-non-struct-class"));
+    CHECK(has_message(package, libuasset::Severity::warning, "SuperIndex references itself",
+                      "export[3].SuperIndex", "not-self-reference"));
     CHECK(has_message(package, libuasset::Severity::warning,
-                      "Duplicate export object name 'dup' under the same outer index 0"));
+                      "Duplicate export object name 'dup' under the same outer index 0",
+                      "export[5]", "unique-name-under-outer"));
     // Unknown class MyClass never triggers a guessed non-struct/class warning.
     for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
         if (diagnostic.message.find("resolved class 'MyClass'") != std::string::npos) {

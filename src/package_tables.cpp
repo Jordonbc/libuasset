@@ -41,6 +41,25 @@ constexpr std::uint64_t kNameEntryMinimumSize = 4U;
 /** Package index bias converting zero-based array indices to package indices. */
 constexpr std::int64_t kPackageIndexBias = 1;
 
+/** ASCII uppercase range and lowercase offset for legacy name comparison. */
+constexpr char kAsciiUpperA = 'A';
+constexpr char kAsciiUpperZ = 'Z';
+constexpr char kAsciiCaseDelta = static_cast<char>('a' - 'A');
+
+/** Builds the duplicate-detection key for the package's name comparison rules. */
+std::string name_duplicate_key(const std::string& text, bool case_preserving) {
+    std::string key = text;
+    if (case_preserving) {
+        return key;
+    }
+    for (char& character : key) {
+        if (character >= kAsciiUpperA && character <= kAsciiUpperZ) {
+            character = static_cast<char>(character + kAsciiCaseDelta);
+        }
+    }
+    return key;
+}
+
 bool is_none_string(const FString& value) {
     std::string text = value.to_utf8();
     if (text.size() != kNoneStringLength) {
@@ -138,6 +157,7 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
                                           table_reader.position()));
     }
     const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
+    const bool case_preserving = versions.ue4_at_least(ue4_version::kCasePreservingName);
     entries_.reserve(static_cast<std::size_t>(name_count));
     std::map<std::string, std::int32_t> seen_names;
     for (std::int32_t index = 0; index < name_count; ++index) {
@@ -148,18 +168,22 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
             return std::unexpected(name.error());
         }
         entry.name = std::move(*name);
-        // Specifications/05-Name-Table.md section 6: duplicates are accepted
-        // and resolve to distinct indices; report a non-fatal diagnostic.
+        // Specifications/05-Name-Table.md section 2.3: duplicate detection
+        // follows the stored case-preserving name comparison rule. Entries are
+        // still accepted and resolve to distinct indices.
         const std::string text = entry.name.to_utf8();
-        if (seen_names.find(text) != seen_names.end()) {
+        const std::string duplicate_key = name_duplicate_key(text, case_preserving);
+        const std::map<std::string, std::int32_t>::const_iterator existing =
+            seen_names.find(duplicate_key);
+        if (existing != seen_names.end()) {
             diagnostics.warning(
                 ErrorCategory::none,
                 "Duplicate name table entry '" + text + "' at index " +
                     std::to_string(index) + " (first at index " +
-                    std::to_string(seen_names[text]) + ")",
+                    std::to_string(existing->second) + ")",
                 "name-table");
         } else {
-            seen_names.emplace(text, index);
+            seen_names.emplace(duplicate_key, index);
         }
         if (has_hashes) {
             entry.has_hashes = true;

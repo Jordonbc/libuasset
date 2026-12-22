@@ -110,7 +110,9 @@ typedef struct lu_bulk_record_info {
  * Decoded persistent FEditorBulkData prefix metadata.
  *
  * The optional OffsetInFile field is exposed only when present according to
- * the stored flags. Trailing payload bytes are not decoded or fabricated.
+ * the stored flags. Documented flag bits are exposed both in raw flags and as
+ * semantic booleans; unknown bits remain only in flags. Trailing payload bytes
+ * are not decoded or fabricated.
  */
 typedef struct lu_editor_bulk_data_info {
     /** Size of this structure in bytes, set by the library. */
@@ -133,8 +135,32 @@ typedef struct lu_editor_bulk_data_info {
     uint8_t has_unknown_flags;
     /** Nonzero when any transient flag bit is present in flags. */
     uint8_t is_transient_flags_present;
+    /** Nonzero when IsVirtualized (0x0001) is set. */
+    uint8_t is_virtualized;
+    /** Nonzero when HasPayloadSidecarFile (0x0002) is set. */
+    uint8_t has_payload_sidecar_file;
+    /** Nonzero when ReferencesLegacyFile (0x0004) is set. */
+    uint8_t references_legacy_file;
+    /** Nonzero when LegacyFileIsCompressed (0x0008) is set. */
+    uint8_t legacy_file_is_compressed;
+    /** Nonzero when DisablePayloadCompression (0x0010) is set. */
+    uint8_t disable_payload_compression;
+    /** Nonzero when LegacyKeyWasGuidDerived (0x0020) is set. */
+    uint8_t legacy_key_was_guid_derived;
+    /** Nonzero when HasRegistered (0x0040) is set. */
+    uint8_t has_registered;
+    /** Nonzero when IsTornOff (0x0080) is set. */
+    uint8_t is_torn_off;
+    /** Nonzero when ReferencesWorkspaceDomain (0x0100) is set. */
+    uint8_t references_workspace_domain;
+    /** Nonzero when StoredInPackageTrailer (0x0200) is set. */
+    uint8_t stored_in_package_trailer;
+    /** Nonzero when IsCooked (0x0400) is set. */
+    uint8_t is_cooked;
+    /** Nonzero when WasDetached (0x0800) is set. */
+    uint8_t was_detached;
     /** Reserved padding; zero. */
-    uint16_t reserved2;
+    uint8_t reserved2[2];
 } lu_editor_bulk_data_info;
 
 /**
@@ -175,6 +201,68 @@ LU_API lu_status lu_bulk_record_decode(uint8_t swapped, const uint8_t* data, siz
  */
 LU_API lu_status lu_bulk_record_validate_payload_support(const lu_bulk_record_info* record,
                                                          lu_error* error);
+
+/** Legacy compressed bulk stream framing version. */
+typedef enum lu_bulk_compressed_format {
+    /** Version 1 legacy framing: package-file tag header; Zlib chunks assumed. */
+    LU_BULK_COMPRESSED_FORMAT_LEGACY_V1 = 1,
+    /** Version 2 framing: compressor FName and summary FCompressedChunkInfo. */
+    LU_BULK_COMPRESSED_FORMAT_V2 = 2
+} lu_bulk_compressed_format;
+
+/**
+ * Decoded legacy compressed bulk framing metadata up to unresolved framing.
+ *
+ * Only the first FCompressedChunkInfo header, the v2 compressor FName and the
+ * v2 summary FCompressedChunkInfo are decoded. Per-chunk info entries and
+ * compressed chunk bytes remain opaque because exact v2 chunk framing
+ * validation is unresolved in the reference documents.
+ */
+typedef struct lu_bulk_compressed_framing_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Framing version (lu_bulk_compressed_format). */
+    uint32_t format;
+    /** Detected chunk size, including the legacy 131072 fallback. */
+    int64_t chunk_size;
+    /** Summary total compressed bytes field (v2 only). */
+    int64_t summary_compressed_size;
+    /** Summary total uncompressed bytes field (v2 only). */
+    int64_t summary_uncompressed_size;
+    /** Nonzero when the v2 compressor FName was present. */
+    uint8_t has_compressor_name;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Stored v2 compressor FName reference (raw, not resolved). */
+    lu_name_ref compressor_name;
+    /** Byte offset where the unresolved opaque tail begins. */
+    uint64_t opaque_tail_offset;
+    /** Byte length of the unresolved opaque tail. */
+    uint64_t opaque_tail_size;
+} lu_bulk_compressed_framing_info;
+
+/**
+ * Decodes legacy compressed bulk header/summary framing metadata.
+ *
+ * Recognizes the documented v1/v2 first FCompressedChunkInfo tag/chunk size
+ * and, for v2, reads the compressor FName and summary FCompressedChunkInfo.
+ * Version 1 stops after its first header pair with no compressor name (Zlib
+ * assumed). Per-chunk info entries and compressed chunk data remain opaque
+ * because exact v2 chunk framing validation is unresolved; no decompression,
+ * codec work or unverified chunk-table assumptions are performed. Outputs are
+ * unchanged on failure.
+ *
+ * @param swapped Nonzero when multi-byte framing fields use byte-swapped encoding.
+ * @param data Input bytes; may be NULL only when size is zero.
+ * @param size Input byte count.
+ * @param out Required destination receiving decoded metadata on success.
+ * @param error Optional structured error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_MALFORMED_STRUCTURE.
+ */
+LU_API lu_status lu_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data,
+                                                    size_t size,
+                                                    lu_bulk_compressed_framing_info* out,
+                                                    lu_error* error);
 
 /**
  * Decodes one persistent FEditorBulkData prefix from raw bytes.

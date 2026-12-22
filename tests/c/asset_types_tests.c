@@ -361,13 +361,29 @@ static void test_anim_header(void) {
           info.uses_bulk_data_for_load == 0U);
     CHECK(lu_anim_compressed_header_decode(0U, indexed, indexed_header_end - 5U, 0U, 0U, &info,
                                            &consumed, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
-    /* Bulk-data flag path with true flag. */
+    /* Bulk-data flag path with true flag and an inline FByteBulkData record. */
     le32(bytes + header_end, 1U);
+    size_t bulk_pos = header_end + 4U;
+    le32(bytes + bulk_pos, 0x40U); /* ForceInlinePayload */
+    bulk_pos += 4U;
+    le32(bytes + bulk_pos, 8U); /* ElementCount */
+    bulk_pos += 4U;
+    le32(bytes + bulk_pos, 8U); /* SizeOnDisk */
+    bulk_pos += 4U;
+    bulk_pos += 8U; /* Offset int64 zero */
+    pos = bulk_pos + 8U;
     memset(&info, 0, sizeof(info));
     CHECK(lu_anim_compressed_header_decode(0U, bytes, pos, 1U, 1U, &info, &consumed, NULL) ==
           LU_OK);
     CHECK(consumed == header_end + 4U && info.has_bulk_data_flag == 1U &&
           info.uses_bulk_data_for_load == 1U && info.byte_stream_offset == 0U);
+    CHECK(info.has_bulk_record == 1U && info.bulk_record_offset == header_end + 4U &&
+          info.bulk_record_size == 20U && info.bulk_record.struct_size == sizeof(info.bulk_record) &&
+          info.bulk_record.flags == 0x40U && info.bulk_record.element_count == 8 &&
+          info.bulk_record.size_on_disk == 8 && info.bulk_record.placement == LU_BULK_PLACEMENT_INLINE);
+    /* Bulk record truncated. */
+    CHECK(lu_anim_compressed_header_decode(0U, bytes, header_end + 4U + 8U, 1U, 1U, &info,
+                                           &consumed, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
     /* Inline stream truncated. */
     le32(bytes + header_end, 0U);
     CHECK(lu_anim_compressed_header_decode(0U, bytes, header_end + 4U + 4U, 1U, 1U, &info,

@@ -19,6 +19,13 @@ namespace libuasset {
  */
 Error add_source_context(Error error, const std::string& source_name);
 /**
+ * Lists the symbolic names of all known unsupported package flag bits set.
+ *
+ * @param flags Stored PackageFlags value.
+ * @return Comma-separated flag names in specification order, empty when none.
+ */
+std::string describe_unsupported_package_flags(std::uint32_t flags);
+/**
  * Returns true when every byte in the span is zero (also true for empty spans).
  */
 bool is_all_zero(std::span<const std::uint8_t> bytes) noexcept;

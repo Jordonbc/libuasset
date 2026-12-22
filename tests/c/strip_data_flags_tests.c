@@ -20,16 +20,32 @@ static void test_decode_and_preserve(void) {
     CHECK(lu_strip_data_flags_decode(bytes, sizeof(bytes), &out, &consumed, NULL) == LU_OK);
     CHECK(consumed == 2U && out.struct_size == (uint32_t)sizeof out);
     CHECK(out.global_strip_flags == 0xFFU && out.class_strip_flags == 0x81U);
+    CHECK(out.editor_only_strip_flag == 1U && out.audio_visual_strip_flag == 1U &&
+          out.needed_for_cooking_strip_flag == 1U);
+    CHECK(out.unknown_global_bits == 0xF8U && out.has_unknown_global_bits == 1U);
     CHECK((out.global_strip_flags & LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY) != 0U);
     CHECK((out.global_strip_flags & LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL) != 0U);
     CHECK((out.global_strip_flags & LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING) != 0U);
-    CHECK(out.reserved[0] == 0U && out.reserved[1] == 0U);
+    CHECK(out.reserved == 0U);
+
+    const uint8_t partial[2] = {0x05U, 0x81U};
+    out = (lu_strip_data_flags){0};
+    consumed = 0U;
+    CHECK(lu_strip_data_flags_decode(partial, sizeof(partial), &out, &consumed, NULL) ==
+          LU_OK);
+    CHECK(consumed == 2U && out.editor_only_strip_flag == 1U &&
+          out.audio_visual_strip_flag == 0U && out.needed_for_cooking_strip_flag == 1U &&
+          out.unknown_global_bits == 0U && out.has_unknown_global_bits == 0U);
+    CHECK(out.class_strip_flags == 0x81U);
 
     const uint8_t zero[2] = {0U, 0U};
     out = (lu_strip_data_flags){0};
     consumed = 0U;
     CHECK(lu_strip_data_flags_decode(zero, sizeof(zero), &out, &consumed, NULL) == LU_OK);
     CHECK(consumed == 2U && out.global_strip_flags == 0U && out.class_strip_flags == 0U);
+    CHECK(out.editor_only_strip_flag == 0U && out.audio_visual_strip_flag == 0U &&
+          out.needed_for_cooking_strip_flag == 0U && out.unknown_global_bits == 0U &&
+          out.has_unknown_global_bits == 0U);
     CHECK(lu_strip_data_flags_decode(zero, sizeof(zero), &out, NULL, NULL) == LU_OK);
 }
 

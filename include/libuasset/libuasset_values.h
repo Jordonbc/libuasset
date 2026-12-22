@@ -365,6 +365,20 @@ LU_API lu_status lu_property_value_get_struct_identity(const lu_property_value* 
                                                         lu_value_struct_identity* out,
                                                         lu_error* error);
 
+/**
+ * Copy the modern StructProperty type-tree GUID child FName text.
+ *
+ * Resolved text of the optional second StructProperty type-tree child is
+ * returned as a NUL-terminated UTF-8 string. Returns UNSUPPORTED_OPERATION
+ * when the node is not a decoded struct/Text node or its modern type tree has
+ * no GUID child; INVALID_ARGUMENT for an invalid node or output. Output is
+ * unchanged on error; release success with lu_string_release.
+ */
+LU_API lu_status lu_property_value_get_struct_type_guid_name(const lu_property_value* value,
+                                                              uint32_t node_index,
+                                                              lu_string* out,
+                                                              lu_error* error);
+
 /** Number of non-fatal diagnostics recorded while decoding this value. */
 LU_API uint32_t lu_property_value_diagnostic_count(const lu_property_value* value);
 

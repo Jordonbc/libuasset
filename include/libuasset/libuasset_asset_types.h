@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_ASSET_TYPES_H
 
 #include "libuasset.h"
+#include "libuasset_asset_animation.h"
 #include "libuasset_tagged.h"
 
 #ifdef __cplusplus
@@ -245,153 +246,6 @@ LU_API lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* dat
                                              lu_sound_wave_prefix_info* out, size_t* out_consumed,
                                              lu_error* error);
 
-/** Curve-name wire storage form used by compressed animation data. */
-typedef enum lu_curve_name_storage {
-    /** DDC data path: int32 count plus lowercased FStrings. */
-    LU_CURVE_NAME_STORAGE_DDC_FSTRING = 1,
-    /** Non-DDC path: int32 count plus indexed FName references. */
-    LU_CURVE_NAME_STORAGE_INDEXED_FNAME = 2
-} lu_curve_name_storage;
-
-/** Decoded UAnimSequence compressed-data framing header. */
-typedef struct lu_anim_compressed_header_info {
-    /** Size of this structure in bytes, set by the library. */
-    uint32_t struct_size;
-    /** CompressedRawDataSize int32. */
-    int32_t compressed_raw_data_size;
-    /** Number of CompressedTrackToSkeletonMap entries. */
-    uint32_t track_map_count;
-    /** Number of curve name entries. */
-    uint32_t curve_count;
-    /** Curve-name wire storage form (lu_curve_name_storage). */
-    uint32_t curve_name_storage;
-    /** NumBytes inline compressed byte-stream length. */
-    int32_t num_bytes;
-    /** Nonzero when FortniteMainBranch >= FortMappedCookedAnimation flag was read. */
-    uint8_t has_bulk_data_flag;
-    /** Nonzero when bUseBulkDataForLoad was true (bulk record follows). */
-    uint8_t uses_bulk_data_for_load;
-    /** Reserved padding; zero. */
-    uint8_t reserved[2];
-    /** Offset of the raw CompressedTrackToSkeletonMap entries. */
-    uint64_t track_map_offset;
-    /** Byte length of the raw CompressedTrackToSkeletonMap entries. */
-    uint64_t track_map_size;
-    /** Offset of the curve-name count (start of the curve-name section). */
-    uint64_t curve_names_offset;
-    /** Byte length of the curve-name count and entries. */
-    uint64_t curve_names_size;
-    /** Offset where inline compressed byte stream starts (0 when bulk path). */
-    uint64_t byte_stream_offset;
-    /** Offset immediately after the decoded header fields (before stream/record). */
-    uint64_t header_end_offset;
-} lu_anim_compressed_header_info;
-
-/**
- * Decodes UAnimSequence compressed-data framing prefix.
- *
- * Reads CompressedRawDataSize, raw track map entries, curve names, NumBytes
- * and the optional load-only bUseBulkDataForLoad bool32 when
- * has_bulk_flag_gate is set. When ddc_curve_names is nonzero, curve names are
- * an int32 count plus lowercased FStrings; otherwise they are an int32 count
- * plus indexed FName references. The track map is reported as a raw wire range
- * and is not interpreted; use lu_anim_compressed_data_decode when semantic
- * track pairs and curve names are needed. Inline byte stream bytes, codec
- * headers and type-dependent curve payloads remain opaque; consumed reports
- * header bytes before the byte stream/bulk record. The added curve_name_storage
- * and wire range fields are ABI-affecting layout changes.
- */
-LU_API lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data,
-                                                  size_t size, uint8_t ddc_curve_names,
-                                                  uint8_t has_bulk_flag_gate,
-                                                  lu_anim_compressed_header_info* out,
-                                                  size_t* out_consumed, lu_error* error);
-
-/** One decoded CompressedTrackToSkeletonMap entry. */
-typedef struct lu_anim_track_skeleton_pair {
-    /** Compressed track index. */
-    int32_t track_index;
-    /** Skeleton bone-tree index targeted by the track. */
-    int32_t bone_tree_index;
-} lu_anim_track_skeleton_pair;
-
-/** Owned decoded animation compressed-data framing and semantic entries. */
-typedef struct lu_anim_compressed_data lu_anim_compressed_data;
-
-/**
- * Decodes animation compressed-data framing and semantic entries in one pass.
- *
- * Uses the same framing rules as lu_anim_compressed_header_decode and fills
- * out_header plus an independent owned handle. The handle retains decoded
- * track pairs and either DDC FString curve names or indexed FName curve
- * references, so accessors do not rescan the input. Input bytes need not
- * outlive the handle. Inline stream bytes, codec headers and type-dependent
- * curve payloads remain opaque. On success the caller owns *out_data and must
- * release it with lu_anim_compressed_data_release; out_header and out_data are
- * unchanged on failure. This decode entry point and its accessors are
- * ABI-affecting additions.
- */
-LU_API lu_status lu_anim_compressed_data_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_compressed_header_info* out_header,
-    lu_anim_compressed_data** out_data, lu_error* error);
-
-/** Returns the decoded track-pair count, or 0 for NULL. */
-LU_API uint32_t lu_anim_compressed_data_track_count(const lu_anim_compressed_data* data);
-
-/**
- * Copies one decoded CompressedTrackToSkeletonMap pair.
- *
- * Returns LU_ERROR_INVALID_ARGUMENT for NULL handle/output, out-of-range
- * index, or use after release. out_pair is unchanged on failure.
- */
-LU_API lu_status lu_anim_compressed_data_get_track(const lu_anim_compressed_data* data,
-                                                    uint32_t index,
-                                                    lu_anim_track_skeleton_pair* out_pair,
-                                                    lu_error* error);
-
-/** Returns the decoded curve-name count, or 0 for NULL. */
-LU_API uint32_t lu_anim_compressed_data_curve_count(const lu_anim_compressed_data* data);
-
-/**
- * Returns the decoded curve-name storage form (lu_curve_name_storage), or 0
- * for NULL.
- */
-LU_API uint32_t lu_anim_compressed_data_curve_name_storage(
-    const lu_anim_compressed_data* data);
-
-/**
- * Copies one DDC curve name as an owned UTF-8 string.
- *
- * Valid only when decoded storage is LU_CURVE_NAME_STORAGE_DDC_FSTRING; other
- * storage forms return LU_ERROR_UNSUPPORTED_OPERATION. On success out_name is
- * an independent library-owned string released with lu_string_release and is
- * unaffected by releasing the handle. Invalid handle/index or wrong storage
- * leaves out_name unchanged.
- */
-LU_API lu_status lu_anim_compressed_data_get_curve_string(
-    const lu_anim_compressed_data* data, uint32_t index, lu_string* out_name, lu_error* error);
-
-/**
- * Copies one non-DDC indexed FName curve-name reference.
- *
- * Valid only when decoded storage is LU_CURVE_NAME_STORAGE_INDEXED_FNAME;
- * other storage forms return LU_ERROR_UNSUPPORTED_OPERATION. Invalid
- * handle/output, out-of-range index or wrong storage leaves out_name
- * unchanged.
- */
-LU_API lu_status lu_anim_compressed_data_get_curve_name_ref(
-    const lu_anim_compressed_data* data, uint32_t index, lu_name_ref* out_name,
-    lu_error* error);
-
-/**
- * Releases a decoded animation handle and all data it owns.
- *
- * NULL is accepted. Copies already returned by accessors remain valid until
- * released by their own owner contracts.
- */
-LU_API void lu_anim_compressed_data_release(lu_anim_compressed_data* data);
-
 /** Decoded UMaterialInterface cached-data prefix. */
 typedef struct lu_material_interface_prefix_info {
     /** Size of this structure in bytes, set by the library. */
@@ -506,6 +360,10 @@ typedef struct lu_asset_export_inspection {
     uint32_t family;
     /** Nonzero when reflected tagged properties were framed. */
     uint8_t has_property_frame;
+    /** Nonzero when native bytes precede the tagged property stream. */
+    uint8_t has_native_prefix;
+    /** Nonzero when the native prefix is unresolved and must be preserved opaque. */
+    uint8_t has_opaque_native_prefix;
     /** Nonzero when FStripDataFlags was decoded from the native tail. */
     uint8_t has_strip_flags;
     /** GlobalStripFlags byte when has_strip_flags is nonzero. */
@@ -531,7 +389,7 @@ typedef struct lu_asset_export_inspection {
     /** Nonzero when USoundWave native Flags word was decoded. */
     uint8_t has_sound_wave_flags;
     /** Reserved padding; zero. */
-    uint8_t reserved[2];
+    uint8_t reserved;
     /** Material inline shader-map block count. */
     uint32_t shader_map_block_count;
     /** Number of top-level tagged properties in the export stream. */
@@ -540,6 +398,14 @@ typedef struct lu_asset_export_inspection {
     int32_t data_table_row_count;
     /** USoundWave native Flags word when has_sound_wave_flags is nonzero. */
     uint32_t sound_wave_flags;
+    /** Complete export payload byte length. */
+    uint64_t payload_size;
+    /** Export payload offset of the tagged property stream. */
+    uint64_t tagged_stream_offset;
+    /** Tagged property stream length including its None terminator. */
+    uint64_t tagged_stream_length;
+    /** Export payload byte count of the native prefix before the tagged stream. */
+    uint64_t native_prefix_size;
     /** Export payload offset of native bytes after property frame/lazy GUID. */
     uint64_t native_tail_offset;
     /** Export payload offset of reported opaque native block. */
@@ -583,6 +449,66 @@ typedef struct lu_material_instance_prefix_info {
 LU_API lu_status lu_material_instance_prefix_decode(
     uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
     lu_material_instance_prefix_info* out, size_t* out_consumed, lu_error* error);
+
+/** Decoded material cached-data tagged struct stream range. */
+typedef struct lu_material_cached_stream_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when the saved-cached-data bool was read for the active gate. */
+    uint8_t has_saved_cached_data;
+    /** Decoded saved-cached-data bool value. */
+    uint8_t saved_cached_data;
+    /** Nonzero when a tagged struct stream follows the decoded bool. */
+    uint8_t has_cached_stream;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Offset of the tagged struct stream relative to the input data start. */
+    uint64_t cached_stream_offset;
+    /** Byte length of the tagged struct stream including its None terminator. */
+    uint64_t cached_stream_length;
+} lu_material_cached_stream_info;
+
+/**
+ * Decodes UMaterialInterface/UMaterialFunction cached-expression stream bounds.
+ *
+ * Input data starts at the native post-super position where the gated
+ * bSavedCachedExpressionData bool32 is serialized. With a zero gate zero bytes
+ * are consumed. Otherwise the strict bool32 is read; when true, the following
+ * FMaterialCachedExpressionData SerializeItem tagged struct stream is parsed
+ * with the package's tag versions and names to recover its exact self-delimiting
+ * range. Trailing bytes after that stream are left unexamined. Outputs are
+ * unchanged on failure.
+ */
+LU_API lu_status lu_package_decode_material_interface_cached_stream(
+    const lu_package* package, const uint8_t* data, size_t size,
+    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
+    size_t* out_consumed, lu_error* error);
+
+/**
+ * Decodes UMaterialInstance cached-data stream bounds.
+ *
+ * Reads the gated bSavedCachedData bool32 and, when true, the following tagged
+ * FMaterialInstanceCachedData SerializeItem stream. Static-permutation shader
+ * resources and BasePropertyOverrides remain opaque/unspecified after the
+ * stream and are left unexamined. Outputs are unchanged on failure.
+ */
+LU_API lu_status lu_package_decode_material_instance_cached_stream(
+    const lu_package* package, const uint8_t* data, size_t size,
+    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
+    size_t* out_consumed, lu_error* error);
+
+/**
+ * Finds a material's named EditorOnlyData subobject export.
+ *
+ * The owning export must classify as UMaterialInterface, UMaterial, or
+ * UMaterialFunction. A matching sibling export has the owner as its outer and
+ * the ASCII case-insensitive object name `<OwnerName>EditorOnlyData`; the
+ * matched export index is reported independently of the tagged Instanced
+ * reference. Missing subobjects succeed with out_present == 0.
+ */
+LU_API lu_status lu_package_find_material_editor_only_data_export(
+    const lu_package* package, uint32_t material_export_index, uint8_t* out_present,
+    uint32_t* out_export_index, lu_error* error);
 
 /**
  * Finds a named top-level reflected tagged property in an export.
@@ -637,6 +563,34 @@ LU_API lu_status lu_data_table_rows_get(const lu_data_table_rows* rows, uint32_t
 /** Releases a decoded row table. NULL is accepted. */
 LU_API void lu_data_table_rows_release(lu_data_table_rows* rows);
 
+/** Decoded UDataTable RowStruct tagged property identity. */
+typedef struct lu_data_table_row_struct_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Decoded RowStruct package index when has_property is nonzero and is_null is zero. */
+    int32_t package_index;
+    /** Zero-based ordinal of the RowStruct tag in the export's tagged stream. */
+    uint32_t property_ordinal;
+    /** Nonzero when a top-level RowStruct tagged property was present. */
+    uint8_t has_property;
+    /** Nonzero when RowStruct was the null object reference. */
+    uint8_t is_null;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} lu_data_table_row_struct_info;
+
+/**
+ * Copies the decoded UDataTable RowStruct tagged property identity.
+ *
+ * RowStruct is a top-level object-reference property on UDataTable. Missing
+ * RowStruct yields has_property == 0; a non-object-reference RowStruct fails
+ * row decoding with LU_ERROR_UNSUPPORTED_OPERATION. Invalid arguments leave
+ * out unchanged.
+ */
+LU_API lu_status lu_data_table_rows_get_row_struct(const lu_data_table_rows* rows,
+                                                   lu_data_table_row_struct_info* out,
+                                                   lu_error* error);
+
 /**
  * Inspects one asset export without rendering or rewriting.
  *
@@ -651,6 +605,29 @@ LU_API void lu_data_table_rows_release(lu_data_table_rows* rows);
 LU_API lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t export_index,
                                                  lu_asset_export_inspection* out,
                                                  lu_error* error);
+
+/**
+ * Validates internal common export-region ordering and bounds of an inspection.
+ *
+ * Checks that a framed export has non-overlapping native-prefix, tagged-stream
+ * and native-tail regions within payload_size, that reported opaque/DataTable
+ * spans remain inside the payload, and that an unframed export is represented
+ * as one complete opaque payload span. Returns LU_OK for a consistent report,
+ * LU_ERROR_INVALID_ARGUMENT for NULL inspection, or
+ * LU_ERROR_MALFORMED_STRUCTURE for inconsistent bounds/ordering.
+ */
+LU_API lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* inspection,
+                                                 lu_error* error);
+
+/**
+ * Rejects cooked asset inspection results for uncooked-scope processing.
+ *
+ * Returns LU_ERROR_UNSUPPORTED_COOKED when a decoded cooked indicator is set
+ * or a reported opaque native block is cooked-only; otherwise LU_OK. NULL
+ * inspection returns LU_ERROR_INVALID_ARGUMENT.
+ */
+LU_API lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* inspection,
+                                                   lu_error* error);
 
 #ifdef __cplusplus
 }

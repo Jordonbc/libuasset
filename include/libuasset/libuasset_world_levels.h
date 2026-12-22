@@ -59,6 +59,212 @@ LU_API uint64_t lu_world_native_native_end_offset(const lu_world_native* native)
 /** Releases a world native handle. NULL is accepted. */
 LU_API void lu_world_native_release(lu_world_native* native);
 
+/** Fixed summary of decoded UWorld member reference arrays. */
+typedef struct lu_world_members_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Number of StreamingLevels object references. */
+    uint32_t streaming_level_count;
+    /** Number of ExtraReferencedObjects object references. */
+    uint32_t extra_referenced_object_count;
+    /** Nonzero when StreamingLevels was present as a tagged property. */
+    uint8_t has_streaming_levels;
+    /** Nonzero when ExtraReferencedObjects was present as a tagged property. */
+    uint8_t has_extra_referenced_objects;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} lu_world_members_info;
+
+/** Opaque decoded UWorld StreamingLevels/ExtraReferencedObjects references. */
+typedef struct lu_world_members lu_world_members;
+
+/**
+ * Decodes UWorld member object-reference arrays from its tagged property stream.
+ *
+ * Reads top-level ArrayProperty values named StreamingLevels and
+ * ExtraReferencedObjects, preserving reference order. The export must be a
+ * UWorld-classed object with a discoverable property frame. Missing
+ * properties succeed with the corresponding has flag zero. Outputs are
+ * unchanged on failure. Release success with lu_world_members_release.
+ */
+LU_API lu_status lu_package_decode_world_members(const lu_package* package,
+                                                 uint32_t export_index,
+                                                 lu_world_members** out_members,
+                                                 lu_error* error);
+
+/** Copies fixed world member counts and presence flags. */
+LU_API lu_status lu_world_members_get_info(const lu_world_members* members,
+                                           lu_world_members_info* out, lu_error* error);
+
+/** Copies one StreamingLevels package index. Out unchanged on error. */
+LU_API lu_status lu_world_members_get_streaming_level(const lu_world_members* members,
+                                                      uint32_t index, int32_t* out_ref,
+                                                      lu_error* error);
+
+/** Copies one ExtraReferencedObjects package index. Out unchanged on error. */
+LU_API lu_status lu_world_members_get_extra_referenced_object(
+    const lu_world_members* members, uint32_t index, int32_t* out_ref, lu_error* error);
+
+/** Releases a world members handle. NULL is accepted. */
+LU_API void lu_world_members_release(lu_world_members* members);
+
+/** Decoded documented ULevel reflected members. */
+typedef struct lu_level_reflected_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when LevelScriptActor was present. */
+    uint8_t has_level_script_actor;
+    /** Nonzero when WorldSettings was present. */
+    uint8_t has_world_settings;
+    /** Nonzero when WorldDataLayers was present. */
+    uint8_t has_world_data_layers;
+    /** Nonzero when LevelBuildDataId was present. */
+    uint8_t has_level_build_data_id;
+    /** Nonzero when LightBuildLevelOffset was present. */
+    uint8_t has_light_build_level_offset;
+    /** Nonzero when LightmapTotalSize was present. */
+    uint8_t has_lightmap_total_size;
+    /** Nonzero when ShadowmapTotalSize was present. */
+    uint8_t has_shadowmap_total_size;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** LevelScriptActor package index. */
+    int32_t level_script_actor_ref;
+    /** WorldSettings package index. */
+    int32_t world_settings_ref;
+    /** WorldDataLayers package index. */
+    int32_t world_data_layers_ref;
+    /** LevelBuildDataId words A..D. */
+    uint32_t level_build_data_id_words[4];
+    /** LightBuildLevelOffset X,Y,Z. */
+    int32_t light_build_level_offset[3];
+    /** LightmapTotalSize float value. */
+    double lightmap_total_size;
+    /** ShadowmapTotalSize float value. */
+    double shadowmap_total_size;
+} lu_level_reflected_info;
+
+/**
+ * Decodes documented reflected ULevel member properties.
+ *
+ * Reads top-level tagged properties LevelScriptActor, WorldSettings,
+ * WorldDataLayers, LevelBuildDataId (FGuid), LightBuildLevelOffset
+ * (FIntVector), LightmapTotalSize and ShadowmapTotalSize. Missing properties
+ * succeed with has flags zero; malformed present values fail with outputs
+ * unchanged. Native ActorFolders/PIE/navigation ordering remains unspecified
+ * and is not inferred here.
+ */
+LU_API lu_status lu_package_decode_level_reflected(const lu_package* package,
+                                                   uint32_t export_index,
+                                                   lu_level_reflected_info* out,
+                                                   lu_error* error);
+
+/**
+ * Discovers the persistent level's WorldSettings and WorldPartition references.
+ *
+ * Reads the ULevel reflected WorldSettings object reference and, when it is a
+ * local export, decodes that AWorldSettings export's WorldPartition property.
+ * A missing WorldSettings or non-local WorldSettings reference still succeeds
+ * with has_world_settings=0 or is_local_world_settings=0 respectively. Outputs
+ * are unchanged on failure.
+ */
+LU_API lu_status lu_package_discover_world_partition(
+    const lu_package* package, uint32_t level_export_index, uint8_t* out_has_world_settings,
+    int32_t* out_world_settings_ref, uint8_t* out_is_local_world_settings,
+    uint32_t* out_world_settings_export_index, uint8_t* out_has_world_partition,
+    int32_t* out_world_partition_ref, lu_error* error);
+
+/** Decoded documented AActor reflected fields. */
+typedef struct lu_actor_fields_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when RootComponent was present. */
+    uint8_t has_root_component;
+    /** Nonzero when ParentComponent was present. */
+    uint8_t has_parent_component;
+    /** Nonzero when FolderPath was present. */
+    uint8_t has_folder_path;
+    /** Nonzero when ActorGuid was present. */
+    uint8_t has_actor_guid;
+    /** Nonzero when ContentBundleGuid was present. */
+    uint8_t has_content_bundle_guid;
+    /** Nonzero when Tags was present. */
+    uint8_t has_tags;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** RootComponent package index. */
+    int32_t root_component_ref;
+    /** ParentComponent package index. */
+    int32_t parent_component_ref;
+    /** FolderPath FName. */
+    lu_name_ref folder_path;
+    /** ActorGuid words A..D. */
+    uint32_t actor_guid_words[4];
+    /** ContentBundleGuid words A..D. */
+    uint32_t content_bundle_guid_words[4];
+    /** Number of Tags FName entries. */
+    uint32_t tag_count;
+} lu_actor_fields_info;
+
+/** Opaque decoded AActor reflected fields (owns Tags array). */
+typedef struct lu_actor_fields lu_actor_fields;
+
+/**
+ * Decodes documented AActor reflected fields from a tagged property frame.
+ *
+ * Reads RootComponent, ParentComponent, FolderPath, ActorGuid,
+ * ContentBundleGuid and Tags (TArray<FName>). Missing properties succeed with
+ * has flags zero. Outputs are unchanged on failure. Release success with
+ * lu_actor_fields_release.
+ */
+LU_API lu_status lu_package_decode_actor_fields(const lu_package* package,
+                                                uint32_t export_index,
+                                                lu_actor_fields** out_actor, lu_error* error);
+
+/** Copies fixed decoded AActor fields. */
+LU_API lu_status lu_actor_fields_get_info(const lu_actor_fields* actor,
+                                          lu_actor_fields_info* out, lu_error* error);
+
+/** Copies one Tags FName reference. Out unchanged on error. */
+LU_API lu_status lu_actor_fields_get_tag(const lu_actor_fields* actor, uint32_t index,
+                                         lu_name_ref* out_name, lu_error* error);
+
+/** Releases an actor fields handle. NULL is accepted. */
+LU_API void lu_actor_fields_release(lu_actor_fields* actor);
+
+/** Decoded documented UActorComponent reflected fields. */
+typedef struct lu_actor_component_fields_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when CreationMethod was present. */
+    uint8_t has_creation_method;
+    /** Nonzero when CreationMethod was stored as a numeric scalar. */
+    uint8_t has_creation_method_numeric;
+    /** Nonzero when CreationMethod carried a stored FName. */
+    uint8_t has_creation_method_name;
+    /** Nonzero when bIsEditorOnly was present. */
+    uint8_t has_is_editor_only;
+    /** Decoded bIsEditorOnly. */
+    uint8_t is_editor_only;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Stored CreationMethod enum FName when has_creation_method_name. */
+    lu_name_ref creation_method_name;
+    /** Stored numeric CreationMethod value when has_creation_method_numeric. */
+    int64_t creation_method_numeric;
+} lu_actor_component_fields_info;
+
+/**
+ * Decodes documented UActorComponent reflected fields from a tagged frame.
+ *
+ * Reads CreationMethod (stored enum name or numeric scalar without applying
+ * an unspecified legacy fixup) and bIsEditorOnly. Missing properties succeed
+ * with has flags zero. Outputs are unchanged on failure.
+ */
+LU_API lu_status lu_package_decode_actor_component_fields(
+    const lu_package* package, uint32_t export_index,
+    lu_actor_component_fields_info* out, lu_error* error);
+
 /** Decoded ULevel Actors TArray prefix metadata. */
 typedef struct lu_level_actors_info {
     /** Size of this structure in bytes, set by the library. */

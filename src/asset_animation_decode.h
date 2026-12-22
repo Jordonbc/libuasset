@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "binary_types.h"
+#include "bulk_data.h"
 #include "error.h"
 
 namespace libuasset {
@@ -34,6 +35,14 @@ struct AnimCompressedFraming {
     bool has_bulk_data_flag = false;
     /** True when bUseBulkDataForLoad selected the bulk record path. */
     bool uses_bulk_data_for_load = false;
+    /** True when the following FByteBulkData record was decoded. */
+    bool has_bulk_record = false;
+    /** Decoded FByteBulkData/FBulkData metadata record on the bulk path. */
+    BulkRecordInfo bulk_record;
+    /** Offset of the FByteBulkData record when has_bulk_record is true. */
+    std::uint64_t bulk_record_offset = 0;
+    /** Serialized byte length of the FByteBulkData record. */
+    std::uint64_t bulk_record_size = 0;
     /** Offset of the raw CompressedTrackToSkeletonMap entry bytes. */
     std::uint64_t track_map_offset = 0;
     /** Byte length of the raw CompressedTrackToSkeletonMap entries. */

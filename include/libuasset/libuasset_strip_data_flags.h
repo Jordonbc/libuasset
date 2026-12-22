@@ -16,7 +16,9 @@ extern "C" {
  * Decoded two-byte FStripDataFlags prefix.
  *
  * Both stored bytes are raw and never normalized or masked; unknown bits are
- * preserved in the corresponding bytes.
+ * preserved in the corresponding bytes. The documented GlobalStripFlags bits
+ * are also classified into semantic fields. ClassStripFlags has no documented
+ * bit assignments here and remains exposed only as the exact stored byte.
  */
 typedef struct lu_strip_data_flags {
     /** Size of this structure in bytes, set by the decoder. */
@@ -25,8 +27,18 @@ typedef struct lu_strip_data_flags {
     uint8_t global_strip_flags;
     /** Stored ClassStripFlags byte. */
     uint8_t class_strip_flags;
+    /** Nonzero when GlobalStripFlags bit 0 (EditorOnly) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when GlobalStripFlags bit 1 (AudioVisual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when GlobalStripFlags bit 2 (NeededForCooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** GlobalStripFlags bits outside the documented low three bits, raw. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
     /** Reserved padding; zero. */
-    uint8_t reserved[2];
+    uint8_t reserved;
 } lu_strip_data_flags;
 
 /**

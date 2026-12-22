@@ -159,7 +159,13 @@ inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{
     0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U};
 
 /**
- * Selected custom-version numeric values consulted by parsing and writing.
+ * Selected custom-version numeric gate values documented by
+ * Specifications/04-Versioning.md section 4.1 and
+ * Specifications/28-Compatibility-Matrix.md section 5.
+ *
+ * Keys whose GUIDs are not enumerated by those specifications are represented
+ * only as logical gate values; callers supply the stored stream value and
+ * presence explicitly rather than guessing an unlisted key GUID.
  */
 namespace custom_version {
 inline constexpr std::int32_t kEditorRootMetaDataSupport = 3;
@@ -167,6 +173,8 @@ inline constexpr std::int32_t kEditorCultureInvariantTextSerializationKeyStabili
 inline constexpr std::int32_t kCoreMaterialInputNativeSerialize = 1;
 inline constexpr std::int32_t kCoreEnumProperties = 2;
 inline constexpr std::int32_t kCoreFProperties = 4;
+inline constexpr std::int32_t kWorldSettingDeprecatedEnableHierarchicalLodSystem = 1;
+inline constexpr std::int32_t kWorldSettingVersionPlusOne = 2;
 inline constexpr std::int32_t kWorldSettingLatest = 1;
 inline constexpr std::int32_t kReleaseLevelTransArrayConvertedToTArray = 3;
 inline constexpr std::int32_t kReleaseConvertHlodScreenSize = 6;
@@ -175,18 +183,124 @@ inline constexpr std::int32_t kReleaseFieldPathOwnerSerialization = 30;
 inline constexpr std::int32_t kReleasePinTypeIncludesUObjectWrapperFlag = 32;
 inline constexpr std::int32_t kBlueprintsEdGraphPinOptimized = 4;
 inline constexpr std::int32_t kBlueprintsAdvancedContainerSupport = 6;
+inline constexpr std::int32_t kEnterpriseBookmarkExtensibilityUpgrade = 2;
+
 inline constexpr std::int32_t kFortniteMainWidgetStopDuplicatingAnimations = 21;
 inline constexpr std::int32_t kFortniteMainFieldPathOwnerSerialization = 33;
 inline constexpr std::int32_t kFortniteMainBpgcCookedEditorTags = 57;
 inline constexpr std::int32_t kFortniteMainLevelInstanceActorGuidSerialize = 66;
+inline constexpr std::int32_t kFortniteMainWorldPartitionStreamingCellsNamingShortened = 76;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeContentBundleGuid = 77;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeActorIsRuntimeOnly = 78;
+inline constexpr std::int32_t kFortniteMainWorldPartitionHlodActorUseSourceCellGuid = 83;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorFilter = 86;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorClassDescSerialize = 88;
+inline constexpr std::int32_t kFortniteMainWorldPartitionPrivateDataLayers = 90;
+inline constexpr std::int32_t kFortniteMainLevelInstanceActorDescDeltaSerializeFilter = 92;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeInvalidBounds = 96;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeEditorOnlyReferences = 98;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeSoftObjectPathSupport = 99;
+inline constexpr std::int32_t kFortniteMainWorldPartitionClassDescGuidTransient = 100;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescIsMainWorldOnly = 101;
+inline constexpr std::int32_t kFortniteMainWorldPartitionRuntimeSpatialHashCVarOverrides = 104;
+inline constexpr std::int32_t kFortniteMainWorldPartitionDataLayersLogicOperatorAdded = 117;
+inline constexpr std::int32_t kFortniteMainAddDataLayerInstanceExternalPackage = 123;
+inline constexpr std::int32_t kFortniteMainLevelInstancePropertyOverrides = 138;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeEditorBounds = 156;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeRelativeTransform = 177;
+inline constexpr std::int32_t kFortniteMainResetLevelInstanceHlodRelevancy = 184;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathUtf8SubPaths = 192;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathTrailingNulsMaintained = 193;
+inline constexpr std::int32_t kFortniteMainUpgradeWidgetBlueprintLegacySequencePlayer = 201;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorComponentDesc = 222;
+inline constexpr std::int32_t kFortniteMainWorldPartitionDataLayerDefaultRuntimeState = 229;
+inline constexpr std::int32_t kFortniteMainEnumUnderlyingType = 255;
 inline constexpr std::int32_t kFortniteMainAddDevNotesToFText = 260;
 inline constexpr std::int32_t kFortniteMainDynamicDelegatePayloads = 262;
 inline constexpr std::int32_t kFortniteMainCompactDynamicDelegatePayloads = 263;
-inline constexpr std::int32_t kFortniteMainEnumUnderlyingType = 255;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeAbsoluteTransformFlags = 271;
 inline constexpr std::int32_t kFortniteMainLatest = 273;
+
+inline constexpr std::int32_t kFortniteSeasonAddedWorldDataLayersActorDesc = 1;
+inline constexpr std::int32_t kFortniteSeasonFixedDataLayerInstanceDesc = 2;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescSerializeDataLayerAssets = 3;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescNativeBaseClassSerialization = 5;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescTagsSerialization = 6;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescPropertyMapSerialization = 7;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescActorTransformSerialization = 11;
+
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeHlodInfo = 2;
+inline constexpr std::int32_t kUe5ReleaseLevelInstanceSerializeRuntimeBehavior = 4;
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeActorFolderPath = 6;
+inline constexpr std::int32_t kUe5ReleasePackedLevelInstanceBoundsFix = 10;
+inline constexpr std::int32_t kUe5ReleaseTextFormatArgumentData64bitSupport = 12;
+inline constexpr std::int32_t kUe5ReleaseAddLevelActorPackagingScheme = 16;
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeAttachParent = 17;
+inline constexpr std::int32_t kUe5ReleaseConvertedActorGridPlacementToSpatiallyLoadedFlag = 18;
+inline constexpr std::int32_t kUe5ReleaseAddLevelActorFolders = 21;
+inline constexpr std::int32_t kUe5ReleaseLargeWorldCoordinates = 28;
+inline constexpr std::int32_t kUe5ReleaseBlueprintPinsUseRealNumbers = 29;
+inline constexpr std::int32_t kUe5ReleaseSerializeFloatPinDefaultValuesAsSinglePrecision = 36;
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeActorIsListedInSceneOutliner = 46;
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionExternalDataLayers = 48;
+inline constexpr std::int32_t kUe5ReleaseWorldPartitionAddStandaloneHlodSupport = 55;
+
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeDataLayers = 8;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeActorLabel = 22;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeArchivePersistent = 23;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescSerializeHlodInfo = 27;
+inline constexpr std::int32_t kUe5MainSparseClassDataStructSerialization = 33;
+inline constexpr std::int32_t kUe5MainPackedLevelInstanceBoundsFix = 34;
+inline constexpr std::int32_t kUe5MainWorldPartitionStreamingCellsNamingShortened = 39;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescGetStreamingBounds = 40;
+inline constexpr std::int32_t kUe5MainEdGraphPinSourceIndex = 50;
+inline constexpr std::int32_t kUe5MainVirtualizedBulkDataHaveUniqueGuids = 51;
+inline constexpr std::int32_t kUe5MainSoundWaveVirtualizationUpdate = 66;
+inline constexpr std::int32_t kUe5MainWorldPartitionSerializeStreamingPolicyOnCook = 74;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescRemoveBoundsRelevantSerialization = 75;
+inline constexpr std::int32_t kUe5MainWorldPartitionActorDescActorAndClassPaths = 88;
+
+inline constexpr std::int32_t kFrameworkEdGraphPinContainerType = 26;
+inline constexpr std::int32_t kFrameworkChangeAssetPinsToString = 27;
+inline constexpr std::int32_t kFrameworkRemoveUFieldNext = 29;
+inline constexpr std::int32_t kFrameworkUserDefinedStructsBlueprintVisible = 30;
+inline constexpr std::int32_t kFrameworkPinsStoreFName = 31;
+inline constexpr std::int32_t kFrameworkUserDefinedStructsStoreDefaultInstance = 32;
+inline constexpr std::int32_t kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative = 35;
+
+inline constexpr std::int32_t kUe5SpecialProjectConvertWorldPartitionHlodsCellsToName = 5;
 } // namespace custom_version
+
+/**
+ * Evaluates a documented read-side custom-version gate from an explicitly
+ * supplied logical revision and presence flag.
+ *
+ * Use for keys whose GUIDs are not enumerated by the specifications, where the
+ * caller already holds the logical stream value and presence. An absent stream
+ * is inactive.
+ *
+ * @param has_version True when the stored stream entry was present.
+ * @param version Stored revision value when has_version is true.
+ * @param threshold Documented gate ordinal.
+ * @return True when has_version is true and version >= threshold.
+ */
+inline bool custom_version_gate_at_least(bool has_version, std::int32_t version,
+                                         std::int32_t threshold) noexcept {
+    return has_version && version >= threshold;
+}
+
+/**
+ * Evaluates a documented read-side custom-version gate from an optional stored
+ * revision. A missing entry is an inactive gate.
+ *
+ * @param stored_version Optional stored revision value.
+ * @param threshold Documented gate ordinal.
+ * @return True when stored_version is present and at least threshold.
+ */
+inline bool custom_version_gate_at_least(const std::optional<std::int32_t>& stored_version,
+                                         std::int32_t threshold) noexcept {
+    return stored_version.has_value() && *stored_version >= threshold;
+}
 
 /**
  * Single custom version entry from the package summary.
@@ -453,7 +567,9 @@ struct VersionView {
         return custom_.version(key);
     }
     /** Returns true when key is present and its value is at least threshold. */
-    bool custom_at_least(const Guid& key, std::int32_t threshold) const noexcept;
+    bool custom_at_least(const Guid& key, std::int32_t threshold) const noexcept {
+        return custom_version_gate_at_least(custom_version(key), threshold);
+    }
     /** Returns true when the FortniteMain custom version is at least threshold. */
     bool fortnite_main_at_least(std::int32_t threshold) const noexcept {
         return custom_at_least(kFortniteMainBranchObjectVersionKey, threshold);
@@ -473,6 +589,10 @@ struct VersionView {
     /** Returns true when FBlueprintsObjectVersion is at least threshold. */
     bool blueprints_at_least(std::int32_t threshold) const noexcept {
         return custom_at_least(kBlueprintsObjectVersionKey, threshold);
+    }
+    /** Returns true when WorldSettingVer is at least threshold. */
+    bool world_setting_at_least(std::int32_t threshold) const noexcept {
+        return custom_at_least(kWorldSettingVersionKey, threshold);
     }
     /** True when field paths are serialized with their owner. */
     bool field_path_owner_serialized() const noexcept;

@@ -27,14 +27,7 @@ constexpr size_t GMatrixLanes = 16;
 
 /** Report bounded public diagnostics without allocations. */
 lu_status promotion_error(lu_error* error, lu_status status, std::string_view message) noexcept {
-    if (error != nullptr) {
-        using libuasset::c_api_detail::copy_c_string;
-        error->code = status;
-        copy_c_string(error->category, sizeof(error->category), lu_status_name(status));
-        copy_c_string(error->section, sizeof(error->section), "lwc-promotion");
-        copy_c_string(error->message, sizeof(error->message), message);
-    }
-    return status;
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, "lwc-promotion");
 }
 
 /** Move an IEEE word into binary64 without host FP arithmetic. This keeps

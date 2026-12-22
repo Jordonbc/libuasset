@@ -60,6 +60,32 @@ inline bool matches_package_edit_owner(const lu_package& package,
  */
 void copy_c_string(char* destination, std::size_t capacity, std::string_view source);
 /**
+ * Clears a public error and fills a non-allocating failure record.
+ *
+ * Sets the status code, error severity, category name, bounded message and
+ * section, and the no-output indication. All remaining error fields are
+ * cleared so stale diagnostics cannot leak through the C ABI.
+ *
+ * @param error Optional destination error struct; NULL is ignored.
+ * @param status Public failure status code to return.
+ * @param message Human-readable failure description.
+ * @param section Logical section associated with the failure.
+ * @return The supplied status code.
+ */
+inline lu_status set_bounded_error(lu_error* error, lu_status status, std::string_view message,
+                                   std::string_view section = {}) noexcept {
+    lu_error_clear(error);
+    if (error != nullptr) {
+        error->code = status;
+        error->severity = LU_SEVERITY_ERROR;
+        copy_c_string(error->category, sizeof(error->category), lu_status_name(status));
+        copy_c_string(error->message, sizeof(error->message), message);
+        copy_c_string(error->section, sizeof(error->section), section);
+        error->no_output = 1U;
+    }
+    return status;
+}
+/**
  * Maps an internal ErrorCategory to the public lu_status code.
  */
 lu_status status_from_category(ErrorCategory category);
@@ -90,13 +116,16 @@ lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory cat
  * Validates and converts public open options into internal OpenOptions.
  *
  * A NULL options pointer or zero struct_size uses defaults; a nonzero
- * struct_size smaller than sizeof(lu_open_options) fails.
+ * struct_size smaller than sizeof(lu_open_options) fails. Target-engine
+ * fields are validated only when require_compatible_engine is nonzero.
  *
  * @param options Optional public options.
  * @param out Receives parsed internal options.
- * @return True when options are acceptable, false when struct_size is too small.
+ * @param out_error Optional error description for invalid options.
+ * @return True when options are acceptable.
  */
-bool parse_open_options(const lu_open_options* options, OpenOptions& out);
+bool parse_open_options(const lu_open_options* options, OpenOptions& out,
+                        const char** out_error = nullptr);
 /**
  * Validates and converts public write options into internal WriteOptions.
  *

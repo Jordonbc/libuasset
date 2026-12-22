@@ -2,9 +2,13 @@
 
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
+#include "base64.h"
+#include "c_api_internal.h"
 #include "unit/world_asset_fixture.h"
+#include "versioning.h"
 
 namespace {
 using namespace world_asset_fixture;
@@ -28,6 +32,227 @@ void put_box(std::vector<uint8_t>& out, double base) {
     for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + i);
     for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + 10.0 + i);
     out.push_back(1U);
+}
+
+PackageOwner make_names_package(uint32_t& count);
+
+struct OrderedWriter {
+    std::vector<uint8_t> data;
+    bool swapped = false;
+
+    void u8(uint8_t value) { data.push_back(value); }
+
+    void u32(uint32_t value) {
+        if (swapped) {
+            for (unsigned shift = 32U; shift > 0U; shift -= 8U) {
+                data.push_back(static_cast<uint8_t>((value >> (shift - 8U)) & 0xFFU));
+            }
+        } else {
+            for (unsigned shift = 0U; shift < 32U; shift += 8U) {
+                data.push_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
+            }
+        }
+    }
+
+    void i32(int32_t value) { u32(static_cast<uint32_t>(value)); }
+
+    void u64(uint64_t value) {
+        if (swapped) {
+            for (unsigned shift = 64U; shift > 0U; shift -= 8U) {
+                data.push_back(static_cast<uint8_t>((value >> (shift - 8U)) & 0xFFU));
+            }
+        } else {
+            for (unsigned shift = 0U; shift < 64U; shift += 8U) {
+                data.push_back(static_cast<uint8_t>((value >> shift) & 0xFFU));
+            }
+        }
+    }
+
+    void f64(double value) {
+        uint64_t bits = 0U;
+        std::memcpy(&bits, &value, sizeof(bits));
+        u64(bits);
+    }
+
+    void bool32(bool value) { u32(value ? 1U : 0U); }
+
+    void name(int32_t index, int32_t number = 0) {
+        i32(index);
+        i32(number);
+    }
+
+    void guid(uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+        u32(a);
+        u32(b);
+        u32(c);
+        u32(d);
+    }
+
+    void utf8_string(const std::string& text) {
+        i32(static_cast<int32_t>(text.size()));
+        data.insert(data.end(), text.begin(), text.end());
+    }
+
+    void relative_bounds(double base, bool valid) {
+        for (unsigned i = 0U; i < 3U; ++i) f64(base + i);
+        for (unsigned i = 0U; i < 4U; ++i) f64(base + 10.0 + i);
+        for (unsigned i = 0U; i < 3U; ++i) f64(base + 20.0 + i);
+        bool32(valid);
+    }
+};
+
+std::vector<uint8_t> build_gate_probe_payload(bool swapped) {
+    OrderedWriter w;
+    w.swapped = swapped;
+    w.bool32(false);             // bIsDefaultActorDesc (FMB 88)
+    w.name(1);                   // BaseClass FName (UE5Main 88 inactive)
+    w.name(3);                   // NativeClass FName
+    w.guid(0x11U, 0x22U, 0x33U, 0x44U);
+    w.relative_bounds(100.0, true);
+    w.relative_bounds(200.0, false);
+    w.u8(1U); w.bool32(true);    // spatially loaded delta
+    w.u8(1U); w.name(5);         // runtime grid delta
+    w.u8(1U); w.bool32(true);    // editor-only delta
+    w.u8(1U); w.bool32(false);   // runtime-only delta
+    w.bool32(true);              // discarded bLevelBoundsRelevant (UE5Main 75 inactive)
+    w.i32(1); w.name(9);         // deprecated layers (UE5Main 8 inactive)
+    w.i32(1); w.guid(1U, 2U, 3U, 4U); // references
+    w.i32(1); w.guid(5U, 6U, 7U, 8U); // editor-only references
+    // Tags are absent because season 5 < 6.
+    w.name(11);                  // ActorPackage (UE5Main 23 inactive)
+    w.name(12);                  // ActorPath FName (UE5Main 88 inactive)
+    // DataLayers are absent because UE5Main 7 < 8.
+    w.u8(1U); w.bool32(true);    // bIsUsingDataLayerAsset delta (season 3 active)
+    // ActorLabel is absent because UE5Main 7 < 22.
+    w.u8(1U); w.bool32(true);    // HLOD relevant delta (release 2 active)
+    w.u8(1U); w.name(15); w.name(16); w.utf8_string("hlodsub");
+    w.name(10);                  // FolderPath (release 6)
+    w.guid(0xAAU, 0xBBU, 0xCCU, 0xDDU); // ParentActor (release 17)
+    w.bool32(true); w.bool32(false); w.bool32(true); // absolute flags (FMB 271)
+    w.guid(0x10U, 0x20U, 0x30U, 0x40U); // FolderGuid (release 21)
+    // Properties are absent because season 5 < 7.
+    w.u8(1U); w.guid(0x55U, 0x66U, 0x77U, 0x88U); // ContentBundleGuid delta
+    w.u8(1U); w.bool32(true);    // MainWorldOnly delta
+    w.u8(1U); w.bool32(false);   // ListedInSceneOutliner delta
+    w.u8(1U); w.name(13); w.name(14); w.utf8_string("edlsub"); // EDL delta
+    w.i32(1);                    // one component descriptor init entry
+    w.name(1); w.name(2); w.name(3);
+    w.data.insert(w.data.end(), {'C', 'P', 'A', 'Y'});
+    return w.data;
+}
+
+void test_gate_probe_both_endian() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package) return;
+    lu_world_partition_versions versions;
+    std::memset(&versions, 0, sizeof(versions));
+    versions.struct_size = sizeof(versions);
+    versions.has_fortnite_main = 1U;
+    versions.fortnite_main = 273;
+    versions.has_fortnite_season = 1U;
+    versions.fortnite_season = 5;
+    versions.has_ue5_release = 1U;
+    versions.ue5_release = 55;
+    versions.has_ue5_main = 1U;
+    versions.ue5_main = 7;
+    for (unsigned endian = 0U; endian < 2U; ++endian) {
+        const bool swapped = endian != 0U;
+        package->package.byte_swapped = swapped;
+        const std::vector<uint8_t> payload = build_gate_probe_payload(swapped);
+        lu_wp_actor_descriptor* descriptor = nullptr;
+        size_t consumed = 0U;
+        lu_error err;
+        std::memset(&err, 0, sizeof(err));
+        const lu_status status = lu_package_decode_world_partition_actor_descriptor(
+            package.get(), payload.data(), payload.size(), &versions, &descriptor, &consumed,
+            &err);
+        if (status != LU_OK) std::fprintf(stderr, "gate probe err: %s\n", err.message);
+        CHECK(status == LU_OK);
+        CHECK(descriptor != nullptr && consumed == payload.size());
+        if (descriptor == nullptr) continue;
+        lu_wp_actor_descriptor_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == LU_OK);
+        CHECK(info.has_default_actor_desc == 1U && info.is_default_actor_desc == 0U);
+        CHECK(info.has_base_class == 1U && info.base_class_is_top_level_asset_path == 0U &&
+              info.base_class.asset_name.index == 1);
+        CHECK(info.has_native_class == 1U && info.native_class.asset_name.index == 3);
+        CHECK(info.has_discarded_guid == 0U && info.has_guid == 1U &&
+              info.guid_words[0] == 0x11U && info.guid_words[3] == 0x44U);
+        CHECK(info.has_transform == 0U &&
+              info.bounds_form == LU_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
+        CHECK(info.bounds_runtime_relative.center[0] == 100.0 &&
+              info.bounds_runtime_relative.is_valid == 1U &&
+              info.bounds_editor_relative.center[0] == 200.0 &&
+              info.bounds_editor_relative.is_valid == 0U);
+        CHECK(info.has_spatially_loaded == 1U && info.spatially_loaded == 1U &&
+              info.has_runtime_grid == 1U && info.runtime_grid.index == 5);
+        CHECK(info.has_actor_is_editor_only == 1U && info.actor_is_editor_only == 1U &&
+              info.has_actor_is_runtime_only == 1U && info.actor_is_runtime_only == 0U);
+        CHECK(info.has_discarded_level_bounds_relevant == 1U &&
+              info.discarded_level_bounds_relevant == 1U);
+        CHECK(info.deprecated_layer_count == 1U && info.reference_count == 1U &&
+              info.editor_only_reference_count == 1U && info.tag_count == 0U);
+        lu_name_ref name;
+        CHECK(lu_wp_actor_descriptor_get_deprecated_layer(descriptor, 0U, &name, nullptr) ==
+                  LU_OK &&
+              name.index == 9);
+        uint32_t words[4] = {0U, 0U, 0U, 0U};
+        CHECK(lu_wp_actor_descriptor_get_reference(descriptor, 0U, words, nullptr) == LU_OK &&
+              words[0] == 1U && words[3] == 4U);
+        CHECK(lu_wp_actor_descriptor_get_editor_only_reference(descriptor, 0U, words, nullptr) ==
+                  LU_OK &&
+              words[0] == 5U && words[3] == 8U);
+        CHECK(info.has_actor_package == 1U && info.actor_package.index == 11 &&
+              info.has_actor_path == 1U && info.actor_path_is_soft_path == 0U &&
+              info.actor_path_name.index == 12);
+        CHECK(info.data_layer_count == 0U && info.has_uses_data_layer_asset == 1U &&
+              info.uses_data_layer_asset == 1U && info.has_actor_label == 0U);
+        CHECK(info.has_hlod_relevant == 1U && info.hlod_relevant == 1U &&
+              info.has_hlod_layer == 1U && info.hlod_layer_is_soft_path == 1U &&
+              info.hlod_layer_soft.package_name.index == 15 &&
+              info.hlod_layer_soft.asset_name.index == 16);
+        CHECK(info.has_folder_path == 1U && info.folder_path.index == 10 &&
+              info.has_parent_actor == 1U && info.parent_actor_words[0] == 0xAAU &&
+              info.has_absolute_flags == 1U && info.absolute_location == 1U &&
+              info.absolute_rotation == 0U && info.absolute_scale == 1U &&
+              info.has_folder_guid == 1U && info.folder_guid_words[0] == 0x10U);
+        CHECK(info.has_content_bundle_guid == 1U && info.content_bundle_guid_words[0] == 0x55U &&
+              info.content_bundle_guid_derived == 0U && info.has_main_world_only == 1U &&
+              info.main_world_only == 1U && info.has_listed_in_scene_outliner == 1U &&
+              info.listed_in_scene_outliner == 0U && info.has_external_data_layer_asset == 1U &&
+              info.external_data_layer_asset.package_name.index == 13 &&
+              info.external_data_layer_asset.asset_name.index == 14);
+        CHECK(info.component_init_count == 1U && info.has_component_payload_tail == 1U &&
+              info.stopped_at == LU_WP_STOP_COMPONENT_PAYLOADS && info.opaque_tail_size == 4U);
+        lu_name_ref type_package;
+        lu_name_ref type_asset;
+        CHECK(lu_wp_actor_descriptor_get_component_init(descriptor, 0U, &type_package,
+                                                        &type_asset, &name, nullptr) == LU_OK &&
+              type_package.index == 1 && type_asset.index == 2 && name.index == 3);
+        lu_string subpath = {0};
+        CHECK(lu_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &subpath, nullptr) ==
+                  LU_OK &&
+              subpath.data != nullptr && std::string(subpath.data, subpath.length) == "hlodsub");
+        lu_string_release(&subpath);
+        CHECK(lu_wp_actor_descriptor_get_soft_path_subpath(descriptor, 2U, &subpath, nullptr) ==
+                  LU_OK &&
+              subpath.data != nullptr && std::string(subpath.data, subpath.length) == "edlsub");
+        lu_string_release(&subpath);
+        const uint8_t* tail = nullptr;
+        size_t tail_size = 0U;
+        CHECK(lu_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
+                  LU_OK &&
+              tail_size == 4U && tail != nullptr && std::memcmp(tail, "CPAY", 4U) == 0);
+        lu_string reason = {0};
+        CHECK(lu_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == LU_OK &&
+              reason.data != nullptr && std::strstr(reason.data, "component") != nullptr);
+        lu_string_release(&reason);
+        lu_wp_actor_descriptor_release(descriptor);
+    }
+    package->package.byte_swapped = false;
 }
 
 lu_world_partition_versions modern_versions() {
@@ -222,8 +447,7 @@ void test_modern_descriptor() {
     }
 }
 
-void test_property_map_stop_and_historical() {
-    uint32_t name_count = 0U;
+void test_property_map_stop_and_historical() {    uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
     if (!package) return;
@@ -291,7 +515,7 @@ void test_property_map_stop_and_historical() {
     old_versions.fortnite_main = 7;
     old_versions.fortnite_season = 5;
     old_versions.ue5_release = 55;
-    old_versions.ue5_main = 50;
+    old_versions.ue5_main = 7;
     old_versions.ue5_special = 1;
     old_versions.fortnite_release = 10;
     descriptor = nullptr;
@@ -353,10 +577,196 @@ void test_property_map_stop_and_historical() {
                                                  nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
 }
 
+void test_gate_stream_fail_closed() {
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package) return;
+    const uint8_t payload[4] = {0U, 0U, 0U, 0U};
+    lu_error err;
+    {
+        lu_world_partition_versions versions = modern_versions();
+        versions.has_ue5_main = 0U;
+        lu_wp_actor_descriptor* descriptor = reinterpret_cast<lu_wp_actor_descriptor*>(0x1);
+        size_t consumed = 99U;
+        std::memset(&err, 0, sizeof(err));
+        CHECK(lu_package_decode_world_partition_actor_descriptor(
+                  package.get(), payload, sizeof(payload), &versions, &descriptor, &consumed,
+                  &err) == LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(descriptor == reinterpret_cast<lu_wp_actor_descriptor*>(0x1) && consumed == 99U);
+    }
+    {
+        lu_world_partition_versions versions = modern_versions();
+        versions.has_fortnite_season = 0U;
+        lu_wp_actor_descriptor* descriptor = nullptr;
+        size_t consumed = 0U;
+        std::memset(&err, 0, sizeof(err));
+        CHECK(lu_package_decode_world_partition_actor_descriptor(
+                  package.get(), payload, sizeof(payload), &versions, &descriptor, &consumed,
+                  &err) == LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(descriptor == nullptr);
+    }
+    {
+        lu_world_partition_versions versions = modern_versions();
+        versions.fortnite_main = -1;
+        lu_wp_actor_descriptor* descriptor = nullptr;
+        size_t consumed = 0U;
+        std::memset(&err, 0, sizeof(err));
+        CHECK(lu_package_decode_world_partition_actor_descriptor(
+                  package.get(), payload, sizeof(payload), &versions, &descriptor, &consumed,
+                  &err) == LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(descriptor == nullptr);
+    }
+    {
+        lu_world_partition_versions versions = modern_versions();
+        versions.ue5_main = 89;
+        lu_wp_actor_descriptor* descriptor = nullptr;
+        size_t consumed = 0U;
+        std::memset(&err, 0, sizeof(err));
+        CHECK(lu_package_decode_world_partition_actor_descriptor(
+                  package.get(), payload, sizeof(payload), &versions, &descriptor, &consumed,
+                  &err) == LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(descriptor == nullptr);
+    }
+}
+
+void test_actor_registry_validation() {
+    struct VersionInput {
+        libuasset::Guid key;
+        std::int32_t version;
+    };
+    auto encode_metadata = [](const std::vector<VersionInput>& entries,
+                              const std::vector<std::uint8_t>& descriptor) {
+        std::vector<std::uint8_t> raw;
+        put32(raw, static_cast<std::uint32_t>(entries.size()));
+        for (const VersionInput& entry : entries) {
+            put32(raw, entry.key.a);
+            put32(raw, entry.key.b);
+            put32(raw, entry.key.c);
+            put32(raw, entry.key.d);
+            put32(raw, static_cast<std::uint32_t>(entry.version));
+        }
+        raw.insert(raw.end(), descriptor.begin(), descriptor.end());
+        return libuasset::encode_base64(raw);
+    };
+    auto set_tags = [](PackageOwner& package, const std::string& class_path,
+                       const std::string& metadata) {
+        package->package.asset_registry.objects.resize(1U);
+        libuasset::RegistryObjectEntry& entry = package->package.asset_registry.objects[0];
+        entry.tags.resize(2U);
+        libuasset::ValueResult<libuasset::FString> key =
+            libuasset::FString::from_ascii("ActorMetaDataClass");
+        libuasset::ValueResult<libuasset::FString> value =
+            libuasset::FString::from_ascii(class_path.c_str());
+        libuasset::ValueResult<libuasset::FString> data_key =
+            libuasset::FString::from_ascii("ActorMetaData");
+        libuasset::ValueResult<libuasset::FString> data_value =
+            libuasset::FString::from_ascii(metadata.c_str());
+        if (!key || !value || !data_key || !data_value) {
+            return false;
+        }
+        entry.tags[0].key = *key;
+        entry.tags[0].value = *value;
+        entry.tags[1].key = *data_key;
+        entry.tags[1].value = *data_value;
+        return true;
+    };
+
+    uint32_t name_count = 0U;
+    PackageOwner package = make_names_package(name_count);
+    CHECK(package != nullptr);
+    if (!package) return;
+    lu_world_partition_versions versions = modern_versions();
+    versions.fortnite_season = 7;
+    const std::vector<std::uint8_t> payload = build_modern_payload(false, false);
+    const std::vector<VersionInput> current_entries = {
+        {libuasset::kFortniteMainBranchObjectVersionKey, 273},
+        {libuasset::kReleaseObjectVersionKey, 32},
+        {libuasset::kBlueprintsObjectVersionKey, 6},
+        {libuasset::kEditorObjectVersionKey, 32},
+        {libuasset::kCoreObjectVersionKey, 4},
+        {libuasset::kWorldSettingVersionKey, 1}};
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(current_entries, payload)));
+
+    lu_actor_registry_metadata_validation info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_OK);
+    CHECK(info.struct_size == sizeof(info) && info.version_count == 6U &&
+          info.known_version_count == 6U && info.unknown_version_count == 0U &&
+          info.historical_gate_count == 0U && info.descriptor_size == payload.size());
+    CHECK(info.has_class_path == 1U && info.has_descriptor_payload == 1U &&
+          info.opaque_required == 1U && info.consistency_checked == 1U &&
+          info.has_descriptor_class_fields == 1U &&
+          info.class_path_matches_base_class == 1U &&
+          info.class_path_matches_native_class == 0U);
+
+    std::vector<VersionInput> missing_entries = current_entries;
+    missing_entries.pop_back();
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(missing_entries, payload)));
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_OK);
+    CHECK(info.opaque_required == 1U && info.consistency_checked == 0U &&
+          info.known_version_count == 5U);
+
+    CHECK(set_tags(package, "Other.Class", encode_metadata(current_entries, payload)));
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_OK);
+    CHECK(info.consistency_checked == 1U && info.class_path_matches_base_class == 0U &&
+          info.class_path_matches_native_class == 0U);
+
+    lu_world_partition_versions missing_stream = modern_versions();
+    missing_stream.has_ue5_main = 0U;
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &missing_stream, &info,
+                                                      nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
+
+    std::vector<VersionInput> old_entries = current_entries;
+    old_entries[0].version = 272;
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(old_entries, payload)));
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_OK);
+    CHECK(info.historical_gate_count == 1U && info.opaque_required == 1U &&
+          info.consistency_checked == 0U && info.has_descriptor_class_fields == 0U);
+
+    std::vector<VersionInput> unknown_entries = current_entries;
+    unknown_entries.push_back({libuasset::Guid{1U, 2U, 3U, 4U}, 1});
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(unknown_entries, payload)));
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_OK);
+    CHECK(info.unknown_version_count == 1U && info.opaque_required == 1U &&
+          info.consistency_checked == 0U);
+
+    std::vector<VersionInput> duplicate_entries = current_entries;
+    duplicate_entries.push_back(current_entries[0]);
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(duplicate_entries, payload)));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
+
+    std::vector<VersionInput> newer_entries = current_entries;
+    newer_entries[0].version = 274;
+    CHECK(set_tags(package, "BasePkg.BaseAsset", encode_metadata(newer_entries, payload)));
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, &info,
+                                                      nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
+
+    CHECK(lu_package_validate_actor_registry_metadata(nullptr, 0U, &versions, &info, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 0U, &versions, nullptr,
+                                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_validate_actor_registry_metadata(package.get(), 9U, &versions, &info,
+                                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
+}
+
 } // namespace
 
 int main() {
+    test_gate_probe_both_endian();
     test_modern_descriptor();
     test_property_map_stop_and_historical();
+    test_gate_stream_fail_closed();
+    test_actor_registry_validation();
     return GFailures == 0 ? 0 : 1;
 }

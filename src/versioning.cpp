@@ -438,8 +438,9 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
 
 Status validate_custom_version_container(const CustomVersionContainer& container,
                                          Diagnostics& diagnostics) {
-    for (const auto& entry : container.entries()) {
-        if (auto status = validate_custom_version(entry.key, entry.version, &diagnostics); !status) {
+    for (const CustomVersionEntry& entry : container.entries()) {
+        const Status status = validate_custom_version(entry.key, entry.version, &diagnostics);
+        if (!status) {
             return status;
         }
     }
@@ -458,11 +459,6 @@ bool engine_version_is_compatible(const EngineVersion& compatible,
         return false;
     }
     return compatible.changelist <= engine.changelist;
-}
-
-bool VersionView::custom_at_least(const Guid& key, std::int32_t threshold) const noexcept {
-    const std::optional<std::int32_t> value = custom_version(key);
-    return value.has_value() && *value >= threshold;
 }
 
 bool VersionView::field_path_owner_serialized() const noexcept {

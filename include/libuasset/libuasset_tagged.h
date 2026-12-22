@@ -30,6 +30,7 @@ typedef struct lu_tagged_property_list lu_tagged_property_list;
 typedef struct lu_tagged_property_info {
     uint32_t struct_size;
     lu_name_ref name;
+    /** Root type name: modern type-tree root or legacy flat Type name. */
     lu_name_ref root_type;
     uint64_t tag_offset;
     uint64_t tag_size;
@@ -50,6 +51,58 @@ typedef struct lu_tagged_property_info {
     uint8_t has_unknown_flags;
     /** True flag/inline byte. Does not indicate a BoolProperty on its own. */
     uint8_t bool_true;
+    /** Nonzero when the tag carried a PropertyGuid. */
+    uint8_t has_property_guid;
+    /** PropertyGuid bytes in native A, B, C, D word order when present. */
+    uint8_t property_guid[16];
+    /** Nonzero when the tag carried a PropertyExtensions block. */
+    uint8_t has_tag_extensions;
+    /** Stored extension mask when has_tag_extensions is nonzero. */
+    uint8_t extension_mask;
+    /** Nonzero when OverridableInformation was present. */
+    uint8_t has_overridable_information;
+    /** Stored OverriddenPropertyOperation when present. */
+    uint8_t overridden_property_operation;
+    /** Nonzero when ExperimentalOverridableLogic was enabled. */
+    uint8_t experimental_overridable_logic;
+    /** Nonzero when HasExternalsObjects was present. */
+    uint8_t has_external_objects;
+    /** Nonzero when ExperimentalExternalObjects was enabled. */
+    uint8_t experimental_external_objects;
+    /** Export-payload offset of the extension block mask byte when present. */
+    uint64_t extension_offset;
+    /** Complete extension block byte size including the mask byte when present. */
+    uint64_t extension_size;
+    /** Export-payload offset immediately after the extension mask byte when present. */
+    uint64_t extension_payload_offset;
+    /** Extension payload byte size excluding the mask byte when present. */
+    uint64_t extension_payload_size;
+    /** Nonzero when the legacy tag carried an InnerType name extra. */
+    uint8_t has_legacy_inner_type;
+    /** Nonzero when the legacy MapProperty tag carried a ValueType name extra. */
+    uint8_t has_legacy_value_type;
+    /** Nonzero when the legacy StructProperty tag carried a StructName extra. */
+    uint8_t has_legacy_struct_name;
+    /** Nonzero when the legacy StructProperty tag carried a StructGuid extra. */
+    uint8_t has_legacy_struct_guid;
+    /** Nonzero when the legacy ByteProperty/EnumProperty tag carried an EnumName extra. */
+    uint8_t has_legacy_enum_name;
+    /** Nonzero when the legacy BoolProperty tag carried an inline BoolVal byte. */
+    uint8_t has_legacy_bool_value;
+    /** Legacy BoolProperty inline BoolVal when has_legacy_bool_value is nonzero. */
+    uint8_t legacy_bool_value;
+    /** Reserved padding; zero. */
+    uint8_t reserved_legacy;
+    /** Legacy Array/Set/Optional/Map inner/key type name when has_legacy_inner_type. */
+    lu_name_ref legacy_inner_type;
+    /** Legacy Map value type name when has_legacy_value_type. */
+    lu_name_ref legacy_value_type;
+    /** Legacy StructProperty struct type name when has_legacy_struct_name. */
+    lu_name_ref legacy_struct_name;
+    /** Legacy EnumName when has_legacy_enum_name. */
+    lu_name_ref legacy_enum_name;
+    /** Legacy StructGuid bytes in native A, B, C, D word order when present. */
+    uint8_t legacy_struct_guid[16];
 } lu_tagged_property_info;
 
 /** Parse the entire caller-supplied stream and enumerate non-terminating tags
@@ -76,13 +129,86 @@ LU_API uint32_t lu_tagged_property_list_count(const lu_tagged_property_list* lis
 LU_API lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list, uint32_t ordinal,
                                              lu_tagged_property_info* out, lu_error* error);
 
+/** Decoded root class-control metadata for one tagged property stream. */
+typedef struct lu_tagged_root_control_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when the stream began with a root class-control byte. */
+    uint8_t has_root_class_control;
+    /** Stored root class-control mask byte when present. */
+    uint8_t control_mask;
+    /** Nonzero when OverriddenPropertyOperation followed the mask. */
+    uint8_t has_overridden_operation;
+    /** Stored root OverriddenPropertyOperation when present. */
+    uint8_t overridden_property_operation;
+    /** Export-payload offset of the root class-control byte when present. */
+    uint64_t offset;
+    /** Byte length of the root class-control prefix (1 or 2), or zero when absent. */
+    uint64_t size;
+} lu_tagged_root_control_info;
+
+/**
+ * Copies root class-control metadata for a decoded tagged property list.
+ *
+ * A stream without the root class-control byte reports
+ * has_root_class_control == 0 and offset/size zero; a present zero mask reports
+ * has_root_class_control == 1 with size 1. Offset is relative to the export
+ * payload, matching tag and value offsets in lu_tagged_property_info. Outputs
+ * are unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_tagged_property_list_get_root_control(
+    const lu_tagged_property_list* list, lu_tagged_root_control_info* out,
+    lu_error* error);
+
+/** Index sentinel for an absent parent, first child or next sibling type node. */
+#define LU_TAGGED_TYPE_NO_INDEX UINT32_MAX
+
+/** One preorder node of a decoded complete modern type-name tree. */
+typedef struct lu_tagged_type_node_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Type-name or path FName reference in the source package name table. */
+    lu_name_ref name;
+    /** Stored InnerCount (number of immediate child nodes). */
+    int32_t inner_count;
+    /** Parent node index, or LU_TAGGED_TYPE_NO_INDEX for the root. */
+    uint32_t parent_index;
+    /** First child node index in preorder, or LU_TAGGED_TYPE_NO_INDEX. */
+    uint32_t first_child;
+    /** Next sibling node index in preorder, or LU_TAGGED_TYPE_NO_INDEX. */
+    uint32_t next_sibling;
+    /** Zero-based nesting depth within this tag's type-name tree. */
+    uint32_t depth;
+} lu_tagged_type_node_info;
+
+/**
+ * Returns the number of preorder nodes in one tag's decoded complete type-name
+ * tree. Legacy tags and invalid/NULL list or ordinal inputs return zero.
+ */
+LU_API uint32_t lu_tagged_property_list_type_node_count(
+    const lu_tagged_property_list* list, uint32_t ordinal);
+
+/**
+ * Copies one preorder type-name node for a decoded modern tag.
+ *
+ * node_index is zero-based preorder index; the root is index 0. Nodes expose
+ * the serialized Name reference and InnerCount plus parent/first-child/next-
+ * sibling indices and nesting depth. Legacy tags carry no complete type-name
+ * tree and have zero nodes. Invalid arguments or indices leave out unchanged
+ * and return LU_ERROR_INVALID_ARGUMENT; error may be NULL.
+ */
+LU_API lu_status lu_tagged_property_list_get_type_node(
+    const lu_tagged_property_list* list, uint32_t ordinal, uint32_t node_index,
+    lu_tagged_type_node_info* out, lu_error* error);
+
 /** Release a list created by the library. NULL is accepted. */
 LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
 
 /**
  * Number of non-fatal semantic diagnostics recorded for a property list, such
  * as duplicate property identities (same Name FName and effective ArrayIndex),
- * duplicate stored PropertyGuid values, or unknown tag flag bits. Zero for NULL.
+ * duplicate stored PropertyGuid values, unknown tag flag bits or negative
+ * ArrayIndex validation errors. Zero for NULL.
  */
 LU_API uint32_t lu_tagged_property_list_diagnostic_count(
     const lu_tagged_property_list* list);
@@ -90,8 +216,9 @@ LU_API uint32_t lu_tagged_property_list_diagnostic_count(
 /**
  * Copy one property-list diagnostic, mirroring the package diagnostic
  * accessor. The output message is released with lu_string_release on success.
- * out_severity and out_message are required; out is unchanged on error.
- * error may be NULL.
+ * out_severity and out_message are required; severity can be warning or error
+ * (for example negative ArrayIndex); out is unchanged on error. error may be
+ * NULL.
  */
 LU_API lu_status lu_tagged_property_list_get_diagnostic(
     const lu_tagged_property_list* list, uint32_t index, lu_severity* out_severity,

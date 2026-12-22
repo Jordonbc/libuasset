@@ -13,6 +13,9 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "strip-data-flags";
 constexpr std::size_t GStripDataFlagsSize = 2U;
+constexpr std::uint8_t GKnownGlobalFlags = static_cast<std::uint8_t>(
+    LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY | LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL |
+    LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING);
 
 } // namespace
 
@@ -34,6 +37,14 @@ lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size, lu_strip_
     result.struct_size = static_cast<std::uint32_t>(sizeof(result));
     result.global_strip_flags = data[0];
     result.class_strip_flags = data[1];
+    result.editor_only_strip_flag =
+        (data[0] & LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY) != 0U ? 1U : 0U;
+    result.audio_visual_strip_flag =
+        (data[0] & LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL) != 0U ? 1U : 0U;
+    result.needed_for_cooking_strip_flag =
+        (data[0] & LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING) != 0U ? 1U : 0U;
+    result.unknown_global_bits = static_cast<std::uint8_t>(data[0] & ~GKnownGlobalFlags);
+    result.has_unknown_global_bits = result.unknown_global_bits != 0U ? 1U : 0U;
     *out = result;
     if (out_consumed != nullptr) {
         *out_consumed = GStripDataFlagsSize;

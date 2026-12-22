@@ -5,6 +5,7 @@
 #include <string_view>
 #include <utility>
 
+#include "package_section_validation.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -186,6 +187,11 @@ ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& rea
                                                                std::int32_t type,
                                                                const ParseLimits& limits,
                                                                std::size_t depth) {
+    const std::uint64_t type_offset = reader.position() - kInt32Size;
+    const Status type_status = validate_loc_metadata_value_type(type, type_offset);
+    if (!type_status) {
+        return std::unexpected(type_status.error());
+    }
     LocMetadataValue value;
     value.type = type;
     if (type == kLocMetadataTypeBool) {
@@ -240,9 +246,9 @@ ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& rea
         value.object_value = std::make_shared<LocMetadataObject>(std::move(*object));
         return value;
     }
-    return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                      "Loc metadata type " + std::to_string(type) +
-                                          " is invalid",
+    return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                      "LocMetadata type " + std::to_string(type) +
+                                          " was not handled",
                                       "loc-metadata", reader.position()));
 }
 
@@ -259,6 +265,16 @@ Status SearchableNamesSection::read(BinaryReader& reader, std::uint64_t section_
     (void)diagnostics;
     if (!present) {
         return {};
+    }
+    Status count_status = validate_nonnegative_section_count(
+        export_count, "searchable-names", "ExportCount");
+    if (!count_status) {
+        return count_status;
+    }
+    count_status = validate_nonnegative_section_count(
+        import_count, "searchable-names", "ImportCount");
+    if (!count_status) {
+        return count_status;
     }
     if (section_offset > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -595,6 +611,11 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "GatherableTextDataCount exceeds limit",
                                           "gatherable-text"));
+    }
+    const Status offset_status = validate_section_field_offset(
+        section_offset, header_limit, "gatherable-text", "GatherableTextDataOffset");
+    if (!offset_status) {
+        return offset_status;
     }
     if (count == 0) {
         return {};

@@ -4,6 +4,8 @@
 #include "libuasset_schema.h"
 #include "libuasset_value_convert.h"
 
+typedef struct lu_native_object lu_native_object;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -82,6 +84,23 @@ LU_API lu_status lu_package_decode_immutable_struct_value(
  */
 LU_API lu_status lu_package_decode_immutable_struct_value_from_schema(
     const lu_package* package, const lu_schema_list* schema, uint32_t struct_node_index,
+    const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    lu_property_value** out_value, lu_error* error);
+
+/**
+ * Decode an untagged binary (STRUCT_Immutable) StructProperty value using the
+ * schema property list exposed by a decoded native UScriptStruct snapshot.
+ *
+ * schema_object must be a native object snapshot with kind
+ * LU_NATIVE_OBJECT_STRUCT and a decoded schema list; its ROOT node is used as
+ * the schema descriptor. The instance value is decoded from range at
+ * property_ordinal with the same exact-consumption and ownership rules as
+ * lu_package_decode_immutable_struct_value_from_schema. This API keeps a
+ * UStruct schema descriptor distinct from a struct instance value and does
+ * not reinterpret legacy pre-FProperties UStruct layouts.
+ */
+LU_API lu_status lu_package_decode_immutable_struct_value_from_native_schema(
+    const lu_package* package, const lu_native_object* schema_object,
     const lu_tagged_stream_range* range, uint32_t property_ordinal,
     lu_property_value** out_value, lu_error* error);
 

@@ -21,6 +21,29 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "bulk-data";
 
+/** Fills documented FEditorBulkData semantic flag booleans from raw flags. */
+void fill_editor_flag_fields(std::uint32_t flags, lu_editor_bulk_data_info& out) noexcept {
+    out.is_virtualized = (flags & LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED) != 0U ? 1U : 0U;
+    out.has_payload_sidecar_file =
+        (flags & LU_EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE) != 0U ? 1U : 0U;
+    out.references_legacy_file =
+        (flags & LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE) != 0U ? 1U : 0U;
+    out.legacy_file_is_compressed =
+        (flags & LU_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED) != 0U ? 1U : 0U;
+    out.disable_payload_compression =
+        (flags & LU_EDITOR_BULK_FLAG_DISABLE_PAYLOAD_COMPRESSION) != 0U ? 1U : 0U;
+    out.legacy_key_was_guid_derived =
+        (flags & LU_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED) != 0U ? 1U : 0U;
+    out.has_registered = (flags & LU_EDITOR_BULK_FLAG_HAS_REGISTERED) != 0U ? 1U : 0U;
+    out.is_torn_off = (flags & LU_EDITOR_BULK_FLAG_IS_TORN_OFF) != 0U ? 1U : 0U;
+    out.references_workspace_domain =
+        (flags & LU_EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN) != 0U ? 1U : 0U;
+    out.stored_in_package_trailer =
+        (flags & LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER) != 0U ? 1U : 0U;
+    out.is_cooked = (flags & LU_EDITOR_BULK_FLAG_IS_COOKED) != 0U ? 1U : 0U;
+    out.was_detached = (flags & LU_EDITOR_BULK_FLAG_WAS_DETACHED) != 0U ? 1U : 0U;
+}
+
 /** Maps internal placement classification to the public enumeration. */
 std::uint32_t public_placement(BulkPlacement placement) noexcept {
     switch (placement) {
@@ -176,6 +199,7 @@ lu_status lu_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data, size_
             result.offset_in_file = decoded.offset_in_file;
             result.has_unknown_flags = decoded.has_unknown_flags ? 1U : 0U;
             result.is_transient_flags_present = decoded.is_transient_flags_present ? 1U : 0U;
+            fill_editor_flag_fields(decoded.flags, result);
             *out = result;
             *out_consumed = *consumed;
             return LU_OK;
@@ -207,4 +231,40 @@ lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected bulk payload offset resolution failure");
+}
+
+lu_status lu_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                            lu_bulk_compressed_framing_info* out,
+                                            lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Input and output are required", GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            ValueResult<libuasset::BulkCompressedFraming> decoded =
+                libuasset::decode_bulk_compressed_framing(bytes, swapped != 0U);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            lu_bulk_compressed_framing_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.format = static_cast<std::uint32_t>(decoded->format);
+            result.chunk_size = decoded->chunk_size;
+            result.summary_compressed_size = decoded->summary_compressed_size;
+            result.summary_uncompressed_size = decoded->summary_uncompressed_size;
+            result.has_compressor_name = decoded->has_compressor_name ? 1U : 0U;
+            result.compressor_name.index = decoded->compressor_name.index;
+            result.compressor_name.number = decoded->compressor_name.number;
+            result.opaque_tail_offset = decoded->opaque_tail_offset;
+            result.opaque_tail_size = decoded->opaque_tail_size;
+            *out = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected compressed bulk framing decode failure");
 }

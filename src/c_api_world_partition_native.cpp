@@ -10,7 +10,9 @@
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "package.h"
+#include "package_object_class.h"
 #include "package_tables.h"
+#include "libuasset/libuasset_object_properties.h"
 
 struct lu_wp_native_state {
     lu_wp_native_info info{};
@@ -140,6 +142,77 @@ lu_status lu_package_decode_world_partition_native(
             return LU_OK;
         },
         GSection, "Unexpected UWorldPartition native decode failure");
+}
+
+lu_status lu_package_decode_world_partition_native_export(
+    const lu_package* package, uint32_t export_index, uint32_t archive_mode,
+    uint8_t include_streaming_policy_on_cook_gate, lu_wp_native_state** out_state,
+    lu_wp_native_export_info* out_info, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_state == nullptr || out_info == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and outputs are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (export_index >= source.exports.entries().size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "WorldPartition export index is out of range", GSection);
+            }
+            const libuasset::ExportEntry& entry = source.exports.entries()[export_index];
+            const ValueResult<std::string> class_path =
+                libuasset::resolve_object_path(source, entry.class_index, {});
+            if (!class_path) {
+                return set_error(error, class_path.error());
+            }
+            if (!libuasset::package_ascii_name_equal(*class_path, "/Script/Engine.WorldPartition")) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Export is not a documented UWorldPartition", GSection);
+            }
+            std::span<const std::uint8_t> payload;
+            if (!source.get_export_payload(export_index, payload)) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Export payload is unavailable", GSection);
+            }
+            lu_object_property_frame frame;
+            std::memset(&frame, 0, sizeof(frame));
+            lu_tagged_property_list* list = nullptr;
+            const lu_status frame_status = lu_package_read_export_properties(
+                const_cast<lu_package*>(package), export_index, &frame, &list, error);
+            lu_tagged_property_list_release(list);
+            if (frame_status != LU_OK) {
+                return frame_status;
+            }
+            if (frame.native_tail_offset > payload.size()) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "WorldPartition native tail offset exceeds export payload",
+                                    GSection);
+            }
+            const std::span<const std::uint8_t> tail =
+                payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
+            lu_wp_native_state* state = nullptr;
+            size_t consumed = 0U;
+            const lu_status decode_status = lu_package_decode_world_partition_native(
+                package, tail.data(), tail.size(), archive_mode,
+                include_streaming_policy_on_cook_gate, &state, &consumed, error);
+            if (decode_status != LU_OK) {
+                return decode_status;
+            }
+            lu_wp_native_export_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = static_cast<uint32_t>(sizeof(result));
+            result.export_index = export_index;
+            result.native_tail_offset = frame.native_tail_offset;
+            result.native_tail_size = static_cast<uint64_t>(tail.size());
+            result.consumed_size = static_cast<uint64_t>(consumed);
+            result.opaque_tail_offset = frame.native_tail_offset + consumed;
+            result.opaque_tail_size = static_cast<uint64_t>(tail.size() - consumed);
+            *out_state = state;
+            *out_info = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected UWorldPartition native export decode failure");
 }
 
 lu_status lu_wp_native_state_get_info(const lu_wp_native_state* state, lu_wp_native_info* out,

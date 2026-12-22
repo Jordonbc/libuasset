@@ -27,6 +27,16 @@ constexpr NativeType GFloatTypes[] = {{"Vector", LU_FLOAT_STRUCT_VECTOR},
                                       {"Vector3f", LU_FLOAT_STRUCT_VECTOR3F},
                                       {"Quat", LU_FLOAT_STRUCT_QUAT},
                                       {"Quat4f", LU_FLOAT_STRUCT_QUAT4F}};
+constexpr NativeType GFloatReadTypes[] = {{"Vector", LU_FLOAT_STRUCT_VECTOR},
+                                          {"Vector3f", LU_FLOAT_STRUCT_VECTOR3F},
+                                          {"Quat", LU_FLOAT_STRUCT_QUAT},
+                                          {"Quat4f", LU_FLOAT_STRUCT_QUAT4F},
+                                          {"Rotator", LU_FLOAT_STRUCT_ROTATOR},
+                                          {"Rotator3d", LU_FLOAT_STRUCT_ROTATOR},
+                                          {"FRotator", LU_FLOAT_STRUCT_ROTATOR},
+                                          {"FRotator3d", LU_FLOAT_STRUCT_ROTATOR},
+                                          {"Rotator3f", LU_FLOAT_STRUCT_ROTATOR3F},
+                                          {"FRotator3f", LU_FLOAT_STRUCT_ROTATOR3F}};
 constexpr NativeType GGeometryTypes[] = {{"Matrix", LU_NATIVE_MATRIX},
                                          {"Matrix44f", LU_NATIVE_MATRIX44F},
                                          {"Box", LU_NATIVE_BOX},
@@ -53,9 +63,11 @@ struct Field {
 
 /** Reject ambiguous identity or unsupported flags while preserving raw bytes.
  */
-ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& outer,
-                          uint32_t ordinal, std::span<const NativeType> types) {
-    if (!package.summary.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName))
+ValueResult<Field> locate_field(const Package& package, const lu_tagged_stream_range& outer,
+                                uint32_t ordinal, std::span<const NativeType> types,
+                                bool allow_legacy) {
+    if (!allow_legacy &&
+        !package.summary.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName))
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Native tagged access requires complete-type tags",
                                           GSection));
@@ -75,20 +87,35 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native struct property array index is negative",
                                           GSection));
-    if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
-        !tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag))
+    const bool native_value = tag.modern ? tag.has_binary_or_native_serialize : allow_legacy;
+    if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes || !native_value ||
+        unsupported_stock_struct_semantics(tag))
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Property is not an understood native struct value",
                                           GSection));
     const std::string_view name = stock_struct_identity(tag);
     for (const NativeType& type : types) {
-        if (type.name == name)
+        const bool matches = tag.modern ? name == type.name
+                                        : stock_struct_named(package.names, tag, type.name);
+        if (matches)
             return Field{parsed->payload, type.kind,
                          static_cast<size_t>(outer.offset + tag.value_offset),
                          static_cast<size_t>(tag.value_size)};
     }
     return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                       "Unsupported native stock struct identity", GSection));
+}
+
+/** Modern-only native lookup used by the existing edit contract. */
+ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& outer,
+                          uint32_t ordinal, std::span<const NativeType> types) {
+    return locate_field(package, outer, ordinal, types, false);
+}
+
+/** Native lookup for read-only access, including legacy StructProperty tags. */
+ValueResult<Field> locate_read(const Package& package, const lu_tagged_stream_range& outer,
+                               uint32_t ordinal, std::span<const NativeType> types) {
+    return locate_field(package, outer, ordinal, types, true);
 }
 
 /** Copy exact input archive context into the appropriate direct codec format.
@@ -128,6 +155,7 @@ lu_status core_encode(const CoreFormat* format, const lu_core_struct_value* valu
 template <typename Format, typename Value>
 lu_status read_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
                         Value* out, lu_error* error, std::span<const NativeType> types,
+                        bool allow_legacy,
                         lu_status (*decode)(const Format*, const uint8_t*, size_t, Value*,
                                             lu_error*)) {
     return guard_tagged_operation(
@@ -136,7 +164,9 @@ lu_status read_property(lu_package* package, const lu_tagged_stream_range* range
             if (!package || !range || !out)
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or output", GSection);
-            const ValueResult<Field> field = locate(package->package, *range, ordinal, types);
+            const ValueResult<Field> field =
+                allow_legacy ? locate_read(package->package, *range, ordinal, types)
+                             : locate(package->package, *range, ordinal, types);
             if (!field)
                 return set_error(error, field.error());
             const Format format = format_for<Format>(package->package, field->kind);
@@ -195,7 +225,8 @@ lu_status lu_package_get_native_float_struct_property(lu_package* package,
                                                       const lu_tagged_stream_range* range,
                                                       uint32_t ordinal, lu_float_struct_value* out,
                                                       lu_error* error) {
-    return read_property(package, range, ordinal, out, error, GFloatTypes, lu_float_struct_decode);
+    return read_property(package, range, ordinal, out, error, GFloatReadTypes, true,
+                         lu_float_struct_decode);
 }
 
 lu_status lu_package_set_native_float_struct_property(lu_package* package,
@@ -211,7 +242,7 @@ lu_status lu_package_get_native_geometry_property(lu_package* package,
                                                   const lu_tagged_stream_range* range,
                                                   uint32_t ordinal, lu_native_geometry_value* out,
                                                   lu_error* error) {
-    return read_property(package, range, ordinal, out, error, GGeometryTypes,
+    return read_property(package, range, ordinal, out, error, GGeometryTypes, false,
                          lu_native_geometry_decode);
 }
 
@@ -228,7 +259,7 @@ lu_status lu_package_get_native_core_struct_property(lu_package* package,
                                                      const lu_tagged_stream_range* range,
                                                      uint32_t ordinal, lu_core_struct_value* out,
                                                      lu_error* error) {
-    return read_property(package, range, ordinal, out, error, GCoreTypes, core_decode);
+    return read_property(package, range, ordinal, out, error, GCoreTypes, true, core_decode);
 }
 
 lu_status lu_package_set_native_core_struct_property(lu_package* package,

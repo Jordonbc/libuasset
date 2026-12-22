@@ -1,4 +1,6 @@
 #include <libuasset/libuasset_bulk_data.h>
+#include <libuasset/libuasset_bulk_editor.h>
+#include <libuasset/libuasset_raw.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -300,10 +302,63 @@ void test_public_c_api_with_package(void) {
 
 } // namespace
 
+void test_public_bulk_payload_view() {
+    const std::vector<std::uint8_t> bytes = build_bulk_fixture();
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    lu_bulk_record_info record;
+    std::memset(&record, 0, sizeof(record));
+    record.struct_size = sizeof(record);
+    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
+    record.offset = 0;
+    record.placement = LU_BULK_PLACEMENT_END_OF_PACKAGE;
+    const std::uint8_t* view = nullptr;
+    size_t view_size = 0U;
+    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
+          LU_OK);
+    const std::uint8_t expected[8] = {0x10U, 0x20U, 0x30U, 0x40U,
+                                      0x50U, 0x60U, 0x70U, 0x80U};
+    CHECK(view != nullptr && view_size == sizeof(expected));
+    CHECK(view != nullptr && std::memcmp(view, expected, sizeof(expected)) == 0);
+    const std::uint8_t* original = nullptr;
+    size_t original_size = 0U;
+    CHECK(lu_package_get_original_bytes(package, &original, &original_size, nullptr) == LU_OK);
+    CHECK(original != nullptr && view == original + kF6ExportEndOffset);
+
+    record.size_on_disk = 0;
+    const std::uint8_t* const sentinel = expected;
+    view = sentinel;
+    view_size = 77U;
+    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
+          LU_OK);
+    CHECK(view == nullptr && view_size == 0U);
+
+    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize + 1U);
+    view = sentinel;
+    view_size = 77U;
+    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
+              LU_ERROR_MALFORMED_STRUCTURE &&
+          view == sentinel && view_size == 77U);
+    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
+    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
+    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
+              LU_ERROR_UNSUPPORTED_COMPRESSION &&
+          view == sentinel && view_size == 77U);
+    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, nullptr, &view_size, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_package_release(package);
+}
+
 int main() {
     test_decode_record();
     test_decode_editor_bulk();
     test_resolve_payload_offset();
     test_public_c_api_with_package();
+    test_public_bulk_payload_view();
     return GFailures == 0 ? 0 : 1;
 }

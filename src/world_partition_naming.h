@@ -25,6 +25,26 @@ enum class OfpaPackagingScheme : std::uint32_t {
 ValueResult<std::string> ofpa_actor_key_base36(std::string_view actor_path);
 
 /**
+ * Derives the raw FGuid words for an actor path before Base36 formatting.
+ *
+ * Lowercases ASCII letters, serializes the path as a UTF-16 FString including
+ * its trailing NUL, hashes the bytes with MD5, and reads words A..D in
+ * little-endian order from the raw digest.
+ *
+ * @param actor_path Canonical actor path UTF-8 text.
+ * @return Four FGuid words in A, B, C, D order or error.
+ */
+ValueResult<std::array<std::uint32_t, 4>> ofpa_actor_path_guid(std::string_view actor_path);
+
+/**
+ * Formats four FGuid words as the 25-character uppercase Base36 GUID key.
+ *
+ * @param words Four FGuid words in A, B, C, D order.
+ * @return Zero-padded 25-character Base36 text.
+ */
+std::string world_partition_guid_base36(const std::uint32_t* words);
+
+/**
  * Serializes a string as a lowercased UTF-16 FString for hashing.
  *
  * Emits the negative int32 code-unit count including the trailing NUL and

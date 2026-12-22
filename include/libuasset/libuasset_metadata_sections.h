@@ -3,6 +3,8 @@
 
 #include <libuasset/libuasset.h>
 
+typedef struct lu_soft_path_decoded lu_soft_path_decoded;
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -127,6 +129,24 @@ LU_API uint32_t lu_package_metadata_object_count(lu_package* package);
 LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
                                                 lu_string* out_object_path, uint32_t* out_tag_count,
                                                 lu_error* error);
+/**
+ * Copies the decoded stored key path for one package metadata object.
+ *
+ * The returned lu_soft_path_decoded record exposes the stored encoding form:
+ * table_index is >= 0 when the metadata key was an indexed soft-object-path
+ * table reference and -1 when stored inline; encoding is the resolved
+ * LU_SOFT_PATH_ENCODING_* form of the inline path or table entry. Stored
+ * components are exposed without lossy reformatting: modern package_name and
+ * asset_name name references plus sub_path, legacy FName+FString
+ * legacy_asset_path plus sub_path, or legacy single-FString full_path.
+ * Names refer to the source package's name table. The existing formatted-path
+ * getter is unchanged. On success release out_key with
+ * lu_soft_path_decoded_release; out_key remains unchanged on failure. error
+ * may be NULL.
+ */
+LU_API lu_status lu_package_get_metadata_object_key(lu_package* package, uint32_t index,
+                                                    lu_soft_path_decoded* out_key,
+                                                    lu_error* error);
 /**
  * Copies one key/value tag for a package metadata object.
  *

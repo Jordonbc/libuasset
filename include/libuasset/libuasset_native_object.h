@@ -10,7 +10,8 @@ extern "C" {
 #endif
 
 /**
- * Owned immutable snapshot of one UStruct/UClass/UFunction native payload.
+ * Owned immutable snapshot of one UField/UStruct/UClass/UFunction native
+ * payload.
  *
  * Decoding uses the supported uncooked UE5 package frame (script offsets and
  * lazy GUID annotation) and decodes the documented UField/UStruct/UClass/
@@ -28,8 +29,25 @@ typedef enum lu_native_object_kind {
     LU_NATIVE_OBJECT_UNKNOWN = 0,
     LU_NATIVE_OBJECT_STRUCT = 1,
     LU_NATIVE_OBJECT_CLASS = 2,
-    LU_NATIVE_OBJECT_FUNCTION = 3
+    LU_NATIVE_OBJECT_FUNCTION = 3,
+    LU_NATIVE_OBJECT_FIELD = 4
 } lu_native_object_kind;
+
+/**
+ * Caller-supplied decoding context for archive-state native fields.
+ *
+ * Native object payloads normally omit fields that are present only in a
+ * duplication archive (PPF_Duplicate). Set duplicate_archive when the caller
+ * knows the payload was serialized under that archive flag.
+ */
+typedef struct lu_native_object_decode_options {
+    /** Size of this structure in bytes; 0 or at least sizeof(this). */
+    uint32_t struct_size;
+    /** Nonzero when decoding a duplication archive (PPF_Duplicate). */
+    uint8_t duplicate_archive;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[3];
+} lu_native_object_decode_options;
 
 /** UClass FuncMap entry: FName key and UFunction package index. */
 typedef struct lu_native_object_func_map_entry {
@@ -99,6 +117,14 @@ typedef struct lu_native_object_info {
     int32_t event_graph_function;
     /** UFunction EventGraphCallOffset when present. */
     int32_t event_graph_call_offset;
+    /** UFunction NumParms when has_duplicate_fields is nonzero. */
+    int32_t num_parms;
+    /** UFunction ParmsSize when has_duplicate_fields is nonzero. */
+    int32_t parms_size;
+    /** UFunction ReturnValueOffset when has_duplicate_fields is nonzero. */
+    int32_t return_value_offset;
+    /** UFunction FirstPropertyToInit package index when has_duplicate_fields is nonzero. */
+    int32_t first_property_to_init;
     /** Nonzero when the schema property list was decoded. */
     uint8_t has_schema_list;
     /** Nonzero when the lazy-object GUID marker carried a nonzero FGuid. */
@@ -113,6 +139,8 @@ typedef struct lu_native_object_info {
     uint8_t has_rep_offset;
     /** Nonzero when EventGraphFunction/CallOffset were serialized. */
     uint8_t has_event_graph;
+    /** Nonzero when UFunction duplication-only fields were decoded. */
+    uint8_t has_duplicate_fields;
     /** Nonzero when ClassGeneratedBy was serialized. */
     uint8_t has_class_generated_by;
     /** Nonzero when bDeprecatedForceScriptOrder was serialized. */
@@ -132,15 +160,19 @@ typedef struct lu_native_object_info {
 } lu_native_object_info;
 
 /**
- * Decodes one export's UStruct/UClass/UFunction native payload fields.
+ * Decodes one export's UField/UStruct/UClass/UFunction native payload fields.
  *
  * Supported exports are ordinary uncooked UE5 packages with stored script
- * offsets (or exact UClass exports). The export class path must be
- * CoreUObject.ScriptStruct, CoreUObject.Class (including verified exact UClass
- * and Engine.BlueprintGeneratedClass class objects), or CoreUObject.Function.
- * Pre-UE5 frameworks whose UField Next field may be present are rejected rather
- * than guessed because the FFrameworkObjectVersion GUID is not specified.
- * Legacy pre-FProperties schema layouts are rejected; packages with no
+ * offsets (or exact UClass exports). The export class path must resolve to
+ * CoreUObject.Field, CoreUObject.ScriptStruct, CoreUObject.Class (including
+ * verified exact UClass and Engine.BlueprintGeneratedClass class objects), or
+ * CoreUObject.Function. Imported class objects must also carry matching stored
+ * class, package and outer identities; a matching resolved path alone is not
+ * sufficient. Standalone UField payloads decode the base UObject sequence only
+ * because the documented UField Next field is not written in UE 5.9. Pre-UE5
+ * frameworks whose UField Next field may be present are rejected rather than
+ * guessed because the FFrameworkObjectVersion GUID is not specified. Legacy
+ * pre-FProperties schema layouts are rejected; packages with no
  * FCoreObjectVersion entry in the UE5 range use the modern schema layout.
  *
  * On success *out_object owns all decoded values; release it with
@@ -161,6 +193,22 @@ LU_API lu_status lu_package_decode_native_object(lu_package* package, uint32_t e
 LU_API lu_status lu_package_decode_native_object_with_registry(
     const lu_package* package, uint32_t export_index, const lu_schema_registry* registry,
     lu_native_object** out_object, lu_error* error);
+
+/**
+ * Same as lu_package_decode_native_object_with_registry, additionally taking
+ * caller-supplied archive context. registry and options may be NULL.
+ *
+ * When options requests a duplication archive, UFunction payloads decode the
+ * documented duplication-only NumParms, ParmsSize, ReturnValueOffset and
+ * FirstPropertyToInit fields after the event-graph fields. Otherwise those
+ * payload bytes remain opaque trailing data. Invalid option flags or sizes
+ * return LU_ERROR_INVALID_ARGUMENT; malformed option-controlled fields return
+ * LU_ERROR_MALFORMED_PROPERTY. Outputs remain unchanged on failure.
+ */
+LU_API lu_status lu_package_decode_native_object_with_options(
+    const lu_package* package, uint32_t export_index, const lu_schema_registry* registry,
+    const lu_native_object_decode_options* options, lu_native_object** out_object,
+    lu_error* error);
 
 /** Copies the snapshot's native object information. */
 LU_API lu_status lu_native_object_get_info(const lu_native_object* object,

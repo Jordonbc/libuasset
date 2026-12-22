@@ -57,11 +57,13 @@ bool parse_payload_hook(const lu_delegate_payload_hook* hook, lu_error* error) {
 
 /** Invoke the payload hook and consume exactly its reported bytes. */
 lu_status decode_payload(const lu_delegate_payload_hook* hook, BinaryReader& reader,
-                         lu_script_delegate_value& result, lu_error* error) {
+                         std::uint64_t record_start, lu_script_delegate_value& result,
+                         lu_error* error) {
     if (hook == nullptr || hook->decode == nullptr)
         return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
                             "Delegate payload bytes require the delegate signature schema",
                             GSection);
+    const std::uint64_t payload_position = reader.position();
     const std::size_t available = static_cast<std::size_t>(reader.remaining());
     const std::uint8_t* wire =
         available == 0U ? nullptr : reader.data() + reader.position();
@@ -88,8 +90,11 @@ lu_status decode_payload(const lu_delegate_payload_hook* hook, BinaryReader& rea
         }
     }
     result.has_payload = 1U;
+    result.reserved0 = consumed == 0U ? 1U : 0U;
     result.payload_schema_kind = payload.schema_kind;
     result.payload_scalar = payload.scalar;
+    result.payload_offset = payload_position - record_start;
+    result.payload_size = static_cast<std::uint64_t>(consumed);
     result.payload_text = payload.text;
     return LU_OK;
 }
@@ -98,6 +103,7 @@ lu_status decode_payload(const lu_delegate_payload_hook* hook, BinaryReader& rea
 lu_status decode_record(const Package& package, BinaryReader& reader,
                         const lu_delegate_payload_hook* hook, lu_script_delegate_value& out,
                         lu_error* error) {
+    const std::uint64_t record_start = reader.position();
     std::int32_t object_index = 0;
     if (!reader.read_i32(object_index))
         return malformed(error, "Truncated FScriptDelegate object package index");
@@ -133,7 +139,10 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
         break;
     }
     result.function_name = {function.index, function.number};
-    result.is_unbound = (object_index == 0 && package.names.is_none(function)) ? 1U : 0U;
+    const bool has_function = !package.names.is_none(function);
+    result.has_function_name = has_function ? 1U : 0U;
+    result.is_unbound = (object_index == 0 && !has_function) ? 1U : 0U;
+    result.is_compactable = (object_index == 0 || !has_function) ? 1U : 0U;
 
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     const std::int32_t payload_version = versions.delegate_payload_version();
@@ -144,7 +153,8 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
         result.has_payload_marker = 1U;
         result.payload_marker = has_payload ? 1U : 0U;
         if (has_payload) {
-            const lu_status decoded = decode_payload(hook, reader, result, error);
+            const lu_status decoded =
+                decode_payload(hook, reader, record_start, result, error);
             if (decoded != LU_OK)
                 return decoded;
         }
@@ -157,7 +167,8 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
             base.compare(base.size() - GPayloadSuffix.size(), GPayloadSuffix.size(),
                          GPayloadSuffix) == 0) {
             result.compact_payload_suffix = 1U;
-            const lu_status decoded = decode_payload(hook, reader, result, error);
+            const lu_status decoded =
+                decode_payload(hook, reader, record_start, result, error);
             if (decoded != LU_OK)
                 return decoded;
         }

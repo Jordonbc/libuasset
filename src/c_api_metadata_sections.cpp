@@ -10,6 +10,8 @@
 
 #include "package.h"
 #include "properties.h"
+#include "soft_path_decoded_internal.h"
+#include "versioning.h"
 
 #include "c_api_internal.h"
 
@@ -288,6 +290,37 @@ lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
     const std::string path =
         format_soft_object_path(package->package, entries[index].object_path);
     return make_lu_string(path, out_object_path, error);
+}
+
+lu_status lu_package_get_metadata_object_key(lu_package* package, uint32_t index,
+                                             lu_soft_path_decoded* out_key, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_key == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and metadata object key output must be non-NULL");
+    }
+    const std::vector<libuasset::MetadataObjectEntry>& entries =
+        package->package.metadata.object_entries;
+    if (index >= entries.size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Metadata object index is out of range");
+    }
+    const libuasset::MetadataObjectEntry& entry = entries[index];
+    const libuasset::VersionView versions(package->package.summary.versions,
+                                          package->package.summary.custom_versions);
+    lu_soft_path_decoded result{};
+    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+    const lu_status status = libuasset::c_api_detail::export_soft_path_decoded(
+        package->package, entry.object_path, entry.soft_object_path_index, versions, result, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    *out_key = result;
+    return LU_OK;
 }
 
 lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_t object_index,

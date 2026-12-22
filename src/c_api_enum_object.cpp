@@ -88,10 +88,12 @@ lu_status lu_package_decode_enum_object(const lu_package* package, uint32_t expo
                     ? std::string_view(class_path)
                     : std::string_view(class_path).substr(separator + 1U);
             lu_enum_object_class class_kind = LU_ENUM_OBJECT_UNKNOWN;
-            if (minor == "Enum") {
-                class_kind = LU_ENUM_OBJECT_ENUM;
-            } else if (minor == "UserDefinedEnum") {
-                class_kind = LU_ENUM_OBJECT_USER_DEFINED;
+            if (frame->info.family == LU_OBJECT_PAYLOAD_ENUM) {
+                if (minor == "Enum") {
+                    class_kind = LU_ENUM_OBJECT_ENUM;
+                } else if (minor == "UserDefinedEnum") {
+                    class_kind = LU_ENUM_OBJECT_USER_DEFINED;
+                }
             }
             if (class_kind == LU_ENUM_OBJECT_UNKNOWN) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,

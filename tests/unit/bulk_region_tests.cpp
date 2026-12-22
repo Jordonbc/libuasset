@@ -381,17 +381,20 @@ void test_bulk_start_offset_rejections() {
         const char* label;
         std::uint64_t value;
         const char* message_fragment;
+        const char* expected_path;
+        const char* expected_limit;
     };
     const Mutation mutations[] = {
-        {"inside header", kInsideHeaderOffset, "BulkDataStartOffset is inconsistent"},
+        {"inside header", kInsideHeaderOffset, "precedes TotalHeaderSize",
+         "summary.BulkDataStartOffset", "minimum=TotalHeaderSize"},
         {"inside export payload", kInsideExportPayloadOffset,
-         "overlaps the bulk data region"},
+         "overlaps the bulk data region", nullptr, nullptr},
         {"beyond end tag within file",
          static_cast<std::uint64_t>(fixture.end_tag + 1u),
-         "BulkDataStartOffset is inconsistent"},
+         "BulkDataStartOffset is inconsistent", nullptr, nullptr},
         {"beyond file", static_cast<std::uint64_t>(fixture.bytes.size() + kOutsideFileOvershoot),
-         "BulkDataStartOffset is outside file bounds"},
-        {"negative", kAllOnes, "BulkDataStartOffset is outside file bounds"},
+         "BulkDataStartOffset is outside file bounds", nullptr, nullptr},
+        {"negative", kAllOnes, "BulkDataStartOffset is outside file bounds", nullptr, nullptr},
     };
     for (const Mutation& mutation : mutations) {
         std::vector<std::uint8_t> mutated = fixture.bytes;
@@ -408,6 +411,13 @@ void test_bulk_start_offset_rejections() {
                           << result.error().message << "\n";
             }
             CHECK(message_matches);
+            if (mutation.expected_path != nullptr) {
+                CHECK(result.error().path == mutation.expected_path);
+            }
+            if (mutation.expected_limit != nullptr) {
+                CHECK(result.error().limit == mutation.expected_limit);
+            }
+            CHECK(result.error().no_output);
         }
     }
 }

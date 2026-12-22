@@ -62,14 +62,7 @@ struct Layout {
 
 /** Populate the library's bounded C diagnostic without allocation. */
 lu_status float_struct_error(lu_error* error, lu_status status, std::string_view message) noexcept {
-    if (error != nullptr) {
-        using libuasset::c_api_detail::copy_c_string;
-        error->code = status;
-        copy_c_string(error->category, sizeof(error->category), lu_status_name(status));
-        copy_c_string(error->section, sizeof(error->section), "float-struct");
-        copy_c_string(error->message, sizeof(error->message), message);
-    }
-    return status;
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, "float-struct");
 }
 
 /** Resolve the actual wire layout from type and object versions, never data length. */

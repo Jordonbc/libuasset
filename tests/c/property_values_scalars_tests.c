@@ -299,10 +299,102 @@ static void test_export_discovery_value(void) {
     pv_release(&fixture);
 }
 
+static void test_byte_enum_value_forms(void) {
+    uint8_t payload[512] = {0};
+    size_t n = 0U;
+    uint8_t value[16] = {0};
+    const pv_type_node plain_byte_type[] = {{N_BYTE, 0}};
+    const pv_type_node backed_byte_type[] = {{N_BYTE, 1}, {N_ESTATE, 0}};
+    const pv_type_node enum_type[] = {{N_ENUM, 2}, {N_ESTATE, 0}, {N_BYTE, 0}};
+
+    memset(value, 0, sizeof(value));
+    value[0] = 0x7FU;
+    n = pv_tag(payload, n, N_RAWB, plain_byte_type, 1U, 0U, value, 1U);
+
+    value[1] = 0U;
+    n = pv_tag(payload, n, N_RAWB, plain_byte_type, 1U, 0U, value, 2U);
+
+    size_t encoded = pv_name(value, 0U, N_RUNNING);
+    n = pv_tag(payload, n, N_BACKED, backed_byte_type, 2U, 0U, value, encoded);
+
+    memset(value, 0, sizeof(value));
+    n = pv_tag(payload, n, N_BACKED, backed_byte_type, 2U, 0U, value, 7U);
+    n = pv_tag(payload, n, N_BACKED, backed_byte_type, 2U, 0U, value, 9U);
+
+    encoded = pv_name(value, 0U, N_RUNNING);
+    n = pv_tag(payload, n, N_RUNNING, enum_type, 3U, 0U, value, encoded);
+
+    memset(value, 0, sizeof(value));
+    n = pv_tag(payload, n, N_RUNNING, enum_type, 3U, 0U, value, 7U);
+    n = pv_tag(payload, n, N_RUNNING, enum_type, 3U, 0U, value, 9U);
+
+    n = pv_terminator(payload, n);
+    const size_t stream_length = n;
+    payload[n++] = 0xE5U;
+    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
+                                         stream_length);
+    CHECK(fixture.package != NULL);
+    if (fixture.package == NULL) {
+        pv_release(&fixture);
+        return;
+    }
+
+    lu_property_value* decoded = NULL;
+    lu_value_node_info info;
+    lu_string text = {0};
+    lu_value_wire_view wire = {0};
+
+    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
+          info.kind == LU_VALUE_UINT8 && info.byte_value == 0x7FU && info.value_size == 1U);
+    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+          pv_text_equals(&text, "ByteProperty"));
+    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 1U &&
+          wire.data[0] == 0x7FU);
+    lu_property_value_release(decoded);
+
+    decoded = NULL;
+    CHECK(pv_child(&fixture, 1U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+
+    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
+          info.kind == LU_VALUE_ENUM && info.has_name_ref &&
+          info.name_ref.index == (int32_t)N_RUNNING && info.value_size == 8U);
+    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+          pv_text_equals(&text, "ByteProperty(EState)"));
+    CHECK(lu_property_value_get_name_text(decoded, 0U, &text, NULL) == LU_OK &&
+          pv_text_equals(&text, "Running"));
+    CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 8U);
+    lu_property_value_release(decoded);
+
+    decoded = NULL;
+    CHECK(pv_child(&fixture, 3U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    decoded = NULL;
+    CHECK(pv_child(&fixture, 4U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+
+    CHECK(pv_child(&fixture, 5U, &decoded) == LU_OK && decoded != NULL);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK &&
+          info.kind == LU_VALUE_ENUM && info.has_name_ref &&
+          info.name_ref.index == (int32_t)N_RUNNING && info.value_size == 8U);
+    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
+          pv_text_equals(&text, "EnumProperty(EState,ByteProperty)"));
+    lu_property_value_release(decoded);
+
+    decoded = NULL;
+    CHECK(pv_child(&fixture, 6U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    decoded = NULL;
+    CHECK(pv_child(&fixture, 7U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    pv_release(&fixture);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     test_scalar_and_reference_values();
+    test_byte_enum_value_forms();
     test_export_discovery_value();
     return GFailures == 0 ? 0 : 1;
 }

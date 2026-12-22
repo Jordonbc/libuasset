@@ -4,6 +4,7 @@
 #include <limits>
 #include <utility>
 
+#include "package_section_validation.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -26,6 +27,21 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
                                         std::uint64_t header_limit, const ParseLimits& limits,
                                         Diagnostics& diagnostics) {
     entries.clear();
+    Status count_status = validate_nonnegative_section_count(
+        expected_count, "import-type-hierarchies", "ImportTypeHierarchiesCount");
+    if (!count_status) {
+        return count_status;
+    }
+    count_status = validate_nonnegative_section_count(
+        export_count, "import-type-hierarchies", "ExportCount");
+    if (!count_status) {
+        return count_status;
+    }
+    count_status = validate_nonnegative_section_count(
+        import_count, "import-type-hierarchies", "ImportCount");
+    if (!count_status) {
+        return count_status;
+    }
     present = section_offset != 0;
     offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
     end_offset = offset;

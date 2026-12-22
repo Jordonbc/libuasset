@@ -33,11 +33,14 @@ LU_API lu_status lu_package_decode_soft_path_value(lu_package* package, const ui
 
 /** Resolve a modern SoftObjectProperty (including the soft class use of
  * that tag) or a stock native CoreUObject SoftObjectPath StructProperty by
- * ordinal in an exact caller-supplied tagged stream. The range returned by
- * lu_package_read_export_properties may be used. Requires UE5 complete-type
- * tags and the exact native-value rules above. Unknown identities, omitted
- * values and unverified framing are not interpreted. On failure out remains
- * unchanged; no mutation is possible. error may be NULL. */
+ * ordinal in an exact caller-supplied tagged stream. Historical soft
+ * descriptor tag names SoftClassProperty and AssetObjectProperty are
+ * accepted on this read path with the same plain modern value layout; writes
+ * remain restricted to the canonical SoftObjectProperty tag. The range
+ * returned by lu_package_read_export_properties may be used. Requires UE5
+ * complete-type tags and the exact native-value rules above. Unknown
+ * identities, omitted values and unverified framing are not interpreted. On
+ * failure out remains unchanged; no mutation is possible. error may be NULL. */
 LU_API lu_status lu_package_get_soft_path_property(lu_package* package,
                                                    const lu_tagged_stream_range* range,
                                                    uint32_t ordinal, lu_soft_path_value* out,

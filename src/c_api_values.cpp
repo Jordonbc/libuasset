@@ -376,6 +376,34 @@ lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
     return LU_OK;
 }
 
+lu_status lu_property_value_get_struct_type_guid_name(const lu_property_value* value,
+                                                      uint32_t node_index, lu_string* out,
+                                                      lu_error* error) {
+    if (out == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Struct GUID name output is required", GSection);
+    }
+    const DecodedValueNode* node = nullptr;
+    const lu_status status = lookup_node(value, node_index, node, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    if (node->kind != LU_VALUE_STRUCT && node->kind != LU_VALUE_TEXT) {
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Value node is not a struct node", GSection);
+    }
+    if (!node->has_type_tree_struct_guid) {
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Struct type tree has no GUID child", GSection);
+    }
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return copy_text(value->document, node->type_tree_struct_guid_text, out, error);
+        },
+        GSection, "Unexpected struct GUID text copy failure");
+}
+
 uint32_t lu_property_value_diagnostic_count(const lu_property_value* value) {
     if (value == nullptr || value->document.diagnostics.size() > UINT32_MAX) {
         return 0U;

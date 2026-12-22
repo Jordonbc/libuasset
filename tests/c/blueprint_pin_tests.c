@@ -145,7 +145,7 @@ static void put_pin_type(test_wire* w) {
 }
 
 static void put_pin_body_guid(test_wire* w, uint32_t editor_data, uint32_t guid_a, uint32_t guid_b,
-                              uint32_t guid_c, uint32_t guid_d) {
+                              uint32_t guid_c, uint32_t guid_d, uint32_t flags) {
     put_i32(w, -1);
     put_guid(w, guid_a, guid_b, guid_c, guid_d);
     put_name(w, N_PINNAME, 0);
@@ -168,12 +168,12 @@ static void put_pin_body_guid(test_wire* w, uint32_t editor_data, uint32_t guid_
     put_bool(w, 1U);
     if (editor_data != 0U) {
         put_guid(w, 0xB1U, 0xB2U, 0xB3U, 0xB4U);
-        put_word(w, 0xA5U);
+        put_word(w, flags);
     }
 }
 
 static void put_pin_body(test_wire* w, uint32_t editor_data) {
-    put_pin_body_guid(w, editor_data, 0x11U, 0x22U, 0x33U, 0x44U);
+    put_pin_body_guid(w, editor_data, 0x11U, 0x22U, 0x33U, 0x44U, 0xA5U);
 }
 
 static void check_string(const lu_string* value, const char* expected) {
@@ -235,8 +235,16 @@ static void test_pin_body(uint8_t swapped, uint32_t editor_data) {
     if (editor_data != 0U) {
         check_guid(out.persistent_guid, 0xB1U, 0xB2U, 0xB3U, 0xB4U);
         CHECK(out.has_flags == 1U && out.flags == 0xA5U);
+        CHECK(out.is_hidden == 1U && out.is_not_connectable == 0U &&
+              out.is_default_value_read_only == 1U && out.is_default_value_ignored == 0U &&
+              out.is_advanced_view == 0U && out.is_orphaned_pin == 1U &&
+              out.has_snapped_child == 0U && out.has_snapped_parent == 1U);
     } else {
-        CHECK(out.has_flags == 0U && out.flags == 0U);
+        CHECK(out.has_flags == 0U && out.flags == 0U && out.is_hidden == 0U &&
+              out.is_not_connectable == 0U && out.is_default_value_read_only == 0U &&
+              out.is_default_value_ignored == 0U && out.is_advanced_view == 0U &&
+              out.is_orphaned_pin == 0U && out.has_snapped_child == 0U &&
+              out.has_snapped_parent == 0U);
     }
     lu_blueprint_pin_release(&out);
     CHECK(out.pin_name.data == NULL && out.linked_to == NULL && out.struct_size == 0U);
@@ -253,7 +261,7 @@ static void test_pin_array(void) {
     put_bool(&wire, 0U);
     put_i32(&wire, -1);
     put_guid(&wire, 0xC1U, 0xC2U, 0xC3U, 0xC4U);
-    put_pin_body_guid(&wire, 0U, 0xC1U, 0xC2U, 0xC3U, 0xC4U);
+    put_pin_body_guid(&wire, 0U, 0xC1U, 0xC2U, 0xC3U, 0xC4U, 0U);
     lu_blueprint_pin_list* list = NULL;
     size_t consumed = 0U;
     CHECK(lu_blueprint_decode_pin_array(package, wire.data, wire.size, &format, &list, &consumed,
@@ -269,6 +277,36 @@ static void test_pin_array(void) {
     CHECK(lu_blueprint_pin_list_count(NULL) == 0U);
     lu_blueprint_pin_list_release(list);
     lu_blueprint_pin_list_release(NULL);
+    lu_package_release(package);
+}
+
+static void test_pin_flag_bits(void) {
+    lu_package* package = make_package();
+    lu_blueprint_format format = make_format(0U, 1U);
+    test_wire wire = {0};
+    put_pin_body_guid(&wire, 1U, 0x11U, 0x22U, 0x33U, 0x44U, 0x7FFU);
+    lu_blueprint_pin out = {0};
+    size_t consumed = 0U;
+    CHECK(lu_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
+          LU_OK);
+    CHECK(consumed == wire.size && out.has_flags == 1U && out.flags == 0x7FFU);
+    CHECK(out.is_hidden == 1U && out.is_not_connectable == 1U &&
+          out.is_default_value_read_only == 1U && out.is_default_value_ignored == 1U &&
+          out.is_advanced_view == 1U && out.is_orphaned_pin == 1U &&
+          out.has_snapped_child == 1U && out.has_snapped_parent == 1U);
+    lu_blueprint_pin_release(&out);
+
+    wire.size = 0U;
+    put_pin_body_guid(&wire, 1U, 0x11U, 0x22U, 0x33U, 0x44U, 0U);
+    consumed = 0U;
+    CHECK(lu_blueprint_decode_pin(package, wire.data, wire.size, &format, &out, &consumed, NULL) ==
+          LU_OK);
+    CHECK(consumed == wire.size && out.has_flags == 1U && out.flags == 0U &&
+          out.is_hidden == 0U && out.is_not_connectable == 0U &&
+          out.is_default_value_read_only == 0U && out.is_default_value_ignored == 0U &&
+          out.is_advanced_view == 0U && out.is_orphaned_pin == 0U &&
+          out.has_snapped_child == 0U && out.has_snapped_parent == 0U);
+    lu_blueprint_pin_release(&out);
     lu_package_release(package);
 }
 
@@ -348,6 +386,7 @@ int main(int argc, char** argv) {
     test_pin_body(0U, 1U);
     test_pin_body(1U, 1U);
     test_pin_array();
+    test_pin_flag_bits();
     test_pin_rejections();
     return GFailures == 0 ? 0 : 1;
 }

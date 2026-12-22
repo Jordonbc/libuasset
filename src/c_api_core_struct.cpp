@@ -39,14 +39,7 @@ template <typename T> void write_word(uint8_t* out, T word, bool swapped) noexce
 
 /** Report errors without allocating, even through the public C boundary. */
 lu_status core_error(lu_error* error, lu_status status, std::string_view message) {
-    if (error != nullptr) {
-        using libuasset::c_api_detail::copy_c_string;
-        error->code = status;
-        copy_c_string(error->category, sizeof(error->category), lu_status_name(status));
-        copy_c_string(error->section, sizeof(error->section), "core-struct");
-        copy_c_string(error->message, sizeof(error->message), message);
-    }
-    return status;
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, "core-struct");
 }
 
 } // namespace

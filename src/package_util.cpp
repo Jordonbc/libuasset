@@ -3,9 +3,28 @@
 #include <string_view>
 #include <utility>
 
+#include "versioning.h"
+
 namespace libuasset {
 
 namespace {
+
+/** A named package flag bit included in unsupported-flag diagnostics. */
+struct NamedPackageFlag {
+    /** Flag bit mask. */
+    std::uint32_t bit;
+    /** Symbolic flag name reported to callers. */
+    const char* name;
+};
+
+/** Known unsupported package flags in specification table order. */
+constexpr NamedPackageFlag kUnsupportedPackageFlags[] = {
+    {package_flags::kCooked, "PKG_Cooked"},
+    {package_flags::kUnversionedProperties, "PKG_UnversionedProperties"},
+    {package_flags::kLoadUncooked, "PKG_LoadUncooked"},
+    {package_flags::kCookGenerated, "PKG_CookGenerated"},
+    {package_flags::kFilterEditorOnly, "PKG_FilterEditorOnly"},
+};
 
 /** Folds an ASCII letter to lowercase without locale dependence. */
 char fold_ascii(char value) noexcept {
@@ -13,6 +32,20 @@ char fold_ascii(char value) noexcept {
 }
 
 } // namespace
+
+std::string describe_unsupported_package_flags(std::uint32_t flags) {
+    std::string names;
+    for (const NamedPackageFlag& flag : kUnsupportedPackageFlags) {
+        if ((flags & flag.bit) == 0U) {
+            continue;
+        }
+        if (!names.empty()) {
+            names += ", ";
+        }
+        names += flag.name;
+    }
+    return names;
+}
 
 bool object_paths_equal(std::string_view left, std::string_view right) noexcept {
     if (left.size() != right.size()) {

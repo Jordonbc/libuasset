@@ -136,8 +136,10 @@ lu_status decode_field_path(const Package& package, std::span<const std::uint8_t
     if (!reader.at_end())
         return malformed(error, "Trailing bytes after FieldPath value");
 
+    bool normalized_single_none = false;
     if (references.size() == 1U && package.names.is_none(references.front())) {
         references.clear();
+        normalized_single_none = true;
         result.flags |= LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY;
     }
     if (owner_gate && owner == 0) {
@@ -148,7 +150,7 @@ lu_status decode_field_path(const Package& package, std::span<const std::uint8_t
     for (const NameRef& reference : references)
         result.segments.push_back({reference.index, reference.number});
 
-    if (owner_gate && owner != 0) {
+    if (owner_gate && owner != 0 && !normalized_single_none) {
         const ValueResult<std::string> path = resolve_object_path(package, owner, {});
         if (!path)
             return normalize_error(error, path.error());

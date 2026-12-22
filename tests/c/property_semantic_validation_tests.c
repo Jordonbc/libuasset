@@ -87,6 +87,24 @@ static int list_has_warning_containing(const lu_tagged_property_list* list, cons
     return 0;
 }
 
+static int list_has_diagnostic_containing(const lu_tagged_property_list* list,
+                                          lu_severity wanted, const char* needle) {
+    const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+    for (uint32_t index = 0; index < count; ++index) {
+        lu_severity severity = LU_SEVERITY_INFO;
+        lu_string message = {0};
+        if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
+            LU_OK) {
+            const int match = severity == wanted && message.data != NULL &&
+                              strstr(message.data, needle) != NULL;
+            lu_string_release(&message);
+            if (match)
+                return 1;
+        }
+    }
+    return 0;
+}
+
 static void test_duplicate_and_malformed_values(void) {
     uint8_t payload[4096] = {0};
     size_t n = 0U;
@@ -207,9 +225,79 @@ static void test_duplicate_and_malformed_values(void) {
     pv_release(&fixture);
 }
 
+static void test_skipped_and_bool_type_validation(void) {
+    uint8_t payload[512] = {0};
+    size_t n = 0U;
+    /* Property 0: SkippedSerialize tag with nonzero Size and no value bytes. */
+    n = pv_name(payload, n, N_VAL0);
+    n = pv_name(payload, n, N_INT);
+    n = pv_word(payload, n, 0U);
+    n = pv_word(payload, n, 4U);
+    payload[n++] = 0x20U;
+    /* Property 1: BoolProperty carrying a type-tree child. */
+    n = pv_name(payload, n, N_VAL1);
+    n = pv_name(payload, n, N_BOOLTYPE);
+    n = pv_word(payload, n, 1U);
+    n = pv_name(payload, n, N_INT);
+    n = pv_word(payload, n, 0U);
+    n = pv_word(payload, n, 0U);
+    payload[n++] = 0x10U;
+    /* Property 2: IntProperty with an unknown modern tag flag bit. */
+    n = pv_name(payload, n, N_VAL2);
+    n = pv_name(payload, n, N_INT);
+    n = pv_word(payload, n, 0U);
+    n = pv_word(payload, n, 4U);
+    payload[n++] = 0x40U;
+    n = pv_word(payload, n, 7U);
+    n = pv_terminator(payload, n);
+    const size_t stream_length = n;
+    payload[n++] = 0xE5U;
+
+    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
+                                         stream_length);
+    CHECK(fixture.package != NULL);
+    if (fixture.package == NULL) {
+        pv_release(&fixture);
+        return;
+    }
+
+    lu_property_value* decoded = NULL;
+    CHECK(pv_child(&fixture, 0U, &decoded) == LU_OK && decoded != NULL);
+    if (decoded != NULL) {
+        const lu_value_node_info root = node_at(decoded, 0U);
+        CHECK(root.kind == LU_VALUE_NONE && (root.flags & LU_VALUE_FLAG_SKIPPED) != 0U);
+        CHECK(has_warning_containing(decoded, "SkippedSerialize tag has nonzero Size"));
+        lu_property_value_release(decoded);
+        decoded = NULL;
+    }
+    CHECK(pv_child(&fixture, 1U, &decoded) == LU_ERROR_MALFORMED_PROPERTY && decoded == NULL);
+    CHECK(pv_child(&fixture, 2U, &decoded) == LU_OK && decoded != NULL);
+    if (decoded != NULL) {
+        CHECK(has_warning_containing(decoded, "unknown flag bits"));
+        lu_property_value_release(decoded);
+        decoded = NULL;
+    }
+
+    lu_tagged_property_list* list = NULL;
+    CHECK(lu_package_read_tagged_properties(fixture.package, &fixture.range, &list, NULL) ==
+              LU_OK &&
+          list != NULL);
+    if (list != NULL) {
+        CHECK(lu_tagged_property_list_count(list) == 3U);
+        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_WARNING,
+                                             "SkippedSerialize tag has nonzero Size"));
+        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_ERROR,
+                                             "BoolProperty type tree has unexpected child types"));
+        CHECK(list_has_warning_containing(list, "unknown flag bits"));
+        lu_tagged_property_list_release(list);
+    }
+    pv_release(&fixture);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     test_duplicate_and_malformed_values();
+    test_skipped_and_bool_type_validation();
     return GFailures == 0 ? 0 : 1;
 }

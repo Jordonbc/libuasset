@@ -542,6 +542,10 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
     }
     offsets.preload_offset = static_cast<std::uint64_t>(summary.preload_dependency_offset);
     offsets.total_header_size = header_size;
+    // Counts below 1, including -1 and 0, mean no preload bytes exist and the
+    // stored offset is ignored. Do not treat that raw value as a live span.
+    const std::uint64_t preload_end =
+        blobs.has_preload_blob ? offsets.preload_offset + blobs.preload.size() : 0U;
 
     // Sanity check that all non-empty section extents lie inside the header.
     const std::uint64_t max_end =
@@ -559,7 +563,7 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
                   thumbnail_payload_end,
                   offsets.registry_offset + blobs.registry_placeholder.size(),
                   offsets.world_tile_offset + blobs.world_tile.size(),
-                  offsets.preload_offset + blobs.preload.size()});
+                  preload_end});
     if (max_end > offsets.total_header_size) {
         return std::unexpected(make_error(
             ErrorCategory::preservation, "Original header section extends beyond TotalHeaderSize"));

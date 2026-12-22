@@ -590,12 +590,15 @@ struct AssetRegistrySection {
      * @param header_limit End of the header region.
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal warnings.
+     * @param filter_editor_only True when the package has PKG_FilterEditorOnly,
+     *        which omits the DependencyDataOffset field even at UE4 >= 521.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t section_offset,
                 const PackageFileVersion& versions, std::int32_t import_count,
                 std::int32_t soft_package_count, const NameTable& names,
-                std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics);
+                std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics,
+                bool filter_editor_only = false);
     /**
      * Serializes the registry section using section_file_offset as base.
      */

@@ -144,6 +144,28 @@ inline Error make_error(ErrorCategory category, std::string message, std::string
 }
 
 /**
+ * Constructs an Error with section, offset, path, limit and no-output context.
+ *
+ * @param category Failure category.
+ * @param message Human-readable failure description.
+ * @param section Logical section associated with the failure.
+ * @param offset Byte offset within the section/input.
+ * @param path Logical object/property/section path when known.
+ * @param limit Offending value/limit description when known.
+ * @param no_output True when the failure guarantees no output or partial modification.
+ * @return Error carrying the supplied fields with has_offset set.
+ */
+inline Error make_error(ErrorCategory category, std::string message, std::string section,
+                        std::uint64_t offset, std::string path, std::string limit,
+                        bool no_output = true) {
+    Error error = make_error(category, std::move(message), std::move(section), offset);
+    error.path = std::move(path);
+    error.limit = std::move(limit);
+    error.no_output = no_output;
+    return error;
+}
+
+/**
  * Wraps an existing Error as an unexpected result for propagation.
  *
  * @tparam T Value type of the surrounding ValueResult.
@@ -236,18 +258,41 @@ public:
     }
 
     /**
-     * Appends a warning diagnostic.
+     * Appends a warning diagnostic with optional structured context.
      *
      * @param category Related error category.
      * @param message Human-readable message.
      * @param section Logical section, or empty.
      * @param has_offset Whether offset is meaningful.
      * @param offset Byte offset when has_offset is true.
+     * @param path Logical object/property/section path when known.
+     * @param limit Offending value/limit description when known.
+     * @param no_output True when the diagnostic corresponds to a no-output failure.
      */
     void warning(ErrorCategory category, std::string message, std::string section = {},
-                 bool has_offset = false, std::uint64_t offset = 0) {
+                 bool has_offset = false, std::uint64_t offset = 0, std::string path = {},
+                 std::string limit = {}, bool no_output = false) {
         add(Severity::warning, category, std::move(message), std::move(section), has_offset,
-            offset);
+            offset, std::move(path), std::move(limit), no_output);
+    }
+
+    /**
+     * Appends an error diagnostic with structured context.
+     *
+     * @param category Failure category.
+     * @param message Human-readable failure description.
+     * @param section Logical section, or empty.
+     * @param has_offset Whether offset is meaningful.
+     * @param offset Byte offset when has_offset is true.
+     * @param path Logical object/property/section path when known.
+     * @param limit Offending value/limit description when known.
+     * @param no_output True when the failure guarantees no output or partial modification.
+     */
+    void error(ErrorCategory category, std::string message, std::string section = {},
+               bool has_offset = false, std::uint64_t offset = 0, std::string path = {},
+               std::string limit = {}, bool no_output = true) {
+        add(Severity::error, category, std::move(message), std::move(section), has_offset, offset,
+            std::move(path), std::move(limit), no_output);
     }
 
     /**

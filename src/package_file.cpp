@@ -213,7 +213,8 @@ Status classify_package_path(const std::filesystem::path& path) {
             return std::unexpected(make_error(
                 ErrorCategory::unsupported_segment,
                 "Input extension " + std::string(segment.suffix) + " identifies a " +
-                    segment.description));
+                    segment.description,
+                "path-classification"));
         }
     }
     const std::string extension = lowercase_ascii(path.extension().string());
@@ -222,17 +223,20 @@ Status classify_package_path(const std::filesystem::path& path) {
             ErrorCategory::unsupported_text_format,
             "Input extension " + extension +
                 " identifies a text structured-archive package; its grammar is unresolved in the "
-                "supplied specification"));
+                "supplied specification",
+            "path-classification"));
     }
     if (extension == ".pak" || extension == ".utoc" || extension == ".ucas") {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_container,
-            "Input extension " + extension + " identifies an unsupported packaged-game container"));
+            "Input extension " + extension + " identifies an unsupported packaged-game container",
+            "path-classification"));
     }
     if (extension == ".upayload") {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_container,
-            "A standalone .upayload file is a payload sidecar, not a package file"));
+            "A standalone .upayload file is a payload sidecar, not a package file",
+            "path-classification"));
     }
     return {};
 }
@@ -248,7 +252,8 @@ Status check_split_segments(const std::filesystem::path& path) {
             return std::unexpected(make_error(
                 ErrorCategory::unsupported_segment,
                 "Package has companion cooked split segment '" + sibling.string() +
-                    "'; split cooked layouts are unsupported"));
+                    "'; split cooked layouts are unsupported",
+                "split-segments"));
         }
     }
     return {};
@@ -297,7 +302,7 @@ ValueResult<Package> load_package_from_file(const std::filesystem::path& path,
                 effective.source_name));
         }
     }
-    return load_package_from_memory(bytes, effective);
+    return load_package_from_storage(ByteStorage(std::move(bytes)), effective);
 }
 
 ValueResult<Package> load_package_from_file_mapped(const std::filesystem::path& path,

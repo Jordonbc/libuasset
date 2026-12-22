@@ -389,7 +389,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     const bool has_ue5main = versions.has_ue5_main != 0U;
     const bool delta = gate_active(has_fmb, fmb, 88);
     const bool lwc = gate_active(has_release, release, 28);
-    const bool top_level_class = gate_active(has_ue5main, ue5main, 88);
+    const bool top_level_class =
+        gate_active(has_ue5main, ue5main, GUe5MainActorAndClassPathsGate);
     const bool soft_path_support = gate_active(has_fmb, fmb, 99);
 
     BinaryReader reader(data, package.byte_swapped);
@@ -546,7 +547,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
             return std::unexpected(status.error());
         }
     }
-    if (!gate_active(has_fmb, fmb, 75)) {
+    if (!gate_active(has_ue5main, ue5main, GUe5MainRemoveBoundsRelevantGate)) {
         bool bounds_relevant = false;
         status = reader.read_bool32(bounds_relevant);
         if (!status) {
@@ -555,7 +556,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         info.has_discarded_level_bounds_relevant = 1U;
         info.discarded_level_bounds_relevant = bounds_relevant ? 1U : 0U;
     }
-    if (!gate_active(has_fmb, fmb, 8)) {
+    if (!gate_active(has_ue5main, ue5main, GUe5MainDataLayersGate)) {
         status = read_name_array(reader, package, state.deprecated_layers);
         if (!status) {
             return std::unexpected(status.error());
@@ -585,13 +586,13 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         info.tag_count = static_cast<std::uint32_t>(state.tags.size());
     }
     // 10. ActorPackage/ActorPath before ArchivePersistent gate
-    if (!gate_active(has_fmb, fmb, 23)) {
+    if (!gate_active(has_ue5main, ue5main, GUe5MainArchivePersistentGate)) {
         status = read_name(reader, package, info.actor_package);
         if (!status) {
             return std::unexpected(status.error());
         }
         info.has_actor_package = 1U;
-        if (gate_active(has_fmb, fmb, 88)) {
+        if (top_level_class) {
             status = read_soft_path(reader, package, info.actor_path_soft,
                                     state.soft_path_subpaths[0]);
             if (!status) {
@@ -609,7 +610,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         }
     }
     // 11. DataLayers / bIsUsingDataLayerAsset
-    if (gate_active(has_fmb, fmb, 8)) {
+    if (gate_active(has_ue5main, ue5main, GUe5MainDataLayersGate)) {
         std::uint8_t has_layers = 0U;
         status = read_delta_name_array(reader, package, delta, has_layers, state.data_layers);
         if (!status) {
@@ -625,14 +626,15 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         }
     }
     // 12. ActorLabel
-    if (gate_active(has_fmb, fmb, 22)) {
+    if (gate_active(has_ue5main, ue5main, GUe5MainActorLabelGate)) {
         status = read_delta_name(reader, package, delta, info.has_actor_label, info.actor_label);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
     // 13. HLOD
-    if (gate_active(has_fmb, fmb, 27) || gate_active(has_release, release, 2)) {
+    if (gate_active(has_ue5main, ue5main, GUe5MainHlodInfoGate) ||
+        gate_active(has_release, release, 2)) {
         status = read_delta_bool(reader, delta, info.has_hlod_relevant, info.hlod_relevant);
         if (!status) {
             return std::unexpected(status.error());

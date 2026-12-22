@@ -12,6 +12,26 @@ namespace {
 constexpr std::uint64_t kSavedHashSize = 20U;
 /** Sentinel stored for absent offsets and counts in the summary. */
 constexpr std::int32_t kAbsentOffsetSentinel = -1;
+/** Serialized size of the package end tag immediately before a trailer. */
+constexpr std::uint64_t kPackageEndTagSize = 4U;
+
+/** Builds a malformed summary validation error with structured fields. */
+Error validation_error(std::string message, std::string path, std::string limit) {
+    Error error = make_error(ErrorCategory::malformed_structure, std::move(message), "summary");
+    error.path = std::move(path);
+    error.limit = std::move(limit);
+    return error;
+}
+
+/** Validates that a positive table count has a nonzero section offset. */
+Status validate_count_offset(std::int32_t count, std::int32_t offset, std::string_view field) {
+    if (count > 0 && offset == 0) {
+        return std::unexpected(validation_error(
+            std::string(field) + " is 0 while its summary count is " + std::to_string(count),
+            std::string(field), "nonzero-required-for-positive-count"));
+    }
+    return {};
+}
 
 Status validate_header_section_offset(const PackageSummary& summary, std::int32_t offset,
                                       std::string_view field) {
@@ -75,10 +95,45 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
                                           "PreloadDependencyCount is below the -1 sentinel",
                                           "summary"));
     }
+    /** Summary table count and offset pair checked for consistency. */
+    struct CountOffsetField {
+        std::string_view field;
+        std::int32_t count;
+        std::int32_t offset;
+    };
+    const CountOffsetField count_offsets[] = {
+        {"NameOffset", summary.name_count, summary.name_offset},
+        {"SoftObjectPathsOffset", summary.soft_object_paths_count,
+         summary.soft_object_paths_offset},
+        {"GatherableTextDataOffset", summary.gatherable_text_data_count,
+         summary.gatherable_text_data_offset},
+        {"ExportOffset", summary.export_count, summary.export_offset},
+        {"ImportOffset", summary.import_count, summary.import_offset},
+        {"SoftPackageReferencesOffset", summary.soft_package_references_count,
+         summary.soft_package_references_offset},
+        {"ImportTypeHierarchiesOffset", summary.import_type_hierarchies_count,
+         summary.import_type_hierarchies_offset},
+        {"PreloadDependencyOffset", summary.preload_dependency_count,
+         summary.preload_dependency_offset},
+    };
+    for (const CountOffsetField& entry : count_offsets) {
+        const Status status = validate_count_offset(entry.count, entry.offset, entry.field);
+        if (!status) {
+            return status;
+        }
+    }
     if (summary.bulk_data_start_offset < 0 ||
         static_cast<std::uint64_t>(summary.bulk_data_start_offset) > file_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "BulkDataStartOffset is outside file bounds", "summary"));
+    }
+    if (summary.bulk_data_start_offset != 0 &&
+        static_cast<std::uint64_t>(summary.bulk_data_start_offset) <
+            static_cast<std::uint64_t>(summary.total_header_size)) {
+        return std::unexpected(validation_error(
+            "BulkDataStartOffset " + std::to_string(summary.bulk_data_start_offset) +
+                " precedes TotalHeaderSize " + std::to_string(summary.total_header_size),
+            "summary.BulkDataStartOffset", "minimum=TotalHeaderSize"));
     }
     struct HeaderOffsetField {
         std::string_view name;
@@ -100,7 +155,6 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         {"ImportTypeHierarchiesOffset", summary.import_type_hierarchies_offset},
         {"AssetRegistryDataOffset", summary.asset_registry_data_offset},
         {"WorldTileInfoDataOffset", summary.world_tile_info_data_offset},
-        {"PreloadDependencyOffset", summary.preload_dependency_offset},
     };
     for (const HeaderOffsetField& field : header_offsets) {
         const Status status = validate_header_section_offset(summary, field.value, field.name);
@@ -108,10 +162,32 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
             return status;
         }
     }
-    if (summary.payload_toc_offset > 0 &&
-        static_cast<std::uint64_t>(summary.payload_toc_offset) > file_size) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "PayloadTocOffset is beyond end of file", "summary"));
+    // Specifications/09-Dependencies.md section 5.2: count values below 1,
+    // including the uncooked -1 sentinel and count 0, mean the preload array
+    // is absent and PreloadDependencyOffset is ignored.
+    if (summary.preload_dependency_count > 0) {
+        const Status preload_offset_status = validate_header_section_offset(
+            summary, summary.preload_dependency_offset, "PreloadDependencyOffset");
+        if (!preload_offset_status) {
+            return preload_offset_status;
+        }
+    }
+    if (summary.payload_toc_offset > 0) {
+        const std::uint64_t trailer_offset =
+            static_cast<std::uint64_t>(summary.payload_toc_offset);
+        if (trailer_offset > file_size) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "PayloadTocOffset is beyond end of file",
+                                              "summary"));
+        }
+        const std::uint64_t minimum_trailer_offset =
+            static_cast<std::uint64_t>(summary.total_header_size) + kPackageEndTagSize;
+        if (trailer_offset < minimum_trailer_offset) {
+            return std::unexpected(validation_error(
+                "PayloadTocOffset " + std::to_string(summary.payload_toc_offset) +
+                    " overlaps the header or leaves no room for the preceding end tag",
+                "summary.PayloadTocOffset", "minimum=TotalHeaderSize+4"));
+        }
     }
     if (summary.has_saved_hash && summary.saved_hash_offset + kSavedHashSize >
                                       static_cast<std::uint64_t>(summary.total_header_size)) {

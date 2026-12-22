@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "package.h"
+#include "package_section_validation.h"
 #include "package_table_util.h"
 #include "package_util.h"
 
@@ -127,13 +128,24 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
         end_offset = 0;
         return {};
     }
+    Status count_status = validate_nonnegative_section_count(
+        export_count, "depends-map", "ExportCount");
+    if (!count_status) {
+        return count_status;
+    }
+    count_status = validate_nonnegative_section_count(
+        import_count, "depends-map", "ImportCount");
+    if (!count_status) {
+        return count_status;
+    }
+    const Status offset_status = validate_section_field_offset(
+        offset, header_limit, "depends-map", "DependsOffset");
+    if (!offset_status) {
+        return offset_status;
+    }
     if (export_count == 0) {
         end_offset = static_cast<std::uint64_t>(offset);
         return {};
-    }
-    if (offset < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "DependsOffset is negative", "depends-map"));
     }
     BinaryReader table_reader;
     const Status reader_status = read_header_limited_reader(
@@ -305,6 +317,11 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "SoftObjectPathsCount exceeds configured limit",
                                           "soft-object-path-list"));
+    }
+    const Status offset_status = validate_section_field_offset(
+        offset, header_limit, "soft-object-path-list", "SoftObjectPathsOffset");
+    if (!offset_status) {
+        return offset_status;
     }
     if (count == 0) {
         end_offset = static_cast<std::uint64_t>(offset);

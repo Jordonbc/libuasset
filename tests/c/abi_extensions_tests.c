@@ -84,6 +84,16 @@ static void test_capabilities(void) {
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_UNKNOWN_PRESERVATION) != 0U);
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_SCHEMA_LIST) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_LOCAL_BULK_PAYLOAD) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_METADATA_STRING_VIEWS) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_SECTION_INSPECTION) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_ALIGNMENT_INSPECTION) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_DEPENDENCY_VALIDATION) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_FRAME_TIMING) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_STRING_WIRE_VALIDATION) != 0U);
+    CHECK((caps.property_type_features & LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION) != 0U);
+    CHECK((caps.property_type_features & LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_BLUEPRINT_GRAPH_VALIDATION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_WORLD_PARTITION_OFPA) != 0U);
     CHECK(caps.max_property_value_bytes == (8U << 20) && caps.max_property_nodes == 65536U);

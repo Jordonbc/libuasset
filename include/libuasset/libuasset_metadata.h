@@ -159,9 +159,9 @@ typedef struct lu_package_details {
     uint64_t offset_table_overflow_offset;
     /** Offset table end offset in the package buffer. */
     uint64_t offset_table_end_offset;
-    /** Cell export table offset recorded in the summary (always zero when accepted). */
+    /** Stored CellExportOffset value (non-negative when accepted). */
     uint64_t cell_export_offset;
-    /** Cell import table offset recorded in the summary (always zero when accepted). */
+    /** Stored CellImportOffset value (non-negative when accepted). */
     uint64_t cell_import_offset;
     /** Trailer payload data length. */
     uint64_t trailer_payloads_data_length;
@@ -179,9 +179,9 @@ typedef struct lu_package_details {
     int32_t preload_dependency_count;
     /** Number of loaded preload dependency indices. */
     uint32_t preload_dependency_loaded_count;
-    /** Cell export table entry count recorded in the summary (zero when accepted). */
+    /** Stored CellExportCount value (zero when accepted; nonzero rejected). */
     int32_t cell_export_count;
-    /** Cell import table entry count recorded in the summary (zero when accepted). */
+    /** Stored CellImportCount value (zero when accepted; nonzero rejected). */
     int32_t cell_import_count;
     /** Number of leading names referenced from export data. */
     int32_t names_referenced_from_export_data_count;

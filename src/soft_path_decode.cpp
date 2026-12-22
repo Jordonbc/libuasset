@@ -8,6 +8,7 @@
 #include "binary_io.h"
 #include "c_api_tagged_internal.h"
 #include "package_tables.h"
+#include "soft_path_decoded_internal.h"
 
 namespace {
 using namespace libuasset;
@@ -206,6 +207,16 @@ lu_status locate_soft_path_tag(const Package& package, const lu_tagged_stream_ra
     return LU_OK;
 }
 } // namespace
+
+namespace libuasset::c_api_detail {
+
+lu_status export_soft_path_decoded(const Package& package, const SoftObjectPath& path,
+                                   int32_t table_index, const VersionView& versions,
+                                   lu_soft_path_decoded& out, lu_error* error) {
+    return export_path(package, path, table_index, versions, out, error);
+}
+
+} // namespace libuasset::c_api_detail
 
 void lu_soft_path_decoded_release(lu_soft_path_decoded* value) {
     if (value == nullptr)

@@ -23,6 +23,23 @@ lu_status report_framing(lu_error* error, Error source) {
     return set_error(error, source);
 }
 
+/** True when a modern or legacy child tag is array-indexed. */
+bool array_indexed(const TaggedPropertyTag& tag) noexcept {
+    return tag.modern ? tag.has_array_index : tag.array_index != 0;
+}
+
+/** True when a modern or legacy child tag names one plain NameProperty. */
+bool plain_name_property(const TaggedPropertyTag& tag) noexcept {
+    if (tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag))
+        return false;
+    if (!tag.modern)
+        return tag.root_type_name == "NameProperty";
+    if (tag.type_tree.size() != 1U)
+        return false;
+    const TypeNameNode& type = tag.type_tree.front();
+    return type.name.number == 0 && type.name_text == "NameProperty" && type.children.empty();
+}
+
 /** Collect only exact reflected property names. A valid unknown field is
  * intentionally uninterpreted. A skipped known property still counts toward
  * duplicate detection, even though it supplies no value. */
@@ -39,18 +56,13 @@ lu_status read_members(const Package& package, const ParsedTaggedExport& nested,
             continue;
         const uint32_t member =
             package_name ? LU_TOP_LEVEL_PATH_PACKAGE_NAME : LU_TOP_LEVEL_PATH_ASSET_NAME;
-        if ((seen & member) != 0 || tag.has_array_index)
+        if ((seen & member) != 0 || array_indexed(tag))
             return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed asset path member");
         seen |= member;
-        if (!tag.modern || tag.type_tree.size() != 1 || tag.has_binary_or_native_serialize ||
-            unsupported_stock_struct_semantics(tag))
+        if (!plain_name_property(tag))
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                         "Unsupported asset path member flags or framing");
-        const TypeNameNode& type = tag.type_tree.front();
-        if (type.name.number != 0 || type.name_text != "NameProperty" || !type.children.empty())
-            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                        "Asset path member is not a plain NameProperty");
         if (tag.skipped_serialize)
             continue;
         if (!tag.has_value_bytes)
@@ -82,10 +94,6 @@ lu_status lu_package_get_top_level_asset_path_property(lu_package* package,
         [&]() -> lu_status {
             if (!package || !outer || !out)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
-            if (!package->package.summary.versions.ue5_at_least(
-                    ue5_version::kPropertyTagCompleteTypeName))
-                return fail(error, LU_ERROR_UNSUPPORTED_VERSION,
-                            "Tagged asset path requires complete-type property tags");
 
             const auto parsed = parse_tagged_export(package->package, *outer);
             if (!parsed)
@@ -96,7 +104,7 @@ lu_status lu_package_get_top_level_asset_path_property(lu_package* package,
             const TaggedPropertyTag& tag = tags[ordinal];
             if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
                 tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
-                stock_struct_identity(tag) != "TopLevelAssetPath")
+                !stock_struct_named(package->package.names, tag, "TopLevelAssetPath"))
                 return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Selected property is not a supported stock tagged asset path");
             if (tag.array_index < 0)

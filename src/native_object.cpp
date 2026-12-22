@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include "binary_io.h"
+#include "package_object_class.h"
 #include "properties.h"
 #include "schema_registry.h"
 
@@ -18,10 +19,17 @@ constexpr std::uint32_t GFunctionFlagNet = 0x00000040U;
 constexpr std::size_t GNameBytes = 8U;
 constexpr std::size_t GCountMinimumBytes = 4U;
 constexpr std::string_view GClassPath = "/Script/CoreUObject.Class";
+constexpr std::string_view GFieldPath = "/Script/CoreUObject.Field";
 constexpr std::string_view GStructPath = "/Script/CoreUObject.ScriptStruct";
 constexpr std::string_view GFunctionPath = "/Script/CoreUObject.Function";
 constexpr std::string_view GBlueprintGeneratedClassPath =
     "/Script/Engine.BlueprintGeneratedClass";
+constexpr std::string_view GEnginePackagePath = "/Script/Engine";
+constexpr std::string_view GClassObjectName = "Class";
+constexpr std::string_view GFieldObjectName = "Field";
+constexpr std::string_view GScriptStructObjectName = "ScriptStruct";
+constexpr std::string_view GFunctionObjectName = "Function";
+constexpr std::string_view GBlueprintGeneratedClassObjectName = "BlueprintGeneratedClass";
 
 /** Reads a signed count and bounds it against remaining bytes. */
 ValueResult<std::int32_t> read_count(BinaryReader& reader, const ParseLimits& limits,
@@ -152,7 +160,14 @@ ValueResult<LazyMarkerRead> read_lazy_marker(std::span<const std::uint8_t> paylo
     return result;
 }
 
-/** Determines native object kind and exact-UClass status from the class path. */
+/** Builds the unsupported result for an unverified native class dispatch. */
+ValueResult<lu_native_object_kind> unsupported_native_class() {
+    return std::unexpected(make_error(
+        ErrorCategory::unsupported_operation,
+        "Export class does not have a verified supported native object layout", GSection));
+}
+
+/** Determines native object kind and exact-UClass status from class identity. */
 ValueResult<lu_native_object_kind> classify_export(const Package& package, const ExportEntry& entry,
                                                    bool& exact_uclass) {
     exact_uclass = false;
@@ -164,23 +179,39 @@ ValueResult<lu_native_object_kind> classify_export(const Package& package, const
     if (!path) {
         return std::unexpected(path.error());
     }
-    if (*path == GClassPath) {
+    if (package_ascii_name_equal(*path, GClassPath)) {
+        if (!is_exact_core_uobject_class(package, entry.class_index, GClassObjectName)) {
+            return unsupported_native_class();
+        }
         exact_uclass = true;
         return LU_NATIVE_OBJECT_CLASS;
     }
-    if (*path == GStructPath) {
+    if (package_ascii_name_equal(*path, GFieldPath)) {
+        if (!is_exact_core_uobject_class(package, entry.class_index, GFieldObjectName)) {
+            return unsupported_native_class();
+        }
+        return LU_NATIVE_OBJECT_FIELD;
+    }
+    if (package_ascii_name_equal(*path, GStructPath)) {
+        if (!is_exact_core_uobject_class(package, entry.class_index, GScriptStructObjectName)) {
+            return unsupported_native_class();
+        }
         return LU_NATIVE_OBJECT_STRUCT;
     }
-    if (*path == GFunctionPath) {
+    if (package_ascii_name_equal(*path, GFunctionPath)) {
+        if (!is_exact_core_uobject_class(package, entry.class_index, GFunctionObjectName)) {
+            return unsupported_native_class();
+        }
         return LU_NATIVE_OBJECT_FUNCTION;
     }
-    if (*path == GBlueprintGeneratedClassPath) {
+    if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
+        if (!is_exact_native_class(package, entry.class_index, GEnginePackagePath,
+                                   GBlueprintGeneratedClassObjectName)) {
+            return unsupported_native_class();
+        }
         return LU_NATIVE_OBJECT_CLASS;
     }
-    return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                      "Export class does not have a supported UStruct-family "
-                                      "native layout",
-                                      GSection));
+    return unsupported_native_class();
 }
 
 /** Reads a count of package-index child references into the snapshot. */
@@ -290,7 +321,8 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
 
 /** Reads UFunction-specific fields after the UStruct base. */
 Status read_function_fields(const Package& package, BinaryReader& reader,
-                            const VersionView& versions, NativeObjectSnapshot& out) {
+                            const VersionView& versions, NativeObjectSnapshot& out,
+                            bool duplicate_archive) {
     const std::uint64_t flags_offset = reader.position();
     std::uint32_t function_flags = 0U;
     const Status flags_read = reader.read_u32(function_flags);
@@ -330,6 +362,22 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
         out.info.has_event_graph = 1U;
         out.info.event_graph_function = event_function;
         out.info.event_graph_call_offset = call_offset;
+    }
+    if (duplicate_archive) {
+        const std::uint64_t duplicate_offset = reader.position();
+        if (!reader.read_i32(out.info.num_parms) || !reader.read_i32(out.info.parms_size) ||
+            !reader.read_i32(out.info.return_value_offset)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property,
+                "UFunction duplication-only integer fields are truncated", GSection,
+                duplicate_offset));
+        }
+        Status status = read_package_ref(package, reader, "UFunction FirstPropertyToInit",
+                                         out.info.first_property_to_init);
+        if (!status) {
+            return status;
+        }
+        out.info.has_duplicate_fields = 1U;
     }
     return {};
 }
@@ -451,7 +499,8 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
 
 ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                                        std::uint32_t export_index,
-                                                       const SchemaRegistry* registry) {
+                                                       const SchemaRegistry* registry,
+                                                       bool duplicate_archive) {
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
@@ -549,12 +598,17 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Native field offset is beyond payload", GSection));
     }
-    Status status = read_uobject_struct_base(package, reader, ParseLimits{}, versions, result,
-                                             payload, registry);
-    if (!status) {
-        return std::unexpected(status.error());
+    if (*class_kind != LU_NATIVE_OBJECT_FIELD) {
+        Status status = read_uobject_struct_base(package, reader, ParseLimits{}, versions, result,
+                                                 payload, registry);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
     }
+    Status status;
     switch (*class_kind) {
+    case LU_NATIVE_OBJECT_FIELD:
+        break;
     case LU_NATIVE_OBJECT_STRUCT: {
         const std::uint64_t offset = reader.position();
         if (!reader.read_u32(result.info.struct_flags)) {
@@ -572,7 +626,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         }
         break;
     case LU_NATIVE_OBJECT_FUNCTION:
-        status = read_function_fields(package, reader, versions, result);
+        status = read_function_fields(package, reader, versions, result, duplicate_archive);
         if (!status) {
             return std::unexpected(status.error());
         }

@@ -13,6 +13,9 @@ namespace {
 
 constexpr const char* GSection = "soft-path-property";
 constexpr int32_t GInline = -1;
+constexpr const char* GSoftObjectProperty = "SoftObjectProperty";
+constexpr const char* GSoftClassProperty = "SoftClassProperty";
+constexpr const char* GAssetObjectProperty = "AssetObjectProperty";
 
 /** Preserve meaningful offsets but describe broken value framing as such. */
 lu_status report_framing(lu_error* out, const Error& source) {
@@ -91,14 +94,22 @@ lu_status decode_value(const Package& package, std::span<const uint8_t> bytes,
 }
 
 /** Two exact, modern type identities share the archive representation. The
- * plain property has no type parameters; the stock struct must be native. */
-bool soft_path_tag(const TaggedPropertyTag& tag) noexcept {
+ * plain property has no type parameters; the stock struct must be native.
+ * Historical soft descriptor tag names are accepted only when requested by a
+ * read path; writes keep requiring the canonical SoftObjectProperty name. */
+bool soft_path_tag(const TaggedPropertyTag& tag, bool allow_historical_alias) noexcept {
     if (unsupported_stock_struct_semantics(tag) || !tag.has_value_bytes || tag.skipped_serialize ||
         tag.array_index < 0 || !tag.modern || tag.type_tree.size() != 1)
         return false;
     const TypeNameNode& root = tag.type_tree.front();
-    if (root.name_text == "SoftObjectProperty" && root.name.number == 0 && root.children.empty())
-        return !tag.has_binary_or_native_serialize;
+    if (root.name.number == 0 && root.children.empty()) {
+        const bool canonical = root.name_text == GSoftObjectProperty;
+        const bool historical =
+            allow_historical_alias &&
+            (root.name_text == GSoftClassProperty || root.name_text == GAssetObjectProperty);
+        if (canonical || historical)
+            return !tag.has_binary_or_native_serialize;
+    }
     return tag.has_binary_or_native_serialize && stock_struct_identity(tag) == "SoftObjectPath";
 }
 
@@ -133,7 +144,7 @@ ValueResult<WritableSoftPath> writable_path(const Package& package,
                                           GSection));
     const TaggedPropertyTag& tag = tags[ordinal];
     if (parsed->stream.root_control_mask != 0 || !understood_struct_framing(parsed->stream) ||
-        !soft_path_tag(tag) || tag.has_binary_or_native_serialize || tag.has_extensions)
+        !soft_path_tag(tag, false) || tag.has_binary_or_native_serialize || tag.has_extensions)
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Not a verified plain modern soft path property",
                                           GSection));
@@ -216,7 +227,7 @@ lu_status lu_package_get_soft_path_property(lu_package* package,
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Soft path property index is outside the stream", GSection);
             const TaggedPropertyTag& tag = tags[ordinal];
-            if (!understood_struct_framing(parsed->stream) || !soft_path_tag(tag))
+            if (!understood_struct_framing(parsed->stream) || !soft_path_tag(tag, true))
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                     "Not a verified modern soft path property", GSection);
             const size_t offset = static_cast<size_t>(range->offset + tag.value_offset);

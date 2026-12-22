@@ -47,7 +47,8 @@ typedef struct fixture {
 
 static int make_fixture(fixture* out, const char* package_path, const char* class_name,
                         const uint8_t* payload, size_t payload_size, int32_t class_index,
-                        int64_t script_start, int64_t script_end, uint32_t object_flags) {
+                        int64_t script_start, int64_t script_end, uint32_t object_flags,
+                        const char* declared_class_name) {
     const char* names[MAX_NAMES];
     uint32_t name_indices[MAX_NAMES];
     size_t name_count = 0U;
@@ -55,6 +56,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     uint32_t package_name_index = 1U;
     uint32_t class_object_index = 0U;
     uint32_t asset_index = 0U;
+    uint32_t declared_class_index = 0U;
     size_t i = 0U;
     memset(out, 0, sizeof(*out));
     memset(name_indices, 0, sizeof(name_indices));
@@ -72,6 +74,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     names[name_count++] = class_name;
     names[name_count++] = "Asset";
     names[name_count++] = package_path;
+    names[name_count++] = declared_class_name;
     for (i = 0U; i < name_count; ++i) {
         if (lu_package_add_name(out->package, names[i], &name_indices[i], NULL) != LU_OK) {
             lu_package_release(out->package);
@@ -82,6 +85,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
     class_object_index = name_indices[4U];
     asset_index = name_indices[5U];
     package_name_index = name_indices[6U];
+    declared_class_index = name_indices[7U];
     {
         lu_import_info import;
         memset(&import, 0, sizeof(import));
@@ -93,7 +97,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
             out->package = NULL;
             return 0;
         }
-        import.class_name.index = name_indices[3U];
+        import.class_name.index = declared_class_index;
         import.object_name.index = class_object_index;
         import.outer_index = -1;
         if (lu_package_add_import(out->package, &import, &index, NULL) != LU_OK || index != 1U) {
@@ -150,7 +154,7 @@ static int test_ordinary_object(void) {
     payload[pos++] = 0xDDU;
     payload[pos++] = 0xEEU;
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 2,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
@@ -200,7 +204,7 @@ static int test_exact_uclass(void) {
     append_marker(payload, &pos, 1);
     payload[pos++] = 0x11U;
     payload[pos++] = 0x22U;
-    if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 0, 0U)) {
+    if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 0, 0U, "Class")) {
         return 0;
     }
     if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
@@ -246,7 +250,7 @@ static int test_cdo_body(void) {
     script_end = pos;
     payload[pos++] = 0x7EU;
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 2,
-                      (int64_t)script_end, 0x10U)) {
+                      (int64_t)script_end, 0x10U, "Class")) {
         return 0;
     }
     if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
@@ -285,7 +289,7 @@ static int test_blueprint_generated_class(void) {
     append_marker(payload, &pos, 0);
     payload[pos++] = 0x99U;
     if (!make_fixture(&f, "/Script/Engine", "BlueprintGeneratedClass", payload, pos, -2, 1,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
@@ -333,7 +337,7 @@ static int test_malformed_and_unchanged(void) {
     script_end = pos;
     put32(payload, &pos, 2U);
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 0,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     memset(&error, 0, sizeof(error));
@@ -350,7 +354,7 @@ static int test_malformed_and_unchanged(void) {
     put32(payload, &pos, 1U);
     put32(payload, &pos, 0x12345678U);
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 0,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     object = sentinel;
@@ -369,7 +373,7 @@ static int test_malformed_and_unchanged(void) {
         put32(payload, &pos, 0U);
     }
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 0,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     object = sentinel;
@@ -383,7 +387,7 @@ static int test_malformed_and_unchanged(void) {
 
     pos = 0U;
     append_marker(payload, &pos, 0);
-    if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 4, 0U)) {
+    if (!make_fixture(&f, "/Script/CoreUObject", "Class", payload, pos, 0, 0, 4, 0U, "Class")) {
         return 0;
     }
     object = sentinel;
@@ -417,7 +421,7 @@ static int test_preservation_roundtrip(void) {
     append_marker(payload, &pos, 0);
     payload[pos++] = 0x66U;
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 1,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     memset(&error, 0, sizeof(error));
@@ -479,7 +483,7 @@ static int test_guid_remap(void) {
     script_end = pos;
     append_marker(payload, &pos, 1);
     if (!make_fixture(&f, "/Script/CoreUObject", "Object", payload, pos, -2, 0,
-                      (int64_t)script_end, 0U)) {
+                      (int64_t)script_end, 0U, "Class")) {
         return 0;
     }
     if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
@@ -538,11 +542,95 @@ static int test_guid_remap(void) {
     return 1;
 }
 
+static int test_field_payload(void) {
+    uint8_t payload[MAX_PAYLOAD];
+    size_t pos = 0U;
+    size_t script_end = 0U;
+    fixture f;
+    lu_object_payload* object = NULL;
+    lu_object_payload_info info;
+    payload[pos++] = 0xAAU;
+    append_script(payload, &pos);
+    script_end = pos;
+    append_marker(payload, &pos, 0);
+    payload[pos++] = 0xBBU;
+    if (!make_fixture(&f, "/Script/CoreUObject", "Field", payload, pos, -2, 1,
+                      (int64_t)script_end, 0U, "Class")) {
+        return 0;
+    }
+    if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+                       "decode UField payload", __LINE__)) {
+        lu_package_release(f.package);
+        return 0;
+    }
+    memset(&info, 0, sizeof(info));
+    if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
+        info.family != LU_OBJECT_PAYLOAD_FIELD || info.prefix_size != 1U ||
+        info.native_tail_offset != 14U || info.native_tail_size != 1U) {
+        fprintf(stderr, "UField payload framing mismatch line %d\n", __LINE__);
+        lu_object_payload_release(object);
+        lu_package_release(f.package);
+        return 0;
+    }
+    lu_object_payload_release(object);
+    lu_package_release(f.package);
+    return 1;
+}
+
+static int test_identity_rejections(void) {
+    struct case_row {
+        const char* package_path;
+        const char* class_name;
+        const char* declared_class_name;
+    };
+    static const struct case_row cases[] = {
+        {"/Script/CoreUObject", "Object", "Function"},
+        {"/Script/CoreUObject", "ScriptStruct", "Function"},
+        {"/Script/CoreUObject", "Function", "ScriptStruct"},
+        {"/Script/CoreUObject", "Field", "Function"},
+        {"/Script/Engine", "BlueprintGeneratedClass", "Function"},
+    };
+    uint8_t payload[MAX_PAYLOAD];
+    size_t pos = 0U;
+    size_t script_end = 0U;
+    size_t i = 0U;
+    append_script(payload, &pos);
+    script_end = pos;
+    append_marker(payload, &pos, 0);
+    payload[pos++] = 0xCCU;
+    for (i = 0U; i < sizeof(cases) / sizeof(cases[0]); ++i) {
+        fixture f;
+        lu_object_payload* object = NULL;
+        lu_object_payload_info info;
+        if (!make_fixture(&f, cases[i].package_path, cases[i].class_name, payload, pos, -2, 0,
+                          (int64_t)script_end, 0U, cases[i].declared_class_name)) {
+            return 0;
+        }
+        if (!expect_status(lu_package_decode_object_payload(f.package, 0U, &object, NULL), LU_OK,
+                           "decode wrong identity", __LINE__)) {
+            lu_package_release(f.package);
+            return 0;
+        }
+        memset(&info, 0, sizeof(info));
+        if (lu_object_payload_get_info(object, &info, NULL) != LU_OK ||
+            info.family != LU_OBJECT_PAYLOAD_UNKNOWN) {
+            fprintf(stderr, "wrong class identity accepted line %d\n", __LINE__);
+            lu_object_payload_release(object);
+            lu_package_release(f.package);
+            return 0;
+        }
+        lu_object_payload_release(object);
+        lu_package_release(f.package);
+    }
+    return 1;
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     if (!test_ordinary_object() || !test_exact_uclass() || !test_cdo_body() ||
-        !test_blueprint_generated_class() || !test_malformed_and_unchanged() ||
+        !test_blueprint_generated_class() || !test_field_payload() ||
+        !test_identity_rejections() || !test_malformed_and_unchanged() ||
         !test_preservation_roundtrip() || !test_guid_remap()) {
         return 1;
     }

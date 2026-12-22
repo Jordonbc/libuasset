@@ -84,12 +84,18 @@ typedef struct lu_script_delegate_value {
     uint8_t has_payload;
     /** Nonzero when the record carried a payload whose bytes consumed 0. */
     uint8_t reserved0;
-    /** Reserved padding; zero. */
-    uint8_t reserved[2];
+    /** Nonzero when no function name or no valid target makes the entry compactable. */
+    uint8_t is_compactable;
+    /** Nonzero when FunctionName is not None. */
+    uint8_t has_function_name;
     /** Caller semantic schema kind from the payload hook. */
     uint32_t payload_schema_kind;
     /** Caller semantic scalar from the payload hook. */
     uint64_t payload_scalar;
+    /** Payload byte offset relative to the FScriptDelegate record start, or 0. */
+    uint64_t payload_offset;
+    /** Exact consumed payload byte count when has_payload is nonzero, or 0. */
+    uint64_t payload_size;
     /** Owned optional decoded payload text; release with value release. */
     lu_string payload_text;
 } lu_script_delegate_value;

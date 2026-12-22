@@ -30,6 +30,7 @@ public:
         : data_(data), swapped_(swapped) {}
 
     std::size_t position() const noexcept { return position_; }
+    std::size_t remaining() const noexcept { return data_.size() - position_; }
 
     bool read_u8(std::uint8_t& out) noexcept {
         if (!require(kUint8Size)) {
@@ -345,6 +346,93 @@ ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& rec
                                           "Bulk payload offset exceeds int64 range", "bulk-data"));
     }
     return static_cast<std::uint64_t>(bulk_data_start_offset + record.offset);
+}
+
+ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
+    std::span<const std::uint8_t> data, bool swapped) {
+    // Field offsets documented in 15 section 5.2. Values themselves are not
+    // package-gated, so no custom-version gates apply here.
+    constexpr std::uint64_t GPackageFileTagValue = 0x9E2A83C1ULL;
+    constexpr std::uint64_t GPackageFileTagSwapped = 0xC1832A9EULL;
+    constexpr std::uint64_t GArchiveV2HeaderTag = 0x222222229E2A83C1ULL;
+    constexpr std::uint64_t GArchiveV2HeaderTagSwapped = 0xC1832A9E22222222ULL;
+    constexpr std::uint64_t GLegacyDefaultChunkSize = 131072ULL;
+    constexpr std::size_t GHeaderPairOffset = 0U;
+    constexpr std::size_t GHeaderChunkSizeOffset = 8U;
+
+    ByteCursor cursor(data, swapped);
+    std::int64_t first_compressed = 0;
+    std::int64_t first_uncompressed = 0;
+    if (!cursor.read_i64(first_compressed) || !cursor.read_i64(first_uncompressed)) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Truncated legacy compressed bulk header", "bulk-data", cursor.position()));
+    }
+    const std::uint64_t tag = static_cast<std::uint64_t>(first_compressed);
+    BulkCompressedFraming result;
+    const bool is_v2 = tag == GArchiveV2HeaderTag || tag == GArchiveV2HeaderTagSwapped;
+    const bool is_v1 = tag == GPackageFileTagValue || tag == GPackageFileTagSwapped;
+    if (!is_v2 && !is_v1) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Legacy compressed bulk header tag is not recognized", "bulk-data",
+            GHeaderPairOffset));
+    }
+    if (is_v2) {
+        result.format = BulkCompressedFormat::v2;
+        if (first_uncompressed <= 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Legacy compressed bulk chunk size is invalid", "bulk-data",
+                GHeaderChunkSizeOffset));
+        }
+        result.chunk_size = first_uncompressed;
+        NameRef compressor;
+        if (!cursor.read_i32(compressor.index) || !cursor.read_i32(compressor.number)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Truncated legacy compressed bulk compressor name", "bulk-data",
+                cursor.position()));
+        }
+        result.has_compressor_name = true;
+        result.compressor_name = compressor;
+        std::int64_t summary_compressed = 0;
+        std::int64_t summary_uncompressed = 0;
+        if (!cursor.read_i64(summary_compressed) || !cursor.read_i64(summary_uncompressed)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Truncated legacy compressed bulk summary", "bulk-data", cursor.position()));
+        }
+        if (summary_compressed < 0 || summary_uncompressed < 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Legacy compressed bulk summary size is negative", "bulk-data",
+                cursor.position()));
+        }
+        result.summary_compressed_size = summary_compressed;
+        result.summary_uncompressed_size = summary_uncompressed;
+    } else {
+        result.format = BulkCompressedFormat::legacy_v1;
+        const std::uint64_t raw_chunk_size = static_cast<std::uint64_t>(first_uncompressed);
+        const std::uint64_t chunk_size =
+            (raw_chunk_size == GPackageFileTagValue || raw_chunk_size == GPackageFileTagSwapped)
+                ? GLegacyDefaultChunkSize
+                : raw_chunk_size;
+        if (chunk_size == 0U || chunk_size > static_cast<std::uint64_t>(
+                                                std::numeric_limits<std::int64_t>::max())) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Legacy compressed bulk chunk size is invalid", "bulk-data",
+                GHeaderChunkSizeOffset));
+        }
+        result.chunk_size = static_cast<std::int64_t>(chunk_size);
+    }
+    // Version 1 stops after its first header pair; version 2 stops after the
+    // compressor FName and summary. Per-chunk info entries and chunk bytes
+    // remain opaque because exact v2 chunk validation is unresolved (31 U-003).
+    result.opaque_tail_offset = static_cast<std::uint64_t>(cursor.position());
+    result.opaque_tail_size = static_cast<std::uint64_t>(data.size() - cursor.position());
+    return result;
 }
 
 } // namespace libuasset

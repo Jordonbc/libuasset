@@ -17,8 +17,99 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 constexpr const char* GSection = "asset-types";
+constexpr const char* GLayoutSection = "asset-export-layout";
 constexpr std::uint32_t GSoundFlagCooked = 0x1U;
+
+/** Returns true when [offset, offset+length) remains inside total. */
+bool span_within(std::uint64_t offset, std::uint64_t length, std::uint64_t total) noexcept {
+    return offset <= total && length <= total - offset;
+}
 } // namespace
+
+lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* inspection,
+                                          lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (inspection == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Inspection is required",
+                                    GLayoutSection);
+            }
+            const auto malformed = [&](const char* message) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE, message, GLayoutSection);
+            };
+            const std::uint64_t payload_size = inspection->payload_size;
+            if (inspection->has_property_frame != 0U) {
+                if (inspection->tagged_stream_length == 0U ||
+                    !span_within(inspection->tagged_stream_offset,
+                                 inspection->tagged_stream_length, payload_size)) {
+                    return malformed("Tagged property stream exceeds the export payload");
+                }
+                const std::uint64_t stream_end =
+                    inspection->tagged_stream_offset + inspection->tagged_stream_length;
+                if (inspection->native_tail_offset < stream_end ||
+                    inspection->native_tail_offset > payload_size) {
+                    return malformed("Native tail does not follow the tagged stream");
+                }
+                const bool has_prefix = inspection->tagged_stream_offset != 0U;
+                if ((inspection->has_native_prefix != 0U) != has_prefix) {
+                    return malformed("Native-prefix flag does not match tagged stream offset");
+                }
+                if (has_prefix) {
+                    if (inspection->native_prefix_size != inspection->tagged_stream_offset) {
+                        return malformed("Native prefix size does not match tagged stream offset");
+                    }
+                    if (inspection->has_opaque_native_prefix != 0U &&
+                        inspection->native_prefix_size == 0U) {
+                        return malformed("Opaque native prefix has zero length");
+                    }
+                } else if (inspection->native_prefix_size != 0U ||
+                           inspection->has_opaque_native_prefix != 0U) {
+                    return malformed("Unexpected native-prefix metadata before tagged stream");
+                }
+            } else {
+                if (inspection->has_native_prefix != 0U ||
+                    inspection->has_opaque_native_prefix != 0U ||
+                    inspection->native_prefix_size != 0U ||
+                    inspection->tagged_stream_offset != 0U ||
+                    inspection->tagged_stream_length != 0U ||
+                    inspection->native_tail_offset != 0U) {
+                    return malformed("Unframed export reports framed property regions");
+                }
+                if (payload_size != 0U &&
+                    (inspection->has_opaque_native_block == 0U ||
+                     inspection->opaque_native_offset != 0U ||
+                     inspection->opaque_native_size != payload_size)) {
+                    return malformed("Unframed export must be covered by one opaque span");
+                }
+            }
+            if (inspection->has_opaque_native_block != 0U) {
+                if (inspection->opaque_native_size == 0U ||
+                    !span_within(inspection->opaque_native_offset,
+                                 inspection->opaque_native_size, payload_size)) {
+                    return malformed("Opaque native span exceeds the export payload");
+                }
+                if (inspection->has_property_frame != 0U &&
+                    inspection->opaque_native_offset < inspection->native_tail_offset) {
+                    return malformed("Opaque native span overlaps the property frame");
+                }
+            }
+            if (inspection->has_data_table_section != 0U) {
+                if (inspection->has_property_frame == 0U ||
+                    inspection->data_table_offset != inspection->native_tail_offset) {
+                    return malformed("DataTable section is not anchored at the native tail");
+                }
+                if (inspection->data_table_size == 0U ||
+                    !span_within(inspection->data_table_offset, inspection->data_table_size,
+                                 payload_size) ||
+                    inspection->data_table_offset + inspection->data_table_size != payload_size) {
+                    return malformed("DataTable section does not cover the remaining native tail");
+                }
+            }
+            return LU_OK;
+        },
+        GLayoutSection, "Unexpected asset export layout validation failure");
+}
 
 lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t export_index,
                                           lu_asset_export_inspection* out, lu_error* error) {
@@ -56,6 +147,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             result.family = classification.family;
+            result.payload_size = payload.size();
 
             lu_object_property_frame frame;
             std::memset(&frame, 0, sizeof(frame));
@@ -68,13 +160,30 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             if (discovery == LU_OK && frame.native_tail_offset <= payload.size()) {
                 result.has_property_frame = 1U;
                 result.native_tail_offset = frame.native_tail_offset;
+                if (frame.stream.offset <= payload.size() &&
+                    frame.stream.length <= payload.size() - frame.stream.offset) {
+                    result.tagged_stream_offset = frame.stream.offset;
+                    result.tagged_stream_length = frame.stream.length;
+                    if (frame.stream.offset != 0U) {
+                        result.has_native_prefix = 1U;
+                        result.has_opaque_native_prefix = 1U;
+                        result.native_prefix_size = frame.stream.offset;
+                    }
+                }
                 tail = static_cast<std::size_t>(frame.native_tail_offset);
             } else {
                 result.native_tail_offset = 0U;
-                result.has_opaque_native_block = 1U;
-                result.opaque_native_offset = 0U;
-                result.opaque_native_size = payload.size();
+                if (payload.size() != 0U) {
+                    result.has_opaque_native_block = 1U;
+                    result.opaque_native_offset = 0U;
+                    result.opaque_native_size = payload.size();
+                }
                 result.opaque_is_cooked_only = classification.reject_if_cooked;
+                const lu_status layout_status =
+                    lu_asset_export_validate_layout(&result, error);
+                if (layout_status != LU_OK) {
+                    return layout_status;
+                }
                 *out = result;
                 return LU_OK;
             }
@@ -140,10 +249,10 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                         mark_tail_opaque(cooked);
                         result.opaque_is_cooked_only = cooked ? 1U : 0U;
                     } else {
-                        mark_tail_opaque(false);
+                        mark_tail_opaque(classification.reject_if_cooked != 0U);
                     }
                 } else {
-                    mark_tail_opaque(false);
+                    mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }
                 break;
             }
@@ -167,10 +276,10 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                         mark_tail_opaque(cooked);
                         result.opaque_is_cooked_only = cooked ? 1U : 0U;
                     } else {
-                        mark_tail_opaque(false);
+                        mark_tail_opaque(classification.reject_if_cooked != 0U);
                     }
                 } else {
-                    mark_tail_opaque(false);
+                    mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }
                 break;
             }
@@ -230,10 +339,10 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                         result.is_cooked = (flags & GSoundFlagCooked) != 0U ? 1U : 0U;
                         mark_tail_opaque(result.is_cooked != 0U);
                     } else {
-                        mark_tail_opaque(false);
+                        mark_tail_opaque(classification.reject_if_cooked != 0U);
                     }
                 } else {
-                    mark_tail_opaque(false);
+                    mark_tail_opaque(classification.reject_if_cooked != 0U);
                 }
                 break;
             }
@@ -257,9 +366,36 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                 break;
             }
             }
+            const lu_status layout_status = lu_asset_export_validate_layout(&result, error);
+            if (layout_status != LU_OK) {
+                return layout_status;
+            }
             *out = result;
             return LU_OK;
         },
         GSection, "Unexpected asset export inspection failure");
+}
+
+lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* inspection,
+                                            lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (inspection == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Inspection is required",
+                                    GSection);
+            }
+            const bool cooked_flag = inspection->has_cooked_flag != 0U &&
+                                     inspection->is_cooked != 0U;
+            const bool cooked_opaque = inspection->has_opaque_native_block != 0U &&
+                                       inspection->opaque_is_cooked_only != 0U;
+            if (cooked_flag || cooked_opaque) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                                    "Asset contains cooked-only data outside uncooked scope",
+                                    GSection);
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected asset uncooked validation failure");
 }
 

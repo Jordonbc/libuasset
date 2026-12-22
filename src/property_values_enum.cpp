@@ -1,5 +1,6 @@
 #include "property_values_detail.h"
 
+#include <optional>
 #include <string_view>
 
 #include "binary_io.h"
@@ -10,6 +11,14 @@ namespace {
 constexpr const char* GEnumSection = "property-enum";
 constexpr std::string_view GNoneName = "None";
 constexpr std::string_view GByteType = "ByteProperty";
+
+/** True when the package's FCoreObjectVersion permits strong EnumProperty values. */
+bool enum_property_gate_open(const DecodeState& state) noexcept {
+    const std::optional<std::int32_t> core_version =
+        state.versions.custom_version(kCoreObjectVersionKey);
+    return !core_version.has_value() ||
+           *core_version >= custom_version::kCoreEnumProperties;
+}
 
 /** Normalizes a structural read into a property-value diagnostic. */
 Error enum_value_error(Error error) {
@@ -45,9 +54,11 @@ Status fill_enum_name(DecodeState& state, std::uint32_t node_index, const NameRe
     return state.set_text(node.name_text, *text);
 }
 
+} // namespace
+
 /** Validates an enum path child (non-empty, not the None sentinel). */
-Status validate_enum_path(const PropertyTypeSpec& child, std::uint64_t offset) {
-    if (child.name.empty() || child.name == GNoneName) {
+Status validate_enum_type_path(const PropertyTypeSpec& path, std::uint64_t offset) {
+    if (path.name.empty() || path.name == GNoneName) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Enum type path is empty or None", GEnumSection,
                                           offset));
@@ -56,7 +67,7 @@ Status validate_enum_path(const PropertyTypeSpec& child, std::uint64_t offset) {
 }
 
 /** True for the integer leaf descriptors allowed as an enum underlying type. */
-bool integral_underlying_type(const PropertyTypeSpec& type) {
+bool is_enum_underlying_type(const PropertyTypeSpec& type) noexcept {
     if (!type.children.empty()) {
         return false;
     }
@@ -73,8 +84,6 @@ bool integral_underlying_type(const PropertyTypeSpec& type) {
     }
     return false;
 }
-
-} // namespace
 
 ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
@@ -99,7 +108,7 @@ ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& r
         state.doc.nodes[*created].byte_value = byte;
         return *created;
     }
-    const Status path = validate_enum_path(type.children.front(), offset);
+    const Status path = validate_enum_type_path(type.children.front(), offset);
     if (!path) {
         return std::unexpected(path.error());
     }
@@ -124,16 +133,21 @@ ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& r
                                              const PropertyTypeSpec& type,
                                              std::uint32_t parent, std::uint32_t role) {
     const std::uint64_t offset = base_offset + reader.position();
+    if (!enum_property_gate_open(state)) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "EnumProperty requires FCoreObjectVersion EnumProperties >= 2", GEnumSection, offset));
+    }
     if (!type.legacy) {
         if (type.children.size() != 2U) {
             return std::unexpected(state.malformed(
                 "EnumProperty type tree does not have two children", offset));
         }
-        const Status path = validate_enum_path(type.children[0], offset);
+        const Status path = validate_enum_type_path(type.children[0], offset);
         if (!path) {
             return std::unexpected(path.error());
         }
-        if (!integral_underlying_type(type.children[1])) {
+        if (!is_enum_underlying_type(type.children[1])) {
             return std::unexpected(make_error(
                 ErrorCategory::malformed_property,
                 "EnumProperty underlying type tree child is not an integral type", GEnumSection,

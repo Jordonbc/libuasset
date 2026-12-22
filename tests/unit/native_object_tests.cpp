@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_native_object.h>
+#include <libuasset/libuasset_object_graph.h>
 #include <libuasset/libuasset_world.h>
 
 #include <cstdint>
@@ -26,6 +27,10 @@ using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 constexpr std::int32_t GDefaultUe4Version = 522;
 constexpr std::int32_t GAtUclassInterfacesGate = 361;
+constexpr std::int32_t GUe5CurrentVersion = 1018;
+constexpr std::int32_t GPreUe5Version = 0;
+constexpr std::int32_t GFieldClassReference = -2;
+constexpr std::int32_t GFieldClassImportIndex = 1;
 constexpr std::size_t GUclassInterfaceVersionCount = 2U;
 constexpr std::uint32_t GInterfaceRef = 1U;
 constexpr std::uint32_t GInterfacePointerOffset = 8U;
@@ -44,7 +49,10 @@ enum NameIndex {
     N_REP_NOTIFY = 10,
     N_FUNC_NAME = 11,
     N_CONFIG_NAME = 12,
-    N_NAME_COUNT = 13
+    N_ENGINE = 13,
+    N_BLUEPRINT_GENERATED_CLASS = 14,
+    N_FIELD = 15,
+    N_NAME_COUNT = 16
 };
 
 void put32(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -121,10 +129,13 @@ void append_script_section(std::vector<std::uint8_t>& out, std::uint32_t buffer_
 PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_t class_name,
                           std::int64_t script_start, std::int64_t script_end,
                           bool exact_uclass = false,
-                          std::int32_t ue4_version = GDefaultUe4Version) {
+                          std::int32_t ue4_version = GDefaultUe4Version,
+                          std::uint32_t declared_class_name = N_CLASS,
+                          std::uint32_t package_segment = N_CORE) {
     const char* const names[N_NAME_COUNT] = {
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "ScriptStruct",
-        "Function", "IntProperty", "FieldA", "RepNotify", "FuncName", "ConfigName"
+        "Function", "IntProperty", "FieldA", "RepNotify", "FuncName", "ConfigName",
+        "/Script/Engine", "BlueprintGeneratedClass", "Field"
     };
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (package == nullptr) {
@@ -145,11 +156,11 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = N_CORE;
     import.class_name.index = N_PACKAGE;
-    import.object_name.index = N_CORE;
+    import.object_name.index = static_cast<std::int32_t>(package_segment);
     if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
         return package;
     }
-    import.class_name.index = N_CLASS;
+    import.class_name.index = static_cast<std::int32_t>(declared_class_name);
     import.outer_index = -1;
     import.object_name.index = static_cast<std::int32_t>(class_name);
     if (lu_package_add_import(package.get(), &import, &index, nullptr) != LU_OK) {
@@ -357,6 +368,62 @@ bool test_uclass_interfaces_from_version_gate() {
     return true;
 }
 
+bool test_native_class_identity_dispatch() {
+    std::vector<std::uint8_t> payload = lazy_marker();
+    put32(payload, 0U); /* SuperStruct */
+    put32(payload, 0U); /* Children */
+    put32(payload, 0U); /* schema count */
+    append_script_section(payload, 0U, {});
+    put32(payload, 0U); /* FuncMap count */
+    put32(payload, 0U); /* ClassFlags */
+    put32(payload, 0U); /* ClassWithin */
+    put_name(payload, N_NONE); /* ClassConfigName */
+    put32(payload, 0U); /* Interfaces count */
+    put32(payload, 0U); /* ClassGeneratedBy */
+    put32(payload, 0U); /* bDeprecatedForceScriptOrder */
+    put_name(payload, N_NONE); /* dummy FName */
+    put32(payload, 0U); /* bCooked */
+    put32(payload, 0U); /* CDO ref */
+    PackageOwner valid = make_package(payload, N_CLASS, 0, 0, false);
+    CHECK(valid != nullptr);
+    lu_native_object* object = nullptr;
+    CHECK(lu_package_decode_native_object(valid.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(object != nullptr);
+    lu_native_object_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.interface_count == 0U);
+    lu_native_object_release(object);
+
+    struct InvalidDispatchCase {
+        std::uint32_t imported_object_name;
+        std::uint32_t declared_class_name;
+        std::uint32_t package_segment;
+    };
+    const InvalidDispatchCase cases[] = {
+        {N_CLASS, N_FUNCTION, N_CORE},
+        {N_SCRIPT_STRUCT, N_PACKAGE, N_CORE},
+        {N_FUNCTION, N_PACKAGE, N_CORE},
+        {N_BLUEPRINT_GENERATED_CLASS, N_PACKAGE, N_ENGINE}
+    };
+    const std::size_t case_count = sizeof(cases) / sizeof(cases[0]);
+    for (std::size_t case_index = 0U; case_index < case_count; ++case_index) {
+        PackageOwner invalid =
+            make_package(payload, cases[case_index].imported_object_name, 0, 0, false,
+                         GDefaultUe4Version, cases[case_index].declared_class_name,
+                         cases[case_index].package_segment);
+        CHECK(invalid != nullptr);
+        lu_native_object* unchanged = reinterpret_cast<lu_native_object*>(1);
+        lu_error error;
+        std::memset(&error, 0, sizeof(error));
+        CHECK(lu_package_decode_native_object(invalid.get(), 0U, &unchanged, &error) ==
+              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(unchanged == reinterpret_cast<lu_native_object*>(1));
+        CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION);
+    }
+    return true;
+}
+
 bool test_world_prefix() {
     const char* const names[] = {
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "/Script/Engine",
@@ -401,6 +468,186 @@ bool test_world_prefix() {
     return true;
 }
 
+bool test_field_export() {
+    std::vector<std::uint8_t> payload = script_none(true);
+    const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
+    append(payload, lazy_marker());
+    PackageOwner package = make_package(payload, N_FIELD, 0, script_end);
+    CHECK(package != nullptr);
+    lu_native_object* object = nullptr;
+    CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(object != nullptr);
+    lu_native_object_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+    CHECK(info.struct_size == sizeof(info) && info.kind == LU_NATIVE_OBJECT_FIELD);
+    CHECK(info.native_tail_offset == payload.size() &&
+          info.trailing_offset == payload.size() && info.trailing_size == 0U);
+    CHECK(info.has_schema_list == 0U && info.child_count == 0U && info.property_count == 0U);
+    CHECK(info.has_script_bytecode == 0U && info.has_struct_flags == 0U &&
+          info.has_function_flags == 0U && info.has_lazy_guid == 0U);
+    CHECK(lu_native_object_schema_node_count(object) == 0U);
+    std::int32_t child = 0;
+    CHECK(lu_native_object_get_child(object, 0U, &child, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    const std::uint8_t* bytecode = nullptr;
+    size_t bytecode_size = 1U;
+    CHECK(lu_native_object_get_bytecode(object, &bytecode, &bytecode_size, nullptr) == LU_OK);
+    CHECK(bytecode == nullptr && bytecode_size == 0U);
+    lu_native_object_release(object);
+
+    std::vector<std::uint8_t> trailing = payload;
+    trailing.push_back(0x5AU);
+    PackageOwner with_trailing = make_package(trailing, N_FIELD, 0, script_end);
+    CHECK(with_trailing != nullptr);
+    object = nullptr;
+    CHECK(lu_package_decode_native_object(with_trailing.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(object != nullptr);
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD && info.trailing_offset == payload.size() &&
+          info.trailing_size == 1U);
+    lu_native_object_release(object);
+    return true;
+}
+
+bool test_field_versions() {
+    std::vector<std::uint8_t> current_payload = script_none(true);
+    const std::int64_t current_script_end =
+        static_cast<std::int64_t>(current_payload.size());
+    append(current_payload, lazy_marker());
+    PackageOwner current_package =
+        make_package(current_payload, N_FIELD, 0, current_script_end);
+    CHECK(current_package != nullptr);
+    current_package->package.summary.versions.ue5 = GUe5CurrentVersion;
+    lu_native_object* object = nullptr;
+    CHECK(lu_package_decode_native_object(current_package.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(object != nullptr);
+    lu_native_object_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD &&
+          info.native_tail_offset == current_payload.size() && info.trailing_size == 0U);
+    lu_native_object_release(object);
+
+    PackageOwner pre_ue5 = make_package(current_payload, N_FIELD, 0, current_script_end);
+    CHECK(pre_ue5 != nullptr);
+    pre_ue5->package.summary.versions.ue5 = GPreUe5Version;
+    object = nullptr;
+    CHECK(lu_package_decode_native_object(pre_ue5.get(), 0U, &object, nullptr) ==
+              LU_ERROR_UNSUPPORTED_OPERATION &&
+          object == nullptr);
+    return true;
+}
+
+bool test_field_wrong_identity() {
+    constexpr const char* GFieldPath = "/Script/CoreUObject.Field";
+    std::vector<std::uint8_t> payload = script_none(true);
+    const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
+    append(payload, lazy_marker());
+    PackageOwner package =
+        make_package(payload, N_FIELD, 0, script_end, false, GDefaultUe4Version, N_PACKAGE);
+    CHECK(package != nullptr);
+
+    lu_string class_path = {nullptr, 0U};
+    CHECK(lu_package_resolve_reference(package.get(), GFieldClassReference, &class_path,
+                                       nullptr) == LU_OK);
+    CHECK(class_path.length == std::strlen(GFieldPath) &&
+          std::memcmp(class_path.data, GFieldPath, class_path.length) == 0);
+    lu_string_release(&class_path);
+
+    lu_error error;
+    std::memset(&error, 0, sizeof(error));
+    lu_native_object* unchanged =
+        reinterpret_cast<lu_native_object*>(static_cast<std::uintptr_t>(1U));
+    CHECK(lu_package_decode_native_object(package.get(), 0U, &unchanged, &error) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(unchanged == reinterpret_cast<lu_native_object*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(error.code == LU_ERROR_UNSUPPORTED_OPERATION);
+    return true;
+}
+
+bool test_field_package_integration() {
+    constexpr std::uint8_t GOpaqueTail[] = {0xA5U, 0x5AU};
+    constexpr std::size_t GOpaqueTailSize = sizeof(GOpaqueTail) / sizeof(GOpaqueTail[0]);
+    constexpr const char* GFieldPath = "/Script/CoreUObject.Field";
+    std::vector<std::uint8_t> payload = script_none(true);
+    const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
+    const std::vector<std::uint8_t> marker = lazy_marker();
+    append(payload, marker);
+    for (const std::uint8_t byte : GOpaqueTail) {
+        payload.push_back(byte);
+    }
+    PackageOwner authored = make_package(payload, N_FIELD, 0, script_end);
+    CHECK(authored != nullptr);
+
+    std::uint8_t* encoded = nullptr;
+    std::size_t encoded_size = 0U;
+    CHECK(lu_package_write_memory(authored.get(), nullptr, &encoded, &encoded_size, nullptr) ==
+          LU_OK);
+    CHECK(encoded != nullptr && encoded_size > 0U);
+    PackageOwner reopened(lu_package_open_memory(encoded, encoded_size, nullptr, nullptr),
+                          lu_package_release);
+    lu_buffer_release(encoded);
+    CHECK(reopened != nullptr);
+
+    lu_package_info package_info;
+    std::memset(&package_info, 0, sizeof(package_info));
+    CHECK(lu_package_get_info(reopened.get(), &package_info, nullptr) == LU_OK);
+    CHECK(package_info.file_version_ue4 == GDefaultUe4Version &&
+          package_info.file_version_ue5 == GUe5CurrentVersion);
+
+    lu_native_object* object = nullptr;
+    CHECK(lu_package_decode_native_object(reopened.get(), 0U, &object, nullptr) == LU_OK);
+    CHECK(object != nullptr);
+    lu_native_object_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+    CHECK(info.kind == LU_NATIVE_OBJECT_FIELD &&
+          info.native_tail_offset ==
+              static_cast<std::uint64_t>(script_end) + marker.size() &&
+          info.trailing_offset == info.native_tail_offset &&
+          info.trailing_size == GOpaqueTailSize);
+    lu_native_object_release(object);
+
+    lu_export_info export_info;
+    std::memset(&export_info, 0, sizeof(export_info));
+    CHECK(lu_package_get_export(reopened.get(), 0U, &export_info, nullptr) == LU_OK);
+    CHECK(export_info.class_index == GFieldClassReference);
+    lu_reference_kind reference_kind = LU_REFERENCE_INVALID;
+    std::int32_t resolved_index = -1;
+    CHECK(lu_package_classify_reference(reopened.get(), export_info.class_index,
+                                        &reference_kind, &resolved_index, nullptr) == LU_OK);
+    CHECK(reference_kind == LU_REFERENCE_IMPORT &&
+          resolved_index == GFieldClassImportIndex);
+
+    lu_string package_class_path = {nullptr, 0U};
+    CHECK(lu_package_resolve_reference(reopened.get(), export_info.class_index,
+                                       &package_class_path, nullptr) == LU_OK);
+    CHECK(package_class_path.length == std::strlen(GFieldPath) &&
+          std::memcmp(package_class_path.data, GFieldPath, package_class_path.length) == 0);
+    lu_string_release(&package_class_path);
+
+    lu_object_graph* graph = nullptr;
+    CHECK(lu_package_build_object_graph(reopened.get(), &graph, nullptr) == LU_OK);
+    CHECK(graph != nullptr);
+    CHECK(lu_object_graph_export_count(graph) == 1U &&
+          lu_object_graph_import_count(graph) == 2U);
+    lu_object_graph_node_info graph_node;
+    std::memset(&graph_node, 0, sizeof(graph_node));
+    CHECK(lu_object_graph_get_export_node(graph, 0U, &graph_node, nullptr) == LU_OK);
+    CHECK(graph_node.class_ref == export_info.class_index &&
+          graph_node.payload_size == payload.size());
+    lu_string graph_class_path = {nullptr, 0U};
+    CHECK(lu_object_graph_get_object_path(graph, graph_node.class_ref, &graph_class_path,
+                                          nullptr) == LU_OK);
+    CHECK(graph_class_path.length == std::strlen(GFieldPath) &&
+          std::memcmp(graph_class_path.data, GFieldPath, graph_class_path.length) == 0);
+    lu_string_release(&graph_class_path);
+    lu_object_graph_release(graph);
+    return true;
+}
+
 bool test_unsupported_and_malformed() {
     std::vector<std::uint8_t> payload = script_none(true);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
@@ -442,7 +689,22 @@ int main() {
     if (!test_exact_uclass_export()) {
         return 1;
     }
+    if (!test_field_export()) {
+        return 1;
+    }
+    if (!test_field_versions()) {
+        return 1;
+    }
+    if (!test_field_wrong_identity()) {
+        return 1;
+    }
+    if (!test_field_package_integration()) {
+        return 1;
+    }
     if (!test_uclass_interfaces_from_version_gate()) {
+        return 1;
+    }
+    if (!test_native_class_identity_dispatch()) {
         return 1;
     }
     if (!test_world_prefix()) {

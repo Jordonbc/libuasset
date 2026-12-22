@@ -250,6 +250,22 @@ typedef struct lu_blueprint_pin {
     uint8_t persistent_guid[16];
     /** Editor-only Flags bitfield when has_flags is nonzero. */
     uint32_t flags;
+    /** Nonzero when editor-only Flags bit 0 (bHidden) was set. */
+    uint8_t is_hidden;
+    /** Nonzero when editor-only Flags bit 1 (bNotConnectable) was set. */
+    uint8_t is_not_connectable;
+    /** Nonzero when editor-only Flags bit 2 (bDefaultValueIsReadOnly) was set. */
+    uint8_t is_default_value_read_only;
+    /** Nonzero when editor-only Flags bit 3 (bDefaultValueIgnored) was set. */
+    uint8_t is_default_value_ignored;
+    /** Nonzero when editor-only Flags bit 4 (bAdvancedView) was set. */
+    uint8_t is_advanced_view;
+    /** Nonzero when editor-only Flags bit 5 (bOrphanedPin) was set. */
+    uint8_t is_orphaned_pin;
+    /** Nonzero when editor-only Flags bit 6 (bHasSnappedChild) was set. */
+    uint8_t has_snapped_child;
+    /** Nonzero when editor-only Flags bit 7 (bHasSnappedParent) was set. */
+    uint8_t has_snapped_parent;
 } lu_blueprint_pin;
 
 /**
@@ -355,8 +371,11 @@ LU_API void lu_blueprint_pin_ref_list_release(lu_blueprint_pin_ref_list* list);
  * reference header). Field order and version gates follow
  * Specifications/19-Blueprints/Graphs-And-Pins.md section 4. Pin friendly
  * name, PersistentGuid and Flags are read only when the format requests
- * editor-only data. FText fields are structurally validated and their exact
- * wire span/header are returned; the complete FText tree is not materialized.
+ * editor-only data. Editor-only Flags are exposed both raw and as the
+ * documented persistent bit meanings (is_hidden through has_snapped_parent);
+ * transacting-only bits remain visible only in raw flags. FText fields are
+ * structurally validated and their exact wire span/header are returned; the
+ * complete FText tree is not materialized.
  * Owned outputs are released with lu_blueprint_pin_release. On failure out and
  * out_consumed are unchanged; earlier UE4 < 324 pin layouts return
  * LU_ERROR_UNSUPPORTED_OPERATION. error may be NULL.

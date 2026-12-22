@@ -11,6 +11,14 @@
 
 namespace libuasset {
 
+/** FUE5MainStreamObjectVersion thresholds used by actor descriptor decoding. */
+constexpr std::int32_t GUe5MainDataLayersGate = 8;
+constexpr std::int32_t GUe5MainActorLabelGate = 22;
+constexpr std::int32_t GUe5MainArchivePersistentGate = 23;
+constexpr std::int32_t GUe5MainHlodInfoGate = 27;
+constexpr std::int32_t GUe5MainRemoveBoundsRelevantGate = 75;
+constexpr std::int32_t GUe5MainActorAndClassPathsGate = 88;
+
 /** One decoded component descriptor init entry. */
 struct WpComponentInit {
     NameRef type_package;

@@ -421,6 +421,7 @@ struct StructIdentity {
     std::string name;
     bool core_stock = false;
     bool has_type_tree_guid = false;
+    std::string type_tree_guid;
 };
 
 ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type) {
@@ -458,6 +459,7 @@ ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type
                                               GStructSection));
         }
         identity.has_type_tree_guid = true;
+        identity.type_tree_guid = type.children[1].name;
     }
     if (struct_node.children.size() == 1U) {
         const PropertyTypeSpec& owner = struct_node.children[0];
@@ -467,12 +469,19 @@ ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type
 }
 
 /** Records struct tag GUID metadata on the decoded struct node. */
-void apply_struct_identity(DecodeState& state, std::uint32_t node_index,
-                           const PropertyTypeSpec& type, const StructIdentity& identity) noexcept {
+Status apply_struct_identity(DecodeState& state, std::uint32_t node_index,
+                             const PropertyTypeSpec& type, const StructIdentity& identity) {
     DecodedValueNode& node = state.doc.nodes[node_index];
     node.has_type_tree_struct_guid = identity.has_type_tree_guid;
+    if (identity.has_type_tree_guid) {
+        const Status guid_text =
+            state.set_text(node.type_tree_struct_guid_text, identity.type_tree_guid);
+        if (!guid_text) {
+            return guid_text;
+        }
+    }
     if (!type.has_legacy_struct_guid) {
-        return;
+        return {};
     }
     node.has_legacy_struct_guid = true;
     const Guid& guid = type.legacy_struct_guid;
@@ -483,6 +492,7 @@ void apply_struct_identity(DecodeState& state, std::uint32_t node_index,
                 static_cast<std::uint8_t>(words[word] >> (8U * byte));
         }
     }
+    return {};
 }
 
 /** Parses a nested tagged struct stream and decodes its fields. */
@@ -579,6 +589,16 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
 
 } // namespace
 
+/** Records a StructProperty type descriptor's identity metadata on a node. */
+Status apply_struct_type_identity(DecodeState& state, std::uint32_t node_index,
+                                  const PropertyTypeSpec& type) {
+    const ValueResult<StructIdentity> identity = extract_struct_identity(type);
+    if (!identity) {
+        return std::unexpected(identity.error());
+    }
+    return apply_struct_identity(state, node_index, type, *identity);
+}
+
 ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader& reader,
                                                std::uint64_t base_offset,
                                                const PropertyTypeSpec& type,
@@ -589,8 +609,11 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     if (!identity) {
         return std::unexpected(identity.error());
     }
-    auto finish = [&](std::uint32_t node) noexcept -> std::uint32_t {
-        apply_struct_identity(state, node, type, *identity);
+    auto finish = [&](std::uint32_t node) -> ValueResult<std::uint32_t> {
+        const Status applied = apply_struct_identity(state, node, type, *identity);
+        if (!applied) {
+            return std::unexpected(applied.error());
+        }
         return node;
     };
     if (state.strict_struct_proof) {
@@ -614,6 +637,8 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     const NativeKind kind = native_kind(identity->name);
     const bool modern =
         state.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
+    const bool native_core_enabled =
+        state.versions.ue4_at_least(ue4_version::kNativeImmutableStructs);
     const bool binary_flag = source_tag != nullptr &&
                              source_tag->has_binary_or_native_serialize;
     const bool bare_element = source_tag == nullptr;
@@ -646,7 +671,11 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         state.doc.nodes[*decoded].flags |= LU_VALUE_FLAG_BINARY_OR_NATIVE;
         return finish(*decoded);
     }
-    if (identity->core_stock && kind != NativeKind::none) {
+    // Core immutable structs use native serializers only from UE4 466
+    // (Specifications/04-Versioning.md section 3.2). Older packages fall
+    // through to their non-native serialization path instead of guessing
+    // native bytes.
+    if (identity->core_stock && kind != NativeKind::none && native_core_enabled) {
         if (!modern || binary_flag || bare_element) {
             const ValueResult<std::uint32_t> decoded =
                 decode_native_structure(state, reader, base_offset, kind, identity->name,

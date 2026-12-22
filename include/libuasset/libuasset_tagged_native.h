@@ -11,10 +11,12 @@ extern "C" {
 
 /** Read one already framed native StructProperty by ordinal (excluding None).
  * A range returned by lu_package_read_export_properties is valid input.
- * This overload accepts exact stock CoreUObject Vector, Vector3f, Quat and
- * Quat4f tags in modern complete-type streams (UE5 >= 1012). The stored type
- * tree, native flag, archive byte order and exact byte length are checked.
- * No basename guessing, custom GUID matching or alias conversion.
+ * This overload accepts exact stock CoreUObject Vector, Vector3f, Quat,
+ * Quat4f, Rotator/FRotator variants and Rotator3f/FRotator3f tags in modern
+ * complete-type streams (UE5 >= 1012) or legacy StructProperty tag streams
+ * (< 1012 with a zero legacy StructGuid). The stored type tree or legacy
+ * StructName, native mode/flag, archive byte order and exact byte length are
+ * checked. No basename guessing, custom GUID matching or variant conversion.
  * A bad range/index returns INVALID_ARGUMENT, wrong size returns
  * MALFORMED_PROPERTY, and unsupported type/flags return UNSUPPORTED_OPERATION.
  * out remains unchanged on any failure. error may be NULL. */
@@ -52,8 +54,10 @@ LU_API lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                          lu_error* error);
 
 /** Same exact-range read contract for stock Guid, Color, DateTime, Timespan
- * and FrameNumber tags. FColor is the raw packed word; day/tick conversion is
- * not applied. Similar integer widths do not make different structs aliases.
+ * and FrameNumber tags in modern complete-type streams or legacy
+ * StructProperty tag streams with zero legacy StructGuid. FColor is the raw
+ * packed word; day/tick conversion is not applied. Similar integer widths do
+ * not make different structs aliases.
  * On failure out is unchanged. error may be NULL. */
 LU_API lu_status lu_package_get_native_core_struct_property(lu_package* package,
                                                             const lu_tagged_stream_range* range,

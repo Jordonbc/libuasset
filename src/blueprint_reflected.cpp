@@ -475,6 +475,17 @@ Status extract_guid_map(const DecodedPropertyValue& document,
     return extract_map_entries(document, out_entries);
 }
 
+/** Verifies a resolved native class path against the serialized import chain. */
+bool verified_native_class_path(const Package& package, std::int32_t class_index,
+                                const std::string& path) {
+    const std::size_t separator = path.find_last_of('.');
+    if (separator == std::string::npos || separator == 0U || separator + 1U >= path.size()) {
+        return false;
+    }
+    return is_exact_native_class(package, class_index, std::string_view(path).substr(0U, separator),
+                                 std::string_view(path).substr(separator + 1U));
+}
+
 std::uint32_t classify_object_path(const Package& package, std::int32_t class_index) {
     if (class_index == 0) {
         return LU_BLUEPRINT_OBJECT_UNKNOWN;
@@ -484,40 +495,64 @@ std::uint32_t classify_object_path(const Package& package, std::int32_t class_in
         return LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintPath)) {
-        return LU_BLUEPRINT_OBJECT_BLUEPRINT;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintCorePath)) {
-        return LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintGeneratedClassPath)) {
-        return LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GAnimBlueprintPath)) {
-        return LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GAnimBlueprintGeneratedClassPath)) {
-        return LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GWidgetBlueprintPath)) {
-        return LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GWidgetBlueprintGeneratedClassPath)) {
-        return LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GUserDefinedEnumPath)) {
-        return LU_BLUEPRINT_OBJECT_USER_DEFINED_ENUM;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_USER_DEFINED_ENUM
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GUserDefinedStructPath)) {
-        return LU_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GBlueprintExtensionPath)) {
-        return LU_BLUEPRINT_OBJECT_EXTENSION;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_EXTENSION
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GEdGraphPath)) {
-        return LU_BLUEPRINT_OBJECT_ED_GRAPH;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_ED_GRAPH
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     if (package_ascii_name_equal(*path, GEdGraphNodePath)) {
-        return LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE;
+        return verified_native_class_path(package, class_index, *path)
+                   ? LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE
+                   : LU_BLUEPRINT_OBJECT_UNKNOWN;
     }
     return LU_BLUEPRINT_OBJECT_UNKNOWN;
 }

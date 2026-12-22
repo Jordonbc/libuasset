@@ -53,6 +53,18 @@ extern "C" {
 #define LU_CAP_PACKAGE_OFPA_VALIDATION (1ULL << 39)
 #define LU_CAP_PACKAGE_ASSET_TAGGED_LOOKUP (1ULL << 40)
 #define LU_CAP_PACKAGE_BULK_PLACEMENT_VALIDATION (1ULL << 41)
+/** Borrowed uncompressed inline and local end-of-package payloads. */
+#define LU_CAP_PACKAGE_LOCAL_BULK_PAYLOAD (1ULL << 42)
+/** Borrow stored metadata strings without allocating converted copies. */
+#define LU_CAP_PACKAGE_METADATA_STRING_VIEWS (1ULL << 43)
+/** Read-only selective table inspection without decoding the entire package. */
+#define LU_CAP_PACKAGE_SECTION_INSPECTION (1ULL << 44)
+/** Read-only alignment and padding span inspection. */
+#define LU_CAP_PACKAGE_ALIGNMENT_INSPECTION (1ULL << 45)
+/** Read-only editor metadata and asset-registry consistency warnings. */
+#define LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY (1ULL << 46)
+/** Read-only soft dependency declaration validation findings. */
+#define LU_CAP_PACKAGE_DEPENDENCY_VALIDATION (1ULL << 47)
 
 /* Parsed package section feature bits (lu_capabilities.section_features). */
 #define LU_CAP_SECTION_NAMES (1ULL << 0)
@@ -112,6 +124,10 @@ extern "C" {
 #define LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS (1ULL << 29)
 #define LU_CAP_PROPERTY_DELEGATE_PAYLOAD_HOOKS (1ULL << 30)
 #define LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS (1ULL << 31)
+/** Resolve stored enum names and flag combinations with a supplied schema. */
+#define LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION (1ULL << 32)
+/** Match stored struct identities using explicit path or GUID mappings. */
+#define LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING (1ULL << 33)
 
 /* Native structure / object feature bits. */
 #define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
@@ -147,6 +163,10 @@ extern "C" {
 #define LU_CAP_STRUCT_WORLD_PARTITION_OFPA (1ULL << 30)
 #define LU_CAP_STRUCT_ASSET_PREFIX_FIELDS (1ULL << 31)
 #define LU_CAP_STRUCT_CLASS_SCHEMA_LAYOUTS (1ULL << 32)
+/** Tagged frame rate, frame time, qualified frame time and timecode reads. */
+#define LU_CAP_STRUCT_FRAME_TIMING (1ULL << 33)
+/** Standalone FString/FUtf8String wire validation and raw-unit inspection. */
+#define LU_CAP_STRUCT_STRING_WIRE_VALIDATION (1ULL << 34)
 
 /**
  * Runtime capability and configured format-limit discovery.

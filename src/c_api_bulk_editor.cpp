@@ -237,3 +237,62 @@ lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t ex
         },
         GSection, "Unexpected bulk payload validation failure");
 }
+
+lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export_index,
+                                      const lu_bulk_record_info* record,
+                                      uint64_t record_offset, const uint8_t** out_data,
+                                      size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || record == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, record and outputs are required", GSection);
+            }
+            uint64_t file_offset = 0U;
+            uint64_t payload_size = 0U;
+            const lu_status validation =
+                lu_package_validate_bulk_record(package, export_index, record, record_offset,
+                                                &file_offset, &payload_size, error);
+            if (validation != LU_OK) {
+                return validation;
+            }
+            const libuasset::Package& source = package->package;
+            const uint8_t* payload_data = nullptr;
+            const size_t size = static_cast<size_t>(payload_size);
+            if (size != 0U) {
+                if (has_flag(record->flags, libuasset::bulk_flags::kForceInlinePayload)) {
+                    std::span<const std::uint8_t> payload;
+                    if (!source.get_export_payload(export_index, payload)) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                            "Export payload is unavailable", GSection);
+                    }
+                    BulkRecordInfo metadata;
+                    metadata.flags = record->flags;
+                    const std::size_t record_size = libuasset::bulk_record_wire_size(metadata);
+                    const std::size_t relative =
+                        static_cast<std::size_t>(record_offset) + record_size;
+                    if (relative > payload.size() || size > payload.size() - relative) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                            "Inline bulk payload lies outside the export payload",
+                                            GSection);
+                    }
+                    payload_data = payload.data() + relative;
+                } else {
+                    const std::size_t offset = static_cast<std::size_t>(file_offset);
+                    if (!source.loaded_from_source || file_offset > source.original_bytes.size() ||
+                        size > source.original_bytes.size() - offset) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                            "Bulk payload lies outside the package file",
+                                            GSection);
+                    }
+                    payload_data = source.original_bytes.data() + offset;
+                }
+            }
+            *out_data = payload_data;
+            *out_size = size;
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk payload access failure");
+}

@@ -127,6 +127,34 @@ LU_API lu_status lu_package_validate_bulk_record(const lu_package* package, uint
                                                  uint64_t* out_payload_file_offset,
                                                  uint64_t* out_payload_size, lu_error* error);
 
+/**
+ * Borrows the raw payload bytes of one validated local FBulkData record.
+ *
+ * Uses the same placement, bounds, end-tag and unsupported-form validation as
+ * lu_package_validate_bulk_record. Only uncompressed inline and end-of-package
+ * records whose payload lies inside the package/export bytes are exposed;
+ * compressed, duplicate, memory-mapped, separate-file, workspace-domain and
+ * unplaced records are rejected without returning bytes. The borrowed view is
+ * owned by the package and is never freed by the caller; copy bytes before
+ * mutating or releasing the package. Zero-size payloads succeed with out_data
+ * NULL and size zero. Outputs are unchanged on failure. No payload decoding,
+ * decompression or copying is performed.
+ *
+ * @param package Non-NULL live package handle.
+ * @param export_index Export whose payload contains the record.
+ * @param record Non-NULL decoded generic bulk record metadata.
+ * @param record_offset Record byte offset relative to the export payload.
+ * @param out_data Required destination receiving borrowed payload bytes.
+ * @param out_size Required destination receiving payload byte count.
+ * @param error Optional structured error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, LU_ERROR_UNSUPPORTED_* or
+ *         LU_ERROR_MALFORMED_STRUCTURE.
+ */
+LU_API lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export_index,
+                                             const lu_bulk_record_info* record,
+                                             uint64_t record_offset, const uint8_t** out_data,
+                                             size_t* out_size, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

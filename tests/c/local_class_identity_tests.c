@@ -19,7 +19,8 @@ struct test_case {
     lu_status expected;
 };
 
-static lu_package* fixture(const struct test_case* test, uint32_t* export_index) {
+static lu_package* fixture(const struct test_case* test, uint32_t* export_index,
+                           int outer_class_name) {
     lu_package* fresh = lu_package_create(NULL);
     if (!fresh) {
         return NULL;
@@ -36,7 +37,7 @@ static lu_package* fixture(const struct test_case* test, uint32_t* export_index)
     }
     lu_import_info package = {0};
     package.class_package.index = CORE;
-    package.class_name.index = PACKAGE;
+    package.class_name.index = outer_class_name;
     package.object_name.index = test->package;
     if (lu_package_add_import(fresh, &package, &i, NULL) != LU_OK || i != 0) {
         goto done;
@@ -45,7 +46,7 @@ static lu_package* fixture(const struct test_case* test, uint32_t* export_index)
     metaclass.class_package.index = test->declared_class_package;
     metaclass.class_name.index = test->declared_class;
     metaclass.object_name.index = test->leaf;
-    metaclass.outer_index = -1;
+    metaclass.outer_index = test->explicit_package == 2 ? 0 : -1;
     metaclass.has_package_name = test->explicit_package != 0;
     metaclass.package_name.index = test->explicit_package ? test->package : NONE;
     if (lu_package_add_import(fresh, &metaclass, &i, NULL) != LU_OK || i != 1) {
@@ -88,9 +89,9 @@ done:
     return loaded;
 }
 
-static int verify(const struct test_case* test) {
+static int verify_with_outer(const struct test_case* test, int outer_class_name) {
     uint32_t export_index = UINT32_MAX;
-    lu_package* loaded = fixture(test, &export_index);
+    lu_package* loaded = fixture(test, &export_index, outer_class_name);
     if (!loaded) {
         return 0;
     }
@@ -122,12 +123,18 @@ static int verify(const struct test_case* test) {
     return pass;
 }
 
+static int verify(const struct test_case* test) {
+    return verify_with_outer(test, PACKAGE);
+}
+
 int main(void) {
     const struct test_case cases[] = {
         {"ordinary imported Object", CORE, OBJECT, CORE, CLASS, 0, 0, LU_OK},
         {"local type via Core Class", CORE, CLASS, CORE, CLASS, 0, 1, LU_OK},
         {"local type via native BGC", ENGINE, BGC, CORE, CLASS, 0, 1, LU_OK},
         {"local type via explicitly packaged native BGC", ENGINE, BGC, CORE, CLASS, 1, 1, LU_OK},
+        {"ordinary imported Object with explicit package and no outer", CORE, OBJECT, CORE, CLASS, 2,
+         0, LU_OK},
         {"local type via path-identical Function", CORE, CLASS, CORE, FUNCTION, 0, 1,
          LU_ERROR_UNSUPPORTED_OPERATION},
         {"local type via path-identical Package", ENGINE, BGC, CORE, PACKAGE, 1, 1,
@@ -142,6 +149,12 @@ int main(void) {
         if (!verify(&cases[i])) {
             ok = 0;
         }
+    }
+    const struct test_case wrong_outer = {
+        "local type via BGC with wrong outer class identity", ENGINE, BGC, CORE, CLASS, 0, 1,
+        LU_ERROR_UNSUPPORTED_OPERATION};
+    if (!verify_with_outer(&wrong_outer, FUNCTION)) {
+        ok = 0;
     }
     return ok ? EXIT_SUCCESS : EXIT_FAILURE;
 }

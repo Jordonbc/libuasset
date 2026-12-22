@@ -164,6 +164,10 @@ struct SectionRange {
 struct OpenOptions {
     /** True to verify the stored SavedHash while loading. */
     bool verify_saved_hash = false;
+    /** True to enforce target-engine compatibility while loading. */
+    bool require_compatible_engine = false;
+    /** Requested target engine version for the compatibility predicate. */
+    EngineVersion target_engine{};
     /** Bounded parsing limits applied to untrusted input. */
     ParseLimits limits{};
     /** Diagnostic source label prefixed into error messages; may be empty. */
@@ -365,6 +369,9 @@ struct Package {
  */
 ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> bytes,
                                               const OpenOptions& options);
+
+/** Retains the supplied storage without copying its bytes during parsing. */
+ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOptions& options);
 /**
  * Loads a package from a borrowed read-only buffer kept alive by owner.
  *

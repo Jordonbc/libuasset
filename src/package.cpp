@@ -22,7 +22,38 @@ constexpr std::size_t kMinimumPackageSize = 32;
 constexpr std::uint64_t kPackageEndTagSize = 4;
 constexpr std::size_t kSavedHashSize = 20;
 
+namespace {
 
+/** Formats an engine version for compatibility-gate diagnostics. */
+std::string describe_engine_version(const EngineVersion& version) {
+    std::string text = std::to_string(version.major) + "." + std::to_string(version.minor) + "." +
+                       std::to_string(version.patch) + " CL " +
+                       std::to_string(version.changelist);
+    if (!version.branch.is_semantically_empty()) {
+        text += " branch '" + version.branch.to_utf8() + "'";
+    }
+    return text;
+}
+
+/**
+ * Returns the compatible engine version used by the load compatibility gate.
+ *
+ * Pre-336 packages store only a legacy changelist; the reader reconstructs
+ * 4.0.0 with that changelist and treats it as the default compatible version
+ * (Specifications/03-Package-Summary.md section 7).
+ */
+EngineVersion effective_compatible_engine_version(const PackageSummary& summary) {
+    if (!summary.has_compatible_with_engine_version &&
+        summary.has_legacy_engine_changelist && summary.engine_changelist != 0) {
+        EngineVersion legacy{};
+        legacy.major = 4U;
+        legacy.changelist = static_cast<std::uint32_t>(summary.engine_changelist);
+        return legacy;
+    }
+    return summary.compatible_with_engine_version;
+}
+
+} // namespace
 
 bool Package::get_export_payload(std::uint32_t export_index,
                                  std::span<const std::uint8_t>& out) const noexcept {
@@ -224,8 +255,7 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     return {};
 }
 
-static ValueResult<Package> load_package_from_storage(ByteStorage storage,
-                                                      const OpenOptions& options) {
+ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOptions& options) {
     OpenOptions effective = options;
     if (storage.size() < kMinimumPackageSize) {
         return std::unexpected(add_source_context(
@@ -256,6 +286,20 @@ static ValueResult<Package> load_package_from_storage(ByteStorage storage,
                                       effective.limits, package.diagnostics);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
+    }
+    if (effective.require_compatible_engine) {
+        const EngineVersion compatible_version =
+            effective_compatible_engine_version(package.summary);
+        if (!engine_version_is_compatible(compatible_version, effective.target_engine)) {
+            return std::unexpected(add_source_context(
+                make_error(ErrorCategory::unsupported_version,
+                           "CompatibleWithEngineVersion " +
+                               describe_engine_version(compatible_version) +
+                               " is incompatible with target engine " +
+                               describe_engine_version(effective.target_engine),
+                           "summary.CompatibleWithEngineVersion"),
+                effective.source_name));
+        }
     }
     package.summary_range = SectionRange{0, package.summary.summary_end_offset, true};
 

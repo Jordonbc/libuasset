@@ -17,11 +17,17 @@ namespace {
 constexpr const char* GSection = "object-payload";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 constexpr std::string_view GClassPath = "/Script/CoreUObject.Class";
+constexpr std::string_view GFieldPath = "/Script/CoreUObject.Field";
 constexpr std::string_view GStructPath = "/Script/CoreUObject.ScriptStruct";
 constexpr std::string_view GFunctionPath = "/Script/CoreUObject.Function";
 constexpr std::string_view GObjectPath = "/Script/CoreUObject.Object";
+constexpr std::string_view GEnumPath = "/Script/CoreUObject.Enum";
 constexpr std::string_view GBlueprintGeneratedClassPath =
     "/Script/Engine.BlueprintGeneratedClass";
+constexpr std::string_view GUserDefinedEnumPath = "/Script/Engine.UserDefinedEnum";
+constexpr std::string_view GEnginePackagePath = "/Script/Engine";
+constexpr std::string_view GBlueprintGeneratedClassName = "BlueprintGeneratedClass";
+constexpr std::string_view GUserDefinedEnumName = "UserDefinedEnum";
 
 /** Builds a malformed-property framing error. */
 Error malformed(const std::string& message, std::uint64_t offset) {
@@ -46,23 +52,47 @@ ValueResult<lu_object_payload_family> classify_family(const Package& package,
         return std::unexpected(path.error());
     }
     out_path = std::move(*path);
-    if (out_path == GClassPath) {
-        if (!is_exact_core_uobject_class(package, entry.class_index, "Class")) {
-            return LU_OBJECT_PAYLOAD_UNKNOWN;
-        }
-        return LU_OBJECT_PAYLOAD_EXACT_UCLASS;
+    if (package_ascii_name_equal(out_path, GClassPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "Class")
+                   ? LU_OBJECT_PAYLOAD_EXACT_UCLASS
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
-    if (out_path == GStructPath) {
-        return LU_OBJECT_PAYLOAD_STRUCT;
+    if (package_ascii_name_equal(out_path, GFieldPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "Field")
+                   ? LU_OBJECT_PAYLOAD_FIELD
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
-    if (out_path == GFunctionPath) {
-        return LU_OBJECT_PAYLOAD_FUNCTION;
+    if (package_ascii_name_equal(out_path, GStructPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "ScriptStruct")
+                   ? LU_OBJECT_PAYLOAD_STRUCT
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
-    if (out_path == GObjectPath) {
-        return LU_OBJECT_PAYLOAD_OBJECT;
+    if (package_ascii_name_equal(out_path, GFunctionPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "Function")
+                   ? LU_OBJECT_PAYLOAD_FUNCTION
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
-    if (out_path == GBlueprintGeneratedClassPath) {
-        return LU_OBJECT_PAYLOAD_CLASS;
+    if (package_ascii_name_equal(out_path, GObjectPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "Object")
+                   ? LU_OBJECT_PAYLOAD_OBJECT
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+    }
+    if (package_ascii_name_equal(out_path, GBlueprintGeneratedClassPath)) {
+        return is_exact_native_class(package, entry.class_index, GEnginePackagePath,
+                                     GBlueprintGeneratedClassName)
+                   ? LU_OBJECT_PAYLOAD_CLASS
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+    }
+    if (package_ascii_name_equal(out_path, GEnumPath)) {
+        return is_exact_core_uobject_class(package, entry.class_index, "Enum")
+                   ? LU_OBJECT_PAYLOAD_ENUM
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
+    }
+    if (package_ascii_name_equal(out_path, GUserDefinedEnumPath)) {
+        return is_exact_native_class(package, entry.class_index, GEnginePackagePath,
+                                     GUserDefinedEnumName)
+                   ? LU_OBJECT_PAYLOAD_ENUM
+                   : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
     const std::size_t separator = out_path.find_last_of(".:");
     const std::string_view class_name =

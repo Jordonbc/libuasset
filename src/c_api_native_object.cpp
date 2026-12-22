@@ -35,6 +35,54 @@ lu_status require_object(const lu_native_object* object, lu_error* error) {
     return LU_OK;
 }
 
+/** Validates and converts the public decode options. */
+lu_status parse_decode_options(const lu_native_object_decode_options* options,
+                               bool& out_duplicate_archive, lu_error* error) {
+    out_duplicate_archive = false;
+    if (options == nullptr) {
+        return LU_OK;
+    }
+    const std::uint32_t minimum_size =
+        static_cast<std::uint32_t>(sizeof(lu_native_object_decode_options));
+    if (options->struct_size != 0U && options->struct_size < minimum_size) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "lu_native_object_decode_options struct_size is too small", GSection);
+    }
+    if (options->duplicate_archive > 1U || options->reserved[0] != 0U ||
+        options->reserved[1] != 0U || options->reserved[2] != 0U) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "lu_native_object_decode_options fields are invalid", GSection);
+    }
+    out_duplicate_archive = options->duplicate_archive != 0U;
+    return LU_OK;
+}
+
+/** Decodes a native object after caller and option validation. */
+lu_status decode_native_object_checked(const lu_package* package, uint32_t export_index,
+                                       const lu_schema_registry* registry,
+                                       const lu_native_object_decode_options* options,
+                                       lu_native_object** out_object, lu_error* error) {
+    if (package == nullptr || out_object == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Package and output are required", GSection);
+    }
+    bool duplicate_archive = false;
+    const lu_status option_status = parse_decode_options(options, duplicate_archive, error);
+    if (option_status != LU_OK) {
+        return option_status;
+    }
+    ValueResult<NativeObjectSnapshot> decoded = libuasset::decode_native_object(
+        package->package, export_index, registry != nullptr ? &registry->registry : nullptr,
+        duplicate_archive);
+    if (!decoded) {
+        return set_error(error, decoded.error());
+    }
+    std::unique_ptr<lu_native_object> result = std::make_unique<lu_native_object>();
+    result->snapshot = std::move(*decoded);
+    *out_object = result.release();
+    return LU_OK;
+}
+
 } // namespace
 
 lu_status lu_package_decode_native_object(lu_package* package, uint32_t export_index,
@@ -42,19 +90,8 @@ lu_status lu_package_decode_native_object(lu_package* package, uint32_t export_i
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || out_object == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", GSection);
-            }
-            ValueResult<NativeObjectSnapshot> decoded =
-                libuasset::decode_native_object(package->package, export_index);
-            if (!decoded) {
-                return set_error(error, decoded.error());
-            }
-            std::unique_ptr<lu_native_object> result = std::make_unique<lu_native_object>();
-            result->snapshot = std::move(*decoded);
-            *out_object = result.release();
-            return LU_OK;
+            return decode_native_object_checked(package, export_index, nullptr, nullptr,
+                                                out_object, error);
         },
         GSection, "Unexpected native object decode failure");
 }
@@ -65,20 +102,21 @@ lu_status lu_package_decode_native_object_with_registry(
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || out_object == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", GSection);
-            }
-            ValueResult<NativeObjectSnapshot> decoded = libuasset::decode_native_object(
-                package->package, export_index,
-                registry != nullptr ? &registry->registry : nullptr);
-            if (!decoded) {
-                return set_error(error, decoded.error());
-            }
-            std::unique_ptr<lu_native_object> result = std::make_unique<lu_native_object>();
-            result->snapshot = std::move(*decoded);
-            *out_object = result.release();
-            return LU_OK;
+            return decode_native_object_checked(package, export_index, registry, nullptr,
+                                                out_object, error);
+        },
+        GSection, "Unexpected native object decode failure");
+}
+
+lu_status lu_package_decode_native_object_with_options(
+    const lu_package* package, uint32_t export_index, const lu_schema_registry* registry,
+    const lu_native_object_decode_options* options, lu_native_object** out_object,
+    lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return decode_native_object_checked(package, export_index, registry, options,
+                                                out_object, error);
         },
         GSection, "Unexpected native object decode failure");
 }

@@ -30,15 +30,17 @@ struct NativeObjectSnapshot {
 };
 
 /**
- * Decodes one UStruct/UClass/UFunction export native payload.
+ * Decodes one UField/UStruct/UClass/UFunction export native payload.
  *
  * @param package Loaded package supplying tables, versions and payload bytes.
  * @param export_index Export table index.
  * @param registry Optional external field registry for schema list decoding.
+ * @param duplicate_archive True when decoding a duplication archive.
  * @return Parsed snapshot or unsupported/malformed error.
  */
 ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                                        std::uint32_t export_index,
-                                                       const SchemaRegistry* registry = nullptr);
+                                                       const SchemaRegistry* registry = nullptr,
+                                                       bool duplicate_archive = false);
 
 } // namespace libuasset

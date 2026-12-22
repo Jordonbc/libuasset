@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <span>
 
+#include "binary_types.h"
 #include "error.h"
 
 namespace libuasset {
@@ -153,5 +154,55 @@ Status validate_bulk_payload_support(const BulkRecordInfo& record);
 ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& record,
                                                        std::int64_t bulk_data_start_offset,
                                                        std::int32_t file_version_ue5);
+
+/** Framing version of a legacy compressed bulk stream. */
+enum class BulkCompressedFormat : std::uint32_t {
+    /** Legacy version 1: package-file tag header and implicit Zlib chunks. */
+    legacy_v1 = 1U,
+    /** Version 2: compressor FName plus summary chunk-info header. */
+    v2 = 2U,
+};
+
+/**
+ * Decoded legacy compressed bulk framing metadata up to unresolved framing.
+ *
+ * Chunk-table entries and compressed chunk bytes remain opaque because the
+ * exact v2 per-chunk validation framing is unresolved in the reference set.
+ */
+struct BulkCompressedFraming {
+    /** Detected framing version. */
+    BulkCompressedFormat format = BulkCompressedFormat::legacy_v1;
+    /** Detected chunk size (131072 fallback for the legacy tag sentinel). */
+    std::int64_t chunk_size = 0;
+    /** True when the v2 compressor FName was present. */
+    bool has_compressor_name = false;
+    /** Stored v2 compressor FName reference. */
+    NameRef compressor_name{};
+    /** Summary total compressed bytes field (v2 only). */
+    std::int64_t summary_compressed_size = 0;
+    /** Summary total uncompressed bytes field (v2 only). */
+    std::int64_t summary_uncompressed_size = 0;
+    /** Offset where the unresolved opaque tail begins. */
+    std::uint64_t opaque_tail_offset = 0;
+    /** Length of the unresolved opaque tail bytes. */
+    std::uint64_t opaque_tail_size = 0;
+};
+
+/**
+ * Decodes legacy `SerializeCompressedZLIB` header/summary framing metadata.
+ *
+ * Reads only the documented first FCompressedChunkInfo tag/chunk size and, for
+ * version 2, the compressor FName and summary FCompressedChunkInfo. Per-chunk
+ * info entries and compressed chunk bytes remain opaque because exact v2
+ * chunk framing validation is not specified in the reference documents. No
+ * decompression or codec work is performed. The out parameter is modified only
+ * on success.
+ *
+ * @param data Compressed stream bytes.
+ * @param swapped True for byte-swapped multi-byte fields.
+ * @return Decoded framing metadata or a malformed_structure Error.
+ */
+ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
+    std::span<const std::uint8_t> data, bool swapped);
 
 } // namespace libuasset

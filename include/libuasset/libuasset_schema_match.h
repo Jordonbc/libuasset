@@ -16,8 +16,12 @@ extern "C" {
  * Tags are matched by identity, never by position: Name reference, type
  * tree/type name, and static ArrayIndex. PropertyGUID values are copied into
  * the report but schema field descriptors do not carry GUIDs, so GUID-based
- * name redirection requires an external mapping and is not guessed. Absent
- * schema properties are reported as omitted; default values are not invented.
+ * name redirection requires an external mapping and is not guessed. Renamed
+ * struct types are matched only when the caller supplies an explicit path or
+ * GUID mapping to the expected schema struct; the original stored tag
+ * identity, including its stored path and GUID text, is preserved in the
+ * report. Ambiguous mappings for one stored struct identity are rejected.
+ * Absent schema properties are reported as omitted; defaults are not invented.
  */
 typedef struct lu_schema_match_report lu_schema_match_report;
 
@@ -30,7 +34,11 @@ typedef enum lu_schema_match_flag {
     /** Effective ArrayIndex fits the schema field's ArrayDim. */
     LU_SCHEMA_MATCH_ARRAY_INDEX = 1U << 2,
     /** Type tree children (container/struct) are compatible. */
-    LU_SCHEMA_MATCH_TYPE_TREE = 1U << 3
+    LU_SCHEMA_MATCH_TYPE_TREE = 1U << 3,
+    /** Renamed struct matched through an explicit caller path mapping. */
+    LU_SCHEMA_MATCH_STRUCT_PATH = 1U << 4,
+    /** Renamed struct matched through an explicit caller GUID mapping. */
+    LU_SCHEMA_MATCH_STRUCT_GUID = 1U << 5
 } lu_schema_match_flag;
 
 /** Per-tag identity matching result. */
@@ -49,10 +57,16 @@ typedef struct lu_schema_match_tag_info {
     lu_name_ref tag_root_type;
     /** Schema field name reference when matched; zero otherwise. */
     lu_name_ref schema_name;
+    /** Stored struct name reference for a StructProperty tag when present. */
+    lu_name_ref tag_struct_name;
+    /** Stored modern struct type-tree GUID child FName when present. */
+    lu_name_ref tag_struct_guid_name;
     /** Effective static array index (stored value or zero). */
     int32_t array_index;
     /** Serialized PropertyGuid bytes when has_property_guid is nonzero. */
     uint8_t property_guid[16];
+    /** Stored legacy StructGuid bytes when has_legacy_struct_guid is nonzero. */
+    uint8_t tag_legacy_struct_guid[16];
     /** Nonzero when the tag carried an ArrayIndex field. */
     uint8_t has_array_index;
     /** Nonzero when the tag carried a PropertyGuid field. */
@@ -61,6 +75,12 @@ typedef struct lu_schema_match_tag_info {
     uint8_t skipped_serialize;
     /** Nonzero when an earlier tag already matched the same schema field. */
     uint8_t is_duplicate;
+    /** Nonzero when tag_struct_name holds an original stored struct path name. */
+    uint8_t has_struct_identity;
+    /** Nonzero when tag_struct_guid_name holds a stored modern GUID child. */
+    uint8_t has_struct_guid_name;
+    /** Nonzero when tag_legacy_struct_guid holds a stored legacy StructGuid. */
+    uint8_t has_legacy_struct_guid;
     /** Reserved, zero. */
     uint8_t reserved[3];
 } lu_schema_match_tag_info;
@@ -83,21 +103,71 @@ typedef struct lu_schema_match_omitted_info {
     uint8_t reserved[4];
 } lu_schema_match_omitted_info;
 
+/** Selector kind for one explicit caller-provided renamed-struct mapping entry. */
+typedef enum lu_schema_match_struct_map_kind {
+    /** Match a stored struct path short name or rendered modern type-tree path. */
+    LU_SCHEMA_MATCH_STRUCT_MAP_PATH = 1,
+    /** Match a stored modern type-tree GUID child FName text. */
+    LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID = 2,
+    /** Match stored legacy tag StructGuid bytes. */
+    LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID = 3
+} lu_schema_match_struct_map_kind;
+
+/** Explicit caller-provided mapping authorizing one renamed struct match. */
+typedef struct lu_schema_match_struct_map_entry {
+    /** Must be sizeof(lu_schema_match_struct_map_entry). */
+    uint32_t struct_size;
+    /** lu_schema_match_struct_map_kind. */
+    uint32_t kind;
+    /** Stored path or modern GUID child FName text; required for PATH/MODERN_GUID. */
+    const char* stored_text;
+    /** Expected schema struct object path or final short name; always required. */
+    const char* expected_path;
+    /** Legacy StructGuid bytes in A, B, C, D word order for LEGACY_GUID; ignored otherwise. */
+    uint8_t stored_legacy_guid[16];
+    /** Reserved padding, zero. */
+    uint8_t reserved[4];
+} lu_schema_match_struct_map_entry;
+
 /**
  * Matches a serialized tagged stream against a decoded schema list.
  *
  * The stream range is validated and parsed with the package's version rules.
  * Every non-terminating tag produces one report entry; every top-level schema
  * field never matched produces one omitted entry. The report owns all result
- * records and can outlive the package and schema list. On failure *out_report
- * is unchanged. Release success with lu_schema_match_report_release. error
- * may be NULL.
+ * records and can outlive the package and schema list. Renamed struct types
+ * require lu_package_match_schema_properties_with_struct_map; no implicit
+ * redirect is guessed. On failure *out_report is unchanged. Release success
+ * with lu_schema_match_report_release. error may be NULL.
  */
 LU_API lu_status lu_package_match_schema_properties(const lu_package* package,
                                                     const lu_schema_list* schema,
                                                     const lu_tagged_stream_range* stream,
                                                     lu_schema_match_report** out_report,
                                                     lu_error* error);
+
+/**
+ * Matches a serialized tagged stream against a decoded schema list, using
+ * explicit caller-provided mappings for renamed struct identities.
+ *
+ * Entry kinds select stored struct path text, stored modern type-tree GUID
+ * child FName text, or stored legacy StructGuid bytes. Matching is attempted
+ * only when direct StructProperty path matching failed, compares text paths
+ * case-insensitively against the stored path/short name and expected schema
+ * object path/short name, and requires a nonzero legacy GUID for GUID mapping.
+ * Duplicate selectors or simultaneously matching selectors that name different
+ * expected paths are rejected as ambiguous with LU_ERROR_INVALID_ARGUMENT.
+ * Mapped matches set LU_SCHEMA_MATCH_TYPE_TREE plus LU_SCHEMA_MATCH_STRUCT_PATH
+ * or LU_SCHEMA_MATCH_STRUCT_GUID. Original stored identities remain in the
+ * report and are never rewritten. struct_map must be NULL only when
+ * struct_map_count is zero; invalid entries return LU_ERROR_INVALID_ARGUMENT.
+ * Ownership and error behavior match lu_package_match_schema_properties.
+ */
+LU_API lu_status lu_package_match_schema_properties_with_struct_map(
+    const lu_package* package, const lu_schema_list* schema,
+    const lu_tagged_stream_range* stream,
+    const lu_schema_match_struct_map_entry* struct_map, uint32_t struct_map_count,
+    lu_schema_match_report** out_report, lu_error* error);
 
 /** Returns the number of matched/reported non-terminating tags. */
 LU_API uint32_t lu_schema_match_report_tag_count(const lu_schema_match_report* report);
@@ -106,6 +176,29 @@ LU_API uint32_t lu_schema_match_report_tag_count(const lu_schema_match_report* r
 LU_API lu_status lu_schema_match_report_get_tag(const lu_schema_match_report* report,
                                                 uint32_t ordinal,
                                                 lu_schema_match_tag_info* out, lu_error* error);
+
+/**
+ * Copies the original stored struct path text for one reported tag.
+ *
+ * The text is the rendered modern struct type-tree path (for example
+ * "OldStruct(MyGame)") or the legacy StructName. It is preserved verbatim
+ * even when a caller mapping matched the tag; mapping text never replaces it.
+ * Returns UNSUPPORTED_OPERATION when the tag has no stored struct path and
+ * INVALID_ARGUMENT for an invalid report, ordinal or output. Output is
+ * unchanged on error; release success with lu_string_release.
+ */
+LU_API lu_status lu_schema_match_report_get_tag_struct_path(
+    const lu_schema_match_report* report, uint32_t ordinal, lu_string* out, lu_error* error);
+
+/**
+ * Copies the original stored modern struct type-tree GUID child FName text.
+ *
+ * Returns UNSUPPORTED_OPERATION when the tag has no modern GUID child and
+ * INVALID_ARGUMENT for an invalid report, ordinal or output. Output is
+ * unchanged on error; release success with lu_string_release.
+ */
+LU_API lu_status lu_schema_match_report_get_tag_struct_guid_name(
+    const lu_schema_match_report* report, uint32_t ordinal, lu_string* out, lu_error* error);
 
 /** Returns the number of top-level schema fields not present in the stream. */
 LU_API uint32_t lu_schema_match_report_omitted_count(const lu_schema_match_report* report);

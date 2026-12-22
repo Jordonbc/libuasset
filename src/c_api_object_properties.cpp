@@ -15,23 +15,10 @@ using namespace libuasset::c_api_detail;
 // supported wrapper sequences. This does not mask or change stored flags.
 constexpr std::uint32_t kClassDefaultObject = 0x00000010U;
 constexpr char kSection[] = "object-properties";
-constexpr std::string_view kCoreUObject = "/Script/CoreUObject";
 constexpr std::string_view kEngine = "/Script/Engine";
 constexpr std::string_view kNativeClassPath = "/Script/CoreUObject.Class";
-constexpr std::string_view kBlueprintClassPath = "/Script/Engine.BlueprintGeneratedClass";
 
 enum class ClassFrame { reflected_object, exact_uclass, unknown };
-
-// Path resolution answers where to find an object; it does not establish
-// that an import denotes a native class. Require the serialized identity
-// as well. Keep the normal OuterIndex/PackageName resolution rules, since
-// using an explicit containing package is valid import metadata.
-bool is_native_metaclass_import(const Package& package, const ImportEntry& type,
-                                std::string_view name) {
-    return package_name_is_ascii(package, type.class_package, kCoreUObject) &&
-           package_name_is_ascii(package, type.class_name, "Class") &&
-           package_name_is_ascii(package, type.object_name, name);
-}
 
 ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t class_index) {
     // A null class index is the format's representation of an exact UClass,
@@ -55,7 +42,7 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     if (reference.kind == PackageIndexKind::imported_reference) {
         const ImportEntry& imported_class = imports[static_cast<std::size_t>(reference.resolved_index)];
         if (package_ascii_name_equal(*path, kNativeClassPath)) {
-            return is_native_metaclass_import(package, imported_class, "Class")
+            return is_exact_core_uobject_class(package, class_index, "Class")
                        ? ClassFrame::exact_uclass
                        : ClassFrame::unknown;
         }
@@ -71,9 +58,14 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
             package.names.is_none(imported_class.object_name)) {
             return ClassFrame::unknown;
         }
-        if ((package_ascii_name_equal(*metaclass_package, kCoreUObject) && package_ascii_name_equal(*metaclass_name, "Class")) ||
-            (package_ascii_name_equal(*metaclass_package, kEngine) &&
-             package_ascii_name_equal(*metaclass_name, "BlueprintGeneratedClass"))) {
+        if (package_ascii_name_equal(*metaclass_package, kEngine) &&
+            package_ascii_name_equal(*metaclass_name, "BlueprintGeneratedClass")) {
+            return ClassFrame::reflected_object;
+        }
+        const std::size_t separator = path->find_last_of('.');
+        const std::string_view package_path = std::string_view(*path).substr(0U, separator);
+        const std::string_view class_name = std::string_view(*path).substr(separator + 1U);
+        if (is_exact_native_class(package, class_index, package_path, class_name)) {
             return ClassFrame::reflected_object;
         }
     } else if (reference.kind == PackageIndexKind::local_export) {
@@ -84,19 +76,11 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
         if (local_class.class_index == 0) {
             return ClassFrame::reflected_object;
         }
-        if (local_class.class_index < 0) {
-            const auto metaclass = resolve_object_path(package, local_class.class_index, {});
-            if (!metaclass) {
-                return std::unexpected(metaclass.error());
-            }
-            const ImportEntry* imported_class = package_import_at(package, local_class.class_index);
-            if (imported_class &&
-                ((package_ascii_name_equal(*metaclass, kNativeClassPath) &&
-                  is_native_metaclass_import(package, *imported_class, "Class")) ||
-                 (package_ascii_name_equal(*metaclass, kBlueprintClassPath) &&
-                  is_native_metaclass_import(package, *imported_class, "BlueprintGeneratedClass")))) {
-                return ClassFrame::reflected_object;
-            }
+        if (local_class.class_index < 0 &&
+            (is_exact_core_uobject_class(package, local_class.class_index, "Class") ||
+             is_exact_native_class(package, local_class.class_index, kEngine,
+                                   "BlueprintGeneratedClass"))) {
+            return ClassFrame::reflected_object;
         }
     }
     return ClassFrame::unknown;

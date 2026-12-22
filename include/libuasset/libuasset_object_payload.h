@@ -32,7 +32,9 @@ typedef enum lu_object_payload_family {
     /** CoreUObject.Function object. */
     LU_OBJECT_PAYLOAD_FUNCTION = 5,
     /** UEnum/UUserDefinedEnum family object (reflected tags only). */
-    LU_OBJECT_PAYLOAD_ENUM = 6
+    LU_OBJECT_PAYLOAD_ENUM = 6,
+    /** Exact CoreUObject.Field object. */
+    LU_OBJECT_PAYLOAD_FIELD = 7
 } lu_object_payload_family;
 
 /**

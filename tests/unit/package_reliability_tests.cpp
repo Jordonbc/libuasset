@@ -8,6 +8,7 @@
 #include <cstring>
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "binary_io.h"
@@ -191,6 +192,11 @@ void test_64_bit_export_ranges_and_field_round_trip() {
 
 void test_borrowed_views_and_mutation_isolation() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
+    std::vector<std::uint8_t> owned(bytes);
+    const std::uint8_t* allocation = owned.data();
+    const libuasset::ValueResult<libuasset::Package> retained =
+        libuasset::load_package_from_storage(libuasset::ByteStorage(std::move(owned)), {});
+    CHECK(retained && retained->original_bytes.data() == allocation);
     lu_error error{};
     lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
@@ -201,6 +207,7 @@ void test_borrowed_views_and_mutation_isolation() {
     std::size_t original_size = 0U;
     CHECK(lu_package_get_original_bytes(package, &original, &original_size, &error) == LU_OK);
     CHECK(original != nullptr && original_size == bytes.size());
+    CHECK(original != bytes.data());
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0U;
     CHECK(lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) == LU_OK);

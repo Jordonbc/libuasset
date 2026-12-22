@@ -19,4 +19,14 @@ namespace test_fixtures {
  */
 std::vector<std::uint8_t> build_metadata_rich_package();
 
+/**
+ * Builds the same metadata-rich fixture with byte-swapped numeric encoding.
+ *
+ * All section headers, summary fields and numeric section payloads use the
+ * package byte-swapped representation while raw byte payloads remain unchanged.
+ *
+ * @return Serialized byte-swapped package bytes.
+ */
+std::vector<std::uint8_t> build_metadata_rich_package_swapped();
+
 } // namespace test_fixtures

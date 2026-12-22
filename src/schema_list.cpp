@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -771,6 +772,13 @@ ValueResult<ParsedSchemaList> decode_schema_list(const Package& package,
         return std::unexpected(
             make_error(ErrorCategory::unsupported_operation,
                        "Filtered packages do not contain the schema metadata block", GSection));
+    }
+    const std::optional<std::int32_t> core_version =
+        package.summary.custom_versions.version(kCoreObjectVersionKey);
+    if (core_version.has_value() && *core_version < custom_version::kCoreFProperties) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
     }
     SchemaParser parser(package, data, registry);
     return parser.parse();

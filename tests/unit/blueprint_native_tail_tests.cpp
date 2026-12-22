@@ -261,6 +261,31 @@ void test_bgc_sparse_malformed(void) {
     blueprint_fixture_release_package(&pkg);
 }
 
+void test_blueprint_native_class_identity(void) {
+    blueprint_fixture_pkg pkg;
+    CHECK(blueprint_fixture_setup_package(&pkg) != 0);
+    set_swapped(pkg, false);
+    const size_t engine_index = (size_t)(-pkg.engine_top_ref - 1);
+    pkg.package->package.imports.entries()[engine_index].class_name.index =
+        (int32_t)pkg.n_class;
+    const std::vector<std::uint8_t> payload = [&]() {
+        std::vector<std::uint8_t> bytes = script_none_swapped(false);
+        put_word(bytes, 0U, false); /* lazy marker without GUID */
+        return bytes;
+    }();
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref,
+                                       blueprint_fixture_tag_name(&pkg, "WrongIdentity"),
+                                       payload.data(), payload.size(), 9, 0U) == 0);
+    lu_blueprint_format format = make_format(0U, 522, 40, 50);
+    lu_blueprint_object* sentinel = reinterpret_cast<lu_blueprint_object*>(0x1234U);
+    lu_blueprint_object* unchanged = sentinel;
+    lu_error error{};
+    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(unchanged == sentinel);
+    blueprint_fixture_release_package(&pkg);
+}
+
 } // namespace
 
 int main() {
@@ -271,6 +296,7 @@ int main() {
     test_bgc_sparse_gate(false);
     test_bgc_sparse_gate(true);
     test_bgc_sparse_malformed();
+    test_blueprint_native_class_identity();
     if (GFailures != 0) {
         std::fprintf(stderr, "%d failures\n", GFailures);
         return 1;

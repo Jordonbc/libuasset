@@ -23,6 +23,15 @@ constexpr std::int32_t kPinSourceIndexUe5MainVersion = 50;
 constexpr std::uint64_t kMaxPinEntries = 65536U;
 /** Minimum bytes per optimized pin array entry (the null marker). */
 constexpr std::uint64_t kMinPinEntryBytes = 4U;
+/** Persistent editor-only UEdGraphPin Flags bit masks. */
+constexpr std::uint32_t kPinFlagHidden = 1U << 0U;
+constexpr std::uint32_t kPinFlagNotConnectable = 1U << 1U;
+constexpr std::uint32_t kPinFlagDefaultValueIsReadOnly = 1U << 2U;
+constexpr std::uint32_t kPinFlagDefaultValueIgnored = 1U << 3U;
+constexpr std::uint32_t kPinFlagAdvancedView = 1U << 4U;
+constexpr std::uint32_t kPinFlagOrphanedPin = 1U << 5U;
+constexpr std::uint32_t kPinFlagHasSnappedChild = 1U << 6U;
+constexpr std::uint32_t kPinFlagHasSnappedParent = 1U << 7U;
 
 /** Converts a nested FText error into a Blueprint property error. */
 Error text_error(const Error& source, const char* field) {
@@ -273,6 +282,14 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
             return std::unexpected(flags_status.error());
         }
         pin.has_flags = true;
+        pin.is_hidden = (pin.flags & kPinFlagHidden) != 0U;
+        pin.is_not_connectable = (pin.flags & kPinFlagNotConnectable) != 0U;
+        pin.is_default_value_read_only = (pin.flags & kPinFlagDefaultValueIsReadOnly) != 0U;
+        pin.is_default_value_ignored = (pin.flags & kPinFlagDefaultValueIgnored) != 0U;
+        pin.is_advanced_view = (pin.flags & kPinFlagAdvancedView) != 0U;
+        pin.is_orphaned_pin = (pin.flags & kPinFlagOrphanedPin) != 0U;
+        pin.has_snapped_child = (pin.flags & kPinFlagHasSnappedChild) != 0U;
+        pin.has_snapped_parent = (pin.flags & kPinFlagHasSnappedParent) != 0U;
     }
 
     out_consumed = static_cast<std::size_t>(reader.position());

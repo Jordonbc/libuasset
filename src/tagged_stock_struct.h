@@ -32,6 +32,10 @@ inline bool stock_struct_named(const NameTable& names, const TaggedPropertyTag& 
         return stock_struct_identity(tag) == expected;
     if (tag.root_type_name != "StructProperty" || !tag.has_legacy_struct_name)
         return false;
+    if (tag.has_legacy_struct_guid &&
+        (tag.legacy_struct_guid.a != 0U || tag.legacy_struct_guid.b != 0U ||
+         tag.legacy_struct_guid.c != 0U || tag.legacy_struct_guid.d != 0U))
+        return false;
     const ValueResult<std::string> resolved = names.resolve_utf8(tag.legacy_struct_name);
     return resolved && *resolved == expected;
 }

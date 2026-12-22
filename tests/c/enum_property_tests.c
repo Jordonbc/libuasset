@@ -60,6 +60,14 @@ static size_t tag(uint8_t* b, uint8_t type, uint8_t children, uint8_t path, uint
     return n + width;
 }
 
+static lu_stored_enum_value enum_value(uint32_t kind, int32_t index, int32_t number) {
+    lu_stored_enum_value result = {0};
+    result.kind = kind;
+    result.entry.index = index;
+    result.entry.number = number;
+    return result;
+}
+
 static lu_package* fixture(const uint8_t* payload, size_t n, const lu_tagged_stream_range* range) {
     const char* names[] = {"None",
                            "/Script/CoreUObject",
@@ -151,16 +159,29 @@ static void roundtrip(void) {
           b == 0xff);
     CHECK(lu_package_set_byte_property(p, &range, 2, 0x38, NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(lu_package_get_enum_property(p, &range, 2, &out, NULL) == LU_OK &&
-          out.kind == LU_ENUM_BYTE_BACKED && out.entry.index == ENTRY && out.entry.number == 0);
+          out.kind == LU_ENUM_BYTE_BACKED && out.entry.index == ENTRY && out.entry.number == 0 &&
+          out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH && out.enum_path.number == 0 &&
+          out.has_underlying_type == 0);
     CHECK(lu_package_get_enum_property(p, &range, 3, &out, NULL) == LU_OK &&
-          out.kind == LU_ENUM_STRONG && out.entry.index == UNKNOWN_ENTRY && out.entry.number == 9);
-    const lu_stored_enum_value for_byte = {LU_ENUM_BYTE_BACKED, {UNKNOWN_ENTRY, 4}};
-    const lu_stored_enum_value for_strong = {LU_ENUM_STRONG, {0, 0}};
+          out.kind == LU_ENUM_STRONG && out.entry.index == UNKNOWN_ENTRY && out.entry.number == 9 &&
+          out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH && out.enum_path.number == 0 &&
+          out.has_underlying_type == 1 && out.underlying_type.index == INT_TYPE &&
+          out.underlying_type.number == 0);
+    lu_string enum_text = {0};
+    CHECK(lu_package_resolve_name(p, out.enum_path, &enum_text, NULL) == LU_OK &&
+          enum_text.data != NULL && strcmp(enum_text.data, "/Script/Test.EState") == 0);
+    lu_string_release(&enum_text);
+    lu_string underlying_text = {0};
+    CHECK(lu_package_resolve_name(p, out.underlying_type, &underlying_text, NULL) == LU_OK &&
+          underlying_text.data != NULL && strcmp(underlying_text.data, "IntProperty") == 0);
+    lu_string_release(&underlying_text);
+    const lu_stored_enum_value for_byte = enum_value(LU_ENUM_BYTE_BACKED, UNKNOWN_ENTRY, 4);
+    const lu_stored_enum_value for_strong = enum_value(LU_ENUM_STRONG, 0, 0);
     CHECK(lu_package_set_enum_property(p, &range, 3, for_byte, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_set_enum_property(p, &range, 0, for_strong, NULL) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(lu_package_set_enum_property(p, &range, 3,
-                                       (lu_stored_enum_value){LU_ENUM_STRONG, {999, 0}},
+                                       enum_value(LU_ENUM_STRONG, 999, 0),
                                        NULL) == LU_ERROR_INVALID_ARGUMENT);
     same(p, raw, n);
     CHECK(lu_package_set_byte_property(p, &range, 1, 0xbc, NULL) == LU_OK);
@@ -177,9 +198,12 @@ static void roundtrip(void) {
     CHECK(lu_package_name_count(p) == names);
     CHECK(lu_package_get_enum_property(p, &range, 2, &out, NULL) == LU_OK &&
           out.kind == LU_ENUM_BYTE_BACKED && out.entry.index == UNKNOWN_ENTRY &&
-          out.entry.number == 4);
+          out.entry.number == 4 && out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH &&
+          out.has_underlying_type == 0);
     CHECK(lu_package_get_enum_property(p, &range, 3, &out, NULL) == LU_OK &&
-          out.kind == LU_ENUM_STRONG && out.entry.index == 0 && out.entry.number == 0);
+          out.kind == LU_ENUM_STRONG && out.entry.index == 0 && out.entry.number == 0 &&
+          out.has_enum_path == 1 && out.enum_path.index == ENUM_PATH &&
+          out.has_underlying_type == 1 && out.underlying_type.index == INT_TYPE);
     CHECK(lu_package_get_byte_property(p, &range, 1, &b, NULL) == LU_OK && b == 0xbc);
     lu_export_info e = {0};
     CHECK(lu_package_get_export(p, 0, &e, NULL) == LU_OK &&
@@ -202,7 +226,7 @@ static void reject(uint8_t type, uint8_t children, uint8_t path, uint8_t underly
         CHECK(lu_package_get_enum_property(p, &range, 0, &out, NULL) == want && out.kind == 0 &&
               out.entry.index == 0);
         CHECK(lu_package_set_enum_property(
-                  p, &range, 0, (lu_stored_enum_value){LU_ENUM_STRONG, {0, 0}}, NULL) == want);
+                  p, &range, 0, enum_value(LU_ENUM_STRONG, 0, 0), NULL) == want);
     } else {
         uint8_t out = 99;
         CHECK(lu_package_get_byte_property(p, &range, 0, &out, NULL) == want && out == 99);

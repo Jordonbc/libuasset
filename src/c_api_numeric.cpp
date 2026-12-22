@@ -5,6 +5,7 @@
 #include <bit>
 #include <cstring>
 #include <limits>
+#include <vector>
 
 #include "c_api_tagged_internal.h"
 #include "numeric_types.h"
@@ -78,10 +79,10 @@ struct Field {
 
 ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& range,
                           uint32_t ordinal) {
-    const auto parsed = parse_tagged_export(package, range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
-    const auto& tags = parsed->stream.properties;
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Numeric property index is outside the stream"));

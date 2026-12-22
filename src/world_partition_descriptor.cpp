@@ -14,6 +14,12 @@ constexpr std::size_t GVersionEntryBytes = 20U;
 constexpr std::size_t GGuidBytes = 16U;
 constexpr std::uint32_t GMaxVersionEntries = 1024U;
 
+/** Highest documented gate ordinals for explicit World Partition streams. */
+constexpr std::int32_t GFortniteMainMaxGate = 273;
+constexpr std::int32_t GFortniteSeasonMaxGate = 11;
+constexpr std::int32_t GUe5ReleaseMaxGate = 55;
+constexpr std::int32_t GUe5MainMaxGate = 88;
+
 /** Known custom-version key and maximum numeric gate documented in spec 28. */
 struct KnownVersionGate {
     Guid key;
@@ -94,14 +100,31 @@ ValueResult<ActorMetaDataParsed> parse_actor_metadata_base64(std::string_view ba
     return parsed;
 }
 
-Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& versions,
-                                        std::string& out_opaque_reason) {
-    bool unknown_key = false;
-    for (const ActorMetaDataVersion& entry : versions) {
+Status inspect_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& versions,
+                                       ActorMetaDataVersionReport& out_report,
+                                       std::string& out_opaque_reason) {
+    out_report = {};
+    bool seen[GKnownGates.size()] = {};
+    for (std::size_t index = 0U; index < versions.size(); ++index) {
+        const ActorMetaDataVersion& entry = versions[index];
+        ++out_report.total_count;
+        for (std::size_t prior = 0U; prior < index; ++prior) {
+            if (versions[prior].key == entry.key) {
+                out_report.duplicate_key = true;
+                break;
+            }
+        }
         const KnownVersionGate* gate = find_known_gate(entry.key);
         if (gate == nullptr) {
-            unknown_key = true;
+            ++out_report.unknown_count;
             continue;
+        }
+        ++out_report.known_count;
+        for (std::size_t gate_index = 0U; gate_index < GKnownGates.size(); ++gate_index) {
+            if (GKnownGates[gate_index].key == entry.key) {
+                seen[gate_index] = true;
+                break;
+            }
         }
         if (entry.version < 0) {
             return std::unexpected(make_error(ErrorCategory::unsupported_version,
@@ -112,15 +135,106 @@ Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>&
                                               "ActorMetaData custom version is newer than supported",
                                               GSection));
         }
+        if (entry.version < gate->max_version) {
+            ++out_report.historical_count;
+        }
     }
-    if (unknown_key) {
+    for (const bool present : seen) {
+        if (!present) {
+            ++out_report.missing_count;
+        }
+    }
+    if (out_report.unknown_count != 0U) {
         out_opaque_reason =
             "Descriptor uses custom-version keys with no documented gate ordinal; payload "
             "preserved opaque";
+    } else if (out_report.missing_count != 0U) {
+        out_opaque_reason =
+            "Descriptor custom-version container omits documented gate entries; payload "
+            "preserved opaque";
+    } else if (out_report.historical_count != 0U) {
+        out_opaque_reason =
+            "Descriptor uses older historical gate versions; payload preserved opaque";
     } else {
         out_opaque_reason =
             "Historical gate layouts are not completely covered; descriptor payload preserved "
             "opaque";
+    }
+    return {};
+}
+
+Status validate_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& versions,
+                                        std::string& out_opaque_reason) {
+    ActorMetaDataVersionReport report;
+    const Status status = inspect_actor_metadata_versions(versions, report, out_opaque_reason);
+    if (!status) {
+        return status;
+    }
+    if (report.duplicate_key) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "ActorMetaData custom version key is duplicated",
+                                          GSection));
+    }
+    return {};
+}
+
+Status validate_world_partition_gate_versions(const lu_world_partition_versions& versions,
+                                              bool require_descriptor_streams) {
+    struct GateStream {
+        const char* name;
+        bool present;
+        const std::int32_t* value;
+        bool descriptor_stream;
+        std::int32_t maximum;
+    };
+    const GateStream streams[] = {
+        {"FFortniteMainBranchObjectVersion", versions.has_fortnite_main != 0U,
+         &versions.fortnite_main, true, GFortniteMainMaxGate},
+        {"FFortniteSeasonBranchObjectVersion", versions.has_fortnite_season != 0U,
+         &versions.fortnite_season, true, GFortniteSeasonMaxGate},
+        {"FUE5ReleaseStreamObjectVersion", versions.has_ue5_release != 0U,
+         &versions.ue5_release, true, GUe5ReleaseMaxGate},
+        {"FUE5MainStreamObjectVersion", versions.has_ue5_main != 0U, &versions.ue5_main,
+         true, GUe5MainMaxGate},
+        {"FUE5SpecialProjectStreamObjectVersion", versions.has_ue5_special != 0U,
+         &versions.ue5_special, false, 0},
+        {"FFortniteReleaseBranchCustomObjectVersion", versions.has_fortnite_release != 0U,
+         &versions.fortnite_release, false, 0},
+        {"FReleaseObjectVersion", versions.has_release != 0U, &versions.release, false, 0},
+        {"FEditorObjectVersion", versions.has_editor != 0U, &versions.editor, false, 0},
+        {"FBlueprintsObjectVersion", versions.has_blueprints != 0U, &versions.blueprints, false,
+         0},
+        {"FCoreObjectVersion", versions.has_core != 0U, &versions.core, false, 0},
+        {"WorldSettingVer", versions.has_world_setting != 0U, &versions.world_setting, false, 0},
+    };
+    for (const GateStream& stream : streams) {
+        if (!stream.present) {
+            if (require_descriptor_streams && stream.descriptor_stream) {
+                return std::unexpected(make_error(
+                    ErrorCategory::unsupported_version,
+                    std::string("World Partition descriptor gate stream ") + stream.name +
+                        " is missing; refusing to guess an older descriptor branch without a "
+                        "stored gate value",
+                    GSection));
+            }
+            continue;
+        }
+        const std::int32_t value = *stream.value;
+        if (value < 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_version,
+                std::string("World Partition gate stream ") + stream.name +
+                    " has a negative stored value " + std::to_string(value),
+                GSection));
+        }
+        if (stream.descriptor_stream && value > stream.maximum) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_version,
+                std::string("World Partition gate stream ") + stream.name + " value " +
+                    std::to_string(value) + " exceeds the highest documented gate " +
+                    std::to_string(stream.maximum),
+                GSection));
+        }
     }
     return {};
 }

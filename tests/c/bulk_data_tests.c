@@ -178,6 +178,12 @@ static void test_editor_bulk(void) {
     CHECK(info.payload_content_id[0] == 0U && info.payload_content_id[19] == 19U);
     CHECK(info.payload_size == 10 && info.has_offset_in_file == 1U && info.offset_in_file == 1234);
     CHECK(info.has_unknown_flags == 0U && info.is_transient_flags_present == 0U);
+    CHECK(info.is_virtualized == 0U && info.has_payload_sidecar_file == 0U &&
+          info.references_legacy_file == 0U && info.legacy_file_is_compressed == 0U &&
+          info.disable_payload_compression == 0U && info.legacy_key_was_guid_derived == 0U &&
+          info.has_registered == 0U && info.is_torn_off == 0U &&
+          info.references_workspace_domain == 0U && info.stored_in_package_trailer == 0U &&
+          info.is_cooked == 0U && info.was_detached == 0U);
 
     uint8_t virtualized[48] = {0};
     const uint32_t vflags = LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
@@ -192,9 +198,35 @@ static void test_editor_bulk(void) {
                                      NULL) == LU_OK);
     CHECK(consumed == 48U && info.has_offset_in_file == 0U &&
           info.is_transient_flags_present == 1U && info.bulk_data_id_words[0] == 0x11111111U);
+    CHECK(info.is_virtualized == 1U && info.stored_in_package_trailer == 1U &&
+          info.has_registered == 1U && info.is_cooked == 0U && info.was_detached == 0U);
+
+    uint8_t all_editor_flags[48] = {0};
+    const uint32_t all_flags = LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
+                               LU_EDITOR_BULK_FLAG_HAS_PAYLOAD_SIDECAR_FILE |
+                               LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
+                               LU_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED |
+                               LU_EDITOR_BULK_FLAG_DISABLE_PAYLOAD_COMPRESSION |
+                               LU_EDITOR_BULK_FLAG_LEGACY_KEY_WAS_GUID_DERIVED |
+                               LU_EDITOR_BULK_FLAG_HAS_REGISTERED |
+                               LU_EDITOR_BULK_FLAG_IS_TORN_OFF |
+                               LU_EDITOR_BULK_FLAG_REFERENCES_WORKSPACE_DOMAIN |
+                               LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER |
+                               LU_EDITOR_BULK_FLAG_IS_COOKED | LU_EDITOR_BULK_FLAG_WAS_DETACHED;
+    le32(all_editor_flags, all_flags);
+    le64(all_editor_flags + 40U, 5U);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_editor_bulk_data_decode(0U, all_editor_flags, sizeof(all_editor_flags), &info,
+                                     &consumed, NULL) == LU_OK);
+    CHECK(info.is_virtualized == 1U && info.has_payload_sidecar_file == 1U &&
+          info.references_legacy_file == 1U && info.legacy_file_is_compressed == 1U &&
+          info.disable_payload_compression == 1U && info.legacy_key_was_guid_derived == 1U &&
+          info.has_registered == 1U && info.is_torn_off == 1U &&
+          info.references_workspace_domain == 1U && info.stored_in_package_trailer == 1U &&
+          info.is_cooked == 1U && info.was_detached == 1U);
 
     uint8_t swapped[48] = {0};
-    be32(swapped, LU_EDITOR_BULK_FLAG_IS_COOKED);
+    be32(swapped, LU_EDITOR_BULK_FLAG_IS_COOKED | LU_EDITOR_BULK_FLAG_WAS_DETACHED);
     be32(swapped + 4, 7U);
     be64(swapped + 40, 3U);
     memset(&info, 0, sizeof(info));
@@ -203,6 +235,8 @@ static void test_editor_bulk(void) {
           LU_OK);
     CHECK(consumed == 48U && info.bulk_data_id_words[0] == 7U && info.payload_size == 3 &&
           info.has_offset_in_file == 0U);
+    CHECK(info.is_cooked == 1U && info.was_detached == 1U && info.is_virtualized == 0U &&
+          info.stored_in_package_trailer == 0U);
 
     uint8_t negative[48] = {0};
     le32(negative, 0U);
@@ -259,6 +293,121 @@ static void test_resolution_errors(void) {
     lu_package_release(package);
 }
 
+static void test_compressed_framing(void) {
+    const uint64_t package_tag = 0x9E2A83C1ULL;
+    const uint64_t package_tag_swapped = 0xC1832A9EULL;
+    const uint64_t archive_v2_tag = 0x222222229E2A83C1ULL;
+    const uint64_t default_legacy_chunk = 131072ULL;
+    const uint64_t v2_header_size = 40ULL;
+    const uint64_t v1_header_size = 16ULL;
+
+    /* Version 1 little-endian header plus opaque tail. */
+    uint8_t v1[20] = {0};
+    le64(v1, package_tag);
+    le64(v1 + 8, 65536ULL);
+    v1[16] = 0xAAU;
+    v1[17] = 0xBBU;
+    v1[18] = 0xCCU;
+    v1[19] = 0xDDU;
+    lu_bulk_compressed_framing_info info;
+    memset(&info, 0x5A, sizeof(info));
+    CHECK(lu_bulk_compressed_framing_decode(0U, v1, sizeof(v1), &info, NULL) == LU_OK);
+    CHECK(info.struct_size == sizeof(info) &&
+          info.format == LU_BULK_COMPRESSED_FORMAT_LEGACY_V1 &&
+          info.chunk_size == 65536 && info.has_compressor_name == 0U);
+    CHECK(info.summary_compressed_size == 0 && info.summary_uncompressed_size == 0);
+    CHECK(info.opaque_tail_offset == v1_header_size &&
+          info.opaque_tail_size == sizeof(v1) - v1_header_size);
+    CHECK(info.compressor_name.index == 0 && info.compressor_name.number == 0);
+
+    /* Version 1 swapped tag and chunk-size sentinel fallback. */
+    uint8_t v1_swapped[16] = {0};
+    be64(v1_swapped, package_tag_swapped);
+    be64(v1_swapped + 8, package_tag_swapped);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_bulk_compressed_framing_decode(1U, v1_swapped, sizeof(v1_swapped), &info, NULL) ==
+          LU_OK);
+    CHECK(info.format == LU_BULK_COMPRESSED_FORMAT_LEGACY_V1 &&
+          info.chunk_size == default_legacy_chunk && info.has_compressor_name == 0U &&
+          info.opaque_tail_offset == v1_header_size && info.opaque_tail_size == 0U);
+
+    /* Version 2 little-endian header, compressor FName and summary. */
+    uint8_t v2[43] = {0};
+    le64(v2, archive_v2_tag);
+    le64(v2 + 8, 65536ULL);
+    le32(v2 + 16, 5U);
+    le32(v2 + 20, 0U);
+    le64(v2 + 24, 100ULL);
+    le64(v2 + 32, 12345ULL);
+    v2[40] = 1U;
+    v2[41] = 2U;
+    v2[42] = 3U;
+    memset(&info, 0x5A, sizeof(info));
+    CHECK(lu_bulk_compressed_framing_decode(0U, v2, sizeof(v2), &info, NULL) == LU_OK);
+    CHECK(info.format == LU_BULK_COMPRESSED_FORMAT_V2 && info.chunk_size == 65536);
+    CHECK(info.has_compressor_name == 1U && info.compressor_name.index == 5 &&
+          info.compressor_name.number == 0);
+    CHECK(info.summary_compressed_size == 100 && info.summary_uncompressed_size == 12345);
+    CHECK(info.opaque_tail_offset == v2_header_size &&
+          info.opaque_tail_size == sizeof(v2) - v2_header_size);
+
+    /* Version 2 swapped encoding with no trailing data. */
+    uint8_t v2_swapped[40] = {0};
+    be64(v2_swapped, archive_v2_tag);
+    be64(v2_swapped + 8, 32768ULL);
+    be32(v2_swapped + 16, 7U);
+    be32(v2_swapped + 20, 1U);
+    be64(v2_swapped + 24, 50ULL);
+    be64(v2_swapped + 32, 999ULL);
+    memset(&info, 0, sizeof(info));
+    CHECK(lu_bulk_compressed_framing_decode(1U, v2_swapped, sizeof(v2_swapped), &info, NULL) ==
+          LU_OK);
+    CHECK(info.format == LU_BULK_COMPRESSED_FORMAT_V2 && info.chunk_size == 32768 &&
+          info.has_compressor_name == 1U && info.compressor_name.index == 7 &&
+          info.compressor_name.number == 1);
+    CHECK(info.summary_compressed_size == 50 && info.summary_uncompressed_size == 999);
+    CHECK(info.opaque_tail_offset == v2_header_size && info.opaque_tail_size == 0U);
+
+    /* Failures leave the output untouched. */
+    lu_bulk_compressed_framing_info sentinel;
+    memset(&sentinel, 0x6B, sizeof(sentinel));
+    lu_bulk_compressed_framing_info unchanged = sentinel;
+    uint8_t short_header[15] = {0};
+    CHECK(lu_bulk_compressed_framing_decode(0U, short_header, sizeof(short_header), &sentinel,
+                                            NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
+          memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
+    uint8_t bad_tag[16] = {0};
+    le64(bad_tag, 0x12345678ULL);
+    le64(bad_tag + 8, 65536ULL);
+    CHECK(lu_bulk_compressed_framing_decode(0U, bad_tag, sizeof(bad_tag), &sentinel, NULL) ==
+              LU_ERROR_MALFORMED_STRUCTURE &&
+          memcmp(&sentinel, &unchanged, sizeof(sentinel)) == 0);
+    uint8_t zero_chunk[16] = {0};
+    le64(zero_chunk, package_tag);
+    CHECK(lu_bulk_compressed_framing_decode(0U, zero_chunk, sizeof(zero_chunk), &sentinel,
+                                            NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    uint8_t v2_short_name[20] = {0};
+    le64(v2_short_name, archive_v2_tag);
+    le64(v2_short_name + 8, 65536ULL);
+    CHECK(lu_bulk_compressed_framing_decode(0U, v2_short_name, sizeof(v2_short_name), &sentinel,
+                                            NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    uint8_t v2_short_summary[32] = {0};
+    le64(v2_short_summary, archive_v2_tag);
+    le64(v2_short_summary + 8, 65536ULL);
+    CHECK(lu_bulk_compressed_framing_decode(0U, v2_short_summary, sizeof(v2_short_summary),
+                                            &sentinel, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    uint8_t v2_negative_summary[40] = {0};
+    le64(v2_negative_summary, archive_v2_tag);
+    le64(v2_negative_summary + 8, 65536ULL);
+    le64(v2_negative_summary + 24, (uint64_t)-1);
+    CHECK(lu_bulk_compressed_framing_decode(0U, v2_negative_summary, sizeof(v2_negative_summary),
+                                            &sentinel, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_bulk_compressed_framing_decode(0U, v1, sizeof(v1), NULL, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_bulk_compressed_framing_decode(0U, NULL, sizeof(v1), &info, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -266,5 +415,6 @@ int main(int argc, char** argv) {
     test_bulk_record_rejections();
     test_editor_bulk();
     test_resolution_errors();
+    test_compressed_framing();
     return GFailures == 0 ? 0 : 1;
 }

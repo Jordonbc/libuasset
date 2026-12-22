@@ -2,6 +2,7 @@
 #define LIBUASSET_BOOL_PROPERTIES_H
 
 #include "libuasset_tagged.h"
+#include "libuasset_values.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -12,6 +13,13 @@ extern "C" {
  * argument. Out remains unchanged on failure; error may be NULL. */
 LU_API lu_status lu_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out,
                                       lu_error* error);
+
+/** Decode one strict four-byte generic archive bool (exactly 0 or 1).
+ * This metadata/framing representation is not a BoolProperty value and does
+ * not use the direct one-byte Bool encoding. swapped selects package byte order.
+ * Out remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                        uint8_t* out, lu_error* error);
 
 /** Encode one direct BoolProperty byte. Value must be 0 or 1 and the
  * destination size exactly one. No bytes change on error; error may be NULL. */
@@ -24,6 +32,14 @@ LU_API lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, 
 LU_API lu_status lu_package_get_bool_property(lu_package* package,
                                               const lu_tagged_stream_range* range, uint32_t ordinal,
                                               uint8_t* out, lu_error* error);
+
+/** Read the semantic boolean of one decoded BOOL node in a property-value
+ * snapshot. Works for tagged BoolProperty roots and direct/nested one-byte
+ * Bool members in containers, optionals or structs. A non-BOOL node (including
+ * a non-Bool tag carrying the raw BoolTrue flag bit) returns INVALID_ARGUMENT.
+ * Out remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_bool_property_value_get(const lu_property_value* value, uint32_t node_index,
+                                            uint8_t* out, lu_error* error);
 
 /** Edit a tagged BoolProperty in place. Value must be 0 or 1. Changes only
  * the modern BoolTrue bit or legacy BoolVal byte, with no change to the tag

@@ -8,7 +8,8 @@
 #include <string>
 #include <vector>
 
-#include "libuasset/libuasset_values.h"
+#include <libuasset/libuasset_values.h>
+#include "c_api_internal.h"
 #include "unit/world_asset_fixture.h"
 
 namespace {
@@ -24,6 +25,136 @@ int GFailures = 0;
 
 std::string text_of(const lu_string& value) {
     return value.data == nullptr ? std::string() : std::string(value.data, value.length);
+}
+
+void put32_order(std::vector<uint8_t>& out, uint32_t value, bool swapped) {
+    if (!swapped) {
+        put32(out, value);
+        return;
+    }
+    for (unsigned shift = 32U; shift > 0U; shift -= 8U) {
+        out.push_back(static_cast<uint8_t>((value >> (shift - 8U)) & 0xFFU));
+    }
+}
+
+void put_bool32_order(std::vector<uint8_t>& out, bool value, bool swapped) {
+    put32_order(out, value ? 1U : 0U, swapped);
+}
+
+bool set_fstring(libuasset::FString& out, const char* text) {
+    libuasset::ValueResult<libuasset::FString> parsed = libuasset::FString::from_ascii(text);
+    if (!parsed) {
+        return false;
+    }
+    out = *parsed;
+    return true;
+}
+
+void test_actor_registry_selection() {
+    {
+        lu_package package{};
+        package.package.asset_registry.objects.resize(2U);
+        libuasset::RegistryObjectEntry& first = package.package.asset_registry.objects[0];
+        first.tags.resize(1U);
+        CHECK(set_fstring(first.tags[0].key, "OtherTag"));
+        CHECK(set_fstring(first.tags[0].value, "Value"));
+        libuasset::RegistryObjectEntry& second = package.package.asset_registry.objects[1];
+        second.tags.resize(2U);
+        CHECK(set_fstring(second.tags[0].key, "ActorMetaDataClass"));
+        CHECK(set_fstring(second.tags[0].value, "/Script/Engine.Actor"));
+        CHECK(set_fstring(second.tags[1].key, "ActorMetaData"));
+        CHECK(set_fstring(second.tags[1].value,
+                          "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw=="));
+        uint8_t found = 0U;
+        uint32_t object_index = 77U;
+        lu_string class_path = {nullptr, 0U};
+        lu_actor_metadata* metadata = nullptr;
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
+                                                      &class_path, &metadata, nullptr) == LU_OK);
+        CHECK(found == 1U && object_index == 1U && metadata != nullptr &&
+              text_of(class_path) == "/Script/Engine.Actor");
+        if (metadata != nullptr) {
+            CHECK(lu_actor_metadata_version_count(metadata) == 1U);
+            lu_actor_metadata_release(metadata);
+        }
+        lu_string_release(&class_path);
+    }
+    {
+        lu_package package{};
+        uint8_t found = 9U;
+        uint32_t object_index = 77U;
+        lu_string class_path = {nullptr, 0U};
+        lu_actor_metadata* metadata = nullptr;
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
+                                                      &class_path, &metadata, nullptr) == LU_OK);
+        CHECK(found == 0U && object_index == 77U && class_path.data == nullptr &&
+              metadata == nullptr);
+    }
+    {
+        lu_package package{};
+        package.package.asset_registry.objects.resize(1U);
+        libuasset::RegistryObjectEntry& entry = package.package.asset_registry.objects[0];
+        entry.tags.resize(2U);
+        CHECK(set_fstring(entry.tags[0].key, "ActorMetaDataClass"));
+        CHECK(set_fstring(entry.tags[0].value, "/Script/Engine.Actor"));
+        CHECK(set_fstring(entry.tags[1].key, "ActorMetaData"));
+        CHECK(set_fstring(entry.tags[1].value, "not-base64!"));
+        uint8_t found = 9U;
+        uint32_t object_index = 77U;
+        lu_string class_path = {nullptr, 0U};
+        lu_actor_metadata* metadata = nullptr;
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
+                                                      &class_path, &metadata, nullptr) ==
+              LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(found == 9U && object_index == 77U && class_path.data == nullptr &&
+              metadata == nullptr);
+    }
+}
+
+void test_wp_native_export_both_endian() {
+    for (int endian = 0; endian < 2; ++endian) {
+        const bool swapped = endian != 0;
+        std::vector<uint8_t> payload;
+        payload.push_back(0U); /* root class control */
+        put32_order(payload, 0U, swapped); /* None name index */
+        put32_order(payload, 0U, swapped); /* None name number */
+        const std::size_t script_end = payload.size();
+        put_bool32_order(payload, false, swapped); /* lazy marker without GUID */
+        const std::size_t native_offset = payload.size();
+        put_bool32_order(payload, true, swapped); /* bCooked */
+        put32_order(payload, static_cast<uint32_t>(-1), swapped); /* StreamingPolicy ref */
+        payload.push_back(0xA5U); /* opaque trailing byte */
+        PackageOwner package = make_class_package("/Script/Engine", "WorldPartition", payload,
+                                                  static_cast<int64_t>(script_end));
+        CHECK(package != nullptr);
+        if (!package) return;
+        package->package.byte_swapped = swapped;
+        package->package.summary.byte_swapped = swapped;
+        lu_wp_native_state* state = nullptr;
+        lu_wp_native_export_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_package_decode_world_partition_native_export(
+                  package.get(), 0U, LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state, &info,
+                  nullptr) == LU_OK);
+        CHECK(state != nullptr && info.struct_size == sizeof(info) &&
+              info.export_index == 0U && info.native_tail_offset == native_offset &&
+              info.native_tail_size == payload.size() - native_offset &&
+              info.consumed_size == 8U &&
+              info.opaque_tail_offset == native_offset + 8U &&
+              info.opaque_tail_size == 1U);
+        if (state != nullptr) {
+            lu_wp_native_info native_info;
+            std::memset(&native_info, 0, sizeof(native_info));
+            CHECK(lu_wp_native_state_get_info(state, &native_info, nullptr) == LU_OK);
+            CHECK(native_info.archive_mode == LU_WP_NATIVE_ARCHIVE_NORMAL &&
+                  native_info.is_cooked == 1U && native_info.has_cooked_streaming_policy == 1U &&
+                  native_info.streaming_policy_ref == -1);
+            lu_wp_native_state_release(state);
+        }
+        CHECK(lu_package_decode_world_partition_native_export(
+                  package.get(), 9U, LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state, &info,
+                  nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    }
 }
 
 void test_wp_native() {
@@ -373,8 +504,10 @@ void test_bulk_placement_validation() {
 
 int main() {
     test_wp_native();
+    test_wp_native_export_both_endian();
     test_ofpa_helpers();
     test_asset_fields_and_prefixes();
     test_bulk_placement_validation();
+    test_actor_registry_selection();
     return GFailures == 0 ? 0 : 1;
 }

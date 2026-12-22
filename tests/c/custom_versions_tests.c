@@ -1,13 +1,32 @@
 #include <libuasset/libuasset_custom_versions.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
 
+enum {
+    kCustomVersionContainerOffset = 48,
+    kCustomVersionCountSize = 4,
+    kCustomVersionGuidSize = 16,
+    kUnresolvedUpperRevision = 1000000,
+    kNegativeRevision = -1,
+    kBitsPerByte = 8,
+    kByteMask = 0xFF
+};
+
+static void store_i32_le(uint8_t* out, int32_t value) {
+    const uint32_t raw = (uint32_t)value;
+    for (unsigned int index = 0; index < kCustomVersionCountSize; ++index) {
+        out[index] = (uint8_t)((raw >> (kBitsPerByte * index)) & kByteMask);
+    }
+}
+
 int main(void) {
     /* Independent GUID words from the compatibility matrix. Plugin key is synthetic. */
     const lu_custom_version_key world = {0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+    const lu_custom_version_key editor = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
     const lu_custom_version_key plugin = {0xDECAFBADU, 0x12131415U, 0xABADBABEU, 0x87654321U};
     /* Optimized count + sorted GUID/int32 records, starting at byte 48 on the new target. */
     const uint8_t expected[] = {
@@ -21,6 +40,26 @@ int main(void) {
     uint8_t found = 99;
     int32_t value = 99;
     REQUIRE(p != NULL);
+    {
+        lu_package* unbounded = lu_package_create(&error);
+        REQUIRE(unbounded != NULL);
+        REQUIRE(lu_package_declare_custom_version(unbounded, editor, kNegativeRevision, &error) ==
+                LU_OK);
+        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
+                LU_OK);
+        REQUIRE(found == 1 && value == kNegativeRevision);
+        lu_package_release(unbounded);
+    }
+    {
+        lu_package* unbounded = lu_package_create(&error);
+        REQUIRE(unbounded != NULL);
+        REQUIRE(lu_package_declare_custom_version(unbounded, editor, kUnresolvedUpperRevision,
+                                                  &error) == LU_OK);
+        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
+                LU_OK);
+        REQUIRE(found == 1 && value == kUnresolvedUpperRevision);
+        lu_package_release(unbounded);
+    }
     REQUIRE(lu_package_find_custom_version(p, world, &found, &value, &error) == LU_OK);
     REQUIRE(found == 0 && value == 0);
     REQUIRE(lu_package_find_custom_version(NULL, world, &found, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
@@ -40,8 +79,27 @@ int main(void) {
     uint8_t *bytes = NULL, *rewritten = NULL;
     size_t length = 0, rewritten_length = 0;
     REQUIRE(lu_package_write_memory(p, NULL, &bytes, &length, &error) == LU_OK);
-    REQUIRE(length >= 48U + sizeof(expected));
-    REQUIRE(memcmp(bytes + 48, expected, sizeof(expected)) == 0);
+    REQUIRE(length >= kCustomVersionContainerOffset + sizeof(expected));
+    REQUIRE(memcmp(bytes + kCustomVersionContainerOffset, expected, sizeof(expected)) == 0);
+    {
+        uint8_t* malformed = (uint8_t*)malloc(length);
+        REQUIRE(malformed != NULL);
+        if (malformed != NULL) {
+            memcpy(malformed, bytes, length);
+            const size_t world_version_offset = kCustomVersionContainerOffset +
+                                                kCustomVersionCountSize +
+                                                kCustomVersionGuidSize;
+            store_i32_le(malformed + world_version_offset, kNegativeRevision);
+            lu_error malformed_error;
+            lu_package* rejected = lu_package_open_memory(malformed, length, NULL, &malformed_error);
+            REQUIRE(rejected == NULL);
+            REQUIRE(malformed_error.code == LU_ERROR_MALFORMED_STRUCTURE);
+            REQUIRE(malformed_error.no_output == 1U);
+            REQUIRE(strstr(malformed_error.path, "WorldSettingVer") != NULL);
+            REQUIRE(strstr(malformed_error.limit, "minimum=0") != NULL);
+            free(malformed);
+        }
+    }
     lu_export_info ex = {0};
     uint32_t index = 0;
     ex.first_export_dependency = -1;

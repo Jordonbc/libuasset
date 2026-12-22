@@ -41,6 +41,21 @@ lu_status require_text(const char* text, const char* name, lu_error* error) {
     return LU_OK;
 }
 
+/** True when an asset-registry object contains both actor metadata tags. */
+bool has_actor_registry_tags(const libuasset::RegistryObjectEntry& object) {
+    bool has_class = false;
+    bool has_metadata = false;
+    for (const libuasset::RegistryTag& tag : object.tags) {
+        const std::string key = tag.key.to_utf8();
+        if (key == GActorMetaDataClassKey) {
+            has_class = true;
+        } else if (key == GActorMetaDataKey) {
+            has_metadata = true;
+        }
+    }
+    return has_class && has_metadata;
+}
+
 } // namespace
 
 lu_status lu_ofpa_actor_key_base36(const char* actor_path, char* out_base36, lu_error* error) {
@@ -65,6 +80,50 @@ lu_status lu_ofpa_actor_key_base36(const char* actor_path, char* out_base36, lu_
             return LU_OK;
         },
         GSection, "Unexpected OFPA key derivation failure");
+}
+
+lu_status lu_ofpa_actor_path_guid(const char* actor_path, uint32_t out_guid_words[4],
+                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out_guid_words == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output GUID words are required", GSection);
+            }
+            const lu_status checked = require_text(actor_path, "Actor path", error);
+            if (checked != LU_OK) {
+                return checked;
+            }
+            ValueResult<std::array<std::uint32_t, 4>> words =
+                libuasset::ofpa_actor_path_guid(actor_path);
+            if (!words) {
+                return set_error(error, words.error());
+            }
+            for (std::size_t index = 0U; index < words->size(); ++index) {
+                out_guid_words[index] = (*words)[index];
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected OFPA actor GUID derivation failure");
+}
+
+lu_status lu_world_partition_guid_base36(const uint32_t guid_words[4], char* out_base36,
+                                         lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (guid_words == nullptr || out_base36 == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "GUID words and output buffer are required", GSection);
+            }
+            const std::string key = libuasset::world_partition_guid_base36(guid_words);
+            std::memset(out_base36, 0, GBase36BufferBytes);
+            std::memcpy(out_base36, key.data(), key.size());
+            out_base36[key.size()] = '\0';
+            return LU_OK;
+        },
+        GSection, "Unexpected GUID Base36 formatting failure");
 }
 
 lu_status lu_ofpa_actor_package_path(const char* actor_path, const char* mount_point,
@@ -398,6 +457,34 @@ lu_status lu_world_partition_descriptor_classify(
         GSection, "Unexpected descriptor classification failure");
 }
 
+lu_status lu_actor_metadata_classify_descriptor(const lu_actor_metadata* metadata,
+                                                uint8_t* out_opaque_required,
+                                                lu_string* out_reason, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (metadata == nullptr || out_opaque_required == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Metadata handle and output are required", GSection);
+            }
+            std::string reason;
+            const libuasset::Status status =
+                libuasset::validate_actor_metadata_versions(metadata->versions, reason);
+            if (!status) {
+                return set_error(error, status.error());
+            }
+            if (out_reason != nullptr) {
+                const lu_status string_status = make_lu_string(reason, out_reason, error);
+                if (string_status != LU_OK) {
+                    return string_status;
+                }
+            }
+            *out_opaque_required = 1U;
+            return LU_OK;
+        },
+        GSection, "Unexpected ActorMetaData descriptor classification failure");
+}
+
 lu_status lu_package_decode_world_partition_cell_streaming_data(
     const lu_package* package, const uint8_t* data, size_t size, lu_string* out_package_name,
     lu_string* out_world_asset, size_t* out_consumed, lu_error* error) {
@@ -496,4 +583,40 @@ lu_status lu_package_get_actor_registry_metadata(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected actor registry metadata failure");
+}
+
+lu_status lu_package_find_actor_registry_metadata(
+    const lu_package* package, uint8_t* out_found, uint32_t* out_object_index,
+    lu_string* out_class_path, lu_actor_metadata** out_metadata, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_found == nullptr || out_object_index == nullptr ||
+                out_class_path == nullptr || out_metadata == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and outputs are required", GSection);
+            }
+            const libuasset::AssetRegistrySection& registry =
+                package->package.asset_registry;
+            for (std::uint32_t index = 0U; index < registry.objects.size(); ++index) {
+                if (!has_actor_registry_tags(registry.objects[index])) {
+                    continue;
+                }
+                lu_string class_path = {nullptr, 0U};
+                lu_actor_metadata* metadata = nullptr;
+                const lu_status status = lu_package_get_actor_registry_metadata(
+                    package, index, &class_path, &metadata, error);
+                if (status != LU_OK) {
+                    return status;
+                }
+                *out_object_index = index;
+                *out_class_path = class_path;
+                *out_metadata = metadata;
+                *out_found = 1U;
+                return LU_OK;
+            }
+            *out_found = 0U;
+            return LU_OK;
+        },
+        GSection, "Unexpected actor registry metadata search failure");
 }

@@ -57,6 +57,13 @@ NameRef from_public(lu_name_ref reference) noexcept {
     return result;
 }
 
+lu_name_ref public_name(const NameRef& reference) noexcept {
+    lu_name_ref result{};
+    result.index = reference.index;
+    result.number = reference.number;
+    return result;
+}
+
 void copy_guid(const libuasset::Guid& guid, std::uint8_t (&out)[16]) noexcept {
     const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
     for (std::size_t word = 0U; word < 4U; ++word) {
@@ -384,7 +391,6 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
             auto field_matches_tag = [&](std::uint32_t field_index,
                                          const TaggedPropertyTag& tag) -> bool {
                 const lu_property_delta_field& field = context->fields[field_index];
-                const lu_property_delta_field_result& identity = result->fields[field_index];
                 bool matched = false;
                 bool guid_match = false;
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_PROPERTY_GUID) != 0U &&
@@ -431,24 +437,12 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                         return false;
                     }
                 }
-                if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) == 0U &&
-                    (field.flags & LU_PROPERTY_DELTA_HAS_ROOT_TYPE) != 0U) {
-                    const NameRef root = tag_root_type(tag);
-                    if (root.index != field.root_type.index ||
-                        root.number != field.root_type.number) {
-                        return false;
-                    }
-                }
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_ARRAY_INDEX) != 0U) {
                     const std::int32_t effective =
                         tag.has_array_index ? tag.array_index : 0;
                     if (effective != field.array_index) {
                         return false;
                     }
-                }
-                if (guid_match && (field.flags & LU_PROPERTY_DELTA_HAS_NAME) != 0U &&
-                    (field.flags & LU_PROPERTY_DELTA_HAS_PROPERTY_GUID) != 0U) {
-                    (void)identity;
                 }
                 return true;
             };
@@ -513,6 +507,15 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 field_result.matched_tag_count = 1U;
                 const TaggedPropertyTag& tag = tags[tag_index];
                 const lu_property_delta_field& field = context->fields[field_index];
+                field_result.has_tag_identity = 1U;
+                field_result.tag_name = public_name(tag.name);
+                field_result.tag_root_type = public_name(tag_root_type(tag));
+                field_result.tag_array_index = tag.has_array_index ? tag.array_index : 0;
+                field_result.tag_has_array_index = tag.has_array_index ? 1U : 0U;
+                field_result.tag_has_property_guid = tag.has_property_guid ? 1U : 0U;
+                if (tag.has_property_guid) {
+                    copy_guid(tag.property_guid, field_result.tag_property_guid);
+                }
                 if (tag.has_property_guid &&
                     (field.flags & LU_PROPERTY_DELTA_HAS_PROPERTY_GUID) != 0U) {
                     std::uint8_t bytes[16] = {};

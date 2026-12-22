@@ -29,6 +29,15 @@ _sanitize kind compiler:
     cmake --build "build-sanitize-{{kind}}-{{compiler}}"
     cmake -E env RC_PARAMS="seed=123456789 max_success=100" ASAN_OPTIONS="detect_leaks=1" UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" ctest --test-dir "build-sanitize-{{kind}}-{{compiler}}" --output-on-failure
 
+# Build and test an isolated Debug configuration under the normal build lock.
+verify configuration:
+    flock -x "{{_lock}}" "{{just_executable()}}" _verify "{{configuration}}"
+
+_verify configuration:
+    cmake -S . -B "build-{{configuration}}" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON {{ if configuration == 'shared' { '-DBUILD_SHARED_LIBS=ON' } else if configuration == 'clang' { '-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_SHARED_LIBS=OFF' } else if configuration == 'extended' { '-DLIBUASSET_ENABLE_EXTENDED_TESTS=ON' } else { error('expected shared, clang or extended') } }}
+    cmake --build "build-{{configuration}}"
+    {{ if configuration == 'extended' { 'ctest --preset extended' } else { 'cmake -E env RC_PARAMS="seed=123456789 max_success=100" ctest --test-dir build-' + configuration + ' --output-on-failure -LE extended' } }}
+
 # Format all C++ sources and headers with clang-format.
 format:
     flock -x "{{_lock}}" "{{just_executable()}}" _format

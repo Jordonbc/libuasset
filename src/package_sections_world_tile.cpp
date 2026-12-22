@@ -4,6 +4,7 @@
 #include <string>
 #include <utility>
 
+#include "package_section_validation.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -27,6 +28,11 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     (void)diagnostics;
     if (!present) {
         return {};
+    }
+    const Status offset_status = validate_section_field_offset(
+        section_offset, header_limit, "world-tile-info", "WorldTileInfoDataOffset");
+    if (!offset_status) {
+        return offset_status;
     }
     if (versions.ue4 < kCurrentUE4Version) {
         return std::unexpected(make_error(

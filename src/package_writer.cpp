@@ -419,7 +419,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             static_cast<std::int32_t>(offsets.world_tile_offset);
     }
     if (summary.versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        summary.preload_dependency_offset = static_cast<std::int32_t>(offsets.preload_offset);
+        if (!using_original_layout || summary.preload_dependency_count > 0) {
+            summary.preload_dependency_offset = static_cast<std::int32_t>(offsets.preload_offset);
+        } else {
+            summary.preload_dependency_offset = package.summary.preload_dependency_offset;
+        }
     }
     summary.total_header_size = static_cast<std::int32_t>(offsets.total_header_size);
     if (summary.versions.ue5_at_least(ue5_version::kPayloadToc)) {

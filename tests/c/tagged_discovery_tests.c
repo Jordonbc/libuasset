@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_numeric.h>
 #include <libuasset/libuasset_tagged.h>
+#include <libuasset/libuasset_values.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -19,11 +20,21 @@ enum {
     NONE_SIZE = 8,
     PREFIX_SIZE = 2,
     ARRAY_FLAG = 1,
+    GUID_FLAG = 2,
     NATIVE_FLAG = 8,
     INLINE_TRUE_FLAG = 16,
     SKIP_FLAG = 32,
     FUTURE_FLAG = 64,
     EXTENSIONS_FLAG = 4,
+    OVERRIDE_EXTENSION_BIT = 2,
+    EXTERNAL_EXTENSION_BIT = 4,
+    ALL_EXTENSION_BITS = 6,
+    RICH_TAG_SIZE = 55,
+    RICH_EXTENSION_OFFSET = 45,
+    RICH_EXTENSION_SIZE = 10,
+    RICH_EXTENSION_PAYLOAD_SIZE = 9,
+    GUID_BYTE_COUNT = 16,
+    EXTENSION_OP = 3,
     HEALTH_NAME = 6,
     NUMERIC_TYPE = 7,
     UNKNOWN_TYPE = 8,
@@ -31,7 +42,7 @@ enum {
 };
 
 static size_t append_tag(uint8_t* bytes, uint8_t number, uint8_t type, uint8_t size, uint8_t flags,
-                         uint8_t array, uint8_t value) {
+                         int32_t array, uint8_t value) {
     size_t len = TAG_HEADER_SIZE;
     memset(bytes, 0, TAG_HEADER_SIZE);
     bytes[0] = HEALTH_NAME;
@@ -41,7 +52,11 @@ static size_t append_tag(uint8_t* bytes, uint8_t number, uint8_t type, uint8_t s
     bytes[24] = flags;
     if ((flags & ARRAY_FLAG) != 0) {
         memset(bytes + len, 0, 4);
-        bytes[len] = array;
+        const uint32_t raw_array = (uint32_t)array;
+        bytes[len] = (uint8_t)(raw_array & 0xFFU);
+        bytes[len + 1U] = (uint8_t)((raw_array >> 8U) & 0xFFU);
+        bytes[len + 2U] = (uint8_t)((raw_array >> 16U) & 0xFFU);
+        bytes[len + 3U] = (uint8_t)((raw_array >> 24U) & 0xFFU);
         len += 4;
     }
     if ((flags & EXTENSIONS_FLAG) != 0)
@@ -52,6 +67,86 @@ static size_t append_tag(uint8_t* bytes, uint8_t number, uint8_t type, uint8_t s
         len += size;
     }
     return len;
+}
+
+static void put_tag_u32(uint8_t* bytes, size_t offset, uint32_t value) {
+    bytes[offset] = (uint8_t)(value & 0xFFU);
+    bytes[offset + 1U] = (uint8_t)((value >> 8U) & 0xFFU);
+    bytes[offset + 2U] = (uint8_t)((value >> 16U) & 0xFFU);
+    bytes[offset + 3U] = (uint8_t)((value >> 24U) & 0xFFU);
+}
+
+/** Builds a modern tag with optional array, GUID, extensions and value bytes. */
+static size_t append_rich_tag(uint8_t* bytes, uint8_t number, uint8_t type, int32_t size,
+                              uint8_t flags, int32_t array, const uint8_t* guid,
+                              uint8_t extension_mask, uint8_t operation, uint32_t override_bool,
+                              uint32_t external_bool, const uint8_t* value) {
+    memset(bytes, 0, TAG_HEADER_SIZE);
+    bytes[0] = HEALTH_NAME;
+    bytes[4] = number;
+    bytes[8] = type;
+    bytes[20] = (uint8_t)size;
+    bytes[24] = flags;
+    size_t len = TAG_HEADER_SIZE;
+    if ((flags & ARRAY_FLAG) != 0) {
+        put_tag_u32(bytes, len, (uint32_t)array);
+        len += 4U;
+    }
+    if ((flags & GUID_FLAG) != 0) {
+        memcpy(bytes + len, guid, GUID_BYTE_COUNT);
+        len += GUID_BYTE_COUNT;
+    }
+    if ((flags & EXTENSIONS_FLAG) != 0) {
+        bytes[len++] = extension_mask;
+        if ((extension_mask & OVERRIDE_EXTENSION_BIT) != 0) {
+            bytes[len++] = operation;
+            put_tag_u32(bytes, len, override_bool);
+            len += 4U;
+        }
+        if ((extension_mask & EXTERNAL_EXTENSION_BIT) != 0) {
+            put_tag_u32(bytes, len, external_bool);
+            len += 4U;
+        }
+    }
+    if ((flags & SKIP_FLAG) == 0 && size > 0) {
+        memcpy(bytes + len, value, (size_t)size);
+        len += (size_t)size;
+    }
+    return len;
+}
+
+static int list_has_diagnostic_containing(const lu_tagged_property_list* list,
+                                          lu_severity wanted, const char* needle) {
+    const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+    for (uint32_t index = 0U; index < count; ++index) {
+        lu_severity severity = LU_SEVERITY_INFO;
+        lu_string message = {0};
+        if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
+            LU_OK) {
+            const int match = severity == wanted && message.data != NULL &&
+                              strstr(message.data, needle) != NULL;
+            lu_string_release(&message);
+            if (match)
+                return 1;
+        }
+    }
+    return 0;
+}
+
+static int value_has_warning_containing(const lu_property_value* value, const char* needle) {
+    const uint32_t count = lu_property_value_diagnostic_count(value);
+    for (uint32_t index = 0U; index < count; ++index) {
+        lu_severity severity = LU_SEVERITY_INFO;
+        lu_string message = {0};
+        if (lu_property_value_get_diagnostic(value, index, &severity, &message, NULL) == LU_OK) {
+            const int match = severity == LU_SEVERITY_WARNING && message.data != NULL &&
+                              strstr(message.data, needle) != NULL;
+            lu_string_release(&message);
+            if (match)
+                return 1;
+        }
+    }
+    return 0;
 }
 
 static lu_package* make_package(const uint8_t* bytes, size_t size) {
@@ -284,8 +379,359 @@ static void limits(void) {
     }
 }
 
+static int list_has_diagnostic(const lu_tagged_property_list* list, lu_severity wanted,
+                               const char* needle) {
+    const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
+    for (uint32_t i = 0U; i < count; ++i) {
+        lu_severity severity = LU_SEVERITY_INFO;
+        lu_string message = {0};
+        if (lu_tagged_property_list_get_diagnostic(list, i, &severity, &message, NULL) == LU_OK) {
+            const int match = severity == wanted && message.data != NULL &&
+                              strstr(message.data, needle) != NULL;
+            lu_string_release(&message);
+            if (match)
+                return 1;
+        }
+    }
+    return 0;
+}
+
+static void static_array_tags(void) {
+    uint8_t raw[192] = {0};
+    size_t n = 0U;
+    n += append_tag(raw + n, 0, NUMERIC_TYPE, 4, 0, 0, 0x21);
+    n += append_tag(raw + n, 0, NUMERIC_TYPE, 4, ARRAY_FLAG, 1, 0x42);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    lu_package* package = make_package(raw, n);
+    if (!package)
+        return;
+    const lu_tagged_stream_range range = {0, n, 0, 0};
+    lu_tagged_property_list* list = NULL;
+    CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK && list);
+    if (list) {
+        lu_tagged_property_info info = {0};
+        CHECK(lu_tagged_property_list_count(list) == 2U);
+        CHECK(lu_tagged_property_list_get(list, 0U, &info, NULL) == LU_OK &&
+              info.name.index == HEALTH_NAME && info.root_type.index == NUMERIC_TYPE &&
+              !info.has_array_index && info.array_index == 0 && info.flags == 0 &&
+              info.value_size == 4U);
+        CHECK(lu_tagged_property_list_get(list, 1U, &info, NULL) == LU_OK &&
+              info.name.index == HEALTH_NAME && info.root_type.index == NUMERIC_TYPE &&
+              info.has_array_index && info.array_index == 1 && info.flags == ARRAY_FLAG &&
+              info.value_size == 4U);
+        CHECK(lu_tagged_property_list_diagnostic_count(list) == 0U);
+        lu_tagged_property_list_release(list);
+    }
+    lu_numeric_value value = {0};
+    CHECK(lu_package_get_numeric_property(package, &range, 0U, &value, NULL) == LU_OK &&
+          value.kind == LU_NUMERIC_INT32 && value.value.i32 == 0x21);
+    memset(&value, 0, sizeof(value));
+    CHECK(lu_package_get_numeric_property(package, &range, 1U, &value, NULL) == LU_OK &&
+          value.kind == LU_NUMERIC_INT32 && value.value.i32 == 0x42);
+    lu_package_release(package);
+}
+
+static void duplicate_static_array_index(void) {
+    uint8_t raw[192] = {0};
+    size_t n = 0U;
+    n += append_tag(raw + n, 0, NUMERIC_TYPE, 4, ARRAY_FLAG, 1, 0x11);
+    n += append_tag(raw + n, 0, NUMERIC_TYPE, 4, ARRAY_FLAG, 1, 0x22);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    lu_package* package = make_package(raw, n);
+    if (!package)
+        return;
+    const lu_tagged_stream_range range = {0, n, 0, 0};
+    lu_tagged_property_list* list = NULL;
+    CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK && list);
+    if (list) {
+        CHECK(lu_tagged_property_list_count(list) == 2U);
+        CHECK(list_has_diagnostic(list, LU_SEVERITY_WARNING, "Duplicate property tag identity"));
+        lu_tagged_property_list_release(list);
+    }
+    lu_package_release(package);
+}
+
+static void negative_array_index(void) {
+    uint8_t raw[96] = {0};
+    size_t n = 0U;
+    n += append_tag(raw + n, 0, NUMERIC_TYPE, 4, ARRAY_FLAG, -1, 0x33);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    lu_package* package = make_package(raw, n);
+    if (!package)
+        return;
+    const lu_tagged_stream_range range = {0, n, 0, 0};
+    lu_tagged_property_list* list = NULL;
+    CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK && list);
+    if (list) {
+        lu_tagged_property_info info = {0};
+        CHECK(lu_tagged_property_list_count(list) == 1U);
+        CHECK(lu_tagged_property_list_get(list, 0U, &info, NULL) == LU_OK &&
+              info.has_array_index && info.array_index == -1);
+        CHECK(list_has_diagnostic(list, LU_SEVERITY_ERROR, "negative ArrayIndex"));
+        lu_tagged_property_list_release(list);
+    }
+    lu_package_release(package);
+}
+
+static void metadata_and_value_spans(void) {
+    static const uint8_t GGuid[GUID_BYTE_COUNT] = {
+        0x10, 0x21, 0x32, 0x43, 0x54, 0x65, 0x76, 0x87,
+        0x98, 0xA9, 0xBA, 0xCB, 0xDC, 0xED, 0xFE, 0x0F};
+    static const uint8_t GIntValue[4] = {0x2A, 0x00, 0x00, 0x00};
+    static const uint8_t GUnknownValue[2] = {0xAA, 0xBB};
+    static const uint8_t GExtensionPayload[RICH_EXTENSION_PAYLOAD_SIZE] = {
+        EXTENSION_OP, 1, 0, 0, 0, 1, 0, 0, 0};
+    uint8_t raw[256] = {0};
+    size_t n = 0U;
+    n += append_rich_tag(raw + n, 0, NUMERIC_TYPE, 4,
+                         (uint8_t)(ARRAY_FLAG | GUID_FLAG | EXTENSIONS_FLAG), 2, GGuid,
+                         (uint8_t)ALL_EXTENSION_BITS, (uint8_t)EXTENSION_OP, 1U, 1U, GIntValue);
+    n += append_rich_tag(raw + n, 1, NUMERIC_TYPE, 4, SKIP_FLAG, 0, NULL, 0U, 0U, 0U, 0U, NULL);
+    n += append_rich_tag(raw + n, 2, UNKNOWN_TYPE, 2, FUTURE_FLAG, 0, NULL, 0U, 0U, 0U, 0U,
+                         GUnknownValue);
+    n += append_rich_tag(raw + n, 3, BOOL_TYPE, 0, INLINE_TRUE_FLAG, 0, NULL, 0U, 0U, 0U, 0U,
+                         NULL);
+    n += append_rich_tag(raw + n, 4, BOOL_TYPE, 0,
+                         (uint8_t)(INLINE_TRUE_FLAG | SKIP_FLAG), 0, NULL, 0U, 0U, 0U, 0U, NULL);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    lu_package* package = make_package(raw, n);
+    CHECK(package != NULL);
+    if (!package)
+        return;
+    const lu_tagged_stream_range range = {0U, n, 0U, 0U};
+
+    lu_tagged_property_list* list = NULL;
+    CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK && list);
+    if (list) {
+        lu_tagged_property_info info = {0};
+        CHECK(lu_tagged_property_list_count(list) == 5U);
+        CHECK(lu_tagged_property_list_get(list, 0U, &info, NULL) == LU_OK);
+        CHECK(info.has_array_index && info.array_index == 2 && info.has_property_guid &&
+              memcmp(info.property_guid, GGuid, GUID_BYTE_COUNT) == 0 &&
+              info.has_tag_extensions && info.extension_mask == ALL_EXTENSION_BITS &&
+              info.has_overridable_information && info.overridden_property_operation == EXTENSION_OP &&
+              info.experimental_overridable_logic && info.has_external_objects &&
+              info.experimental_external_objects);
+        CHECK(info.tag_offset == 0U && info.tag_size == RICH_TAG_SIZE &&
+              info.value_offset == RICH_TAG_SIZE && info.value_size == 4U);
+        CHECK(info.extension_offset == RICH_EXTENSION_OFFSET &&
+              info.extension_size == RICH_EXTENSION_SIZE &&
+              info.extension_payload_offset == RICH_EXTENSION_OFFSET + 1U &&
+              info.extension_payload_size == RICH_EXTENSION_PAYLOAD_SIZE);
+        const uint8_t* export_bytes = NULL;
+        size_t export_size = 0U;
+        CHECK(lu_package_get_export_payload(package, 0U, &export_bytes, &export_size, NULL) ==
+                  LU_OK &&
+              export_bytes != NULL && export_size == n &&
+              export_bytes[info.extension_offset] == ALL_EXTENSION_BITS &&
+              memcmp(export_bytes + info.extension_payload_offset, GExtensionPayload,
+                     RICH_EXTENSION_PAYLOAD_SIZE) == 0);
+        CHECK(lu_tagged_property_list_get(list, 1U, &info, NULL) == LU_OK &&
+              info.skipped_serialize && info.declared_size == 4 && !info.has_value_bytes &&
+              info.value_offset == 0U && info.value_size == 0U &&
+              info.extension_offset == 0U && info.extension_size == 0U &&
+              info.extension_payload_offset == 0U && info.extension_payload_size == 0U);
+        CHECK(lu_tagged_property_list_get(list, 2U, &info, NULL) == LU_OK &&
+              info.has_unknown_flags && info.flags == FUTURE_FLAG &&
+              info.value_offset == info.tag_offset + info.tag_size && info.value_size == 2U);
+        CHECK(lu_tagged_property_list_get(list, 3U, &info, NULL) == LU_OK && info.bool_true &&
+              !info.skipped_serialize && !info.has_value_bytes);
+        CHECK(lu_tagged_property_list_get(list, 4U, &info, NULL) == LU_OK && info.bool_true &&
+              info.skipped_serialize && !info.has_value_bytes);
+        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_WARNING,
+                                             "SkippedSerialize tag has nonzero Size"));
+        CHECK(list_has_diagnostic_containing(list, LU_SEVERITY_WARNING,
+                                             "unknown flag bits"));
+        lu_tagged_root_control_info root = {0};
+        CHECK(lu_tagged_property_list_get_root_control(list, &root, NULL) == LU_OK &&
+              root.struct_size == sizeof(root) && !root.has_root_class_control &&
+              root.control_mask == 0U && !root.has_overridden_operation &&
+              root.overridden_property_operation == 0U && root.offset == 0U && root.size == 0U);
+        lu_tagged_property_list_release(list);
+    }
+
+    lu_property_value* value = NULL;
+    lu_value_node_info node = {0};
+    lu_value_wire_view wire = {0};
+    CHECK(lu_package_decode_property_value(package, &range, 0U, &value, NULL) == LU_OK &&
+          value);
+    if (value) {
+        CHECK(lu_property_value_get_node(value, 0U, &node, NULL) == LU_OK);
+        CHECK(node.kind == LU_VALUE_INT32 && node.numeric.value.i32 == 42 &&
+              node.has_property_guid &&
+              memcmp(node.property_guid, GGuid, GUID_BYTE_COUNT) == 0 &&
+              node.has_tag_extensions && node.extension_mask == ALL_EXTENSION_BITS &&
+              node.has_overridable_information &&
+              node.overridden_property_operation == EXTENSION_OP &&
+              node.experimental_overridable_logic && node.has_external_objects &&
+              node.experimental_external_objects && node.has_array_index &&
+              node.array_index == 2);
+        CHECK(lu_property_value_get_wire(value, 0U, &wire, NULL) == LU_OK && wire.size == 4U &&
+              memcmp(wire.data, GIntValue, sizeof(GIntValue)) == 0);
+        lu_property_value_release(value);
+        value = NULL;
+    }
+
+    CHECK(lu_package_decode_property_value(package, &range, 1U, &value, NULL) == LU_OK &&
+          value);
+    if (value) {
+        CHECK(lu_property_value_get_node(value, 0U, &node, NULL) == LU_OK &&
+              node.kind == LU_VALUE_NONE && (node.flags & LU_VALUE_FLAG_SKIPPED) != 0U &&
+              node.value_size == 0U);
+        CHECK(value_has_warning_containing(value, "SkippedSerialize tag has nonzero Size"));
+        lu_property_value_release(value);
+        value = NULL;
+    }
+
+    CHECK(lu_package_decode_property_value(package, &range, 2U, &value, NULL) == LU_OK &&
+          value);
+    if (value) {
+        CHECK(lu_property_value_get_node(value, 0U, &node, NULL) == LU_OK &&
+              node.kind == LU_VALUE_UNKNOWN && node.value_offset == 0U && node.value_size == 2U &&
+              node.raw_tag_flags == FUTURE_FLAG && node.modern_tag == 1U);
+        CHECK(lu_property_value_get_wire(value, 0U, &wire, NULL) == LU_OK && wire.size == 2U &&
+              memcmp(wire.data, GUnknownValue, sizeof(GUnknownValue)) == 0);
+        CHECK(value_has_warning_containing(value, "unknown flag bits"));
+        lu_property_value_release(value);
+        value = NULL;
+    }
+
+    CHECK(lu_package_decode_property_value(package, &range, 4U, &value, NULL) == LU_OK &&
+          value);
+    if (value) {
+        CHECK(lu_property_value_get_node(value, 0U, &node, NULL) == LU_OK &&
+              node.kind == LU_VALUE_NONE && (node.flags & LU_VALUE_FLAG_SKIPPED) != 0U &&
+              node.raw_tag_flags == (INLINE_TRUE_FLAG | SKIP_FLAG) && node.value_size == 0U);
+        lu_property_value_release(value);
+    }
+    lu_package_release(package);
+}
+
+static int expect_read_failure(const uint8_t* bytes, size_t size, uint8_t class_stream,
+                               int exact_status, lu_status expected) {
+    lu_package* package = make_package(bytes, size);
+    if (package == NULL)
+        return 0;
+    lu_tagged_property_list* sentinel = (lu_tagged_property_list*)(size_t)1U;
+    lu_tagged_property_list* list = sentinel;
+    lu_error error = {0};
+    const lu_tagged_stream_range range = {0U, size, 0U, class_stream};
+    const lu_status status = lu_package_read_tagged_properties(package, &range, &list, &error);
+    const int match = (exact_status ? status == expected : status != LU_OK);
+    const int unchanged = list == sentinel && error.code == status;
+    lu_package_release(package);
+    return match && unchanged;
+}
+
+static void root_control_and_failures(void) {
+    static const uint8_t GIntValue[4] = {0x07, 0x00, 0x00, 0x00};
+    uint8_t raw[256] = {0};
+    size_t n = 0U;
+    raw[n++] = 0xAAU; /* leading native prefix outside the tagged stream */
+    raw[n++] = 0xBBU;
+    raw[n++] = 0x02U; /* root class-control mask with operation */
+    raw[n++] = (uint8_t)EXTENSION_OP;
+    const size_t tag_offset = n;
+    n += append_rich_tag(raw + n, 0, NUMERIC_TYPE, 4, 0U, 0, NULL, 0U, 0U, 0U, 0U, GIntValue);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    lu_package* package = make_package(raw, n);
+    CHECK(package != NULL);
+    if (package != NULL) {
+        const lu_tagged_stream_range range = {2U, n - 2U, 0U, 1U};
+        lu_tagged_property_list* list = NULL;
+        CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK &&
+              list != NULL);
+        if (list != NULL) {
+            lu_tagged_root_control_info root = {0};
+            CHECK(lu_tagged_property_list_get_root_control(list, &root, NULL) == LU_OK &&
+                  root.struct_size == sizeof(root) && root.has_root_class_control &&
+                  root.control_mask == 0x02U && root.has_overridden_operation &&
+                  root.overridden_property_operation == EXTENSION_OP && root.offset == 2U &&
+                  root.size == 2U);
+            const uint8_t* export_bytes = NULL;
+            size_t export_size = 0U;
+            CHECK(lu_package_get_export_payload(package, 0U, &export_bytes, &export_size,
+                                                NULL) == LU_OK &&
+                  export_bytes != NULL && export_size == n &&
+                  export_bytes[root.offset] == 0x02U &&
+                  export_bytes[root.offset + 1U] == EXTENSION_OP);
+            lu_tagged_property_info info = {0};
+            CHECK(lu_tagged_property_list_get(list, 0U, &info, NULL) == LU_OK &&
+                  info.tag_offset == tag_offset && info.extension_offset == 0U &&
+                  info.extension_size == 0U);
+            lu_tagged_root_control_info sentinel;
+            memset(&sentinel, 0x5A, sizeof(sentinel));
+            CHECK(lu_tagged_property_list_get_root_control(NULL, &sentinel, NULL) ==
+                      LU_ERROR_INVALID_ARGUMENT &&
+                  sentinel.struct_size == 0x5A5A5A5AU);
+            CHECK(lu_tagged_property_list_get_root_control(list, NULL, NULL) ==
+                  LU_ERROR_INVALID_ARGUMENT);
+            lu_tagged_property_list_release(list);
+        }
+    }
+    lu_package_release(package);
+
+    /* Present zero-mask root control distinguishes absence from mask byte zero. */
+    n = 0U;
+    raw[n++] = 0xCCU;
+    raw[n++] = 0x00U;
+    n += append_rich_tag(raw + n, 0, NUMERIC_TYPE, 4, 0U, 0, NULL, 0U, 0U, 0U, 0U, GIntValue);
+    memset(raw + n, 0, NONE_SIZE);
+    n += NONE_SIZE;
+    package = make_package(raw, n);
+    CHECK(package != NULL);
+    if (package != NULL) {
+        const lu_tagged_stream_range range = {1U, n - 1U, 0U, 1U};
+        lu_tagged_property_list* list = NULL;
+        CHECK(lu_package_read_tagged_properties(package, &range, &list, NULL) == LU_OK &&
+              list != NULL);
+        if (list != NULL) {
+            lu_tagged_root_control_info root = {0};
+            CHECK(lu_tagged_property_list_get_root_control(list, &root, NULL) == LU_OK &&
+                  root.has_root_class_control && root.control_mask == 0U &&
+                  !root.has_overridden_operation && root.overridden_property_operation == 0U &&
+                  root.offset == 1U && root.size == 1U);
+            lu_tagged_property_list_release(list);
+        }
+    }
+    lu_package_release(package);
+
+    /* Invalid or truncated extension and root-control framing fail closed. */
+    uint8_t bad[128] = {0};
+    size_t bad_len = append_rich_tag(bad, 0, NUMERIC_TYPE, 4, EXTENSIONS_FLAG, 0, NULL, 0x01U,
+                                    0U, 0U, 0U, GIntValue);
+    CHECK(expect_read_failure(bad, bad_len, 0U, 1, LU_ERROR_MALFORMED_PROPERTY));
+    bad_len = append_rich_tag(bad, 0, NUMERIC_TYPE, 4, EXTENSIONS_FLAG, 0, NULL, 0x08U,
+                              0U, 0U, 0U, GIntValue);
+    CHECK(expect_read_failure(bad, bad_len, 0U, 1, LU_ERROR_MALFORMED_PROPERTY));
+    bad_len = append_rich_tag(bad, 0, NUMERIC_TYPE, 4, EXTENSIONS_FLAG, 0, NULL, 0x02U,
+                              7U, 1U, 0U, GIntValue);
+    CHECK(expect_read_failure(bad, bad_len, 0U, 1, LU_ERROR_MALFORMED_PROPERTY));
+    bad_len = append_rich_tag(bad, 0, NUMERIC_TYPE, 4, EXTENSIONS_FLAG, 0, NULL, 0x02U,
+                              0U, 1U, 0U, GIntValue);
+    CHECK(expect_read_failure(bad, TAG_HEADER_SIZE + 1U, 0U, 0, LU_OK));
+
+    const uint8_t bad_root_mask[] = {0x04U};
+    const uint8_t bad_root_op[] = {0x02U, 0x07U};
+    CHECK(expect_read_failure(bad_root_mask, sizeof(bad_root_mask), 1U, 1,
+                              LU_ERROR_MALFORMED_PROPERTY));
+    CHECK(expect_read_failure(bad_root_op, sizeof(bad_root_op), 1U, 1,
+                              LU_ERROR_MALFORMED_PROPERTY));
+    (void)bad_len;
+}
+
 int main(void) {
     roundtrip();
+    metadata_and_value_spans();
+    root_control_and_failures();
+    static_array_tags();
+    duplicate_static_array_index();
+    negative_array_index();
     framing();
     limits();
     return Failures != 0;

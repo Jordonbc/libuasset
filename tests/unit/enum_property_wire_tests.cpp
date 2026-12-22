@@ -17,6 +17,8 @@ unsigned Failures = 0;
         }                                                                                          \
     } while (false)
 
+const lu_enum_member GEnumMembers[] = {{"EStatus::First", 3}, {"EStatus::Second", 5}};
+
 void put32(std::vector<uint8_t>& payload, uint32_t n, bool swapped) {
     for (size_t i = 0; i < 4; ++i)
         payload.push_back(static_cast<uint8_t>(n >> ((swapped ? 3 - i : i) * 8)));
@@ -107,6 +109,7 @@ void verify(int32_t version, bool swapped, Form form) {
     if (!p)
         return;
     const uint32_t kind = strong ? LU_ENUM_STRONG : LU_ENUM_BYTE_BACKED;
+    const bool expect_underlying = strong && modern;
     if (plain) {
         uint8_t byte = 0;
         CHECK(lu_package_get_byte_property(p.get(), &range, 0, &byte, nullptr) == LU_OK &&
@@ -116,9 +119,30 @@ void verify(int32_t version, bool swapped, Form form) {
     } else {
         lu_stored_enum_value stored{};
         CHECK(lu_package_get_enum_property(p.get(), &range, 0, &stored, nullptr) == LU_OK &&
-              stored.kind == kind && stored.entry.index == 11 && stored.entry.number == 0);
-        CHECK(lu_package_set_enum_property(p.get(), &range, 0, {kind, {12, 0x12345678}}, nullptr) ==
-              LU_OK);
+              stored.kind == kind && stored.entry.index == 11 && stored.entry.number == 0 &&
+              stored.has_enum_path == 1U && stored.enum_path.index == 9 &&
+              stored.enum_path.number == 0 &&
+              stored.has_underlying_type == (expect_underlying ? 1U : 0U) &&
+              (!expect_underlying ||
+               (stored.underlying_type.index == 10 && stored.underlying_type.number == 0)));
+        lu_enum_schema schema{};
+        schema.struct_size = sizeof(schema);
+        schema.members = GEnumMembers;
+        schema.member_count = 2U;
+        lu_stored_enum_value resolved_raw{};
+        lu_enum_resolved_value resolved{};
+        CHECK(lu_package_get_enum_property_resolved(p.get(), &range, 0, &schema, &resolved_raw,
+                                                    &resolved, nullptr) == LU_OK &&
+              resolved_raw.kind == kind && resolved_raw.entry.index == 11 &&
+              resolved_raw.entry.number == 0 && resolved_raw.has_enum_path == 1U &&
+              resolved_raw.enum_path.index == 9 &&
+              resolved_raw.has_underlying_type == (expect_underlying ? 1U : 0U) &&
+              resolved.struct_size == sizeof(resolved) &&
+              resolved.resolution == LU_ENUM_RESOLUTION_MEMBER && resolved.value == 3);
+        lu_stored_enum_value replacement{};
+        replacement.kind = kind;
+        replacement.entry = {12, 0x12345678};
+        CHECK(lu_package_set_enum_property(p.get(), &range, 0, replacement, nullptr) == LU_OK);
         const std::vector<uint8_t> bytes =
             swapped ? std::vector<uint8_t>{0, 0, 0, 12, 0x12, 0x34, 0x56, 0x78}
                     : std::vector<uint8_t>{12, 0, 0, 0, 0x78, 0x56, 0x34, 0x12};
@@ -143,7 +167,10 @@ void verify(int32_t version, bool swapped, Form form) {
     } else {
         lu_stored_enum_value stored{};
         CHECK(lu_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) == LU_OK &&
-              stored.kind == kind && stored.entry.index == 12 && stored.entry.number == 0x12345678);
+              stored.kind == kind && stored.entry.index == 12 && stored.entry.number == 0x12345678 &&
+              stored.has_enum_path == 1U && stored.enum_path.index == 9 &&
+              stored.has_underlying_type == (expect_underlying ? 1U : 0U) &&
+              (!expect_underlying || stored.underlying_type.index == 10));
     }
 }
 } // namespace

@@ -131,9 +131,11 @@ lu_package* lu_package_open_file(const char* path_utf8, const lu_open_options* o
         return nullptr;
     }
     libuasset::OpenOptions open_options;
-    if (!parse_open_options(options, open_options)) {
+    const char* option_error = nullptr;
+    if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "lu_open_options.struct_size is too small");
+                          option_error != nullptr ? option_error
+                                                  : "lu_open_options is invalid");
         return nullptr;
     }
     if (path_utf8 != nullptr) {
@@ -167,9 +169,11 @@ lu_package* lu_package_open_memory(const uint8_t* data, size_t size,
         return nullptr;
     }
     libuasset::OpenOptions open_options;
-    if (!parse_open_options(options, open_options)) {
+    const char* option_error = nullptr;
+    if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "lu_open_options.struct_size is too small");
+                          option_error != nullptr ? option_error
+                                                  : "lu_open_options is invalid");
         return nullptr;
     }
     if (open_options.source_name.empty()) {

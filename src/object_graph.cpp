@@ -9,6 +9,7 @@
 
 #include "libuasset/libuasset_values.h"
 #include "native_object.h"
+#include "object_payload.h"
 #include "package_tables.h"
 #include "properties.h"
 #include "property_values.h"
@@ -103,8 +104,35 @@ lu_object_graph_ref_kind map_ref_kind(std::uint32_t value_kind) noexcept {
         return LU_OBJECT_GRAPH_REF_DELEGATE;
     case LU_VALUE_FIELD_PATH:
         return LU_OBJECT_GRAPH_REF_FIELD_PATH_OWNER;
+    case LU_VALUE_SOFT_OBJECT_REF:
+        return LU_OBJECT_GRAPH_REF_SOFT_OBJECT;
+    case LU_VALUE_SOFT_CLASS_REF:
+        return LU_OBJECT_GRAPH_REF_SOFT_CLASS;
     default:
         return LU_OBJECT_GRAPH_REF_UNKNOWN;
+    }
+}
+
+/** Copies one decoded text span from the snapshot pool. */
+std::string span_text(const DecodedPropertyValue& document, const ValueTextSpan& span) {
+    if (span.length == 0U || span.offset > document.text_pool.size() ||
+        span.length > document.text_pool.size() - span.offset) {
+        return {};
+    }
+    return std::string(document.text_pool.data() + span.offset, span.length);
+}
+
+/** Copies validated lazy-object GUID annotation fields when payload framing resolves. */
+void fill_lazy_guid_fields(const Package& package, std::uint32_t export_index,
+                           ObjectGraphNodeRecord& node) {
+    ValueResult<ObjectPayloadSnapshot> payload = decode_object_payload(package, export_index);
+    if (!payload) {
+        return;
+    }
+    node.info.has_lazy_guid_marker = payload->info.has_lazy_marker;
+    node.info.has_lazy_guid = payload->info.has_lazy_guid;
+    for (std::size_t word = 0U; word < 4U; ++word) {
+        node.info.lazy_guid_words[word] = payload->info.lazy_guid_words[word];
     }
 }
 
@@ -168,11 +196,13 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
         }
         for (std::size_t node_index = 0U; node_index < decoded->nodes.size(); ++node_index) {
             const DecodedValueNode& node = decoded->nodes[node_index];
-            if (!node.has_package_index) {
-                continue;
-            }
             const lu_object_graph_ref_kind ref_kind = map_ref_kind(node.kind);
             if (ref_kind == LU_OBJECT_GRAPH_REF_UNKNOWN) {
+                continue;
+            }
+            const bool is_soft = ref_kind == LU_OBJECT_GRAPH_REF_SOFT_OBJECT ||
+                                 ref_kind == LU_OBJECT_GRAPH_REF_SOFT_CLASS;
+            if (!is_soft && !node.has_package_index) {
                 continue;
             }
             ObjectGraphEdgeRecord edge;
@@ -181,10 +211,24 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
             edge.info.property_ordinal = ordinal;
             edge.info.value_node_index = static_cast<std::uint32_t>(node_index);
             edge.info.kind = static_cast<std::uint32_t>(ref_kind);
-            edge.info.target_package_index = node.package_index;
+            edge.info.soft_path_table_index = -1;
+            if (is_soft) {
+                edge.info.target_package_index = 0;
+                edge.info.target_is_valid = 1U;
+                edge.info.soft_path_table_index = node.table_index;
+                edge.info.has_soft_path_table_index = node.table_index >= 0 ? 1U : 0U;
+                edge.info.has_soft_path_names = node.has_soft_path_names ? 1U : 0U;
+                if (node.has_soft_path_names) {
+                    edge.info.soft_package_name = public_name(node.soft_package_name);
+                    edge.info.soft_asset_name = public_name(node.soft_asset_name);
+                }
+            } else {
+                edge.info.target_package_index = node.package_index;
+                edge.info.target_is_valid =
+                    valid_package_index(package, node.package_index) ? 1U : 0U;
+            }
             edge.info.property_name = public_name(tag.name);
-            edge.info.target_is_valid =
-                valid_package_index(package, node.package_index) ? 1U : 0U;
+            edge.reference_path = span_text(*decoded, node.reference_path);
             if (tag.has_property_guid) {
                 edge.info.has_property_guid = 1U;
                 copy_property_guid(tag.property_guid, edge.info.property_guid);
@@ -251,6 +295,7 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package) {
             outer_chain_has_problem(package, node.info.package_index) ? 1U : 0U;
         node.info.is_class_default_object =
             (entry.object_flags & GClassDefaultObjectFlag) != 0U ? 1U : 0U;
+        fill_lazy_guid_fields(package, static_cast<std::uint32_t>(index), node);
         result.exports.push_back(node);
         ValueResult<std::string> path =
             resolve_object_path(package, node.info.package_index, {});

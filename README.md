@@ -453,6 +453,30 @@ development CLI are not consumer interfaces. The API includes:
   `lu_package_resolve_reference`, depends and soft-reference queries,
   `lu_package_diagnostic_count`/`lu_package_get_diagnostic`,
   `lu_package_validate`.
+- For selective reads, `<libuasset/libuasset_section_inspection.h>` provides
+  `lu_package_inspection_open_memory`. It always parses the summary and can
+  select names, imports, exports, the depends map, preload dependencies,
+  soft package references, soft object paths, searchable names and import type
+  hierarchies. Validation dependencies are included automatically. Release the immutable snapshot with `lu_package_inspection_release`. It does
+  not verify SavedHash, unselected tables, export bodies or the trailer; use a
+  full open for package validation.
+- `<libuasset/libuasset_metadata_views.h>` provides borrowed string views such
+  as `lu_package_get_name_view`. Read the stored ANSI or UTF-16 units before
+  mutating or releasing the package. Do not free the borrowed pointers.
+- Dedicated decoded value readers include `<libuasset/libuasset_asset_animation.h>`
+  (compressed-animation framing, track pairs and DDC/non-DDC curve names),
+  `<libuasset/libuasset_frame_time.h>` (frame rate, time, qualified time and
+  timecode), `<libuasset/libuasset_property_types.h>` (type-descriptor names and
+  aliases), `<libuasset/libuasset_enum_property.h>` (stored enum values and
+  caller-supplied member/bitfield resolution),
+  `<libuasset/libuasset_asset_registry.h>` (effective used-in-game defaults),
+  `<libuasset/libuasset_audio_assets.h>` (sound-wave/cue boundaries and cooked
+  rejection), and `<libuasset/libuasset_world_composition.h>` (composition tile
+  arrays). `lu_package_decode_native_object_with_options` exposes documented
+  UFunction duplicate-archive fields and `lu_package_decode_immutable_struct_value_from_native_schema`
+  decodes immutable instances from a decoded native `UScriptStruct` schema.
+  Compressed streams and codec payloads remain opaque unless explicitly
+  validated; these readers do not decompress them.
 - Extended read-only metadata: `lu_package_get_details`, named section ranges,
   flags decoding, engine versions, GUIDs, generations, custom versions, chunk
   IDs, additional packages, asset registry objects/tags/extra dependencies and
@@ -526,8 +550,10 @@ tags, the result contains the signed
 `frame_number` and the original binary32 `sub_frame_bits`. Check
 `value.present` for `LU_FRAME_TIME_FRAME_NUMBER` or
 `LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
-members are not treated as zero. This is read-only; no time scaling,
-defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
+members are not treated as zero. The same header provides
+`lu_package_get_frame_rate_property`, `lu_package_get_qualified_frame_time_property`
+and `lu_package_get_timecode_property`. Check presence independently for the
+nested time and rate. These readers do not scale time or supply defaults.
 
 #### Encode a detached modern tagged struct value
 
@@ -629,6 +655,9 @@ RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg or Conan).
 ```sh
 just build                      # cmake --preset default && cmake --build --preset default
 just build -r                   # Release configure/build via the release presets
+just verify shared              # Debug shared library and normal tests
+just verify clang               # Clang Debug static library and normal tests
+just verify extended            # Debug extended tests only
 just test                       # build, then ctest --preset normal
 just format                     # clang-format include/ src/ tools/ tests/
 just sanitize                   # ASan+UBSan in dedicated build-sanitize-both-default/
@@ -787,9 +816,9 @@ not change the normal Debug/Release presets or increase normal CI time.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
   were exercised during development. Selected Windows x64 MinGW builds and
   header checks were cross-compiled; Windows runtime and MSVC are unverified.
-  A sanitizer build compiled but GCC ASan runtime linking was unavailable in this
-  environment because `libasan.so.8.0.0` was missing, so sanitizer runtime
-  execution is unverified.
+  GCC combined ASan/UBSan tests have run successfully. Clang sanitizer builds
+  require matching compiler-rt libraries; GCC runtime packages alone do not
+  provide the Clang ASan archives.
 - **Testing dependencies** are confined to `tests/` and never linked by
   production targets; see `third_party/README.md` for BLAKE3, simdutf,
   CityHash, MD5 and RapidCheck pins and acquisition policy.

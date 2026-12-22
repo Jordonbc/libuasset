@@ -187,6 +187,15 @@ struct DecodedBlueprintPin {
     std::uint32_t flags = 0;
     /** True when editor-only Flags was present. */
     bool has_flags = false;
+    /** Decoded persistent editor-only Flags bit meanings. */
+    bool is_hidden = false;
+    bool is_not_connectable = false;
+    bool is_default_value_read_only = false;
+    bool is_default_value_ignored = false;
+    bool is_advanced_view = false;
+    bool is_orphaned_pin = false;
+    bool has_snapped_child = false;
+    bool has_snapped_parent = false;
 };
 
 /**

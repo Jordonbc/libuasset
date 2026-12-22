@@ -75,6 +75,8 @@ struct DecodedValueNode {
     std::uint8_t legacy_struct_guid[16] = {};
     /** True when the modern struct type tree carried a GUID child. */
     bool has_type_tree_struct_guid = false;
+    /** Modern struct type-tree GUID child FName text. */
+    ValueTextSpan type_tree_struct_guid_text{};
     std::uint8_t modern_tag = 0;
     std::uint8_t raw_tag_flags = 0;
     std::uint8_t has_tag_extensions = 0;

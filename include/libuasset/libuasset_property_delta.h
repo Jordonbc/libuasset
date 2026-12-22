@@ -141,6 +141,20 @@ typedef struct lu_property_delta_field_result {
     uint8_t has_value;
     /** Nonzero when field identity was resolved from schema node. */
     uint8_t has_schema_identity;
+    /** Stored serialized tag name reference when has_tag_identity is nonzero. */
+    lu_name_ref tag_name;
+    /** Stored serialized root type reference when has_tag_identity is nonzero. */
+    lu_name_ref tag_root_type;
+    /** Stored effective ArrayIndex when has_tag_identity is nonzero. */
+    int32_t tag_array_index;
+    /** Stored PropertyGuid bytes when tag_has_property_guid is nonzero. */
+    uint8_t tag_property_guid[16];
+    /** Nonzero when a serialized tag matched and supplied the field identity. */
+    uint8_t has_tag_identity;
+    /** Nonzero when the matched tag carried an ArrayIndex field. */
+    uint8_t tag_has_array_index;
+    /** Nonzero when the matched tag carried a PropertyGuid field. */
+    uint8_t tag_has_property_guid;
     /** Reserved, zero. */
     uint8_t reserved;
 } lu_property_delta_field_result;

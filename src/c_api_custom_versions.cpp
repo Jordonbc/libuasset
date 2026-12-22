@@ -12,14 +12,7 @@ namespace {
 Guid guid(lu_custom_version_key key) noexcept { return {key.a, key.b, key.c, key.d}; }
 
 lu_status allocation_error(lu_error* error) noexcept {
-    if (error != nullptr) {
-        lu_error_clear(error);
-        error->code = LU_ERROR_INTERNAL;
-        error->severity = LU_SEVERITY_ERROR;
-        copy_c_string(error->category, sizeof(error->category), "internal-error");
-        copy_c_string(error->message, sizeof(error->message), "Custom version allocation failed");
-    }
-    return LU_ERROR_INTERNAL;
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Custom version allocation failed", {});
 }
 } // namespace
 
@@ -31,9 +24,29 @@ lu_status lu_package_find_custom_version(const lu_package* package, lu_custom_ve
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and both custom version outputs are required");
     }
-    const auto stored = package->package.summary.custom_versions.version(guid(key));
+    const std::optional<std::int32_t> stored =
+        package->package.summary.custom_versions.version(guid(key));
     *out_found = stored.has_value() ? 1U : 0U;
     *out_version = stored.value_or(0);
+    return LU_OK;
+} catch (const std::bad_alloc&) {
+    return allocation_error(error);
+}
+
+lu_status lu_package_custom_version_at_least(const lu_package* package, lu_custom_version_key key,
+                                             int32_t threshold, uint8_t* out_at_least,
+                                             lu_error* error) try {
+    lu_error_clear(error);
+    if (package == nullptr || out_at_least == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Package and custom version gate output are required");
+    }
+    const CustomVersionEntry* entry =
+        package->package.summary.custom_versions.find(guid(key));
+    const bool has_version = entry != nullptr;
+    const std::int32_t stored_version = has_version ? entry->version : 0;
+    *out_at_least =
+        custom_version_gate_at_least(has_version, stored_version, threshold) ? 1U : 0U;
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
@@ -72,16 +85,17 @@ lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_versi
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package is required");
     }
-    auto& p = package->package;
+    Package& p = package->package;
     if (!p.programmatic || !p.exports.entries().empty()) {
         return make_error_status(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                  ErrorCategory::unsupported_operation,
                                  "Declare custom versions on a new package before adding exports",
                                  "custom-versions");
     }
-    auto& versions = p.summary.custom_versions;
-    const auto id = guid(key);
-    if (const auto existing = versions.version(id)) {
+    CustomVersionContainer& versions = p.summary.custom_versions;
+    const Guid id = guid(key);
+    const std::optional<std::int32_t> existing = versions.version(id);
+    if (existing.has_value()) {
         if (*existing == version) {
             return LU_OK;
         }
@@ -93,7 +107,8 @@ lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_versi
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Too many custom versions", "custom-versions");
     }
-    if (const auto valid = validate_custom_version(id, version, nullptr); !valid) {
+    const Status valid = validate_custom_version(id, version, nullptr);
+    if (!valid) {
         return set_error(error, valid.error());
     }
     CustomVersionEntry entry;

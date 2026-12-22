@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <memory>
 #include <new>
-#include <span>
+#include <utility>
 #include <vector>
 
 #include "c_api_internal.h"
@@ -34,7 +34,7 @@ bool valid_callback_size(std::uint32_t size, std::size_t expected) noexcept {
 } // namespace
 
 lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
-                                   const lu_open_options* options, lu_error* error) {
+                                   const lu_open_options* options, lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
@@ -46,15 +46,17 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
         return nullptr;
     }
     libuasset::OpenOptions open_options;
-    if (!parse_open_options(options, open_options)) {
+    const char* option_error = nullptr;
+    if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "lu_open_options.struct_size is too small", GSection);
+                          option_error != nullptr ? option_error : "lu_open_options is invalid",
+                          GSection);
         return nullptr;
     }
     if (open_options.source_name.empty()) {
         open_options.source_name = "<stream>";
     }
-    try {
+    {
         std::vector<std::uint8_t> bytes;
         std::vector<std::uint8_t> chunk(GReadChunkBytes);
         while (true) {
@@ -80,8 +82,8 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
             }
             bytes.insert(bytes.end(), chunk.begin(), chunk.begin() + count);
         }
-        ValueResult<libuasset::Package> loaded = libuasset::load_package_from_memory(
-            std::span<const std::uint8_t>(bytes.data(), bytes.size()), open_options);
+        ValueResult<libuasset::Package> loaded = libuasset::load_package_from_storage(
+            libuasset::ByteStorage(std::move(bytes)), open_options);
         if (!loaded) {
             set_error(error, loaded.error());
             return nullptr;
@@ -89,23 +91,20 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
         std::unique_ptr<lu_package> handle = std::make_unique<lu_package>();
         handle->package = std::move(*loaded);
         return handle.release();
-    } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate stream package handle");
-        return nullptr;
-    } catch (const std::length_error&) {
-        make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
-                          "Stream input exceeds supported bounds", GSection);
-        return nullptr;
-    } catch (...) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Unexpected stream open failure", GSection);
-        return nullptr;
     }
+} catch (const std::bad_alloc&) {
+    tagged_error(error, LU_ERROR_INTERNAL, "Stream allocation failed", GSection);
+    return nullptr;
+} catch (const std::length_error&) {
+    tagged_error(error, LU_ERROR_IO, "Stream input exceeds supported bounds", GSection);
+    return nullptr;
+} catch (...) {
+    tagged_error(error, LU_ERROR_INTERNAL, "Unexpected stream open failure", GSection);
+    return nullptr;
 }
 
 lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_options* options,
-                                        lu_error* error) {
+                                        lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
@@ -115,13 +114,15 @@ lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_opt
         return nullptr;
     }
     libuasset::OpenOptions open_options;
-    if (!parse_open_options(options, open_options)) {
+    const char* option_error = nullptr;
+    if (!parse_open_options(options, open_options, &option_error)) {
         make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "lu_open_options.struct_size is too small", GSection);
+                          option_error != nullptr ? option_error : "lu_open_options is invalid",
+                          GSection);
         return nullptr;
     }
     open_options.source_name = path_utf8;
-    try {
+    {
         libuasset::ValueResult<libuasset::Package> loaded =
             libuasset::load_package_from_file_mapped(*path, open_options);
         if (!loaded) {
@@ -131,15 +132,13 @@ lu_package* lu_package_open_file_mapped(const char* path_utf8, const lu_open_opt
         std::unique_ptr<lu_package> handle = std::make_unique<lu_package>();
         handle->package = std::move(*loaded);
         return handle.release();
-    } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate mapped package handle", GSection);
-        return nullptr;
-    } catch (...) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Unexpected mapped package open failure", GSection);
-        return nullptr;
     }
+} catch (const std::bad_alloc&) {
+    tagged_error(error, LU_ERROR_INTERNAL, "Mapped package allocation failed", GSection);
+    return nullptr;
+} catch (...) {
+    tagged_error(error, LU_ERROR_INTERNAL, "Unexpected mapped package open failure", GSection);
+    return nullptr;
 }
 
 uint8_t lu_package_is_memory_mapped(const lu_package* package) {

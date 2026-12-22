@@ -136,8 +136,26 @@ typedef struct lu_open_options {
     uint32_t struct_size;
     /** Nonzero requests verification of the stored SavedHash while opening. */
     uint8_t verify_saved_hash;
-    /** Reserved padding; must be zero. */
-    uint8_t reserved[7];
+    /** Nonzero enables the target-engine compatibility gate. */
+    uint8_t require_compatible_engine;
+    /** Reserved padding; must be zero when the compatibility gate is enabled. */
+    uint8_t reserved[2];
+    /** Target engine major version. */
+    uint16_t target_engine_major;
+    /** Target engine minor version. */
+    uint16_t target_engine_minor;
+    /** Target engine patch version. */
+    uint16_t target_engine_patch;
+    /** Reserved padding; must be zero when the compatibility gate is enabled. */
+    uint16_t reserved2;
+    /** Target engine changelist including any licensee high bit. */
+    uint32_t target_engine_changelist;
+    /**
+     * Optional NUL-terminated UTF-8 target branch; NULL means empty.
+     * The documented engine compatibility predicate compares numeric version
+     * fields and changelist ordering, not the branch string.
+     */
+    const char* target_engine_branch;
 } lu_open_options;
 
 /**

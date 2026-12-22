@@ -130,51 +130,54 @@ lu_status lu_object_graph_get_import_node(const lu_object_graph* graph, uint32_t
 lu_status lu_object_graph_get_outer_chain(const lu_object_graph* graph, int32_t package_index,
                                           int32_t* out_links, uint32_t capacity,
                                           uint32_t* out_count, lu_error* error) {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_count == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output count is required", GSection);
-    }
-    std::vector<int32_t> chain;
-    if (package_index != 0) {
-        if (find_node(graph->snapshot, package_index) == nullptr) {
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                "Package index is out of range", GSection);
-        }
-        std::vector<int32_t> visited;
-        int32_t current = package_index;
-        while (current != 0) {
-            if (std::find(visited.begin(), visited.end(), current) != visited.end()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Outer chain contains a cycle", GSection);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
             }
-            visited.push_back(current);
-            chain.push_back(current);
-            std::int32_t outer = 0;
-            if (!outer_ref_of(graph->snapshot, current, outer)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Outer chain references an unknown node", GSection);
+            if (out_count == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output count is required", GSection);
             }
-            current = outer;
-        }
-    }
-    *out_count = static_cast<uint32_t>(chain.size());
-    if (out_links == nullptr) {
-        return LU_OK;
-    }
-    if (capacity < chain.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Outer chain capacity is too small",
-                            GSection);
-    }
-    for (std::size_t index = 0U; index < chain.size(); ++index) {
-        out_links[index] = chain[index];
-    }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+            std::vector<int32_t> chain;
+            if (package_index != 0) {
+                if (find_node(graph->snapshot, package_index) == nullptr) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Package index is out of range", GSection);
+                }
+                std::vector<int32_t> visited;
+                int32_t current = package_index;
+                while (current != 0) {
+                    if (std::find(visited.begin(), visited.end(), current) != visited.end()) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                            "Outer chain contains a cycle", GSection);
+                    }
+                    visited.push_back(current);
+                    chain.push_back(current);
+                    std::int32_t outer = 0;
+                    if (!outer_ref_of(graph->snapshot, current, outer)) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                            "Outer chain references an unknown node", GSection);
+                    }
+                    current = outer;
+                }
+            }
+            *out_count = static_cast<uint32_t>(chain.size());
+            if (out_links == nullptr) {
+                return LU_OK;
+            }
+            if (capacity < chain.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Outer chain capacity is too small", GSection);
+            }
+            for (std::size_t index = 0U; index < chain.size(); ++index) {
+                out_links[index] = chain[index];
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected object graph outer chain lookup failure");
 }
 
 lu_status lu_object_graph_child_export_count(const lu_object_graph* graph,
@@ -383,6 +386,51 @@ lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph, uint32_t
         lu_error_clear(error);
     }
     return LU_OK;
+}
+
+lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* graph,
+                                                  uint32_t edge_index, lu_string* out,
+                                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || edge_index >= graph->snapshot.edges.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid edge index or string output", GSection);
+            }
+            return make_lu_string(graph->snapshot.edges[edge_index].reference_path, out, error);
+        },
+        GSection, "Unexpected object graph edge path failure");
+}
+
+lu_status lu_object_graph_get_export_edge_reference_path(const lu_object_graph* graph,
+                                                         uint32_t export_index, uint32_t ordinal,
+                                                         lu_string* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || export_index >= graph->snapshot.export_edge_ranges.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid export or string output", GSection);
+            }
+            const std::pair<std::uint32_t, std::uint32_t>& range =
+                graph->snapshot.export_edge_ranges[export_index];
+            if (ordinal >= range.second) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Edge ordinal is out of range", GSection);
+            }
+            return make_lu_string(graph->snapshot.edges[range.first + ordinal].reference_path, out,
+                                  error);
+        },
+        GSection, "Unexpected object graph edge path failure");
 }
 
 void lu_object_graph_release(lu_object_graph* graph) { delete graph; }

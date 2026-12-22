@@ -70,6 +70,15 @@ LU_API lu_status lu_world_composition_tile_package_name(const lu_world_compositi
 LU_API lu_status lu_world_composition_tile_info(const lu_world_composition_tile* tile,
                                                 lu_world_tile_info_data* out, lu_error* error);
 
+/**
+ * Copies one decoded FWorldTileLodInfo entry into the shared metadata view.
+ * Out unchanged on error.
+ */
+LU_API lu_status lu_world_composition_tile_get_lod_info(const lu_world_composition_tile* tile,
+                                                        uint32_t index,
+                                                        lu_world_tile_lod_info* out,
+                                                        lu_error* error);
+
 /** Copies the layer name string as UTF-8. */
 LU_API lu_status lu_world_composition_tile_layer_name(const lu_world_composition_tile* tile,
                                                       lu_string* out_name, lu_error* error);
@@ -85,6 +94,42 @@ LU_API lu_status lu_world_composition_tile_lod_name(const lu_world_composition_t
 
 /** Releases a decoded FWorldCompositionTile. NULL is accepted. */
 LU_API void lu_world_composition_tile_release(lu_world_composition_tile* tile);
+
+/** Opaque decoded TArray<FWorldCompositionTile> archive list. */
+typedef struct lu_world_composition_tiles lu_world_composition_tiles;
+
+/**
+ * Decodes a persisted World Composition tile array from a verified byte range.
+ *
+ * Accepts the archive form of `UWorldComposition::Tiles`: an int32 tile count
+ * followed by that many `FWorldCompositionTile` records in the same gate mode
+ * as `lu_world_composition_tile_decode` (flags=3 for current UE4=522 layout).
+ * This decodes caller-verified array bytes only; it does not locate the
+ * `Tiles` field inside a package export or infer an undocumented native
+ * `UWorldComposition` prefix. TilesStreaming is transient and not part of the
+ * persisted array. Outputs are unchanged on failure. Release success with
+ * `lu_world_composition_tiles_release`.
+ */
+LU_API lu_status lu_world_composition_tiles_decode(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, uint32_t flags,
+                                                   lu_world_composition_tiles** out_tiles,
+                                                   size_t* out_consumed, lu_error* error);
+
+/** Returns the decoded tile count (0 for NULL). */
+LU_API uint32_t lu_world_composition_tiles_count(const lu_world_composition_tiles* tiles);
+
+/**
+ * Copies one decoded tile into a standalone handle.
+ *
+ * The returned handle is owned by the caller and released with
+ * `lu_world_composition_tile_release`. Outputs are unchanged on error.
+ */
+LU_API lu_status lu_world_composition_tiles_get_tile(
+    const lu_world_composition_tiles* tiles, uint32_t index,
+    lu_world_composition_tile** out_tile, lu_error* error);
+
+/** Releases a decoded tile array. NULL is accepted. */
+LU_API void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles);
 
 #ifdef __cplusplus
 }

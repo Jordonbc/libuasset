@@ -11,8 +11,11 @@ extern "C" {
 /**
  * Stored World Partition/level custom-version gate values.
  *
- * Each stream has an independent presence flag; an absent stream behaves as
- * gate inactive (legacy branch) and is reported by the resolver helper.
+ * The four descriptor-layout streams (FFortniteMainBranchObjectVersion,
+ * FFortniteSeasonBranchObjectVersion, FUE5ReleaseStreamObjectVersion and
+ * FUE5MainStreamObjectVersion) must be present for descriptor decoding;
+ * missing required streams fail closed instead of guessing a legacy branch.
+ * The resolver helper reports how many of the six major streams it populated.
  * Numeric values are the documented gate ordinals from Specification 28 §5.
  */
 typedef struct lu_world_partition_versions {
@@ -79,6 +82,59 @@ typedef struct lu_world_partition_versions {
 LU_API lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadata,
                                                         lu_world_partition_versions* out_versions,
                                                         uint8_t* out_complete, lu_error* error);
+
+/** Read-side validation report for one ActorMetaData/ActorMetaDataClass tag pair. */
+typedef struct lu_actor_registry_metadata_validation {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Total custom-version entries in the ActorMetaData container. */
+    uint32_t version_count;
+    /** Entries whose GUID key has a documented gate maximum. */
+    uint32_t known_version_count;
+    /** Entries whose GUID key has no documented gate ordinal. */
+    uint32_t unknown_version_count;
+    /** Known entries older than the documented maximum gate value. */
+    uint32_t historical_gate_count;
+    /** Byte length of the decoded descriptor payload. */
+    uint64_t descriptor_size;
+    /** Nonzero when ActorMetaDataClass tag text is non-empty. */
+    uint8_t has_class_path;
+    /** Nonzero when the descriptor payload is non-empty. */
+    uint8_t has_descriptor_payload;
+    /** Nonzero when the whole payload must be preserved opaque. */
+    uint8_t opaque_required;
+    /** Nonzero when descriptor class fields were decoded and compared. */
+    uint8_t consistency_checked;
+    /** Nonzero when ActorMetaDataClass matches descriptor BaseClass. */
+    uint8_t class_path_matches_base_class;
+    /** Nonzero when ActorMetaDataClass matches descriptor NativeClass. */
+    uint8_t class_path_matches_native_class;
+    /** Nonzero when descriptor BaseClass/NativeClass were available. */
+    uint8_t has_descriptor_class_fields;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+} lu_actor_registry_metadata_validation;
+
+/**
+ * Validates ActorMetaData/ActorMetaDataClass tags for one registry object.
+ *
+ * Parses the tag pair, validates the Base64 custom-version container and
+ * reports whether the descriptor payload must remain opaque. Duplicate keys,
+ * negative known versions and newer-than-supported known versions fail closed.
+ * Unknown keys or known entries older than documented maximum gates keep
+ * opaque_required set and suppress descriptor decoding. When the supplied
+ * gate struct has all four descriptor streams with valid values and the
+ * version report has no unknown, missing or historical gates, the descriptor
+ * class fields are decoded only to compare ActorMetaDataClass with
+ * BaseClass/NativeClass; unresolved descriptor tails remain opaque and are
+ * never guessed. Missing required streams, negative gate values, newer-than-
+ * documented gates, duplicate keys and invalid Base64 fail closed. Outputs are
+ * unchanged on error.
+ */
+LU_API lu_status lu_package_validate_actor_registry_metadata(
+    const lu_package* package, uint32_t object_index,
+    const lu_world_partition_versions* versions,
+    lu_actor_registry_metadata_validation* out, lu_error* error);
 
 /** Named FName or FTopLevelAssetPath reference components. */
 typedef struct lu_wp_asset_path_ref {

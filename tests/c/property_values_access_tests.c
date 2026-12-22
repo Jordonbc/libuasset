@@ -222,6 +222,9 @@ static void test_struct_identity_and_ftext_struct(void) {
         CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
         CHECK(identity.struct_size == sizeof(identity) &&
               identity.has_type_tree_guid == 1U && identity.has_legacy_struct_guid == 0U);
+        lu_string guid_name = {0};
+        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == LU_OK);
+        CHECK(pv_text_equals(&guid_name, GNames[N_GUIDNAME - PV_FIRST]));
         lu_string name = {0};
         CHECK(lu_property_value_get_name_text(decoded, 0U, &name, NULL) == LU_OK &&
               pv_text_equals(&name, "Vector"));
@@ -244,6 +247,10 @@ static void test_struct_identity_and_ftext_struct(void) {
         memset(&identity, 0, sizeof(identity));
         CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
         CHECK(identity.has_type_tree_guid == 0U);
+        lu_string no_guid_name = {0};
+        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &no_guid_name, NULL) ==
+              LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(no_guid_name.data == NULL && no_guid_name.length == 0U);
         lu_property_value_release(decoded);
     }
     pv_release(&fixture);

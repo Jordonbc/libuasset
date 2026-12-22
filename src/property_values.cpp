@@ -272,6 +272,11 @@ Status DecodeState::apply_tag_metadata(std::uint32_t node_index, const TaggedPro
                                        const PropertyTypeSpec& type, bool is_root) {
     (void)is_root;
     DecodedValueNode& node = doc.nodes[node_index];
+    if (tag.has_unknown_flags) {
+        diagnostics.warning(ErrorCategory::malformed_property,
+                            "Property tag has unknown flag bits", GValueSection, true,
+                            tag.tag_offset);
+    }
     node.has_property_name = true;
     node.property_name = tag.name;
     const ValueResult<std::string> name_text =
@@ -644,6 +649,12 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
     const std::size_t node_mark = state.doc.nodes.size();
     const std::size_t text_mark = state.doc.text_pool.size();
     if (tag.skipped_serialize) {
+        if (tag.size != 0) {
+            state.diagnostics.warning(
+                ErrorCategory::malformed_property,
+                "SkippedSerialize tag has nonzero Size; no value bytes are present",
+                GValueSection, true, field_offset);
+        }
         const ValueResult<std::uint32_t> created =
             state.create_node(parent, LU_VALUE_NONE, role, LU_VALUE_FLAG_SKIPPED);
         if (!created) {
@@ -660,6 +671,10 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
         return *created;
     }
     if (tag.root_type_name == "BoolProperty") {
+        const Status bool_type = require_no_children(type, field_offset);
+        if (!bool_type) {
+            return std::unexpected(bool_type.error());
+        }
         const ValueResult<std::uint32_t> created =
             state.create_node(parent, LU_VALUE_BOOL, role, 0);
         if (!created) {

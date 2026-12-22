@@ -3,6 +3,7 @@
 #include <limits>
 
 #include "blake3.h"
+#include "package_util.h"
 
 namespace libuasset {
 
@@ -65,8 +66,8 @@ constexpr unsigned kHexNibbleBits = 4U;
 /** Mask extracting one hexadecimal digit. */
 constexpr std::uint32_t kHexNibbleMask = 0xFU;
 
-/** Builds a version error with structured path/limit fields. */
-Error make_version_error(ErrorCategory category, std::string message, std::uint64_t offset,
+/** Builds a summary diagnostic with structured path/limit fields. */
+Error make_summary_error(ErrorCategory category, std::string message, std::uint64_t offset,
                          std::string path, std::string limit) {
     Error error = make_error(category, std::move(message), "summary", offset);
     error.path = std::move(path);
@@ -192,12 +193,12 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.tag = kPackageFileTag;
         reader.set_byte_swapped(true);
     } else {
-        return std::unexpected(make_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_container,
-            "Invalid package magic 0x" + std::to_string(raw_tag) +
-                "; input is not a supported package" +
+            "Invalid package magic leading value 0x" + hex_u32(raw_tag) +
+                "; expected 0x9E2A83C1 or swapped 0xC1832A9E" +
                 (options.source_name.empty() ? std::string() : " (" + options.source_name + ")"),
-            "summary", 0));
+            0, "summary.tag", "0x9E2A83C1|0xC1832A9E"));
     }
 
     status = reader.read_i32(summary.raw_legacy_file_version);
@@ -212,14 +213,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     summary.legacy_unpacked = *unpacked;
     summary.versions.legacy_file_version = summary.legacy_unpacked.legacy_file_version;
     if (summary.versions.legacy_file_version >= 0) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
                 " is a legacy pre-UE4 package format and is unsupported",
             kLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
     if (summary.versions.legacy_file_version < kOldestSupportedLegacyFileVersion) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
                 " is newer than supported format generation -9",
@@ -259,13 +260,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     // Early-exit version contract from Specifications/03-Package-Summary.md
     // section 2 and Specifications/04-Versioning.md section 7.
     if (summary.versions.is_unversioned_native()) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_unversioned,
-            "All stored global versions are zero (unversioned-native package); unsupported",
-            "summary", kUE4VersionFieldOffset));
+            "All stored global versions are zero (unversioned-native package): FileVersionUE4=0, "
+            "FileVersionUE5=0, FileVersionLicenseeUE=0; unsupported",
+            kUE4VersionFieldOffset, "summary.global_versions", "nonzero-global-version-required"));
     }
     if (summary.versions.ue4 < ue4_version::kOldestLoadable) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
                 " is below oldest loadable version " +
@@ -274,7 +276,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "minimum=" + std::to_string(ue4_version::kOldestLoadable)));
     }
     if (summary.versions.ue4 > kMaxSupportedUE4Version) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
                 " is newer than supported " + std::to_string(kMaxSupportedUE4Version),
@@ -284,7 +286,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (summary.versions.ue5_field_present &&
         ((summary.versions.ue5 != 0 && summary.versions.ue5 < kFirstUE5Version) ||
          summary.versions.ue5 > kMaxSupportedUE5Version)) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE5 " + std::to_string(summary.versions.ue5) +
                 " is outside supported range " + std::to_string(kFirstUE5Version) + ".." +
@@ -294,7 +296,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
                 std::to_string(kMaxSupportedUE5Version)));
     }
     if (summary.versions.licensee > kMaxSupportedLicenseeVersion) {
-        return std::unexpected(make_version_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionLicenseeUE " + std::to_string(summary.versions.licensee) +
                 " is newer than supported stock version " +
@@ -344,24 +346,28 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     }
     summary.package_name = std::move(*package_name);
 
+    const std::uint64_t package_flags_offset = reader.position();
     status = reader.read_u32(summary.package_flags);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if ((summary.package_flags & package_flags::kUnversionedProperties) != 0U) {
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_unversioned,
-                       "PackageFlags contains PKG_UnversionedProperties (0x00002000); unsupported",
-                       "summary"));
-    }
-    const std::uint32_t cooked_flags =
-        summary.package_flags & (package_flags::kCooked | package_flags::kFilterEditorOnly |
-                                 package_flags::kLoadUncooked | package_flags::kCookGenerated);
-    if (cooked_flags != 0U) {
-        return std::unexpected(make_error(
+    const std::uint32_t unsupported_flags = summary.package_flags & package_flags::kForbiddenMask;
+    if (unsupported_flags != 0U) {
+        const std::string flag_names = describe_unsupported_package_flags(unsupported_flags);
+        const std::string flag_limit =
+            "unsupported-mask=0x" + hex_u32(package_flags::kForbiddenMask);
+        if ((unsupported_flags & package_flags::kUnversionedProperties) != 0U) {
+            return std::unexpected(make_summary_error(
+                ErrorCategory::unsupported_unversioned,
+                "PackageFlags 0x" + hex_u32(summary.package_flags) +
+                    " contains unsupported flags: " + flag_names,
+                package_flags_offset, "summary.PackageFlags", flag_limit));
+        }
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_cooked,
-            "PackageFlags contains unsupported cooked/filtered bits 0x" + hex_u32(cooked_flags),
-            "summary"));
+            "PackageFlags 0x" + hex_u32(summary.package_flags) +
+                " contains unsupported flags: " + flag_names,
+            package_flags_offset, "summary.PackageFlags", flag_limit));
     }
 
     status = reader.read_i32(summary.name_count);
@@ -550,7 +556,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
                                           "Generation records exceed remaining input", "summary"));
     }
     summary.generations.resize(static_cast<std::size_t>(summary.generation_count));
-    for (GenerationInfo& generation : summary.generations) {
+    for (std::int32_t generation_index = 0; generation_index < summary.generation_count;
+         ++generation_index) {
+        GenerationInfo& generation =
+            summary.generations[static_cast<std::size_t>(generation_index)];
+        const std::uint64_t generation_offset = reader.position();
         status = reader.read_i32(generation.export_count);
         if (!status) {
             return std::unexpected(status.error());
@@ -558,6 +568,13 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         status = reader.read_i32(generation.name_count);
         if (!status) {
             return std::unexpected(status.error());
+        }
+        if (generation.export_count < 0 || generation.name_count < 0) {
+            return std::unexpected(make_summary_error(
+                ErrorCategory::malformed_structure,
+                "Generations[" + std::to_string(generation_index) +
+                    "] contains a negative export or name count",
+                generation_offset, "summary.Generations", "minimum=0"));
         }
     }
 
@@ -598,18 +615,21 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.has_compatible_with_engine_version = false;
     }
 
+    const std::uint64_t compression_flags_offset = reader.position();
     status = reader.read_u32(summary.compression_flags);
     if (!status) {
         return std::unexpected(status.error());
     }
     if (summary.compression_flags != 0U) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_compression,
-                                          "Legacy package-level CompressionFlags is nonzero (" +
-                                              std::to_string(summary.compression_flags) +
-                                              "); supported packages use 0 and the specification "
-                                              "does not enumerate valid compression masks",
-                                          "summary"));
+        return std::unexpected(make_summary_error(
+            ErrorCategory::unsupported_compression,
+            "Legacy package-level CompressionFlags is nonzero (0x" +
+                hex_u32(summary.compression_flags) +
+                "); supported packages use 0 and the specification does not enumerate valid "
+                "compression masks",
+            compression_flags_offset, "summary.CompressionFlags", "required=0"));
     }
+    const std::uint64_t compressed_chunks_offset = reader.position();
     std::int32_t compressed_chunk_count = 0;
     status = read_array_count(reader, compressed_chunk_count, kCompressedChunkSizeBytes, limits,
                               "compressed-chunks");
@@ -617,9 +637,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         return std::unexpected(status.error());
     }
     if (compressed_chunk_count != 0) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_compression,
-                                          "Non-empty legacy CompressedChunks array is unsupported",
-                                          "summary"));
+        return std::unexpected(make_summary_error(
+            ErrorCategory::unsupported_compression,
+            "Non-empty legacy CompressedChunks array is unsupported (count " +
+                std::to_string(compressed_chunk_count) + ")",
+            compressed_chunks_offset, "summary.CompressedChunks", "count=0"));
     }
 
     status = reader.read_u32(summary.package_source);
@@ -719,7 +741,9 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     } else {
         summary.payload_toc_offset = kAbsentOffsetSentinel;
     }
+    std::uint64_t data_resource_field_offset = 0U;
     if (versions.ue5_at_least(ue5_version::kDataResources)) {
+        data_resource_field_offset = reader.position();
         status = reader.read_i32(summary.data_resource_offset);
         if (!status) {
             return std::unexpected(status.error());
@@ -733,12 +757,21 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     // Real UE5 editor packages use both -1 and 0 for an absent data-resource
     // table; 0 cannot locate a table because it is the package summary offset.
     // Positive offsets remain rejected as cooked-only data resources.
+    if (summary.data_resource_offset < kAbsentOffsetSentinel) {
+        return std::unexpected(make_summary_error(
+            ErrorCategory::malformed_structure,
+            "DataResourceOffset is below the -1 absent sentinel (" +
+                std::to_string(summary.data_resource_offset) + ")",
+            data_resource_field_offset, "summary.DataResourceOffset",
+            "absent-sentinel=-1|0"));
+    }
     if (summary.data_resource_offset > 0) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_cooked,
             "DataResourceOffset is positive (" + std::to_string(summary.data_resource_offset) +
                 "), indicating a cooked-only data resource table",
-            "summary", summary.summary_end_offset));
+            data_resource_field_offset, "summary.DataResourceOffset",
+            "absent-sentinel=-1|0"));
     }
 
     return summary;

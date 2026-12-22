@@ -21,6 +21,8 @@ struct ObjectGraphNodeRecord {
 struct ObjectGraphEdgeRecord {
     /** Public edge descriptor. */
     lu_object_graph_edge_info info{};
+    /** Decoded target reference text, including legacy soft path text. */
+    std::string reference_path;
 };
 
 /** Owned graph snapshot backing the public C ABI. */

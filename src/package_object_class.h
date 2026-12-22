@@ -16,7 +16,11 @@ bool package_name_is_ascii(const Package& package, const NameRef& name,
 /** Resolve a negative serialized import reference without flattening its class or outer. */
 const ImportEntry* package_import_at(const Package& package, std::int32_t reference) noexcept;
 
-/** Verify the actual import chain for an exact native CoreUObject class, not a flattened guess. */
+/** Verify the actual import chain for an exact native class, not a flattened guess. */
+bool is_exact_native_class(const Package& package, std::int32_t index,
+                           std::string_view package_path, std::string_view class_name);
+
+/** Verify the actual import chain for an exact native CoreUObject class. */
 bool is_exact_core_uobject_class(const Package& package, std::int32_t index,
                                  std::string_view class_name);
 

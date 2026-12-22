@@ -14,6 +14,20 @@ static void f32(uint8_t* out, float value) {
     memcpy(&bits, &value, 4U);
     le32(out, bits);
 }
+static void be32(uint8_t* out, uint32_t value) {
+    for (uint32_t i = 0U; i < 4U; ++i)
+        out[i] = (uint8_t)(value >> (24U - 8U * i));
+}
+static void bf32(uint8_t* out, float value) {
+    uint32_t bits = 0U;
+    memcpy(&bits, &value, 4U);
+    be32(out, bits);
+}
+static uint32_t float_bits(float value) {
+    uint32_t bits = 0U;
+    memcpy(&bits, &value, 4U);
+    return bits;
+}
 
 static int GFailures;
 #define CHECK(expression)                                                                          \
@@ -148,6 +162,17 @@ static void test_actor_metadata(void) {
                                                      &opaque, &reason, NULL) == LU_OK);
         CHECK(opaque == 1U && reason.data != NULL && reason.length > 0U);
         lu_string_release(&reason);
+
+        opaque = 0U;
+        lu_string handle_reason = {0};
+        CHECK(lu_actor_metadata_classify_descriptor(metadata, &opaque, &handle_reason, NULL) ==
+              LU_OK);
+        CHECK(opaque == 1U && handle_reason.data != NULL && handle_reason.length > 0U);
+        lu_string_release(&handle_reason);
+        CHECK(lu_actor_metadata_classify_descriptor(NULL, &opaque, NULL, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_actor_metadata_classify_descriptor(metadata, NULL, NULL, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
         lu_actor_metadata_release(metadata);
     }
 
@@ -303,13 +328,257 @@ static void test_world_composition_tile(void) {
         CHECK(lod_name.index == 4 && lod_name.number == 1);
         CHECK(lu_world_composition_tile_lod_name(tile, 1U, &lod_name, NULL) ==
               LU_ERROR_INVALID_ARGUMENT);
+        lu_world_tile_lod_info lod_info;
+        memset(&lod_info, 0, sizeof(lod_info));
+        CHECK(lu_world_composition_tile_get_lod_info(tile, 0U, &lod_info, NULL) == LU_OK);
+        CHECK(lod_info.struct_size == sizeof(lod_info) &&
+              lod_info.relative_streaming_distance == 0 &&
+              float_bits(lod_info.reserved0) == 0U && float_bits(lod_info.reserved1) == 0U &&
+              lod_info.reserved2 == 0 && lod_info.reserved3 == 0);
+        CHECK(lu_world_composition_tile_get_lod_info(tile, 1U, &lod_info, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
         lu_world_composition_tile_release(tile);
     }
-    /* Truncated tile and legacy 2D position. */
+    /* Truncated tile, unknown gate flags and legacy 2D position. */
     tile = NULL;
+    consumed = 99U;
     CHECK(lu_world_composition_tile_decode(0U, bytes, 10U, 3U, &tile, &consumed, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(tile == NULL);
+              LU_ERROR_MALFORMED_STRUCTURE &&
+          tile == NULL && consumed == 99U);
+    CHECK(lu_world_composition_tile_decode(0U, bytes, pos, 4U, &tile, &consumed, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT &&
+          tile == NULL && consumed == 99U);
+
+    /* Byte-swapped tile with explicit LOD entry contents. */
+    uint8_t swapped[160] = {0};
+    size_t spos = 0U;
+    be32(swapped + spos, 1U);
+    be32(swapped + spos + 4U, 0U);
+    spos += 8U;
+    be32(swapped + spos, 1U);
+    spos += 4U;
+    be32(swapped + spos, (uint32_t)-2);
+    spos += 4U;
+    be32(swapped + spos, 3U);
+    spos += 4U;
+    for (uint32_t i = 0U; i < 6U; ++i) {
+        bf32(swapped + spos, (float)(i + 1U));
+        spos += 4U;
+    }
+    be32(swapped + spos, 2U);
+    spos += 4U;
+    swapped[spos++] = 'L';
+    swapped[spos++] = 0U;
+    be32(swapped + spos, 5U);
+    spos += 4U;
+    be32(swapped + spos, 6U);
+    spos += 4U;
+    be32(swapped + spos, 7U);
+    spos += 4U;
+    be32(swapped + spos, 8U);
+    spos += 4U;
+    be32(swapped + spos, 1U);
+    spos += 4U;
+    be32(swapped + spos, 1U);
+    spos += 4U;
+    be32(swapped + spos, 2U);
+    spos += 4U;
+    swapped[spos++] = 'P';
+    swapped[spos++] = 0U;
+    be32(swapped + spos, 2U);
+    spos += 4U;
+    be32(swapped + spos, 0x11223344U);
+    spos += 4U;
+    const uint32_t lod0_words[4] = {0x01020304U, 0x05060708U, 0x090A0B0CU, 0x0D0E0F10U};
+    for (size_t i = 0U; i < 4U; ++i) {
+        be32(swapped + spos, lod0_words[i]);
+        spos += 4U;
+    }
+    be32(swapped + spos, (uint32_t)-7);
+    spos += 4U;
+    const uint32_t lod1_words[4] = {1U, 2U, 3U, 4U};
+    for (size_t i = 0U; i < 4U; ++i) {
+        be32(swapped + spos, lod1_words[i]);
+        spos += 4U;
+    }
+    be32(swapped + spos, 9U);
+    spos += 4U;
+    be32(swapped + spos, 1U);
+    spos += 4U;
+    be32(swapped + spos, 4U);
+    spos += 4U;
+    be32(swapped + spos, 1U);
+    spos += 4U;
+    lu_world_composition_tile* swapped_tile = NULL;
+    CHECK(lu_world_composition_tile_decode(1U, swapped, spos, 3U, &swapped_tile, &consumed,
+                                           NULL) == LU_OK);
+    CHECK(consumed == spos && swapped_tile != NULL);
+    if (swapped_tile != NULL) {
+        lu_world_tile_info_data info;
+        memset(&info, 0, sizeof(info));
+        CHECK(lu_world_composition_tile_info(swapped_tile, &info, NULL) == LU_OK);
+        CHECK(info.position_x == 1 && info.position_y == -2 && info.position_z == 3 &&
+              info.bounds[0] == 1.0f && info.bounds[5] == 6.0f && info.lod_count == 2U &&
+              info.z_order == 9);
+        lu_world_tile_lod_info entry;
+        memset(&entry, 0, sizeof(entry));
+        CHECK(lu_world_composition_tile_get_lod_info(swapped_tile, 0U, &entry, NULL) == LU_OK);
+        CHECK(entry.relative_streaming_distance == 0x11223344 &&
+              float_bits(entry.reserved0) == 0x01020304U &&
+              float_bits(entry.reserved1) == 0x05060708U &&
+              entry.reserved2 == (int32_t)0x090A0B0CU &&
+              entry.reserved3 == (int32_t)0x0D0E0F10U);
+        CHECK(lu_world_composition_tile_get_lod_info(swapped_tile, 1U, &entry, NULL) == LU_OK);
+        CHECK(entry.relative_streaming_distance == -7 && float_bits(entry.reserved0) == 1U &&
+              float_bits(entry.reserved1) == 2U && entry.reserved2 == 3 && entry.reserved3 == 4);
+        lu_world_composition_tile* sentinel = swapped_tile;
+        CHECK(lu_world_composition_tile_decode(1U, swapped, spos - 5U, 3U, &swapped_tile,
+                                               &consumed, NULL) ==
+                  LU_ERROR_MALFORMED_STRUCTURE &&
+              swapped_tile == sentinel);
+        CHECK(lu_world_composition_tile_decode(1U, swapped, spos, 3U, NULL, &consumed, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        lu_world_composition_tile_release(swapped_tile);
+    }
+    /* Legacy 2D position with hide/parent gate absent. */
+    tile = NULL;
+    uint8_t legacy[96] = {0};
+    size_t lpos = 0U;
+    le32(legacy + lpos, 1U);
+    le32(legacy + lpos + 4U, 0U);
+    lpos += 8U;
+    le32(legacy + lpos, 4U); /* X */
+    lpos += 4U;
+    le32(legacy + lpos, 5U); /* Y */
+    lpos += 4U;
+    for (uint32_t i = 0U; i < 6U; ++i) {
+        f32(legacy + lpos, (float)(i + 1U));
+        lpos += 4U;
+    }
+    le32(legacy + lpos, 2U); /* layer "L" */
+    lpos += 4U;
+    legacy[lpos++] = 'L';
+    legacy[lpos++] = 0U;
+    le32(legacy + lpos, 11U);
+    lpos += 4U;
+    le32(legacy + lpos, 22U);
+    lpos += 4U;
+    le32(legacy + lpos, 33U);
+    lpos += 4U;
+    le32(legacy + lpos, 44U);
+    lpos += 4U;
+    le32(legacy + lpos, 0U); /* distance streaming false */
+    lpos += 4U;
+    le32(legacy + lpos, 0U); /* LOD count */
+    lpos += 4U;
+    le32(legacy + lpos, 12U); /* z order */
+    lpos += 4U;
+    le32(legacy + lpos, 0U); /* LOD package names count */
+    lpos += 4U;
+    CHECK(lu_world_composition_tile_decode(0U, legacy, lpos, 0U, &tile, &consumed, NULL) ==
+          LU_OK);
+    CHECK(tile != NULL && consumed == lpos);
+    if (tile != NULL) {
+        lu_world_tile_info_data info;
+        memset(&info, 0, sizeof(info));
+        CHECK(lu_world_composition_tile_info(tile, &info, NULL) == LU_OK);
+        CHECK(info.position_x == 4 && info.position_y == 5 && info.position_z == 0 &&
+              info.has_3d_position == 0U && info.hide_in_tile_view == 0U &&
+              info.layer_distance_streaming_enabled == 0U && info.lod_count == 0U &&
+              info.z_order == 12);
+        lu_string parent = {0};
+        CHECK(lu_world_composition_tile_parent_name(tile, &parent, NULL) == LU_OK &&
+              parent.data != NULL && parent.length == 0U);
+        lu_string_release(&parent);
+        lu_world_composition_tile_release(tile);
+    }
+
+    /* Persisted Tiles array: int32 count followed by FWorldCompositionTile records. */
+    uint8_t tile_array[4U + 160U + 160U] = {0};
+    size_t apos = 0U;
+    le32(tile_array + apos, 2U);
+    apos += 4U;
+    memcpy(tile_array + apos, bytes, pos);
+    apos += pos;
+    memcpy(tile_array + apos, bytes, pos);
+    apos += pos;
+    lu_world_composition_tiles* tiles = NULL;
+    size_t array_consumed = 77U;
+    CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 3U, &tiles, &array_consumed,
+                                            NULL) == LU_OK);
+    CHECK(tiles != NULL && array_consumed == apos &&
+          lu_world_composition_tiles_count(tiles) == 2U);
+    CHECK(lu_world_composition_tiles_count(NULL) == 0U);
+    if (tiles != NULL) {
+        lu_world_composition_tile* second = NULL;
+        CHECK(lu_world_composition_tiles_get_tile(tiles, 1U, &second, NULL) == LU_OK);
+        if (second != NULL) {
+            lu_world_tile_info_data second_info;
+            memset(&second_info, 0, sizeof(second_info));
+            CHECK(lu_world_composition_tile_info(second, &second_info, NULL) == LU_OK);
+            CHECK(second_info.position_x == 1 && second_info.position_y == 2 &&
+                  second_info.position_z == 3 && second_info.z_order == 9 &&
+                  second_info.lod_count == 1U);
+            lu_world_composition_tile_release(second);
+        }
+        CHECK(lu_world_composition_tiles_get_tile(tiles, 2U, &second, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_world_composition_tiles_get_tile(tiles, 0U, NULL, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_world_composition_tiles_get_tile(NULL, 0U, &second, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        lu_world_composition_tiles* sentinel_tiles = tiles;
+        array_consumed = 55U;
+        CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos - 1U, 3U, &sentinel_tiles,
+                                                &array_consumed, NULL) ==
+                  LU_ERROR_MALFORMED_STRUCTURE &&
+              sentinel_tiles == tiles && array_consumed == 55U);
+        CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 4U, &sentinel_tiles,
+                                                &array_consumed, NULL) ==
+                  LU_ERROR_INVALID_ARGUMENT &&
+              sentinel_tiles == tiles && array_consumed == 55U);
+        uint8_t negative_count[4] = {0};
+        le32(negative_count, (uint32_t)-1);
+        CHECK(lu_world_composition_tiles_decode(0U, negative_count, sizeof(negative_count), 3U,
+                                                &sentinel_tiles, &array_consumed, NULL) ==
+                  LU_ERROR_MALFORMED_STRUCTURE &&
+              sentinel_tiles == tiles);
+        lu_world_composition_tiles_release(tiles);
+    }
+    lu_world_composition_tiles_release(NULL);
+
+    /* Byte-swapped array count followed by one swapped tile. */
+    uint8_t swapped_array[4U + 160U] = {0};
+    size_t sa_pos = 0U;
+    be32(swapped_array + sa_pos, 1U);
+    sa_pos += 4U;
+    memcpy(swapped_array + sa_pos, swapped, spos);
+    sa_pos += spos;
+    tiles = NULL;
+    array_consumed = 0U;
+    CHECK(lu_world_composition_tiles_decode(1U, swapped_array, sa_pos, 3U, &tiles,
+                                            &array_consumed, NULL) == LU_OK);
+    CHECK(tiles != NULL && array_consumed == sa_pos &&
+          lu_world_composition_tiles_count(tiles) == 1U);
+    if (tiles != NULL) {
+        lu_world_composition_tile* only = NULL;
+        CHECK(lu_world_composition_tiles_get_tile(tiles, 0U, &only, NULL) == LU_OK);
+        if (only != NULL) {
+            lu_world_tile_info_data info;
+            memset(&info, 0, sizeof(info));
+            CHECK(lu_world_composition_tile_info(only, &info, NULL) == LU_OK);
+            CHECK(info.position_x == 1 && info.position_y == -2 && info.position_z == 3 &&
+                  info.lod_count == 2U && info.z_order == 9);
+            lu_world_composition_tile_release(only);
+        }
+        lu_world_composition_tiles_release(tiles);
+    }
+    CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 3U, NULL, &array_consumed,
+                                            NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 3U, &tiles, NULL, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_world_composition_tiles_decode(0U, NULL, 4U, 3U, &tiles, &array_consumed, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
     lu_world_composition_tile_release(NULL);
 }
 

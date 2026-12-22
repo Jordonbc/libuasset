@@ -135,6 +135,25 @@ void legacy_tag(std::vector<uint8_t>& stream, uint32_t prop, uint32_t type, uint
     stream.push_back(0);
 }
 
+/** Caller probe for delegate payload hook semantics. */
+struct PayloadProbeState {
+    uint32_t schema_kind = 0;
+    uint64_t scalar = 0;
+    size_t consumed = 0;
+};
+
+lu_status decode_payload_probe(void* user_data, const uint8_t* data, size_t available_size,
+                               lu_delegate_payload_value* out_value, size_t* consumed,
+                               lu_error* error) {
+    (void)data;
+    (void)error;
+    const PayloadProbeState* state = static_cast<const PayloadProbeState*>(user_data);
+    out_value->schema_kind = state->schema_kind;
+    out_value->scalar = state->scalar;
+    *consumed = state->consumed <= available_size ? state->consumed : available_size;
+    return LU_OK;
+}
+
 struct StreamFixture {
     Owner owner{nullptr, lu_package_release};
     std::vector<uint8_t> bytes;
@@ -404,7 +423,8 @@ void test_field_path_values() {
     CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK &&
           view.segment_count == 0U &&
           (view.flags & LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
-          view.owner_package_index == 1);
+          view.owner_package_index == 1 && view.path != nullptr && view.path_length == 0U &&
+          view.path[0] == '\0');
     lu_field_path_release(path);
     path = nullptr;
 
@@ -476,6 +496,40 @@ void test_delegate_legacy_tag() {
     CHECK(out.is_unbound == 1);
     lu_script_delegate_value_release(&out);
 }
+
+void test_delegate_zero_consumed_payload() {
+    Owner p = make_package(1018, true);
+    if (!p)
+        return;
+    p->package.summary.custom_versions.set(GFortnite, 263);
+    const std::vector<uint8_t> record = delegate_record(1, N_FUNC_SUFFIX);
+    PayloadProbeState zero_state{3U, 11U, 0U};
+    lu_delegate_payload_hook hook{};
+    hook.struct_size = sizeof(hook);
+    hook.user_data = &zero_state;
+    hook.decode = decode_payload_probe;
+    lu_script_delegate_value out{};
+    size_t consumed = 0;
+    CHECK(lu_package_decode_script_delegate(p.get(), record.data(), record.size(), &hook, &out,
+                                             &consumed, nullptr) == LU_OK &&
+          consumed == record.size());
+    CHECK(out.has_payload == 1U && out.reserved0 == 1U && out.compact_payload_suffix == 1U &&
+          out.payload_schema_kind == 3U && out.payload_scalar == 11U);
+    lu_script_delegate_value_release(&out);
+
+    std::vector<uint8_t> with_byte = record;
+    with_byte.push_back(0x5aU);
+    PayloadProbeState one_state{4U, 12U, 1U};
+    hook.user_data = &one_state;
+    out = lu_script_delegate_value{};
+    consumed = 0;
+    CHECK(lu_package_decode_script_delegate(p.get(), with_byte.data(), with_byte.size(), &hook,
+                                             &out, &consumed, nullptr) == LU_OK &&
+          consumed == with_byte.size());
+    CHECK(out.has_payload == 1U && out.reserved0 == 0U && out.payload_schema_kind == 4U &&
+          out.payload_scalar == 12U);
+    lu_script_delegate_value_release(&out);
+}
 } // namespace
 
 int main() {
@@ -484,5 +538,6 @@ int main() {
     test_delegate_tagged_properties();
     test_field_path_values();
     test_delegate_legacy_tag();
+    test_delegate_zero_consumed_payload();
     return Failures == 0 ? 0 : 1;
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <limits>
 
 #include "binary_types.h"
 #include "cityhash64.h"
@@ -114,6 +115,11 @@ ValueResult<std::string> serialize_lower_wide_fstring(std::string_view text) {
     if (!units) {
         return std::unexpected(units.error());
     }
+    if (units->size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "Lowercased wide string length exceeds the negative FString length range", GSection));
+    }
     std::string bytes;
     const std::int32_t length = -static_cast<std::int32_t>(units->size() + 1U);
     append_le32(bytes, static_cast<std::uint32_t>(length));
@@ -126,7 +132,7 @@ ValueResult<std::string> serialize_lower_wide_fstring(std::string_view text) {
     return bytes;
 }
 
-ValueResult<std::string> ofpa_actor_key_base36(std::string_view actor_path) {
+ValueResult<std::array<std::uint32_t, 4>> ofpa_actor_path_guid(std::string_view actor_path) {
     if (actor_path.empty()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Actor path is empty", GSection));
@@ -138,13 +144,25 @@ ValueResult<std::string> ofpa_actor_key_base36(std::string_view actor_path) {
     const std::span<const std::uint8_t> bytes(
         reinterpret_cast<const std::uint8_t*>(serialized->data()), serialized->size());
     const std::array<std::uint8_t, 16> digest = md5_digest(bytes);
-    const std::uint32_t word_a = read_le32(digest.data());
-    const std::uint32_t word_b = read_le32(digest.data() + 4U);
-    const std::uint32_t word_c = read_le32(digest.data() + 8U);
-    const std::uint32_t word_d = read_le32(digest.data() + 12U);
-    const std::uint64_t hi = (static_cast<std::uint64_t>(word_a) << GShift32) | word_b;
-    const std::uint64_t lo = (static_cast<std::uint64_t>(word_c) << GShift32) | word_d;
+    return std::array<std::uint32_t, 4>{
+        read_le32(digest.data()), read_le32(digest.data() + 4U),
+        read_le32(digest.data() + 8U), read_le32(digest.data() + 12U)};
+}
+
+std::string world_partition_guid_base36(const std::uint32_t* words) {
+    const std::uint64_t hi =
+        (static_cast<std::uint64_t>(words[0]) << GShift32) | words[1];
+    const std::uint64_t lo =
+        (static_cast<std::uint64_t>(words[2]) << GShift32) | words[3];
     return format_base36(hi, lo);
+}
+
+ValueResult<std::string> ofpa_actor_key_base36(std::string_view actor_path) {
+    ValueResult<std::array<std::uint32_t, 4>> words = ofpa_actor_path_guid(actor_path);
+    if (!words) {
+        return std::unexpected(words.error());
+    }
+    return world_partition_guid_base36(words->data());
 }
 
 ValueResult<std::string> ofpa_actor_package_path(std::string_view actor_path,

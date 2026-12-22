@@ -121,8 +121,28 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
             return framing_error("Inline compressed animation bytes are truncated",
                                  reader.position(), true);
         }
-    } else {
-        result.byte_stream_offset = 0U;
+        return result;
+    }
+    result.byte_stream_offset = 0U;
+    result.bulk_record_offset = result.header_end_offset;
+    BulkRecordInfo record;
+    ValueResult<std::size_t> record_size =
+        decode_bulk_record(bytes.subspan(static_cast<std::size_t>(result.bulk_record_offset)),
+                           swapped, record);
+    if (!record_size) {
+        return std::unexpected(record_size.error());
+    }
+    result.has_bulk_record = true;
+    result.bulk_record = record;
+    result.bulk_record_size = *record_size;
+    if (record.placement == BulkPlacement::inline_payload) {
+        const std::uint64_t available =
+            bytes.size() - result.bulk_record_offset - result.bulk_record_size;
+        if (record.size_on_disk < 0 ||
+            static_cast<std::uint64_t>(record.size_on_disk) > available) {
+            return framing_error("Inline bulk payload size exceeds remaining data",
+                                 result.bulk_record_offset + result.bulk_record_size, true);
+        }
     }
     return result;
 }

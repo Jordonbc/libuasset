@@ -85,6 +85,10 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                     }
                     std::int64_t number = 0;
                     node_status = node_int(value, info, number);
+                    if (!node_status && info.kind == LU_VALUE_UINT8) {
+                        number = info.byte_value;
+                        node_status = libuasset::Status{};
+                    }
                     if (node_status) {
                         result.has_state_numeric = 1U;
                         result.state_numeric = number;
@@ -194,8 +198,16 @@ lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_
                     lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
+                if (info.kind != LU_VALUE_SET) {
+                    lu_property_value_release(value);
+                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                        "DataLayerInstances must be a SetProperty", GSection);
+                }
                 node_status = for_each_child(value, info, [&](std::uint32_t,
                                                               const lu_value_node_info& child) {
+                    if (child.role != LU_VALUE_ROLE_SET_ELEMENT) {
+                        return libuasset::Status{};
+                    }
                     std::int32_t pkg = 0;
                     libuasset::Status ref = node_object_ref(child, pkg);
                     if (!ref) {

@@ -35,7 +35,11 @@ typedef enum lu_object_graph_ref_kind {
     /** Delegate bound-object reference. */
     LU_OBJECT_GRAPH_REF_DELEGATE = 6,
     /** FieldPathProperty serialized owner reference. */
-    LU_OBJECT_GRAPH_REF_FIELD_PATH_OWNER = 7
+    LU_OBJECT_GRAPH_REF_FIELD_PATH_OWNER = 7,
+    /** SoftObjectProperty soft path reference. */
+    LU_OBJECT_GRAPH_REF_SOFT_OBJECT = 8,
+    /** SoftClassProperty soft path reference. */
+    LU_OBJECT_GRAPH_REF_SOFT_CLASS = 9
 } lu_object_graph_ref_kind;
 
 /** One import or export node in the object graph. */
@@ -80,6 +84,14 @@ typedef struct lu_object_graph_node_info {
     uint8_t script_scanned;
     /** Reserved, zero. */
     uint8_t reserved[3];
+    /** Nonzero when a validated lazy-object GUID marker is present. */
+    uint8_t has_lazy_guid_marker;
+    /** Nonzero when the lazy-object marker carries a nonzero FGuid. */
+    uint8_t has_lazy_guid;
+    /** Reserved, zero. */
+    uint8_t reserved2[2];
+    /** Lazy GUID words in native byte order; zero unless has_lazy_guid. */
+    uint32_t lazy_guid_words[4];
 } lu_object_graph_node_info;
 
 /** One serialized reference edge from an export property value to a target. */
@@ -100,12 +112,26 @@ typedef struct lu_object_graph_edge_info {
     lu_name_ref property_name;
     /** Property GUID bytes when has_property_guid is nonzero. */
     uint8_t property_guid[16];
-    /** Nonzero when the target package index is within table bounds. */
+    /** Nonzero when target_package_index is within table bounds for hard
+     * references, or when the decoded soft path target is structurally valid
+     * for soft references. */
     uint8_t target_is_valid;
     /** Nonzero when the source tag carried a PropertyGuid. */
     uint8_t has_property_guid;
     /** Reserved, zero. */
     uint8_t reserved[2];
+    /** Stored soft path table index, or -1 for non-soft/inline references. */
+    int32_t soft_path_table_index;
+    /** Inline modern soft path package name FName when has_soft_path_names. */
+    lu_name_ref soft_package_name;
+    /** Inline modern soft path asset name FName when has_soft_path_names. */
+    lu_name_ref soft_asset_name;
+    /** Nonzero when the soft path carried inline package/asset names. */
+    uint8_t has_soft_path_names;
+    /** Nonzero when soft_path_table_index is meaningful. */
+    uint8_t has_soft_path_table_index;
+    /** Reserved, zero. */
+    uint8_t reserved_soft[2];
 } lu_object_graph_edge_info;
 
 /**
@@ -198,6 +224,21 @@ LU_API uint32_t lu_object_graph_export_edge_count(const lu_object_graph* graph,
 LU_API lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph,
                                                  uint32_t export_index, uint32_t ordinal,
                                                  lu_object_graph_edge_info* out, lu_error* error);
+
+/** Copies the decoded reference path text for one edge by global ordinal.
+ *
+ * Hard references expose the canonical target object path; soft references
+ * expose the rendered soft path (including legacy inline forms). The string is
+ * owned by the library and released with lu_string_release. Out remains
+ * unchanged on error. error may be NULL. */
+LU_API lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* graph,
+                                                         uint32_t edge_index, lu_string* out,
+                                                         lu_error* error);
+
+/** Copies the decoded reference path text for one source-export edge. */
+LU_API lu_status lu_object_graph_get_export_edge_reference_path(
+    const lu_object_graph* graph, uint32_t export_index, uint32_t ordinal, lu_string* out,
+    lu_error* error);
 
 /** Releases an object graph snapshot. NULL is accepted. */
 LU_API void lu_object_graph_release(lu_object_graph* graph);
