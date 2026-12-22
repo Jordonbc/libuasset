@@ -21,6 +21,10 @@
   headers and sources live under `src/` as `.h`/`.cpp` (and `.c` where
   appropriate). Do not introduce `.hpp` headers.
 
+## Git
+- Agents must never commit or push. Leave all changes uncommitted in the
+  working tree for the user to review.
+
 ## Principles
 All agents must obey these principles.
 - **KISS** (Keep It Simple, Stupid): simple over clever.
