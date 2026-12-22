@@ -185,6 +185,24 @@ void test_import_nested_under_local_export() {
     expect_path(package, -1, "", "TestAsset:Instance");
 }
 
+void test_export_under_package_import() {
+    libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
+    CHECK(created.has_value());
+    if (!created) {
+        return;
+    }
+    libuasset::Package& package = *created;
+    const std::uint32_t core_package = add_name(package, "/Script/CoreUObject");
+    const std::uint32_t package_class = add_name(package, "Package");
+    const std::uint32_t asset_name = add_name(package, "Asset");
+
+    add_import(package, core_package, package_class, 0, core_package, 0, false);
+    add_export(package, asset_name, -1);
+
+    expect_path(package, 1, "", "/Script/CoreUObject.Asset");
+    expect_path(package, 1, "/Game/Hint", "/Script/CoreUObject.Asset");
+}
+
 void test_cycle_rejection() {
     libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
     CHECK(created.has_value());
@@ -222,6 +240,7 @@ int main() {
     test_nested_import_path();
     test_local_export_paths();
     test_import_nested_under_local_export();
+    test_export_under_package_import();
     test_cycle_rejection();
     return g_failures == 0 ? 0 : 1;
 }

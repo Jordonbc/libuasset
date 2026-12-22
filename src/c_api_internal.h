@@ -10,21 +10,103 @@
 #include "package.h"
 #include "package_writer.h"
 
+/**
+ * Opaque C handle wrapping an internal libuasset::Package.
+ */
 struct lu_package {
+    /** Owning package state exposed through the C API. */
     libuasset::Package package;
 };
 
+/**
+ * Internal helpers shared by the C ABI implementation translation units.
+ */
 namespace libuasset::c_api_detail {
 
+/**
+ * Copies source into destination with NUL termination, truncating as needed.
+ *
+ * @param destination Target buffer.
+ * @param capacity Target buffer size in bytes; does nothing if null or zero.
+ * @param source Text to copy.
+ */
 void copy_c_string(char* destination, std::size_t capacity, std::string_view source);
+/**
+ * Maps an internal ErrorCategory to the public lu_status code.
+ */
 lu_status status_from_category(ErrorCategory category);
+/**
+ * Converts an internal Error into a lu_error struct and returns its status.
+ *
+ * Clears and fills the struct when error is non-NULL; always returns the
+ * mapped status code.
+ *
+ * @param error Optional destination error struct.
+ * @param source Internal error to convert.
+ * @return Public status code corresponding to source.category.
+ */
 lu_status set_error(lu_error* error, const Error& source);
+/**
+ * Builds a lu_error from ad-hoc status/category/message/section values.
+ *
+ * @param error Optional destination error struct.
+ * @param status Public status code to return.
+ * @param category Internal category stored in the error struct.
+ * @param message Human-readable message.
+ * @param section Optional section name.
+ * @return The supplied status code.
+ */
 lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory category,
                             std::string message, std::string section = {});
+/**
+ * Validates and converts public open options into internal OpenOptions.
+ *
+ * A NULL options pointer or zero struct_size uses defaults; a nonzero
+ * struct_size smaller than sizeof(lu_open_options) fails.
+ *
+ * @param options Optional public options.
+ * @param out Receives parsed internal options.
+ * @return True when options are acceptable, false when struct_size is too small.
+ */
 bool parse_open_options(const lu_open_options* options, OpenOptions& out);
+/**
+ * Validates and converts public write options into internal WriteOptions.
+ *
+ * A NULL options pointer or zero struct_size uses defaults; a nonzero
+ * struct_size smaller than sizeof(lu_write_options) fails.
+ *
+ * @param options Optional public options.
+ * @param out Receives parsed internal options.
+ * @return True when options are acceptable, false when struct_size is too small.
+ */
 bool parse_write_options(const lu_write_options* options, WriteOptions& out);
+/**
+ * Converts a UTF-8 C path into a filesystem path, validating UTF-8 on Windows.
+ *
+ * @param path_utf8 Non-empty UTF-8 path string.
+ * @return Filesystem path or invalid_argument Error for null/empty/invalid input.
+ */
 ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8);
+/**
+ * Allocates a library-owned lu_string copy of text.
+ *
+ * @param text Bytes to copy.
+ * @param out Destination string; receives malloc'd NUL-terminated buffer.
+ * @param error Optional error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for NULL out, or LU_ERROR_INTERNAL
+ *         on allocation failure.
+ */
 lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error);
+/**
+ * Formats a soft object path as a display string using the package name table.
+ *
+ * Modern paths render as Package.Asset:SubPath; legacy variants render their
+ * stored field forms.
+ *
+ * @param package Package supplying the name table.
+ * @param path Soft object path to format.
+ * @return Formatted path string (may be empty for a null path).
+ */
 std::string format_soft_object_path(const Package& package, const SoftObjectPath& path);
 
 } // namespace libuasset::c_api_detail

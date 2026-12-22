@@ -4,9 +4,16 @@
 
 namespace libuasset {
 
+/** CMake-configured project name string (e.g. "libuasset"). */
 inline constexpr std::string_view project_name = "@PROJECT_NAME@";
+/** CMake-configured project version string. */
 inline constexpr std::string_view version = "@PROJECT_VERSION@";
 
+/**
+ * Returns the configured project version string.
+ *
+ * The returned view remains valid for the lifetime of the process.
+ */
 std::string_view version_string() noexcept;
 
 }  // namespace libuasset

@@ -34,10 +34,11 @@ struct WriteResult {
 /**
  * Serializes a package to bytes.
  *
- * Rejects packages with unversioned/cooked flags, zero global versions, or
- * legacy compression fields. Preserves original layout/tail when possible and
- * otherwise computes a canonical layout; unmodified opaque export relocation is
- * rejected unless options.allow_opaque_export_relocation is true. When
+ * Rejects packages with unversioned/cooked flags, zero global versions,
+ * legacy compression fields, or an offset table whose tail offsets would
+ * become stale. Preserves original layout/tail when possible and otherwise
+ * computes a canonical layout; unmodified opaque export relocation is rejected
+ * unless options.allow_opaque_export_relocation is true. When
  * options.verify_after_write is true the result is re-parsed and validated.
  *
  * @param package Package to serialize.

@@ -642,13 +642,11 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
     std::vector<std::string> names; // leaf to root
     std::string package_segment;
     bool package_segment_from_import = false;
-    bool chain_uses_local_exports = false;
     std::set<std::size_t> visited;
 
     std::int32_t current = package_index;
     while (current != 0) {
         if (current > 0) {
-            chain_uses_local_exports = true;
             const std::size_t index = static_cast<std::size_t>(current - 1);
             if (index >= package.exports.entries().size() || visited.count(index) != 0) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -699,7 +697,7 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
         }
     }
 
-    if (chain_uses_local_exports) {
+    if (!package_segment_from_import) {
         if (!package_path_hint.empty()) {
             package_segment.assign(package_path_hint.begin(), package_path_hint.end());
         } else if (!package.summary.package_name.is_semantically_empty()) {
@@ -707,8 +705,6 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
         } else {
             package_segment.clear();
         }
-    } else if (!package_segment_from_import && !package.summary.package_name.is_semantically_empty()) {
-        package_segment = package.summary.package_name.to_utf8();
     }
 
     std::reverse(names.begin(), names.end());

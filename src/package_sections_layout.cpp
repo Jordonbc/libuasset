@@ -578,6 +578,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             "trailer-header", trailer_offset + 12));
     }
     entries.resize(static_cast<std::size_t>(num_payloads));
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> local_ranges;
     for (TrailerLookupEntry& entry : entries) {
         const ValueResult<std::span<const std::uint8_t>> identifier =
             header_reader.read_span(20);
@@ -629,6 +630,19 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                     ErrorCategory::malformed_structure,
                     "Package trailer local payload range exceeds PayloadsDataLength",
                     "trailer-entry", trailer_offset));
+            }
+            const std::uint64_t local_start = static_cast<std::uint64_t>(entry.offset_in_file);
+            const std::uint64_t local_end = local_start + entry.compressed_size;
+            if (entry.compressed_size > 0U) {
+                for (const std::pair<std::uint64_t, std::uint64_t>& range : local_ranges) {
+                    if (local_start < range.second && range.first < local_end) {
+                        return std::unexpected(make_error(
+                            ErrorCategory::malformed_structure,
+                            "Package trailer local payload ranges overlap", "trailer-entry",
+                            trailer_offset));
+                    }
+                }
+                local_ranges.emplace_back(local_start, local_end);
             }
             const std::uint64_t payload_file_offset =
                 trailer_offset + static_cast<std::uint64_t>(header_length) +

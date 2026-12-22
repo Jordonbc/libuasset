@@ -296,7 +296,8 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
 - **Robustness/security:** validation bounds are implemented and property/
   mutation fuzzing exists at the RapidCheck level, but no full adversarial or
   fuzz campaign has been run. `SavedHash` is an integrity check, not an
-  authenticity signature. Performance and thread-safety are not specified.
+  authenticity signature. The library is not thread-safe; performance is not
+  specified.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
   were exercised during development; Windows/MSVC has not been tested. A
   sanitizer build compiled but GCC ASan runtime linking was unavailable in this

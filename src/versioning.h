@@ -133,7 +133,7 @@ inline constexpr std::uint32_t kFilterEditorOnly = 0x80000000U;
 /** Flags masked out of effective package flags. */
 inline constexpr std::uint32_t kTransientMask =
     kNewlyCreated | kIsSaving | kReloadingForCooker;
-/** Flags that make a package cooked/filtered and unsupported for modification. */
+/** Flags that are unsupported when serializing or modifying a package. */
 inline constexpr std::uint32_t kForbiddenMask =
     kCooked | kUnversionedProperties | kLoadUncooked | kCookGenerated | kFilterEditorOnly;
 } // namespace package_flags
