@@ -21,6 +21,42 @@
   headers and sources live under `src/` as `.h`/`.cpp` (and `.c` where
   appropriate). Do not introduce `.hpp` headers.
 
+## Pre-release API and ABI policy
+- `libuasset` is in active pre-release development. There are no external
+  consumers; the only existing consumer is the internal `libuasset-cli` manual
+  testing utility. Breaking API and ABI changes are explicitly permitted.
+- Prioritise architectural correctness, performance, maintainability,
+  consistency and long-term extensibility over backwards compatibility with
+  previous versions of `libuasset`.
+- Agents are authorised to change existing public and internal function
+  signatures; rename, consolidate or remove redundant functions; change public
+  and internal structure layouts; redesign ownership and lifetime semantics;
+  refactor existing abstractions; replace inferior implementations; consolidate
+  overlapping APIs; remove obsolete interfaces; reorganise public and internal
+  headers; and redesign the public API where this yields a cleaner, more coherent
+  architecture.
+- Do NOT introduce unnecessary backwards-compatibility layers, deprecated
+  interfaces, legacy API wrappers, duplicate implementations, versioned copies
+  of existing functions or structures solely for compatibility, transitional
+  abstractions or compatibility aliases.
+- Update the existing CLI testing utility, automated tests and documentation to
+  accommodate API changes as necessary. Do not expand the CLI's functionality or
+  let its implementation dictate library architecture.
+- Maintain an accurate ABI version identifier and coordinate ABI changes
+  centrally: the orchestrator owns `LU_ABI_VERSION`,
+  `LU_PACKAGE_INFO_VERSION` and the capability bits in
+  `include/libuasset/libuasset_capabilities.h`; individual agents must NOT
+  independently increment or alter ABI version identifiers, and must report
+  ABI-affecting changes to the orchestrator.
+- The public interface must remain C11-compatible, with modern C++23 internally,
+  supporting Linux and Windows and both static and shared builds.
+- This permission applies exclusively to `libuasset`'s own API, ABI and internal
+  architecture. It does NOT relax Unreal Engine binary format compatibility,
+  historical package version support, serialization correctness, data
+  preservation or byte-identical round-trip requirements.
+- Do not perform gratuitous rewrites. Make breaking changes where they provide
+  genuine architectural or engineering benefits.
+
 ## Git
 - Agents must never commit or push. Leave all changes uncommitted in the
   working tree for the user to review.
