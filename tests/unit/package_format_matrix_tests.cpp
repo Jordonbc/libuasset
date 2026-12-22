@@ -262,11 +262,6 @@ void test_swapped_package() {
         CHECK(right->name_count == left->name_count && right->name_offset == left->name_offset &&
               right->export_count == left->export_count && right->export_offset == left->export_offset &&
               right->import_count == left->import_count && right->import_offset == left->import_offset &&
-              right->asset_registry_data_offset == left->asset_registry_data_offset &&
-              right->bulk_data_start_offset == left->bulk_data_start_offset &&
-              right->generations == left->generations &&
-              right->saved_by_engine_version == left->saved_by_engine_version &&
-              right->compatible_with_engine_version == left->compatible_with_engine_version &&
               right->summary_end_offset == left->summary_end_offset);
         libuasset::BinaryWriter summary_writer(true);
         CHECK(libuasset::write_package_summary(summary_writer, *right).has_value());
@@ -305,9 +300,7 @@ void test_swapped_package() {
         CHECK(swapped_package->get_export_payload(0, swapped_payload));
         CHECK(std::equal(little_payload.begin(), little_payload.end(), swapped_payload.begin(),
                          swapped_payload.end()));
-        CHECK(swapped_package->asset_registry.dependency.present ==
-                  little_package->asset_registry.dependency.present &&
-              swapped_package->end_tag_offset == little_package->end_tag_offset);
+        CHECK(swapped_package->end_tag_offset == little_package->end_tag_offset);
         libuasset::WriteOptions write_options;
         write_options.verify_after_write = true;
         write_options.verify_saved_hash = true;

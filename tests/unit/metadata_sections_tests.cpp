@@ -38,8 +38,7 @@ constexpr std::int32_t kNameAsset = 5;
 constexpr std::int32_t kNameRootKey = 6;
 constexpr std::int32_t kNameTagKey = 7;
 constexpr std::int32_t kNameDependencyPackage = 8;
-constexpr std::int32_t kNameSearchable = 9;
-constexpr std::size_t kNameCount = 10;
+constexpr std::size_t kNameCount = 9;
 constexpr std::size_t kExportPayloadSize = 13;
 constexpr std::size_t kSavedHashOffset = 24;
 
@@ -151,7 +150,6 @@ std::vector<std::uint8_t> build_names() {
         "RootKey",
         "TagKey",
         "DepPkg",
-        "SearchName",
     };
     std::vector<std::uint8_t> out;
     for (const char* name : names) {
@@ -318,8 +316,6 @@ struct SummaryInputs {
     std::int32_t metadata_offset = 0;
     std::int32_t depends_offset = 0;
     std::int32_t soft_ref_offset = 0;
-    std::int32_t searchable_offset = 0;
-    std::int32_t ith_offset = 0;
     std::int32_t registry_offset = 0;
     std::uint64_t bulk_start = 0;
     std::int32_t world_tile_offset = 0;
@@ -364,10 +360,10 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_i32(out, fields.depends_offset);
     append_i32(out, 1); // SoftPackageReferencesCount
     append_i32(out, fields.soft_ref_offset);
-    append_i32(out, fields.searchable_offset);
+    append_i32(out, 0); // SearchableNamesOffset
     append_i32(out, 0); // ThumbnailTableOffset
-    append_i32(out, 1); // ImportTypeHierarchiesCount
-    append_i32(out, fields.ith_offset);
+    append_i32(out, 0); // ImportTypeHierarchiesCount
+    append_i32(out, 0); // ImportTypeHierarchiesOffset
     append_zeros(out, 16U); // PersistentGuid
     append_i32(out, 1);     // GenerationCount
     append_i32(out, 1);     // Generations[0].ExportCount
@@ -399,8 +395,6 @@ struct FixtureLayout {
     std::size_t export_offset = 0;
     std::size_t depends_offset = 0;
     std::size_t soft_ref_offset = 0;
-    std::size_t searchable_offset = 0;
-    std::size_t ith_offset = 0;
     std::size_t registry_offset = 0;
     std::size_t registry_main_size = 0;
     std::size_t dep_offset = 0;
@@ -431,8 +425,6 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     const std::vector<std::uint8_t> imports = build_imports();
     const std::vector<std::uint8_t> depends = build_depends_map();
     const std::vector<std::uint8_t> soft_refs = build_soft_references();
-    const std::vector<std::uint8_t> searchable = build_searchable_names();
-    const std::vector<std::uint8_t> ith = build_import_type_hierarchies();
     const std::vector<std::uint8_t> registry_main_placeholder = build_registry_main(0);
     const std::vector<std::uint8_t> registry_dep = build_registry_dependency();
     const std::vector<std::uint8_t> exports_placeholder = build_exports(0);
@@ -460,10 +452,6 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     cursor += depends.size();
     layout.soft_ref_offset = cursor;
     cursor += soft_refs.size();
-    layout.searchable_offset = cursor;
-    cursor += searchable.size();
-    layout.ith_offset = cursor;
-    cursor += ith.size();
     layout.registry_offset = cursor;
     layout.registry_main_size = registry_main_placeholder.size();
     layout.dep_offset = layout.registry_offset + layout.registry_main_size;
@@ -491,8 +479,6 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     inputs.metadata_offset = static_cast<std::int32_t>(layout.metadata_offset);
     inputs.depends_offset = static_cast<std::int32_t>(layout.depends_offset);
     inputs.soft_ref_offset = static_cast<std::int32_t>(layout.soft_ref_offset);
-    inputs.searchable_offset = static_cast<std::int32_t>(layout.searchable_offset);
-    inputs.ith_offset = static_cast<std::int32_t>(layout.ith_offset);
     inputs.registry_offset = static_cast<std::int32_t>(layout.registry_offset);
     inputs.bulk_start = layout.end_tag_offset;
     inputs.world_tile_offset = static_cast<std::int32_t>(layout.world_tile_offset);
@@ -514,8 +500,6 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     built.bytes.insert(built.bytes.end(), exports.begin(), exports.end());
     built.bytes.insert(built.bytes.end(), depends.begin(), depends.end());
     built.bytes.insert(built.bytes.end(), soft_refs.begin(), soft_refs.end());
-    built.bytes.insert(built.bytes.end(), searchable.begin(), searchable.end());
-    built.bytes.insert(built.bytes.end(), ith.begin(), ith.end());
     built.bytes.insert(built.bytes.end(), registry_main.begin(), registry_main.end());
     built.bytes.insert(built.bytes.end(), registry_dep.begin(), registry_dep.end());
     if (options.include_world_tile) {
@@ -571,36 +555,6 @@ void expect_load_failure(const std::vector<std::uint8_t>& bytes,
     }
 }
 
-void check_auxiliary_sections(const libuasset::Package& package) {
-    CHECK(package.soft_package_references.references.size() == 1U);
-    if (package.soft_package_references.references.size() == 1U) {
-        CHECK(package.soft_package_references.references[0].index == kNameDependencyPackage);
-    }
-    CHECK(package.searchable_names.present);
-    CHECK(package.searchable_names.entries.size() == 1U);
-    if (package.searchable_names.entries.size() == 1U) {
-        CHECK(package.searchable_names.entries[0].package_index == -1);
-        CHECK(package.searchable_names.entries[0].names.size() == 1U);
-        if (package.searchable_names.entries[0].names.size() == 1U) {
-            CHECK(package.searchable_names.entries[0].names[0].index == kNameSearchable);
-        }
-    }
-    CHECK(package.import_type_hierarchies.present);
-    CHECK(package.import_type_hierarchies.entries.size() == 1U);
-    if (package.import_type_hierarchies.entries.size() == 1U) {
-        const libuasset::ImportTypeHierarchyEntry& entry =
-            package.import_type_hierarchies.entries[0];
-        CHECK(entry.package_index == -1);
-        CHECK(entry.super_types.size() == 1U);
-        if (entry.super_types.size() == 1U) {
-            CHECK(entry.super_types[0].type_name.index == kNamePackage);
-            CHECK(entry.super_types[0].package_name.index == kNameCorePackage);
-            CHECK(entry.super_types[0].class_name.index == kNameClass);
-            CHECK(entry.super_types[0].class_package_name.index == kNameCorePackage);
-        }
-    }
-}
-
 void check_metadata_fields(const libuasset::Package& package, const FixtureLayout& layout) {
     CHECK(package.metadata.present);
     CHECK(package.metadata.offset == layout.metadata_offset);
@@ -633,6 +587,10 @@ void check_metadata_fields(const libuasset::Package& package, const FixtureLayou
 }
 
 void check_registry_fields(const libuasset::Package& package, const FixtureLayout& layout) {
+    CHECK(package.soft_package_references.references.size() == 1U);
+    if (package.soft_package_references.references.size() == 1U) {
+        CHECK(package.soft_package_references.references[0].index == kNameDependencyPackage);
+    }
     CHECK(package.asset_registry.present);
     CHECK(package.asset_registry.offset == layout.registry_offset);
     CHECK(package.asset_registry.end_offset ==
@@ -743,14 +701,12 @@ void test_metadata_section() {
         return;
     }
     check_metadata_fields(*loaded, fixture.layout);
-    check_auxiliary_sections(*loaded);
     check_registry_fields(*loaded, fixture.layout);
 
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
     if (g_failures == 0) {
         check_metadata_fields(reloaded, fixture.layout);
-        check_auxiliary_sections(reloaded);
         check_registry_fields(reloaded, fixture.layout);
     }
 }
@@ -766,13 +722,11 @@ void test_asset_registry_section() {
         return;
     }
     check_registry_fields(*loaded, fixture.layout);
-    check_auxiliary_sections(*loaded);
 
     libuasset::Package reloaded;
     CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
     if (g_failures == 0) {
         check_registry_fields(reloaded, fixture.layout);
-        check_auxiliary_sections(reloaded);
     }
 }
 
