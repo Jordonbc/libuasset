@@ -138,10 +138,13 @@ All agents must obey these principles.
     compatibility before adoption.
   - Pin dependencies to immutable commit hashes (never floating branches/tags
     without a commit pin) and follow the existing BLAKE3 dependency-management
-    approach: try `find_package`/system discovery first, then pinned
-    `FetchContent`; keep dependency configuration in
-    `third_party/<name>/CMakeLists.txt`; never vendor upstream source trees or
-    submodules.
+    approach: try `find_package`/system discovery first when a compatible
+    system package is known, then pinned `FetchContent`; keep dependency
+    configuration in `third_party/<name>/CMakeLists.txt`; never vendor upstream
+    source trees or submodules. Revision-sensitive algorithms (for example
+    CityHash v1.1 vs v1.0.x, whose outputs differ) must always use the verified
+    pinned commit rather than an arbitrary system package; document that
+    exception in `third_party/README.md`.
   - Support Linux and Windows, static and shared builds, and preserve offline
     builds when dependencies are already available locally
     (`FETCHCONTENT_FULLY_DISCONNECTED` / populated `_deps`).
