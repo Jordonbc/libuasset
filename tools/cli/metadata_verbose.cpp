@@ -357,6 +357,8 @@ void render_structure_information(const PackageSnapshot& snapshot, const Termina
                 std::to_string(snapshot.info.bulk_data_start_offset));
     write_field(out, style, "Bulk data region size",
                 format_size_both(snapshot.details.bulk_data_region_size));
+    write_field(out, style, "DataResourceOffset",
+                std::to_string(snapshot.info.data_resource_offset));
     write_field(out, style, "Package trailer",
                 snapshot.details.has_package_trailer != 0U
                     ? "present (version=" + std::to_string(snapshot.details.trailer_version) +

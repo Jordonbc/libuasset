@@ -714,7 +714,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
 
     summary.summary_end_offset = reader.position();
 
-    if (summary.data_resource_offset >= 0) {
+    if (summary.data_resource_offset > 0) {
         return std::unexpected(make_error(ErrorCategory::unsupported_cooked,
                                           "DataResourceOffset is non-negative (" +
                                               std::to_string(summary.data_resource_offset) +

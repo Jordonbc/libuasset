@@ -132,16 +132,20 @@ void write_box_row(std::ostream& out, const TerminalStyle& style, const std::vec
     if (cells.empty()) {
         return;
     }
+    const std::size_t content_width = inner_width > 1U ? inner_width - 1U : inner_width;
     if (inner_width < kNarrowThreshold || cells.size() == 1U) {
-        const std::size_t label_width =
-            inner_width > kFullLabelWidth + 1U ? kFullLabelWidth : inner_width;
         for (const Cell& cell : cells) {
+            const std::size_t label_text_width = display_width(cell.label) + 1U;
+            const std::size_t label_width = inner_width >= kNarrowThreshold
+                                                ? kFullLabelWidth
+                                                : std::min(content_width, label_text_width);
             const std::string label = pad_to_width(cell.label + ":", label_width) + " ";
             const std::size_t value_width =
-                inner_width > label_width + 1U ? inner_width - label_width - 1U : 0U;
+                content_width > label_width + 1U ? content_width - label_width - 1U : 0U;
             const std::string value = ellipsize(cell.value, value_width);
-            const std::size_t used = label_width + 1U + display_width(value);
+            const std::size_t used = 1U + label_width + 1U + display_width(value);
             std::vector<Segment> segments;
+            segments.push_back(Segment{" ", TextStyle::value});
             segments.push_back(Segment{label, TextStyle::label});
             segments.push_back(Segment{value, cell.value_style});
             if (used < inner_width) {
@@ -151,10 +155,11 @@ void write_box_row(std::ostream& out, const TerminalStyle& style, const std::vec
         }
         return;
     }
-    const std::size_t column_width = (inner_width - kColumnGap) / 2U;
+    const std::size_t column_width = (content_width - kColumnGap) / 2U;
     const std::size_t value_width =
         column_width > kCellLabelWidth ? column_width - kCellLabelWidth : 0U;
     std::vector<Segment> segments;
+    segments.push_back(Segment{" ", TextStyle::value});
     for (std::size_t index = 0U; index < 2U; ++index) {
         if (index < cells.size()) {
             const Cell& cell = cells[index];
