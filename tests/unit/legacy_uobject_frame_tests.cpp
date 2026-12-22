@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_numeric.h>
 #include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_scalar_property.h>
+#include <libuasset/libuasset_values.h>
 
 #include <algorithm>
 #include <array>
@@ -14,6 +15,11 @@
 
 #include "c_api_internal.h"
 
+#ifdef LIBUASSET_TEST_EXPORT_VALUE_PARSE_COUNT
+extern "C" void lu_test_reset_value_parser_count();
+extern "C" std::size_t lu_test_value_parser_count();
+#endif
+
 namespace {
 using Bytes = std::vector<std::uint8_t>;
 using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
@@ -23,6 +29,55 @@ using ScalarSnapshot = std::unique_ptr<lu_scalar_property_snapshot,
 
 enum Names { none, core, package, cls, object, health, int_property, asset, derived, other };
 enum class ClassShape { exact, derived_type, spoofed_outer, wrong_metaclass, numbered };
+
+using GenericValue = std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+constexpr std::uint32_t GFirstExport = 0;
+constexpr std::uint32_t GFirstProperty = 0;
+constexpr std::uint32_t GRootValue = 0;
+constexpr std::int32_t GLegacyObjectVersion = 1009;
+constexpr std::size_t GStreamLimit = 16U << 20;
+constexpr std::size_t GNameReferenceWords = 2U;
+constexpr std::size_t GGuidWords = 4U;
+constexpr std::size_t GWordBytes = sizeof(std::uint32_t);
+constexpr std::size_t GNoneBytes = GNameReferenceWords * GWordBytes;
+constexpr std::size_t GLazyGuidBytes = (1U + GGuidWords) * GWordBytes;
+constexpr std::size_t GLegacyTagHeaderWords = 6U;
+constexpr std::size_t GLegacyTagHeaderBytes = GLegacyTagHeaderWords * GWordBytes + 1U;
+constexpr std::int32_t GSerializedInt = 0x12345678;
+constexpr std::uint32_t GZeroWord = 0;
+constexpr std::uint8_t GNoPropertyGuid = 0;
+constexpr std::uint8_t GInvalidLazyBool = 2;
+
+/** Reset the optional independently wrapped parser counter. */
+void reset_value_parse_count() {
+#ifdef LIBUASSET_TEST_EXPORT_VALUE_PARSE_COUNT
+    lu_test_reset_value_parser_count();
+#endif
+}
+
+/** Verify a parser call count only in the independent instrumented build. */
+bool value_parse_count_is(std::size_t expected) {
+#ifdef LIBUASSET_TEST_EXPORT_VALUE_PARSE_COUNT
+    return lu_test_value_parser_count() == expected;
+#else
+    (void)expected;
+    return true;
+#endif
+}
+
+/** Read the first legacy fixture property through the authoritative generic ABI. */
+bool read_canonical_legacy_int(lu_package* package, GenericValue& out) {
+    lu_property_value* raw = nullptr;
+    reset_value_parse_count();
+    const lu_status status = lu_package_decode_export_property_value(package, GFirstExport,
+                                                                     GFirstProperty, &raw, nullptr);
+    out.reset(raw);
+    lu_value_node_info value{};
+    return status == LU_OK && value_parse_count_is(1U) &&
+           lu_property_value_get_node(out.get(), GRootValue, &value, nullptr) == LU_OK &&
+           value.kind == LU_VALUE_INT32 && value.numeric.kind == LU_NUMERIC_INT32 &&
+           value.numeric.value.i32 == GSerializedInt;
+}
 
 void word(Bytes& out, std::uint32_t value, bool swapped) {
     for (unsigned index = 0; index < 4; ++index) {
@@ -185,6 +240,10 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
         value.kind != LU_NUMERIC_INT32 || value.value.i32 != 0x12345678) {
         return false;
     }
+    GenericValue generic(nullptr, lu_property_value_release);
+    if (!read_canonical_legacy_int(loaded.get(), generic)) {
+        return false;
+    }
     lu_scalar_property_snapshot* raw_scalar = nullptr;
     const lu_status scalar_status =
         lu_package_read_export_scalar(loaded.get(), 0, 0, &raw_scalar, &error);
@@ -297,6 +356,67 @@ bool negative() {
            expect("absent marker", missing_marker, LU_ERROR_MALFORMED_PROPERTY) &&
            expect("partial GUID", partial_guid, LU_ERROR_MALFORMED_PROPERTY);
 }
+/** Insert one opaque structurally valid sibling without materializing its value. */
+Bytes legacy_payload_with_exact_stream_size(std::size_t stream_size) {
+    const Bytes small = wire(false, true);
+    const std::size_t first_tag_end = small.size() - GNoneBytes - GLazyGuidBytes;
+    const std::size_t sibling_size = stream_size - first_tag_end - GLegacyTagHeaderBytes - GNoneBytes;
+    Bytes payload(small.begin(), small.begin() + static_cast<std::ptrdiff_t>(first_tag_end));
+    payload.reserve(stream_size + GLazyGuidBytes);
+    word(payload, health, false); word(payload, GZeroWord, false);
+    word(payload, derived, false); word(payload, GZeroWord, false);
+    word(payload, static_cast<std::uint32_t>(sibling_size), false);
+    word(payload, GZeroWord, false); // Static array index.
+    payload.push_back(GNoPropertyGuid);
+    payload.resize(payload.size() + sibling_size, GNoPropertyGuid);
+    payload.insert(payload.end(), small.begin() + static_cast<std::ptrdiff_t>(first_tag_end),
+                   small.end());
+    return payload;
+}
+
+/** Preserve the complete allowed 20-byte annotation at the exact script cap. */
+bool bounded_legacy_value() {
+    Bytes payload = legacy_payload_with_exact_stream_size(GStreamLimit);
+    if (payload.size() != GStreamLimit + GLazyGuidBytes) {
+        return false;
+    }
+    Bytes serialized;
+    if (!encode(payload, GLegacyObjectVersion, false, ClassShape::exact, false, serialized)) {
+        return false;
+    }
+    Package loaded(lu_package_open_memory(serialized.data(), serialized.size(), nullptr, nullptr),
+                   lu_package_release);
+    GenericValue generic(nullptr, lu_property_value_release);
+    if (!loaded || !read_canonical_legacy_int(loaded.get(), generic)) {
+        return false;
+    }
+    lu_property_value* untouched = generic.get();
+    lu_error error{};
+    payload[GStreamLimit] = GInvalidLazyBool;
+    if (lu_package_set_export_payload(loaded.get(), GFirstExport, payload.data(), payload.size(),
+                                      0, 0, &error) != LU_OK) {
+        return false;
+    }
+    reset_value_parse_count();
+    if (lu_package_decode_export_property_value(loaded.get(), GFirstExport, GFirstProperty,
+                                                 &untouched, &error) != LU_ERROR_MALFORMED_PROPERTY ||
+        untouched != generic.get() || !value_parse_count_is(1U)) {
+        return false;
+    }
+
+    payload = legacy_payload_with_exact_stream_size(GStreamLimit + 1U);
+    if (payload.size() != GStreamLimit + GLazyGuidBytes + 1U ||
+        lu_package_set_export_payload(loaded.get(), GFirstExport, payload.data(), payload.size(),
+                                      0, 0, &error) != LU_OK) {
+        return false;
+    }
+    reset_value_parse_count();
+    return lu_package_decode_export_property_value(loaded.get(), GFirstExport, GFirstProperty,
+                                                    &untouched, &error) ==
+               LU_ERROR_UNSUPPORTED_OPERATION &&
+           untouched == generic.get() && value_parse_count_is(0U);
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -309,5 +429,5 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    return positive(output_dir) && negative() ? 0 : 1;
+    return positive(output_dir) && negative() && bounded_legacy_value() ? 0 : 1;
 }

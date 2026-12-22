@@ -272,10 +272,11 @@ LU_API lu_status lu_package_decode_property_value(const lu_package* package,
 /**
  * Decodes one top-level exported property value after automatic frame discovery.
  *
- * This convenience entry point discovers the supported UObject script range
- * and property list using lu_package_read_export_properties, then decodes the
- * selected ordinal into an owned snapshot. It applies the same frame and value
- * limits, error invariants and output ownership as the two explicit calls.
+ * Discovers the same supported UObject script range as
+ * lu_package_read_export_properties and decodes the selected ordinal in one
+ * top-level tag parse. The value decoder's script-size limit excludes the lazy GUID
+ * annotation. The snapshot owns its value data and is released with
+ * lu_property_value_release. On failure out_value is unchanged.
  */
 LU_API lu_status lu_package_decode_export_property_value(lu_package* package,
                                                          uint32_t export_index,

@@ -6,6 +6,7 @@
 #include <span>
 
 #include "c_api_internal.h"
+#include "c_api_object_frame_internal.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_object_properties.h"
 #include "property_values.h"
@@ -23,11 +24,14 @@ using libuasset::ErrorCategory;
 using libuasset::ParseLimits;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
+using libuasset::c_api_detail::FramedTaggedExport;
 using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::read_bounded_uobject_frame;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
+using libuasset::c_api_detail::tagged_value_stream_limit_error;
 
 constexpr const char* GSection = "property-value";
 constexpr std::size_t GMaxStreamBytes = 16U << 20;
@@ -104,6 +108,39 @@ void fill_node_info(const DecodedValueNode& node, lu_value_node_info& info) noex
     info.soft_asset_name = {node.soft_asset_name.index, node.soft_asset_name.number};
 }
 
+/** Create the canonical owned snapshot from an already validated tag stream. */
+lu_status decode_preparsed_value(const libuasset::Package& package, const ParsedTaggedExport& parsed,
+                                std::uint64_t stream_offset, std::uint32_t property_ordinal,
+                                lu_property_value** out_value, lu_error* error) {
+    const std::vector<TaggedPropertyTag>& tags = parsed.stream.properties;
+    if (property_ordinal >= tags.size() || tags[property_ordinal].terminator) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Property ordinal is outside the tagged stream", GSection);
+    }
+    const TaggedPropertyTag& tag = tags[property_ordinal];
+    std::span<const std::uint8_t> value_bytes;
+    if (tag.has_value_bytes) {
+        const std::uint64_t value_offset = stream_offset + tag.value_offset;
+        if (value_offset > parsed.payload.size() ||
+            tag.value_size > parsed.payload.size() - value_offset) {
+            return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                "Selected property value exceeds its export payload",
+                                GSection);
+        }
+        value_bytes = parsed.payload.subspan(static_cast<std::size_t>(value_offset),
+                                              static_cast<std::size_t>(tag.value_size));
+    }
+    ValueResult<libuasset::DecodedPropertyValue> decoded =
+        libuasset::decode_tagged_property_value(package, tag, value_bytes, ParseLimits{});
+    if (!decoded) {
+        return set_error(error, decoded.error());
+    }
+    std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
+    result->document = std::move(*decoded);
+    *out_value = result.release();
+    return LU_OK;
+}
+
 } // namespace
 
 lu_status lu_package_decode_property_value(const lu_package* package,
@@ -118,44 +155,15 @@ lu_status lu_package_decode_property_value(const lu_package* package,
                                     "Package, tagged range and output are required", GSection);
             }
             if (range->length > GMaxStreamBytes) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Tagged stream exceeds the bounded decode stream size",
-                                    GSection);
+                return tagged_value_stream_limit_error(error);
             }
             const ValueResult<ParsedTaggedExport> parsed =
                 parse_tagged_export(package->package, *range);
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
-            const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
-            if (property_ordinal >= tags.size() || tags[property_ordinal].terminator) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Property ordinal is outside the tagged stream", GSection);
-            }
-            const TaggedPropertyTag& tag = tags[property_ordinal];
-            std::span<const std::uint8_t> value_bytes;
-            if (tag.has_value_bytes) {
-                const std::uint64_t value_offset = static_cast<std::uint64_t>(range->offset) +
-                                                   tag.value_offset;
-                if (value_offset > parsed->payload.size() ||
-                    tag.value_size > parsed->payload.size() - value_offset) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                                        "Selected property value exceeds its export payload",
-                                        GSection);
-                }
-                value_bytes = parsed->payload.subspan(static_cast<std::size_t>(value_offset),
-                                                      static_cast<std::size_t>(tag.value_size));
-            }
-            ValueResult<libuasset::DecodedPropertyValue> decoded =
-                libuasset::decode_tagged_property_value(package->package, tag, value_bytes,
-                                                        ParseLimits{});
-            if (!decoded) {
-                return set_error(error, decoded.error());
-            }
-            std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
-            result->document = std::move(*decoded);
-            *out_value = result.release();
-            return LU_OK;
+            return decode_preparsed_value(package->package, *parsed, range->offset,
+                                          property_ordinal, out_value, error);
         },
         GSection, "Unexpected property value decoding failure");
 }
@@ -170,17 +178,14 @@ lu_status lu_package_decode_export_property_value(lu_package* package, uint32_t 
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package and output are required", GSection);
             }
-            lu_object_property_frame frame;
-            std::memset(&frame, 0, sizeof(frame));
-            lu_tagged_property_list* list = nullptr;
-            lu_status discovered =
-                lu_package_read_export_properties(package, export_index, &frame, &list, error);
+            FramedTaggedExport framed;
+            const lu_status discovered = read_bounded_uobject_frame(
+                package->package, export_index, GMaxStreamBytes, framed, error);
             if (discovered != LU_OK) {
                 return discovered;
             }
-            lu_tagged_property_list_release(list);
-            return lu_package_decode_property_value(package, &frame.stream, property_ordinal,
-                                                    out_value, error);
+            return decode_preparsed_value(package->package, framed.parsed, framed.frame.stream.offset,
+                                          property_ordinal, out_value, error);
         },
         GSection, "Unexpected export property decode failure");
 }

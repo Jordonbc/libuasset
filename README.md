@@ -255,6 +255,14 @@ the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
 
+To decode a selected property without passing offsets, call the existing
+`lu_package_decode_export_property_value` in
+`<libuasset/libuasset_values.h>` with the export index and property ordinal.
+It uses these same supported UObject frames and passes one parsed root tag stream
+to the generic decoder. The 16 MiB limit counts script bytes through None,
+not the separate lazy GUID annotation. This is a read-only, owned snapshot,
+not an edit token. Release it with `lu_property_value_release`.
+
 For top-level fixed numeric, Bool and Name values that have a matching stored
 tag, `<libuasset/libuasset_scalar_property.h>` adds automatic typed read and
 same-width edit by export index and property ordinal. Get a copied typed
