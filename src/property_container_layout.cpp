@@ -13,10 +13,6 @@ namespace libuasset {
 namespace {
 
 constexpr const char* GContainerSection = "container-value";
-constexpr std::size_t GContainerMaxDepth = 32U;
-constexpr std::uint32_t GContainerMaxNodes = 1U << 16;
-constexpr std::size_t GContainerMaxStrings = 8192U;
-constexpr std::uint64_t GContainerMaxStringWire = 4U << 20;
 constexpr std::size_t GCountWidth = sizeof(std::int32_t);
 constexpr std::size_t GPairArity = 2U;
 constexpr std::int32_t GReplaceMap = -1;
