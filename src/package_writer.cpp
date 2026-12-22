@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -16,6 +17,7 @@
 #include "versioning.h"
 
 #include "package_writer_layout.h"
+#include "package_writer_slot.h"
 
 namespace libuasset {
 
@@ -244,7 +246,11 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             }
         }
     }
-    preserve_tail_positions = can_preserve_tail;
+    const std::optional<std::size_t> pinned_shrink =
+        !can_preserve_tail && using_original_layout && !options.allow_opaque_export_relocation
+            ? find_pinned_export_shrink(package, payloads)
+            : std::nullopt;
+    preserve_tail_positions = can_preserve_tail || pinned_shrink.has_value();
     const bool validate_resized_offset_table =
         package.offset_table.present && !preserve_tail_positions;
     if (validate_resized_offset_table) {
@@ -263,9 +269,11 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     if (preserve_tail_positions) {
         for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
             final_exports.entries()[index].serial_offset = package.original_export_offsets[index];
-            final_exports.entries()[index].serial_size = package.original_export_sizes[index];
+            final_exports.entries()[index].serial_size =
+                pinned_shrink == index ? static_cast<std::int64_t>(payloads[index].size())
+                                       : package.original_export_sizes[index];
             if (payloads[index].size() !=
-                static_cast<std::size_t>(package.original_export_sizes[index])) {
+                static_cast<std::size_t>(final_exports.entries()[index].serial_size)) {
                 return std::unexpected(
                     make_error(ErrorCategory::internal_error, "Export payload size mismatch"));
             }
@@ -607,6 +615,13 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         }
     }
 
+    if (pinned_shrink) {
+        status = verify_pinned_shrink_header(package, final_exports, *pinned_shrink, header);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
+
     // Build output body.
     std::vector<std::uint8_t> output;
     output.reserve(static_cast<std::size_t>(new_end_tag_offset) + kPackageFileTagSize +
@@ -643,13 +658,19 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             }
             std::copy(payloads[index].begin(), payloads[index].end(),
                       output.begin() + static_cast<std::ptrdiff_t>(offset));
+            if (pinned_shrink == index) {
+                // Only the replaced export owns this unused suffix.
+                const std::size_t original_size =
+                    static_cast<std::size_t>(package.original_export_sizes[index]);
+                std::fill_n(output.begin() + static_cast<std::ptrdiff_t>(offset + size),
+                            original_size - static_cast<std::size_t>(size), 0U);
+            }
         }
         output.insert(output.end(), end_tag_bytes.begin(), end_tag_bytes.end());
         if (package.has_trailer) {
             const std::uint64_t old_toc =
                 static_cast<std::uint64_t>(package.summary.payload_toc_offset);
-            if (old_toc > package.original_bytes.size() ||
-                old_toc != output.size()) {
+            if (old_toc > package.original_bytes.size() || old_toc != output.size()) {
                 return std::unexpected(make_error(ErrorCategory::preservation,
                                                   "Original trailer offset is inconsistent"));
             }
