@@ -308,6 +308,10 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   names, imports and exports, are validated against write-time graph/dependency
   invariants even when optional post-write reparse is disabled, and are written
   in a canonical layout.
+- Leave `TemplateIndex` zero on freshly authored uncooked exports, including
+  versions before UE4 object version 508 where the field is not stored.
+  Existing stored values can be preserved when reading and rewriting a
+  package; they do not resolve archetype defaults.
 - `SavedHash` is a 20-byte prefix of the BLAKE3 digest over package bytes from
   offset 0 up to `PayloadTocOffset` (if present) or file size, computed with
   the 20 hash bytes treated as zero. Verification is opt-in on open
