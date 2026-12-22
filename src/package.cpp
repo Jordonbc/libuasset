@@ -22,6 +22,46 @@ constexpr std::size_t kMinimumPackageSize = 32;
 constexpr std::uint64_t kPackageEndTagSize = 4;
 constexpr std::size_t kSavedHashSize = 20;
 
+/**
+ * Validates package index ranges and cycle freedom along an outer chain.
+ *
+ * @param package Package containing the import/export tables.
+ * @param start_index First package index to validate (0 terminates).
+ * @return Empty Status when valid, or malformed_structure Error.
+ */
+Status validate_outer_chain_indices(const Package& package, std::int32_t start_index) {
+    std::set<std::size_t> visited;
+    std::int32_t current = start_index;
+    while (current != 0) {
+        if (current > 0) {
+            const std::size_t index = static_cast<std::size_t>(current - 1);
+            if (index >= package.exports.entries().size() || visited.count(index) != 0) {
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Invalid or cyclic export outer chain",
+                                                  "object-reference"));
+            }
+            visited.insert(index);
+            current = package.exports.entries()[index].outer_index;
+        } else {
+            const std::int64_t index_signed = -static_cast<std::int64_t>(current) - 1;
+            if (index_signed < 0) {
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Invalid import outer chain", "object-reference"));
+            }
+            const std::size_t index = static_cast<std::size_t>(index_signed);
+            const std::size_t node_id = package.exports.entries().size() + index;
+            if (index >= package.imports.entries().size() || visited.count(node_id) != 0) {
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Invalid or cyclic import outer chain",
+                                                  "object-reference"));
+            }
+            visited.insert(node_id);
+            current = package.imports.entries()[index].outer_index;
+        }
+    }
+    return {};
+}
+
 } // namespace
 
 bool Package::get_export_payload(std::uint32_t export_index,
@@ -533,6 +573,10 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
 
+    status = validate_header_section_ranges(package);
+    if (!status) {
+        return std::unexpected(add_source_context(status.error(), effective.source_name));
+    }
     status = validate_object_graph(package);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
@@ -686,6 +730,11 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
                 return std::unexpected(name.error());
             }
             if (entry.has_package_name && !package.names.is_none(entry.package_name)) {
+                const Status chain_status =
+                    validate_outer_chain_indices(package, entry.outer_index);
+                if (!chain_status) {
+                    return std::unexpected(chain_status.error());
+                }
                 ValueResult<std::string> package_name =
                     resolve_name_ref(package, entry.package_name);
                 if (!package_name) {

@@ -13,12 +13,25 @@ constexpr std::uint64_t kSavedHashSize = 20U;
 /** Sentinel stored for absent offsets and counts in the summary. */
 constexpr std::int32_t kAbsentOffsetSentinel = -1;
 
-Status validate_non_negative_offset(std::int32_t offset, std::string_view field) {
+Status validate_header_section_offset(const PackageSummary& summary, std::int32_t offset,
+                                      std::string_view field) {
     if (offset < 0) {
         return std::unexpected(
             make_error(ErrorCategory::malformed_structure,
                        std::string("Negative ") + std::string(field) + " " + std::to_string(offset),
                        std::string(field)));
+    }
+    if (offset == 0) {
+        return {};
+    }
+    const std::uint64_t value = static_cast<std::uint64_t>(offset);
+    if (value < summary.summary_end_offset ||
+        value > static_cast<std::uint64_t>(summary.total_header_size)) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            std::string(field) + " " + std::to_string(offset) +
+                " is outside the header section bounds",
+            std::string(field), value));
     }
     return {};
 }
@@ -67,75 +80,30 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "BulkDataStartOffset is outside file bounds", "summary"));
     }
-    Status status = validate_non_negative_offset(summary.name_offset, "NameOffset");
-    if (!status) {
-        return status;
-    }
-    status =
-        validate_non_negative_offset(summary.soft_object_paths_offset, "SoftObjectPathsOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.gatherable_text_data_offset,
-                                          "GatherableTextDataOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.export_offset, "ExportOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.import_offset, "ImportOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.cell_export_offset, "CellExportOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.cell_import_offset, "CellImportOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.metadata_offset, "MetaDataOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.depends_offset, "DependsOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.soft_package_references_offset,
-                                          "SoftPackageReferencesOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.searchable_names_offset, "SearchableNamesOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.thumbnail_table_offset, "ThumbnailTableOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.import_type_hierarchies_offset,
-                                          "ImportTypeHierarchiesOffset");
-    if (!status) {
-        return status;
-    }
-    status =
-        validate_non_negative_offset(summary.asset_registry_data_offset, "AssetRegistryDataOffset");
-    if (!status) {
-        return status;
-    }
-    status = validate_non_negative_offset(summary.world_tile_info_data_offset,
-                                          "WorldTileInfoDataOffset");
-    if (!status) {
-        return status;
-    }
-    if (summary.preload_dependency_count >= 1) {
-        status = validate_non_negative_offset(summary.preload_dependency_offset,
-                                              "PreloadDependencyOffset");
+    struct HeaderOffsetField {
+        std::string_view name;
+        std::int32_t value;
+    };
+    const HeaderOffsetField header_offsets[] = {
+        {"NameOffset", summary.name_offset},
+        {"SoftObjectPathsOffset", summary.soft_object_paths_offset},
+        {"GatherableTextDataOffset", summary.gatherable_text_data_offset},
+        {"ExportOffset", summary.export_offset},
+        {"ImportOffset", summary.import_offset},
+        {"CellExportOffset", summary.cell_export_offset},
+        {"CellImportOffset", summary.cell_import_offset},
+        {"MetaDataOffset", summary.metadata_offset},
+        {"DependsOffset", summary.depends_offset},
+        {"SoftPackageReferencesOffset", summary.soft_package_references_offset},
+        {"SearchableNamesOffset", summary.searchable_names_offset},
+        {"ThumbnailTableOffset", summary.thumbnail_table_offset},
+        {"ImportTypeHierarchiesOffset", summary.import_type_hierarchies_offset},
+        {"AssetRegistryDataOffset", summary.asset_registry_data_offset},
+        {"WorldTileInfoDataOffset", summary.world_tile_info_data_offset},
+        {"PreloadDependencyOffset", summary.preload_dependency_offset},
+    };
+    for (const HeaderOffsetField& field : header_offsets) {
+        const Status status = validate_header_section_offset(summary, field.value, field.name);
         if (!status) {
             return status;
         }

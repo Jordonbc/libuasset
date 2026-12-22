@@ -28,6 +28,14 @@ Status validate_object_graph(Package& package);
  */
 Status validate_preload_dependencies(const Package& package);
 /**
+ * Validates that nonempty header section ranges stay inside the header and do
+ * not overlap the summary or one another.
+ *
+ * @param package Package whose loaded header section ranges are validated.
+ * @return Empty Status when valid, or malformed_structure Error.
+ */
+Status validate_header_section_ranges(const Package& package);
+/**
  * Validates export payload ranges, script offsets, header/bulk boundaries, and
  * non-overlap within the package data region.
  *

@@ -203,6 +203,39 @@ void test_import_nested_under_local_export() {
     expect_path(package, kImport0Reference, "", "TestAsset:Instance");
 }
 
+void test_explicit_package_name_validates_outer_chain() {
+    libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
+    CHECK(created.has_value());
+    if (!created) {
+        return;
+    }
+    libuasset::Package& package = *created;
+    const std::uint32_t core_package = add_name(package, "/Script/CoreUObject");
+    const std::uint32_t package_class = add_name(package, "Package");
+    const std::uint32_t object_class = add_name(package, "Object");
+    const std::uint32_t external_package = add_name(package, "/Game/External");
+    const std::uint32_t asset_name = add_name(package, "Asset");
+
+    add_import(package, core_package, package_class, 0, core_package, 0, false);
+    // Import 1: explicit package name with a self-referential outer chain.
+    add_import(package, core_package, object_class, -2, asset_name, external_package, true);
+    // Import 2: explicit package name with an out-of-range outer index.
+    add_import(package, core_package, object_class, 99, asset_name, external_package, true);
+
+    const libuasset::ValueResult<std::string> cyclic =
+        libuasset::resolve_object_path(package, -2);
+    CHECK(!cyclic.has_value());
+    if (!cyclic) {
+        CHECK(cyclic.error().category == libuasset::ErrorCategory::malformed_structure);
+    }
+    const libuasset::ValueResult<std::string> out_of_range =
+        libuasset::resolve_object_path(package, -3);
+    CHECK(!out_of_range.has_value());
+    if (!out_of_range) {
+        CHECK(out_of_range.error().category == libuasset::ErrorCategory::malformed_structure);
+    }
+}
+
 void test_export_under_package_import() {
     libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
     CHECK(created.has_value());
@@ -261,6 +294,7 @@ int main() {
     test_nested_import_path();
     test_local_export_paths();
     test_import_nested_under_local_export();
+    test_explicit_package_name_validates_outer_chain();
     test_export_under_package_import();
     test_cycle_rejection();
     return GFailures == 0 ? 0 : 1;

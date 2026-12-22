@@ -189,6 +189,106 @@ Status validate_preload_dependencies(const Package& package) {
     return {};
 }
 
+Status validate_header_section_ranges(const Package& package) {
+    struct NamedRange {
+        const char* name;
+        std::uint64_t offset;
+        std::uint64_t end;
+    };
+    struct RangeSource {
+        const char* name;
+        const SectionRange* range;
+    };
+    const std::uint64_t header_limit =
+        static_cast<std::uint64_t>(package.summary.total_header_size);
+    std::vector<NamedRange> intervals;
+    std::vector<RangeSource> sources = {
+        {"name table", &package.name_range},
+        {"soft object paths", &package.soft_path_range},
+        {"gatherable text", &package.gatherable_range},
+        {"metadata", &package.metadata_range},
+        {"import table", &package.import_range},
+        {"export table", &package.export_range},
+        {"depends map", &package.depends_range},
+        {"soft package references", &package.soft_ref_range},
+        {"searchable names", &package.searchable_range},
+        {"import type hierarchies", &package.ith_range},
+        {"thumbnail table", &package.thumbnail_table_range},
+        {"asset registry", &package.registry_main_range},
+        {"asset registry dependencies", &package.registry_dep_range},
+        {"world tile info", &package.world_tile_range},
+        {"preload dependencies", &package.preload_range},
+    };
+    for (const RangeSource& source : sources) {
+        const SectionRange& range = *source.range;
+        if (range.end < range.offset) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                std::string(source.name) + " range is inverted", "header-sections", range.offset));
+        }
+        if (range.end == range.offset) {
+            continue;
+        }
+        if (range.offset < package.summary.summary_end_offset || range.end > header_limit) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                std::string(source.name) + " range extends outside header section bounds",
+                "header-sections", range.offset));
+        }
+        intervals.push_back(NamedRange{source.name, range.offset, range.end});
+    }
+    for (const SectionRange& range : package.thumbnail_payload_ranges) {
+        if (range.end < range.offset) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "thumbnail payload range is inverted",
+                                              "header-sections", range.offset));
+        }
+        if (range.end == range.offset) {
+            continue;
+        }
+        if (range.offset < package.summary.summary_end_offset || range.end > header_limit) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "thumbnail payload range extends outside header section bounds",
+                "header-sections", range.offset));
+        }
+        intervals.push_back(NamedRange{"thumbnail payload", range.offset, range.end});
+    }
+    if (package.offset_table.present && package.offset_table.end_offset > package.offset_table.offset) {
+        if (package.offset_table.offset < package.summary.summary_end_offset ||
+            package.offset_table.end_offset > header_limit) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Primary offset table extends outside header section bounds", "header-sections",
+                package.offset_table.offset));
+        }
+        intervals.push_back(NamedRange{"primary offset table", package.offset_table.offset,
+                                       package.offset_table.end_offset});
+    }
+    if (package.summary.summary_end_offset > header_limit) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Summary extends beyond header section bounds",
+                                          "header-sections"));
+    }
+    std::sort(intervals.begin(), intervals.end(), [](const NamedRange& left, const NamedRange& right) {
+        if (left.offset != right.offset) {
+            return left.offset < right.offset;
+        }
+        return left.end < right.end;
+    });
+    for (std::size_t index = 1; index < intervals.size(); ++index) {
+        if (intervals[index].offset < intervals[index - 1].end &&
+            intervals[index - 1].end > intervals[index - 1].offset) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                std::string("Header sections overlap: ") + intervals[index - 1].name + " and " +
+                    intervals[index].name,
+                "header-sections", intervals[index].offset));
+        }
+    }
+    return {};
+}
+
 Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
     const std::uint64_t header_size = static_cast<std::uint64_t>(package.summary.total_header_size);
     const std::uint64_t bulk_start =
