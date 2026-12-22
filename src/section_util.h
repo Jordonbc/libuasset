@@ -5,8 +5,8 @@
 #include <string>
 #include <string_view>
 
-#include "binary_io.hpp"
-#include "error.hpp"
+#include "binary_io.h"
+#include "error.h"
 
 namespace libuasset {
 

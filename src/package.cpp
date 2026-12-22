@@ -1,4 +1,4 @@
-#include "package.hpp"
+#include "package.h"
 
 #include <algorithm>
 #include <cctype>
@@ -9,8 +9,8 @@
 #include <string>
 #include <utility>
 
-#include "blake3.hpp"
-#include "section_util.hpp"
+#include "blake3.h"
+#include "section_util.h"
 
 namespace libuasset {
 

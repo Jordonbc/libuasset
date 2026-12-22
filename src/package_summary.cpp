@@ -1,8 +1,8 @@
-#include "package_summary.hpp"
+#include "package_summary.h"
 
 #include <limits>
 
-#include "blake3.hpp"
+#include "blake3.h"
 
 namespace libuasset {
 

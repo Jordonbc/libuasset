@@ -1,7 +1,7 @@
 #include <iostream>
 #include <string_view>
 
-#include <libuasset/version.hpp>
+#include <libuasset/version.h>
 
 namespace {
 

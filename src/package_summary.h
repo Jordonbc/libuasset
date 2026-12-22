@@ -5,10 +5,10 @@
 #include <string>
 #include <vector>
 
-#include "binary_io.hpp"
-#include "error.hpp"
-#include "limits.hpp"
-#include "versioning.hpp"
+#include "binary_io.h"
+#include "error.h"
+#include "limits.h"
+#include "versioning.h"
 
 namespace libuasset {
 

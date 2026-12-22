@@ -1,5 +1,4 @@
-#include "error.hpp"
-
+#include "error.h"
 namespace libuasset {
 
 std::string_view error_category_name(ErrorCategory category) noexcept {

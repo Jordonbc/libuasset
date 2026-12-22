@@ -1,4 +1,4 @@
-#include "binary_types.hpp"
+#include "binary_types.h"
 
 #include <cstddef>
 #include <limits>

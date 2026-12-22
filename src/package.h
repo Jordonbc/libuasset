@@ -9,13 +9,13 @@
 #include <string_view>
 #include <vector>
 
-#include "binary_types.hpp"
-#include "error.hpp"
-#include "limits.hpp"
-#include "package_sections.hpp"
-#include "package_summary.hpp"
-#include "package_tables.hpp"
-#include "versioning.hpp"
+#include "binary_types.h"
+#include "error.h"
+#include "limits.h"
+#include "package_sections.h"
+#include "package_summary.h"
+#include "package_tables.h"
+#include "versioning.h"
 
 namespace libuasset {
 

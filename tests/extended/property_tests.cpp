@@ -4,7 +4,7 @@
 
 #include <rapidcheck.h>
 
-#include "support/synthetic_record.hpp"
+#include "support/synthetic_record.h"
 
 int main() {
     const bool passed = rc::check(

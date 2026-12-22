@@ -1,4 +1,4 @@
-#include "package_sections.hpp"
+#include "package_sections.h"
 
 #include <algorithm>
 #include <limits>
@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-#include "section_util.hpp"
+#include "section_util.h"
 
 namespace libuasset {
 

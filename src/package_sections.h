@@ -6,12 +6,12 @@
 #include <string>
 #include <vector>
 
-#include "binary_io.hpp"
-#include "binary_types.hpp"
-#include "error.hpp"
-#include "limits.hpp"
-#include "package_tables.hpp"
-#include "versioning.hpp"
+#include "binary_io.h"
+#include "binary_types.h"
+#include "error.h"
+#include "limits.h"
+#include "package_tables.h"
+#include "versioning.h"
 
 namespace libuasset {
 

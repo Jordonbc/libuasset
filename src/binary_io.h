@@ -7,9 +7,9 @@
 #include <string_view>
 #include <vector>
 
-#include "binary_types.hpp"
-#include "error.hpp"
-#include "limits.hpp"
+#include "binary_types.h"
+#include "error.h"
+#include "limits.h"
 
 namespace libuasset {
 

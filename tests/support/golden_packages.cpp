@@ -1,4 +1,4 @@
-#include "golden_packages.hpp"
+#include "golden_packages.h"
 
 #include <cstddef>
 #include <cstdint>

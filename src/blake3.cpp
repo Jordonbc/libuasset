@@ -1,4 +1,4 @@
-#include "blake3.hpp"
+#include "blake3.h"
 
 #include <blake3.h>
 

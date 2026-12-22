@@ -1,7 +1,7 @@
 #include <rapidcheck.h>
 #include <rapidcheck/state.h>
 
-#include "support/synthetic_buffer.hpp"
+#include "support/synthetic_buffer.h"
 
 int main() {
     const bool passed =

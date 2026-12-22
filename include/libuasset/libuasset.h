@@ -1,3 +1,3 @@
 #pragma once
 
-#include "libuasset/version.hpp"
+#include "libuasset/version.h"

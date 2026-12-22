@@ -1,4 +1,4 @@
-#include "libuasset/version.hpp"
+#include "libuasset/version.h"
 
 namespace libuasset {
 
