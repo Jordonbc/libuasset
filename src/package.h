@@ -95,7 +95,8 @@ public:
         mapped_owner_.reset();
         mapped_data_ = nullptr;
         mapped_size_ = 0U;
-        auto bytes = std::make_shared<std::vector<std::uint8_t>>(first, last);
+        std::shared_ptr<std::vector<std::uint8_t>> bytes =
+            std::make_shared<std::vector<std::uint8_t>>(first, last);
         owned_ = std::move(bytes);
     }
 

@@ -392,7 +392,8 @@ Status register_custom_version(const Guid& key, std::string name,
                                           "Custom version registration table is full",
                                           "custom-versions"));
     }
-    auto entry = std::make_unique<DynamicCustomVersionEntry>();
+    std::unique_ptr<DynamicCustomVersionEntry> entry =
+        std::make_unique<DynamicCustomVersionEntry>();
     entry->key = key;
     entry->name = std::move(name);
     entry->latest_supported = latest_supported;

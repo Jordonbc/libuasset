@@ -38,8 +38,9 @@ lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
     if (error != nullptr) {
         lu_error_clear(error);
     }
-    if (callbacks == nullptr || callbacks->read == nullptr ||
-        !valid_callback_size(callbacks->struct_size, sizeof(lu_read_callbacks))) {
+    if (callbacks == nullptr ||
+        !valid_callback_size(callbacks->struct_size, sizeof(lu_read_callbacks)) ||
+        callbacks->read == nullptr) {
         make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                           "Read callbacks and read function are required", GSection);
         return nullptr;
@@ -150,8 +151,9 @@ lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks*
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || callbacks == nullptr || callbacks->write == nullptr ||
-                !valid_callback_size(callbacks->struct_size, sizeof(lu_write_callbacks))) {
+            if (package == nullptr || callbacks == nullptr ||
+                !valid_callback_size(callbacks->struct_size, sizeof(lu_write_callbacks)) ||
+                callbacks->write == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, write callbacks and write function are required",
                                     GSection);

@@ -437,8 +437,9 @@ class SchemaParser {
     /** Parses declarative extras for a registry-provided external field type. */
     Status parse_registered_extras(std::uint32_t field_index, const ExternalFieldSpec& spec,
                                    std::size_t depth) {
-        // Nested field parsing appends nodes and may reallocate nodes_; keep
-        // local copies and commit by index only after the sequence completes.
+        // Nested field parsing appends nodes and updates the live node's
+        // child links/counts; keep a detached copy only for extra-carried
+        // reference fields and merge those back without clobbering children.
         lu_schema_node_info info = nodes_[field_index].info;
         std::vector<lu_schema_extra_info> extras;
         const auto nest = [this, field_index, depth](std::uint32_t role,
@@ -450,7 +451,10 @@ class SchemaParser {
         if (!status) {
             return status;
         }
-        nodes_[field_index].info = info;
+        nodes_[field_index].info.object_ref = info.object_ref;
+        nodes_[field_index].info.has_object_ref = info.has_object_ref;
+        nodes_[field_index].info.secondary_object_ref = info.secondary_object_ref;
+        nodes_[field_index].info.has_secondary_object_ref = info.has_secondary_object_ref;
         nodes_[field_index].external_extras = std::move(extras);
         return {};
     }

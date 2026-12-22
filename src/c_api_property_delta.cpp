@@ -21,6 +21,12 @@ struct lu_property_delta_result {
     lu_property_delta_summary summary{};
     std::vector<lu_property_delta_field_result> fields;
     std::vector<lu_property_value*> values;
+
+    ~lu_property_delta_result() {
+        for (lu_property_value* value : values) {
+            delete value;
+        }
+    }
 };
 
 namespace {
@@ -99,6 +105,13 @@ std::vector<std::uint32_t> schema_field_children(const lu_schema_list& schema,
 bool match_schema_tree(const Package& package, const lu_schema_list& schema,
                        std::uint32_t node_index, const TaggedPropertyTag& tag) {
     const SchemaNodeRecord& record = schema.nodes[node_index];
+    const NameRef tag_root = tag_root_type(tag);
+    const std::string expected_root = resolve_text(package, from_public(record.info.type_name));
+    const std::string stored_root = resolve_text(package, tag_root);
+    if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) &&
+        expected_root != stored_root) {
+        return false;
+    }
     const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
     if (!tag.modern) {
         if (children.empty()) {
@@ -184,10 +197,24 @@ lu_status decode_default_value(const Package& package, const lu_property_delta_f
         root = schema_type_node(package, *schema, schema_node_index, 0U);
     }
     root.inner_count = static_cast<std::int32_t>(root.children.size());
+    tag.root_type_name = root.name_text;
     tag.type_tree.push_back(std::move(root));
     std::span<const std::uint8_t> bytes;
     if (field.default_value_size != 0U) {
         bytes = std::span<const std::uint8_t>(field.default_value, field.default_value_size);
+    }
+    if (tag.root_type_name == "BoolProperty") {
+        if (field.default_value_size == 0U) {
+            tag.bool_true = false;
+        } else if (field.default_value_size == 1U && field.default_value != nullptr &&
+                   field.default_value[0] <= 1U) {
+            tag.bool_true = field.default_value[0] != 0U;
+        } else {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "BoolProperty default value must be empty or one 0/1 byte",
+                                GSection);
+        }
+        bytes = {};
     }
     ValueResult<DecodedPropertyValue> decoded =
         libuasset::decode_tagged_property_value(package, tag, bytes, libuasset::ParseLimits{});
@@ -234,7 +261,9 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                                         "Invalid delta field record", GSection);
                 }
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U &&
-                    (schema == nullptr || field.schema_node_index >= schema->nodes.size())) {
+                    (schema == nullptr || field.schema_node_index >= schema->nodes.size() ||
+                     schema->nodes[field.schema_node_index].info.kind !=
+                         static_cast<std::uint32_t>(LU_SCHEMA_FIELD))) {
                     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                         "Delta field schema node is invalid", GSection);
                 }
@@ -597,11 +626,5 @@ lu_status lu_property_delta_result_get_value(const lu_property_delta_result* res
 }
 
 void lu_property_delta_result_release(lu_property_delta_result* result) {
-    if (result == nullptr) {
-        return;
-    }
-    for (lu_property_value* value : result->values) {
-        delete value;
-    }
     delete result;
 }

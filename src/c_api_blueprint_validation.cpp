@@ -1,7 +1,9 @@
 #include "libuasset/libuasset_blueprint_validation.h"
 
+#include <array>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -257,21 +259,28 @@ const MapEntryInfo* find_by_name(const std::vector<MapEntryInfo>& entries,
     return nullptr;
 }
 
-/** Emits duplicate PropertyGuids map diagnostics. */
+/** Emits duplicate PropertyGuids map diagnostics in O(n log n) time. */
 void validate_guid_map(const std::vector<MapEntryInfo>& entries, uint32_t export_index,
                        Diagnostics& diagnostics) {
-    for (std::size_t left = 0; left < entries.size(); ++left) {
-        for (std::size_t right = left + 1U; right < entries.size(); ++right) {
-            if (entries[left].name == entries[right].name) {
-                diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_NAME, LU_SEVERITY_ERROR,
-                                export_index, kNoIndex, 0, static_cast<int32_t>(right),
-                                &entries[right].guid, &entries[left].guid);
-            }
-            if (entries[left].guid == entries[right].guid) {
-                diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_GUID, LU_SEVERITY_ERROR,
-                                export_index, kNoIndex, 0, static_cast<int32_t>(right),
-                                &entries[right].guid, nullptr);
-            }
+    std::map<std::string, std::size_t> seen_names;
+    std::map<std::array<std::uint32_t, 4U>, std::size_t> seen_guids;
+    for (std::size_t index = 0U; index < entries.size(); ++index) {
+        const MapEntryInfo& entry = entries[index];
+        const std::pair<std::map<std::string, std::size_t>::iterator, bool> name_seen =
+            seen_names.emplace(entry.name, index);
+        if (!name_seen.second) {
+            diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_NAME, LU_SEVERITY_ERROR,
+                            export_index, kNoIndex, 0, static_cast<int32_t>(index),
+                            &entry.guid, &entries[name_seen.first->second].guid);
+        }
+        const std::array<std::uint32_t, 4U> key = {entry.guid.a, entry.guid.b, entry.guid.c,
+                                                   entry.guid.d};
+        const std::pair<std::map<std::array<std::uint32_t, 4U>, std::size_t>::iterator, bool>
+            guid_seen = seen_guids.emplace(key, index);
+        if (!guid_seen.second) {
+            diagnostics.add(LU_BP_VALIDATION_DUPLICATE_PROPERTY_GUID, LU_SEVERITY_ERROR,
+                            export_index, kNoIndex, 0, static_cast<int32_t>(index), &entry.guid,
+                            nullptr);
         }
     }
 }
@@ -417,6 +426,9 @@ void validate_pin_ref(const libuasset::Package& package, const PinRefInfo& ref,
         return;
     }
     const NodeInfo& target_node = nodes[static_cast<std::size_t>(node_slot_by_export[*target_export])];
+    if (!target_node.pins_available) {
+        return;
+    }
     for (const PinInfo& pin : target_node.pins) {
         if (pin.pin_id == ref.pin_guid) {
             return;
@@ -543,10 +555,13 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                                 return set_error(error, collected.error());
                             }
                             record.pins_available = true;
-                        } else {
+                        } else if (pins_status == LU_ERROR_UNSUPPORTED_OPERATION) {
                             diagnostics.add(LU_BP_VALIDATION_NODE_PINS_UNAVAILABLE,
                                             LU_SEVERITY_WARNING, export_index, kNoIndex, 0, 0,
                                             nullptr, nullptr);
+                        } else {
+                            lu_blueprint_graph_release(graph);
+                            return pins_status;
                         }
                         node_slot_by_export[export_index] =
                             static_cast<int>(nodes.size());

@@ -541,6 +541,9 @@ namespace {
 constexpr std::uint64_t kMaxSemanticScriptBytes = 256U * 1024U;
 constexpr std::size_t kMaxSemanticValueTagsPerStream = 256U;
 constexpr std::uint64_t kMaxSemanticDecodedValueBytes = 64U * 1024U;
+constexpr std::uint64_t kMaxSemanticScriptBytesPerPackage = 4U * 1024U * 1024U;
+constexpr std::size_t kMaxSemanticValueTagsPerPackage = 4096U;
+constexpr std::uint64_t kMaxSemanticDecodedValueBytesPerPackage = 4U * 1024U * 1024U;
 
 /** Serialized canonical bytes of a GUID used as a duplicate-detection key. */
 std::array<std::uint8_t, 16U> guid_bytes(const Guid& guid) noexcept {
@@ -622,11 +625,13 @@ void check_container_duplicates(Package& package, const DecodedPropertyValue& de
 
 } // namespace
 
-Status validate_semantic_property_constraints(Package& package) {
+Status validate_semantic_property_constraints(Package& package, const ParseLimits& limits) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    const ParseLimits limits;
     std::map<std::array<std::uint8_t, 16U>, std::string> seen_property_guids;
     std::map<std::array<std::uint8_t, 16U>, std::string> seen_lazy_guids;
+    std::uint64_t package_script_bytes = 0U;
+    std::size_t package_decoded_tags = 0U;
+    std::uint64_t package_decoded_bytes = 0U;
     const std::vector<ExportEntry>& exports = package.exports.entries();
     for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
         const ExportEntry& entry = exports[export_index];
@@ -645,7 +650,10 @@ Status validate_semantic_property_constraints(Package& package) {
         }
         const std::span<const std::uint8_t> script = payload.subspan(
             static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
-        if (script.size() <= kMaxSemanticScriptBytes) {
+        const std::uint64_t script_size = static_cast<std::uint64_t>(script.size());
+        if (script_size <= kMaxSemanticScriptBytes &&
+            package_script_bytes <= kMaxSemanticScriptBytesPerPackage - script_size) {
+            package_script_bytes += script_size;
             Diagnostics parse_diagnostics;
             ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
                 script, true, versions, package.names, limits, parse_diagnostics,
@@ -679,11 +687,17 @@ Status validate_semantic_property_constraints(Package& package) {
                     // streams cannot make package opening quadratic/slow.
                     if (decoded_tags >= kMaxSemanticValueTagsPerStream ||
                         decoded_bytes > kMaxSemanticDecodedValueBytes ||
-                        tag.value_size > kMaxSemanticDecodedValueBytes - decoded_bytes) {
+                        tag.value_size > kMaxSemanticDecodedValueBytes - decoded_bytes ||
+                        package_decoded_tags >= kMaxSemanticValueTagsPerPackage ||
+                        package_decoded_bytes > kMaxSemanticDecodedValueBytesPerPackage ||
+                        tag.value_size >
+                            kMaxSemanticDecodedValueBytesPerPackage - package_decoded_bytes) {
                         continue;
                     }
                     ++decoded_tags;
+                    ++package_decoded_tags;
                     decoded_bytes += tag.value_size;
+                    package_decoded_bytes += tag.value_size;
                     const std::span<const std::uint8_t> value = script.subspan(
                         static_cast<std::size_t>(tag.value_offset),
                         static_cast<std::size_t>(tag.value_size));

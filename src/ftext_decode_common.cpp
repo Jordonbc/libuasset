@@ -301,6 +301,10 @@ ValueResult<std::uint32_t> decode_text_value_with_gates(DecodeState& state, Bina
                                                         std::size_t depth,
                                                         const DecodeGates& gates) {
     (void)type;
+    if (depth > GValueMaxDepth) {
+        return std::unexpected(
+            malformed("FText nesting exceeds the depth limit", base_offset + reader.position()));
+    }
     if (!state.versions.ue4_at_least(ue4_version::kTextHistory))
         return decode_legacy_text_value(state, reader, base_offset, parent, role, gates);
 

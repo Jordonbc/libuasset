@@ -10,6 +10,7 @@
 #include "blueprint_decode.h"
 #include "c_api_blueprint_convert.h"
 #include "c_api_tagged_internal.h"
+#include "ftext_decode_internal.h"
 #include "libuasset/libuasset_fstring.h"
 #include "libuasset/libuasset_ftext.h"
 #include "libuasset/libuasset_values.h"
@@ -310,8 +311,9 @@ lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uin
             lu_property_value* decoded = nullptr;
             size_t consumed = 0U;
             lu_error text_error{};
-            const lu_status decode_status = lu_package_decode_ftext_value(
-                package, data, size, gates, &decoded, &consumed, &text_error);
+            const lu_status decode_status = libuasset::ftext_detail::decode_ftext_buffer_for_blueprint(
+                package->package, parsed_format.swapped, data, size, gates, nullptr, &decoded,
+                &consumed, &text_error);
             if (decode_status != LU_OK) {
                 const Error converted = public_error(decode_status, text_error);
                 return set_error(error, converted);
@@ -333,7 +335,6 @@ lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uin
                 return made;
             }
             *out = result;
-            (void)parsed_format;
             return LU_OK;
         },
         GSection, "Unexpected blueprint pin text materialization failure");

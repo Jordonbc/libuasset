@@ -8,6 +8,7 @@
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "c_api_values_internal.h"
+#include "ftext_decode_internal.h"
 #include "ftext_value_internal.h"
 #include "versioning.h"
 
@@ -82,8 +83,8 @@ void publish_document(DecodeState& state, const std::uint8_t* data, size_t consu
     *out_value = snapshot.release();
 }
 
-lu_status decode_ftext_buffer(const Package& source, const uint8_t* data, size_t size,
-                              const lu_ftext_decode_gates* gates_in,
+lu_status decode_ftext_buffer(const Package& source, bool byte_swapped, const uint8_t* data,
+                              size_t size, const lu_ftext_decode_gates* gates_in,
                               const std::string* property_name, lu_property_value** out_value,
                               size_t* consumed, lu_error* error) {
     ftext_detail::DecodeGates gates{};
@@ -95,9 +96,10 @@ lu_status decode_ftext_buffer(const Package& source, const uint8_t* data, size_t
                             "Pre-history FText requires an explicit legacy_namespace_key gate "
                             "value 1 or 2",
                             GSection);
-    BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
+    BinaryReader reader(std::span<const std::uint8_t>(data, size), byte_swapped);
     DecodeState state(source, ParseLimits{});
-    state.doc.byte_swapped = source.byte_swapped;
+    state.byte_swapped = byte_swapped;
+    state.doc.byte_swapped = byte_swapped;
     const ValueResult<std::uint32_t> root = ftext_detail::decode_text_value_with_gates(
         state, reader, 0U, ftext_detail::leaf_type("TextProperty"), LU_VALUE_NO_INDEX,
         LU_VALUE_ROLE_ROOT, 0U, gates);
@@ -133,8 +135,8 @@ lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, input, snapshot and consumed outputs are required",
                                     GSection);
-            return decode_ftext_buffer(package->package, data, size, gates_in, nullptr, out_value,
-                                       consumed, error);
+            return decode_ftext_buffer(package->package, package->package.byte_swapped, data,
+                                       size, gates_in, nullptr, out_value, consumed, error);
         },
         GSection, "Unexpected FText value decode error");
 }
@@ -188,8 +190,20 @@ lu_status lu_package_get_ftext_property_value(lu_package* package,
                                         static_cast<std::size_t>(tag.value_size));
             const std::string tag_name = tag.name_text;
             size_t consumed = 0;
-            return decode_ftext_buffer(package->package, value.data(), value.size(), gates,
-                                       &tag_name, out_value, &consumed, error);
+            lu_property_value* decoded_value = nullptr;
+            const lu_status status = decode_ftext_buffer(
+                package->package, package->package.byte_swapped, value.data(), value.size(),
+                gates, &tag_name, &decoded_value, &consumed, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (consumed != value.size()) {
+                delete decoded_value;
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "FText property does not consume its exact Size", GSection);
+            }
+            *out_value = decoded_value;
+            return LU_OK;
         },
         GSection, "Unexpected tagged FText value decode error");
 }
@@ -257,3 +271,22 @@ lu_status lu_package_decode_ftext_argument_data(const lu_package* package, const
         },
         GSection, "Unexpected FFormatArgumentData decode error");
 }
+
+namespace libuasset::ftext_detail {
+
+lu_status decode_ftext_buffer_for_blueprint(const Package& source, bool byte_swapped,
+                                            const std::uint8_t* data, std::size_t size,
+                                            const lu_ftext_decode_gates* gates,
+                                            const std::string* property_name,
+                                            lu_property_value** out_value, std::size_t* consumed,
+                                            lu_error* error) {
+    if (data == nullptr || out_value == nullptr || consumed == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Input FText bytes, snapshot and consumed outputs are required",
+                            "ftext-decode");
+    }
+    return decode_ftext_buffer(source, byte_swapped, data, size, gates, property_name, out_value,
+                               consumed, error);
+}
+
+} // namespace libuasset::ftext_detail

@@ -28,7 +28,7 @@ libuasset::c_api_detail::parse_tagged_export(const Package& package,
                                                            static_cast<std::size_t>(range.length));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    auto parsed =
+    ValueResult<TaggedPropertyStream> parsed =
         parse_tagged_property_stream(bytes, range.class_stream != 0, versions, package.names,
                                      ParseLimits{}, diagnostics, package.byte_swapped, false);
     if (!parsed)
@@ -91,7 +91,7 @@ lu_status libuasset::c_api_detail::snapshot_tagged_properties(
                             "Invalid number of parsed property tags");
     }
     const std::size_t count = tags.size() - 1;
-    auto list = std::make_unique<lu_tagged_property_list>();
+    std::unique_ptr<lu_tagged_property_list> list = std::make_unique<lu_tagged_property_list>();
     list->entries.reserve(count);
     for (std::size_t index = 0; index < count; ++index) {
         list->entries.push_back(metadata(tags[index], base));

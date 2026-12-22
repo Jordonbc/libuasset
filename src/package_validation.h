@@ -71,8 +71,11 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader,
  * very large property streams.
  *
  * @param package Package whose export script streams are inspected.
+ * @param limits Parsing limits applied to semantic scans; a package-wide budget
+ *               also bounds total scanned scripts, tags and decoded value bytes.
  * @return Empty Status; findings are recorded in package.diagnostics.
  */
-Status validate_semantic_property_constraints(Package& package);
+Status validate_semantic_property_constraints(Package& package,
+                                              const ParseLimits& limits = ParseLimits{});
 
 } // namespace libuasset

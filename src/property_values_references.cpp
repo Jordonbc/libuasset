@@ -133,13 +133,16 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
                 base_offset + reader.position()));
         }
     } else if (version >= GDelegateCompactVersion) {
-        const std::span<const char> resolved_text = state.doc.text_pool.empty()
-            ? std::span<const char>()
-            : std::span<const char>(state.doc.text_pool.data() + node.name_text.offset,
-                                    node.name_text.length);
-        if (resolved_text.size() >= GDelegatePayloadSuffix.size() &&
-            std::equal(GDelegatePayloadSuffix.rbegin(), GDelegatePayloadSuffix.rend(),
-                       resolved_text.rbegin())) {
+        const NameEntry* entry = state.package.names.get(node.name_ref.index);
+        if (entry == nullptr) {
+            return std::unexpected(
+                state.malformed("Delegate function FName entry is missing",
+                                base_offset + reader.position()));
+        }
+        const std::string base = entry->name.to_utf8();
+        if (base.size() >= GDelegatePayloadSuffix.size() &&
+            base.compare(base.size() - GDelegatePayloadSuffix.size(), GDelegatePayloadSuffix.size(),
+                         GDelegatePayloadSuffix) == 0) {
             return std::unexpected(unresolved_error(
                 "Delegate payload bytes require the delegate signature schema",
                 base_offset + reader.position()));

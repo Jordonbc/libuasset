@@ -14,6 +14,9 @@
 #include <vector>
 
 #if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <fcntl.h>
@@ -116,7 +119,7 @@ public:
     /** Creates a mapping for path; returns io_error Error on failure. */
     static ValueResult<std::shared_ptr<MappedFileRegion>> create(
         const std::filesystem::path& path) {
-        auto region = std::make_shared<MappedFileRegion>();
+        std::shared_ptr<MappedFileRegion> region = std::make_shared<MappedFileRegion>();
 #if defined(_WIN32)
         region->file_ = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);

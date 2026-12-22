@@ -27,7 +27,7 @@ lu_status report(lu_error* error, lu_status status, const char* message) noexcep
 
 ValueResult<FString> read_string(std::span<const uint8_t> wire, bool swapped) {
     BinaryReader reader(wire, swapped);
-    auto value = reader.read_fstring(ParseLimits{});
+    ValueResult<FString> value = reader.read_fstring(ParseLimits{});
     if (!value)
         return std::unexpected(value.error());
     if (reader.remaining() != 0) {
@@ -39,7 +39,7 @@ ValueResult<FString> read_string(std::span<const uint8_t> wire, bool swapped) {
 }
 
 std::unique_ptr<lu_fstring_value> own(const FString& value) {
-    auto result = std::make_unique<lu_fstring_value>();
+    std::unique_ptr<lu_fstring_value> result = std::make_unique<lu_fstring_value>();
     if (!value.encoded_as_zero_length) {
         if (value.is_wide()) {
             result->form = LU_FSTRING_UTF16;
@@ -117,7 +117,7 @@ lu_status lu_fstring_create(const lu_fstring_view* view, lu_fstring_value** out,
                 (view->form == LU_FSTRING_EMPTY && view->units != 0))
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Invalid FString form, count or output");
-            auto value = std::make_unique<lu_fstring_value>();
+            std::unique_ptr<lu_fstring_value> value = std::make_unique<lu_fstring_value>();
             if (view->units != 0) {
                 value->form = view->form;
                 if (view->form == LU_FSTRING_ANSI && view->ansi)

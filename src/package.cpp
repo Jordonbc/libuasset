@@ -579,7 +579,7 @@ static ValueResult<Package> load_package_from_storage(ByteStorage storage,
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
-    status = validate_semantic_property_constraints(package);
+    status = validate_semantic_property_constraints(package, effective.limits);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }

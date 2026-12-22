@@ -55,7 +55,9 @@ LU_API lu_package* lu_package_open_stream(const lu_read_callbacks* callbacks,
  * Uses POSIX mmap on Linux and CreateFileMapping/MapViewOfFile on Windows. The
  * returned package owns the mapping until lu_package_release; original-byte
  * pointers and borrowed export/thumbnail/trailer views remain valid for that
- * lifetime. Path classification and split-segment sibling checks match
+ * lifetime provided the underlying file is not modified or truncated while the
+ * package handle is alive (POSIX mappings can raise SIGBUS on truncation).
+ * Path classification and split-segment sibling checks match
  * lu_package_open_file; open options and error contract are identical.
  *
  * This removes the whole-file copy but header sections are still parsed
