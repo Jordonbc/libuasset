@@ -11,9 +11,7 @@
 #include "support/golden_packages.h"
 
 namespace {
-
 int GFailures = 0;
-
 void check_impl(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
@@ -22,7 +20,6 @@ void check_impl(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expression) check_impl((expression), #expression, __LINE__)
-
 constexpr std::uint32_t kPackageTag = 0x9E2A83C1u;
 constexpr std::uint8_t kCoreObjectVersionGuid[16] = {
     0x3C, 0xC1, 0x5E, 0x37, 0xFB, 0x48, 0xE4, 0x06,
@@ -60,47 +57,40 @@ constexpr std::size_t kTrailerHeaderFixedSize = 28U, kTrailerLength = 48U,
                       kTrailerFooterSize = 20U, kPayloadTocFieldOffset = 296U;
 constexpr std::uint64_t kTrailerHeaderMagic = 0xD1C43B2E80A5F697ULL,
                        kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
-constexpr std::uint32_t kTrailerVersion = 2U;
-constexpr std::size_t kTruncatedPrefixSize = 300U, kEndTagPaddingSize = 4U;
-constexpr std::size_t kSentinelPayloadSize = 123U;
+constexpr std::size_t kTruncatedPrefixSize = 300U, kEndTagPaddingSize = 4U,
+                      kSentinelPayloadSize = 123U;
 constexpr std::int32_t kMissingExportReference = 3;
 constexpr std::int64_t kExtendedScriptSerializationEnd = 9;
-constexpr std::uint32_t kLegacyUe3Version = 864U, kPackageUe4Version = 522U,
+constexpr std::uint32_t kTrailerVersion = 2U, kLegacyUe3Version = 864U, kPackageUe4Version = 522U,
                        kPackageUe5Version = 1018U, kCustomVersionCount = 3U,
                        kAllBits32 = 0xFFFFFFFFU;
 constexpr std::size_t kGuidSize = 16U, kEngineVersionSize = 14U;
-
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFFu));
     out.push_back(static_cast<std::uint8_t>((value >> 8u) & 0xFFu));
     out.push_back(static_cast<std::uint8_t>((value >> 16u) & 0xFFu));
     out.push_back(static_cast<std::uint8_t>((value >> 24u) & 0xFFu));
 }
-
 void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     append_u32(out, static_cast<std::uint32_t>(value));
 }
-
 void append_i64(std::vector<std::uint8_t>& out, std::int64_t value) {
     const std::uint64_t bits = static_cast<std::uint64_t>(value);
     for (unsigned int shift = 0; shift < 64u; shift += 8u) {
         out.push_back(static_cast<std::uint8_t>((bits >> shift) & 0xFFu));
     }
 }
-
 void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
         out.push_back(0);
     }
 }
-
 void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data,
                   std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
         out.push_back(data[index]);
     }
 }
-
 std::size_t ascii_length(const char* text) {
     std::size_t length = 0;
     while (text[length] != '\0') {
@@ -108,7 +98,6 @@ std::size_t ascii_length(const char* text) {
     }
     return length;
 }
-
 void append_fstring(std::vector<std::uint8_t>& out, const char* text) {
     const std::size_t length = ascii_length(text);
     append_u32(out, static_cast<std::uint32_t>(length + 1u));
@@ -117,18 +106,15 @@ void append_fstring(std::vector<std::uint8_t>& out, const char* text) {
     }
     out.push_back(0);
 }
-
 void append_name_entry(std::vector<std::uint8_t>& out, const char* text) {
     append_fstring(out, text);
     append_zeros(out, 4);
 }
-
 void append_name_ref(std::vector<std::uint8_t>& out, std::uint32_t index,
                      std::uint32_t number) {
     append_u32(out, index);
     append_u32(out, number);
 }
-
 void append_utf8_string(std::vector<std::uint8_t>& out, const char* text) {
     const std::size_t length = ascii_length(text);
     append_u32(out, static_cast<std::uint32_t>(length));
@@ -136,7 +122,6 @@ void append_utf8_string(std::vector<std::uint8_t>& out, const char* text) {
         out.push_back(static_cast<std::uint8_t>(text[index]));
     }
 }
-
 void append_extended_summary(std::vector<std::uint8_t>& out) {
     append_u32(out, kPackageTag);
     append_i32(out, -9);
@@ -198,7 +183,6 @@ void append_extended_summary(std::vector<std::uint8_t>& out) {
     append_i64(out, -1);
     append_u32(out, kAllBits32);
 }
-
 void append_import(std::vector<std::uint8_t>& out, std::uint32_t class_package_index,
                    std::uint32_t class_name_index, std::int32_t outer_index,
                    std::uint32_t object_name_index, std::uint32_t package_name_index) {
@@ -209,7 +193,6 @@ void append_import(std::vector<std::uint8_t>& out, std::uint32_t class_package_i
     append_name_ref(out, package_name_index, 0);
     append_u32(out, 0u);
 }
-
 void append_export(std::vector<std::uint8_t>& out, std::int32_t outer_index,
                    std::uint32_t object_name_index, std::uint64_t serial_size,
                    std::uint64_t serial_offset, std::uint64_t script_end_offset) {
@@ -230,7 +213,6 @@ void append_export(std::vector<std::uint8_t>& out, std::int32_t outer_index,
     append_i64(out, 0);
     append_i64(out, static_cast<std::int64_t>(script_end_offset));
 }
-
 std::vector<std::uint8_t> build_extended_fixture() {
     const char* names[kExtendedNameCount] = {
         "None", "/Script/CoreUObject", "Class", "Object",
@@ -306,7 +288,6 @@ std::vector<std::uint8_t> build_extended_fixture() {
     append_u32(out, kPackageTag);
     return out;
 }
-
 void append_trailer_footer(std::vector<std::uint8_t>& out, std::uint64_t trailer_length) {
     const std::uint64_t footer_tag = kTrailerFooterMagic;
     for (unsigned int shift = 0; shift < 64u; shift += 8u) {
@@ -317,7 +298,6 @@ void append_trailer_footer(std::vector<std::uint8_t>& out, std::uint64_t trailer
     }
     append_u32(out, kPackageTag);
 }
-
 std::vector<std::uint8_t> build_trailer_fixture() {
     std::vector<std::uint8_t> out = test_fixtures::build_f1_package();
     const std::size_t trailer_offset = out.size();
@@ -346,7 +326,6 @@ std::vector<std::uint8_t> build_trailer_fixture() {
     append_trailer_footer(out, trailer_length);
     return out;
 }
-
 std::string read_lu_string(lu_string* value) {
     std::string text;
     if (value->data != nullptr) {
@@ -355,7 +334,6 @@ std::string read_lu_string(lu_string* value) {
     lu_string_release(value);
     return text;
 }
-
 void test_extended_soft_reference_fixture() {
     std::vector<std::uint8_t> bytes = build_extended_fixture();
     CHECK(bytes.size() == kExtendedFileSize);
@@ -480,7 +458,6 @@ void test_extended_soft_reference_fixture() {
 
     lu_package_release(package);
 }
-
 void test_trailer_and_info_fields() {
     std::vector<std::uint8_t> bytes = build_trailer_fixture();
     CHECK(bytes.size() == test_fixtures::kF1Size + kTrailerLength);
@@ -530,7 +507,6 @@ void test_trailer_and_info_fields() {
 
     lu_package_release(package);
 }
-
 void test_open_memory_options_and_errors() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
@@ -630,7 +606,6 @@ void test_open_memory_options_and_errors() {
     CHECK(error.offset == 0U);
     lu_package_release(package);
 }
-
 void test_validate_malformed_and_hash() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
@@ -697,7 +672,6 @@ void test_validate_malformed_and_hash() {
         lu_package_release(programmatic);
     }
 }
-
 void test_queries_invalid_arguments_and_lifetimes() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
@@ -805,7 +779,6 @@ void test_queries_invalid_arguments_and_lifetimes() {
 }
 
 } // namespace
-
 int main(int argc, char** argv) {
     const char* output_path =
         argc > 1 && argv[1] != nullptr ? argv[1] : "abi_extended_cpp_output.uasset";
