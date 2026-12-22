@@ -11,10 +11,38 @@
 
 namespace {
 
-/** All supported types are either 3-component vectors or 4-component quats. */
-constexpr size_t GVectorLanes = 3;
-constexpr size_t GQuatLanes = 4;
-constexpr size_t GMaxWireSize = GQuatLanes * sizeof(uint64_t);
+constexpr size_t GTwoLanes = 2;
+constexpr size_t GThreeLanes = 3;
+constexpr size_t GFourLanes = 4;
+constexpr size_t GMaxWireSize = sizeof(lu_float_struct_value::component_bits);
+
+/** The stored kind determines component count and whether LWC alters width. */
+struct TypeLayout {
+    lu_float_struct_kind kind;
+    size_t lanes;
+    bool lwc;
+};
+
+constexpr TypeLayout GTypeLayouts[] = {{LU_FLOAT_STRUCT_VECTOR, GThreeLanes, true},
+                                       {LU_FLOAT_STRUCT_VECTOR3F, GThreeLanes, false},
+                                       {LU_FLOAT_STRUCT_QUAT, GFourLanes, true},
+                                       {LU_FLOAT_STRUCT_QUAT4F, GFourLanes, false},
+                                       {LU_FLOAT_STRUCT_VECTOR2D, GTwoLanes, true},
+                                       {LU_FLOAT_STRUCT_VECTOR2F, GTwoLanes, false},
+                                       {LU_FLOAT_STRUCT_VECTOR4, GFourLanes, true},
+                                       {LU_FLOAT_STRUCT_VECTOR4F, GFourLanes, false},
+                                       {LU_FLOAT_STRUCT_ROTATOR, GThreeLanes, true},
+                                       {LU_FLOAT_STRUCT_ROTATOR3F, GThreeLanes, false},
+                                       {LU_FLOAT_STRUCT_LINEAR_COLOR, GFourLanes, false}};
+
+/** Look up a recognized type only; never infer a type from field count. */
+const TypeLayout* type_layout(uint32_t kind) noexcept {
+    for (const TypeLayout& candidate : GTypeLayouts) {
+        if (kind == candidate.kind)
+            return &candidate;
+    }
+    return nullptr;
+}
 
 static_assert(sizeof(uint32_t) == LU_FLOAT_STRUCT_BINARY32);
 static_assert(sizeof(uint64_t) == LU_FLOAT_STRUCT_BINARY64);
@@ -50,21 +78,9 @@ lu_status layout_for(const lu_float_struct_format* format, Layout& out, lu_error
     if (format == nullptr || format->swapped > 1)
         return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid format or byte order");
 
-    bool lwc_type;
-    switch (format->kind) {
-    case LU_FLOAT_STRUCT_VECTOR:
-    case LU_FLOAT_STRUCT_VECTOR3F:
-        out.lanes = GVectorLanes;
-        lwc_type = format->kind == LU_FLOAT_STRUCT_VECTOR;
-        break;
-    case LU_FLOAT_STRUCT_QUAT:
-    case LU_FLOAT_STRUCT_QUAT4F:
-        out.lanes = GQuatLanes;
-        lwc_type = format->kind == LU_FLOAT_STRUCT_QUAT;
-        break;
-    default:
+    const TypeLayout* type = type_layout(format->kind);
+    if (type == nullptr)
         return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown native float kind");
-    }
 
     const int32_t ue4 = format->file_version_ue4;
     const int32_t ue5 = format->file_version_ue5;
@@ -76,7 +92,8 @@ lu_status layout_for(const lu_float_struct_format* format, Layout& out, lu_error
     PackageFileVersion versions;
     versions.ue4 = ue4;
     versions.ue5 = ue5;
-    out.width = lwc_type && versions.ue5_at_least(ue5_version::kLargeWorldCoordinates)
+    out.lanes = type->lanes;
+    out.width = type->lwc && versions.ue5_at_least(ue5_version::kLargeWorldCoordinates)
                     ? LU_FLOAT_STRUCT_BINARY64
                     : LU_FLOAT_STRUCT_BINARY32;
     return LU_OK;
