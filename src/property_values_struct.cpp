@@ -1,6 +1,9 @@
 #include "property_values_detail.h"
 
+#include "known_tagged_struct_value.h"
+
 #include <array>
+#include <optional>
 #include <string_view>
 
 #include "numeric_types.h"
@@ -457,6 +460,12 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
                                                        std::uint32_t parent, std::uint32_t role,
                                                        std::size_t depth) {
     const std::uint64_t stream_position = reader.position();
+    if (state.strict_struct_proof &&
+        !state.strict_struct_proof->covers(base_offset, stream_position, reader.remaining())) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Nested tagged struct coordinates exceed the proof extent",
+                                          GStructSection, base_offset));
+    }
     const std::span<const std::uint8_t> remaining(
         reader.data() + stream_position, static_cast<std::size_t>(reader.remaining()));
     Diagnostics diagnostics;
@@ -476,6 +485,11 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
                                           "Nested tagged struct exceeds its value region",
                                           GStructSection, base_offset + stream_position));
     }
+    if (state.strict_struct_proof && parsed->consumed_size != remaining.size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Nested tagged struct does not consume its exact value",
+                                          GStructSection, base_offset + stream_position));
+    }
     const ValueResult<std::uint32_t> created =
         state.create_node(parent, LU_VALUE_STRUCT, role, 0);
     if (!created) {
@@ -486,7 +500,18 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
     if (!set_name) {
         return std::unexpected(set_name.error());
     }
+    std::optional<c_api_detail::StrictTaggedStructOccurrences> occurrences;
+    if (state.strict_struct_proof) {
+        occurrences.emplace();
+    }
     for (const TaggedPropertyTag& tag : parsed->properties) {
+        if (state.strict_struct_proof) {
+            const Status recorded = state.strict_struct_proof->observe(
+                state.package, remaining, tag, base_offset + stream_position, depth, *occurrences);
+            if (!recorded) {
+                return std::unexpected(recorded.error());
+            }
+        }
         if (tag.terminator) {
             continue;
         }
@@ -503,7 +528,13 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
         if (!field) {
             return std::unexpected(field.error());
         }
-        (void)stream_position;
+        if (state.strict_struct_proof) {
+            const Status proved = state.strict_struct_proof->verify_decoded(
+                tag, state.doc.nodes[*field].kind);
+            if (!proved) {
+                return std::unexpected(proved.error());
+            }
+        }
     }
     const Status skipped = reader.skip(parsed->consumed_size);
     if (!skipped) {
@@ -520,10 +551,22 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
                                                std::uint32_t parent, std::uint32_t role,
                                                std::size_t depth, bool bare,
                                                const TaggedPropertyTag* source_tag) {
-    (void)bare;
     const ValueResult<StructIdentity> identity = extract_struct_identity(type);
     if (!identity) {
         return std::unexpected(identity.error());
+    }
+    if (state.strict_struct_proof) {
+        if (!source_tag || bare || identity->core_stock) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Cannot prove bare or built-in struct serialization",
+                                              GStructSection));
+        }
+        const Status gated = state.strict_struct_proof->validate_struct_tag(state.package, *source_tag);
+        if (!gated) {
+            return std::unexpected(gated.error());
+        }
+        return decode_tagged_struct_stream(state, reader, base_offset, *identity, true, parent, role,
+                                           depth);
     }
     const NativeKind kind = native_kind(identity->name);
     const bool modern =

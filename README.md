@@ -387,19 +387,31 @@ the captured bytes remain readable. Release the snapshot with `lu_tagged_value_e
 Use the normal writer to save.
 
 The library verifies the actual type and old bytes, updates the tag Size and
-export script end, and preserves sibling, None and lazy GUID bytes. Current
-targets are plain FString, numeric and FName values in UE5 >= 1010, plus modern
-bare Array/Optional trees with FString, numeric, Bool or FName leaves. This
-does not add or retype tags, author Set/Map/Struct values, infer unresolved
-schemas, or edit opaque prefixes, native tails and unknown siblings. A changed
-snapshot or unsafe writer plan is refused without changing the package; an
-edit never writes a file itself. Safe placements depend on existing writer
-preservation rules, not permission to shift opaque exports.
+export script end when needed, and preserves sibling, None and lazy GUID bytes.
+Current targets are plain FString, numeric and FName values in UE5 >= 1010,
+plus modern bare Array/Optional trees with FString, numeric, Bool or FName leaves.
+
+A modern ordinary, non-built-in StructProperty in UE5 >= 1012 can also be
+replaced at the same size. Encode the detached body with
+`lu_package_encode_tagged_struct_value` and keep the same ordered fields,
+complete types, array occurrences and GUIDs. Supported fields for this edit
+are fixed numeric, inline Bool, FName and recursively ordinary tagged structs.
+The selected struct must be fully understood; unrelated length-framed top-level
+sibling bytes are kept unchanged, including opaque values. Existing header,
+export and tail positions must stay fixed. This edit does not insert, remove,
+retype or resize fields, infer defaults, or interpret native/opaque struct data.
+
+A changed snapshot, opaque export prefix or tail, or unsafe writer plan is
+refused without changing the package. An edit never writes a file itself.
+Other supported value edits keep their existing placement and unknown-sibling
+rules; no edit is permission to shift opaque bytes.
 
 The C11 file regression and opposite-byte-order wire regression use synthetic
 fixtures. They cover growth/shrink, stale-value and type guards, exact
 siblings/annotation, hash-checked reopen and refusal to move a later opaque
-export. Unreal Editor interoperability is not established by these tests.
+export. The same-size struct regression exercises both byte orders, opaque
+top-level sibling preservation and rollback on stale, incompatible or unsafe
+edits. Unreal Editor interoperability is not established by these tests.
 
 #### Opt in to a primary SPOT on a fresh package
 

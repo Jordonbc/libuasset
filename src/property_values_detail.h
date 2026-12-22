@@ -8,6 +8,9 @@
 #include "package.h"
 #include "property_values.h"
 
+namespace libuasset::c_api_detail {
+class StrictTaggedStructProof;
+}
 namespace libuasset::value_detail {
 
 /** True when the error means the value is bounded but unsupported. */
@@ -32,6 +35,8 @@ struct DecodeState {
     Diagnostics diagnostics;
     /** Aggregate string payload bytes materialized. */
     std::size_t string_bytes = 0;
+    /** Optional private write provenance; normal public decoding leaves it null. */
+    c_api_detail::StrictTaggedStructProof* strict_struct_proof = nullptr;
 
     /**
      * Creates decoding state for one bounded value region.
@@ -162,5 +167,10 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
                                                   std::uint32_t parent, std::uint32_t role,
                                                   std::size_t depth,
                                                   const TaggedPropertyTag* source_tag);
+
+/** The ordinary canonical decoder with a private same-extent provenance observer. */
+ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_proof(
+    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
+    const ParseLimits& limits, c_api_detail::StrictTaggedStructProof& observer);
 
 } // namespace libuasset::value_detail
