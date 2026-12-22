@@ -11,7 +11,7 @@
 
 #include "binary_types.h"
 #include "error.h"
-#include "limits.h"
+#include "parse_limits.h"
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_tables.h"

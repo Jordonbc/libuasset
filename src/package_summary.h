@@ -7,7 +7,7 @@
 
 #include "binary_io.h"
 #include "error.h"
-#include "limits.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace libuasset {

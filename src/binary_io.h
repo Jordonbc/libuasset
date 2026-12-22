@@ -9,7 +9,7 @@
 
 #include "binary_types.h"
 #include "error.h"
-#include "limits.h"
+#include "parse_limits.h"
 
 namespace libuasset {
 

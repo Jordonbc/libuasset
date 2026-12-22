@@ -9,7 +9,7 @@
 #include <rapidcheck.h>
 
 #include "error.h"
-#include "limits.h"
+#include "parse_limits.h"
 #include "package.h"
 #include "package_tables.h"
 #include "package_writer.h"
