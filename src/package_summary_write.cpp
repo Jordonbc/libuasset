@@ -5,23 +5,33 @@
 
 namespace libuasset {
 
+namespace {
+
+/** Legacy file version value whose summary omits the UE3 version field. */
+constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
+/** Legacy file version at or below which the UE5 version field is present. */
+constexpr std::int32_t kFirstLegacyVersionWithUE5Field = -8;
+/** Legacy file version above which texture allocations are serialized. */
+constexpr std::int32_t kLegacyVersionWithTextureAllocations = -7;
+
+} // namespace
+
 Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary,
                              std::uint64_t* saved_hash_offset) {
     writer.write_u32(kPackageFileTag);
 
-    ValueResult<std::int32_t> raw_legacy =
-        pack_legacy_file_version(summary.versions.legacy_file_version,
-                                 summary.legacy_unpacked.offset_table_offset);
+    ValueResult<std::int32_t> raw_legacy = pack_legacy_file_version(
+        summary.versions.legacy_file_version, summary.legacy_unpacked.offset_table_offset);
     if (!raw_legacy) {
         return std::unexpected(raw_legacy.error());
     }
     writer.write_i32(*raw_legacy);
 
-    if (summary.versions.legacy_file_version != -4) {
+    if (summary.versions.legacy_file_version != kLegacyVersionWithoutUE3Field) {
         writer.write_i32(summary.versions.legacy_ue3_version);
     }
     writer.write_i32(summary.versions.ue4);
-    if (summary.versions.legacy_file_version <= -8) {
+    if (summary.versions.legacy_file_version <= kFirstLegacyVersionWithUE5Field) {
         writer.write_i32(summary.versions.ue5);
     }
     writer.write_i32(summary.versions.licensee);
@@ -31,8 +41,8 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
         if (saved_hash_offset != nullptr) {
             *saved_hash_offset = writer.size();
         }
-        writer.write_bytes(std::span<const std::uint8_t>(summary.saved_hash.data(),
-                                                        summary.saved_hash.size()));
+        writer.write_bytes(
+            std::span<const std::uint8_t>(summary.saved_hash.data(), summary.saved_hash.size()));
         writer.write_i32(summary.total_header_size);
     }
 
@@ -59,8 +69,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
         writer.write_i32(summary.soft_object_paths_count);
         writer.write_i32(summary.soft_object_paths_offset);
     }
-    if (!summary.is_filter_editor_only() &&
-        versions.ue4_at_least(ue4_version::kLocalizationId)) {
+    if (!summary.is_filter_editor_only() && versions.ue4_at_least(ue4_version::kLocalizationId)) {
         status = writer.write_fstring(summary.localization_id);
         if (!status) {
             return status;
@@ -99,8 +108,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
     if (!saved_hash_gate) {
         writer.write_guid(summary.legacy_guid);
     }
-    if (!summary.is_filter_editor_only() &&
-        versions.ue4_at_least(ue4_version::kPackageOwner)) {
+    if (!summary.is_filter_editor_only() && versions.ue4_at_least(ue4_version::kPackageOwner)) {
         writer.write_guid(summary.persistent_guid);
         if (versions.ue4() < ue4_version::kNonOuterPackageImport) {
             writer.write_guid(summary.owner_persistent_guid);
@@ -133,8 +141,8 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
 
     if (summary.additional_packages_to_cook.size() >
         static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(
-            make_error(ErrorCategory::invalid_argument, "Too many AdditionalPackagesToCook entries"));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Too many AdditionalPackagesToCook entries"));
     }
     writer.write_i32(static_cast<std::int32_t>(summary.additional_packages_to_cook.size()));
     for (const FString& entry : summary.additional_packages_to_cook) {
@@ -144,7 +152,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
         }
     }
 
-    if (summary.versions.legacy_file_version > -7) {
+    if (summary.versions.legacy_file_version > kLegacyVersionWithTextureAllocations) {
         writer.write_i32(summary.num_texture_allocations);
     }
 

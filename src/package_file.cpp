@@ -27,8 +27,7 @@ bool ends_with_ci(std::string_view text, std::string_view suffix) {
     if (suffix.size() > text.size()) {
         return false;
     }
-    return lowercase_ascii(text.substr(text.size() - suffix.size())) ==
-           lowercase_ascii(suffix);
+    return lowercase_ascii(text.substr(text.size() - suffix.size())) == lowercase_ascii(suffix);
 }
 
 } // namespace
@@ -49,9 +48,9 @@ Status classify_package_path(const std::filesystem::path& path) {
                 "supplied specification"));
     }
     if (extension == ".uexp" || extension == ".ubulk" || extension == ".uptnl") {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_segment,
-            "Input extension " + extension + " identifies a cooked split package segment"));
+        return std::unexpected(make_error(ErrorCategory::unsupported_segment,
+                                          "Input extension " + extension +
+                                              " identifies a cooked split package segment"));
     }
     if (extension == ".pak" || extension == ".utoc" || extension == ".ucas") {
         return std::unexpected(make_error(
@@ -59,9 +58,9 @@ Status classify_package_path(const std::filesystem::path& path) {
             "Input extension " + extension + " identifies an unsupported packaged-game container"));
     }
     if (extension == ".upayload") {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_container,
-            "A standalone .upayload file is a payload sidecar, not a package file"));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_container,
+                       "A standalone .upayload file is a payload sidecar, not a package file"));
     }
     return {};
 }
@@ -75,10 +74,10 @@ Status check_split_segments(const std::filesystem::path& path) {
         sibling += suffix;
         std::error_code error;
         if (std::filesystem::exists(sibling, error) && !error) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_segment,
-                "Package has companion cooked split segment '" + sibling.string() +
-                    "'; split cooked layouts are unsupported"));
+            return std::unexpected(make_error(ErrorCategory::unsupported_segment,
+                                              "Package has companion cooked split segment '" +
+                                                  sibling.string() +
+                                                  "'; split cooked layouts are unsupported"));
         }
     }
     return {};
@@ -102,8 +101,7 @@ ValueResult<Package> load_package_from_file(const std::filesystem::path& path,
     const std::uintmax_t file_size = std::filesystem::file_size(path, error);
     if (error) {
         return std::unexpected(add_source_context(
-            make_error(ErrorCategory::io_error,
-                       "Unable to stat package file: " + error.message()),
+            make_error(ErrorCategory::io_error, "Unable to stat package file: " + error.message()),
             effective.source_name));
     }
     if (file_size > static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max())) {
