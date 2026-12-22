@@ -8,12 +8,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -64,12 +64,12 @@ void expect_path(const libuasset::Package& package, std::int32_t package_index,
         libuasset::resolve_object_path(package, package_index, hint);
     if (!path) {
         std::cerr << "unexpected resolve error: " << path.error().message << "\n";
-        ++g_failures;
+        ++GFailures;
         return;
     }
     if (*path != expected) {
         std::cerr << "path mismatch: expected '" << expected << "', got '" << *path << "'\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -242,5 +242,5 @@ int main() {
     test_import_nested_under_local_export();
     test_export_under_package_import();
     test_cycle_rejection();
-    return g_failures == 0 ? 0 : 1;
+    return GFailures == 0 ? 0 : 1;
 }

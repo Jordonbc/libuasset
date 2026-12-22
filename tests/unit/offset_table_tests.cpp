@@ -18,12 +18,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -242,7 +242,7 @@ void expect_offset_table_read_failure(std::vector<std::uint8_t> data,
         table.read(reader, table_offset, data.size(), limits, diagnostics);
     if (status.has_value()) {
         std::cerr << "FAIL offset table negative case loaded: " << label << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -462,10 +462,10 @@ int main() {
     test_offset_table_tail_relocation_guard();
     test_package_offset_table_rejections();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.offset_table\n";
         return 0;
     }
-    std::cerr << g_failures << " offset table check(s) failed\n";
+    std::cerr << GFailures << " offset table check(s) failed\n";
     return 1;
 }

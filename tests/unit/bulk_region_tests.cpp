@@ -18,12 +18,12 @@ namespace {
 // unsupported and intentionally not exercised here; the implementation
 // preserves the bulk region between export payloads and the end tag opaquely.
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -395,10 +395,10 @@ int main() {
     test_bulk_region_relocation_on_export_growth();
     test_bulk_start_offset_rejections();
     test_export_overlapping_bulk_region_rejected();
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.bulk_region\n";
         return 0;
     }
-    std::cerr << g_failures << " bulk region check(s) failed\n";
+    std::cerr << GFailures << " bulk region check(s) failed\n";
     return 1;
 }

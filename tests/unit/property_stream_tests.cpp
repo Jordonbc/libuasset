@@ -15,12 +15,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -758,10 +758,10 @@ int main() {
     test_replace_tagged_property_value();
     test_malformed_and_skipped_properties();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.property_stream\n";
         return 0;
     }
-    std::cerr << g_failures << " property stream check(s) failed\n";
+    std::cerr << GFailures << " property stream check(s) failed\n";
     return 1;
 }

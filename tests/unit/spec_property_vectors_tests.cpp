@@ -15,12 +15,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -791,10 +791,10 @@ int main() {
     test_tv09_enum_and_byte_tags();
     test_tv09_invalid_bool32_and_operations();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.spec_property_vectors\n";
         return 0;
     }
-    std::cerr << g_failures << " spec property vector check(s) failed\n";
+    std::cerr << GFailures << " spec property vector check(s) failed\n";
     return 1;
 }

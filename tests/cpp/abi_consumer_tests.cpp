@@ -8,12 +8,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check_impl(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -679,10 +679,10 @@ int main(int argc, char** argv) {
     test_diagnostics();
     test_error_handling();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] cpp.abi_consumer\n";
         return 0;
     }
-    std::cerr << g_failures << " C++ ABI consumer check(s) failed\n";
+    std::cerr << GFailures << " C++ ABI consumer check(s) failed\n";
     return 1;
 }

@@ -551,9 +551,11 @@ void BinaryWriter::write_f32(float value) { write_u32(std::bit_cast<std::uint32_
 
 void BinaryWriter::write_f64(double value) { write_u64(std::bit_cast<std::uint64_t>(value)); }
 
-void BinaryWriter::write_bool32(bool value) { write_u32(value ? 1U : 0U); }
+void BinaryWriter::write_bool32(bool value) {
+    write_u32(value ? kBooleanTrueValue : 0U);
+}
 
-void BinaryWriter::write_bool8(bool value) { write_u8(value ? 1U : 0U); }
+void BinaryWriter::write_bool8(bool value) { write_u8(value ? kBooleanTrueValue : 0U); }
 
 void BinaryWriter::write_guid(const Guid& value) {
     write_u32(value.a);

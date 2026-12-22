@@ -31,11 +31,11 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
-#define CHECK_FAIL(result, category)                                                               \
+#define CHECK_FAIL(result, expected_category)                                                      \
     do {                                                                                           \
         CHECK(!(result).has_value());                                                              \
         if (!(result)) {                                                                           \
-            CHECK((result).error().category == (category));                                        \
+            CHECK((result).error().category == (expected_category));                               \
         }                                                                                          \
     } while (false)
 
@@ -683,8 +683,9 @@ void test_f2_map_header_skeleton() {
               parsed->payload_toc_offset == -1 && parsed->data_resource_offset == -1);
         CHECK(parsed->generations.size() == 1U);
         if (parsed->generations.size() == 1U) {
-            CHECK(parsed->generations[0] ==
-                  libuasset::GenerationInfo{kF2GenerationExportCount, kF2GenerationNameCount});
+            const libuasset::GenerationInfo expected_generation{kF2GenerationExportCount,
+                                                                kF2GenerationNameCount};
+            CHECK(parsed->generations[0] == expected_generation);
         }
     }
     libuasset::ValueResult<libuasset::Package> loaded =

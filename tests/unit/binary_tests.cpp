@@ -13,11 +13,11 @@
 namespace {
 using libuasset::BinaryReader;
 using libuasset::BinaryWriter;
-int g_failures = 0;
+int GFailures = 0;
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 #define CHECK(expression) check((expression), #expression, __LINE__)
@@ -788,10 +788,10 @@ int main() {
     test_booleans_packed_and_guid_order();
     test_engine_version_fields();
     test_tv09_scalar_direct_values();
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.binary_primitives\n";
         return 0;
     }
-    std::cerr << g_failures << " binary primitive check(s) failed\n";
+    std::cerr << GFailures << " binary primitive check(s) failed\n";
     return 1;
 }

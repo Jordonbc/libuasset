@@ -5,12 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-static int g_failures = 0;
+static int GFailures = 0;
 
 static void check_impl(int condition, const char* expression, int line) {
     if (condition == 0) {
         fprintf(stderr, "FAIL line %d: %s\n", line, expression);
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -747,10 +747,10 @@ int main(int argc, char** argv) {
     test_null_package_queries();
     test_duplicate_name_diagnostics();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         printf("[PASS] c.abi_consumer\n");
         return 0;
     }
-    fprintf(stderr, "%d C ABI consumer check(s) failed\n", g_failures);
+    fprintf(stderr, "%d C ABI consumer check(s) failed\n", GFailures);
     return 1;
 }

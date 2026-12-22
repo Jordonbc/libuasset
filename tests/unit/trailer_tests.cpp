@@ -14,12 +14,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -605,7 +605,7 @@ void expect_trailer_load_failure(const std::vector<std::uint8_t>& bytes,
     libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
     if (loaded.has_value()) {
         std::cerr << "FAIL trailer negative case unexpectedly loaded: " << label << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -739,10 +739,10 @@ int main() {
     test_overlapping_local_payloads_rejected();
     test_trailer_negative_cases();
 
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.trailer\n";
         return 0;
     }
-    std::cerr << g_failures << " trailer check(s) failed\n";
+    std::cerr << GFailures << " trailer check(s) failed\n";
     return 1;
 }

@@ -14,12 +14,12 @@
 
 namespace {
 
-int g_failures = 0;
+int GFailures = 0;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
-        ++g_failures;
+        ++GFailures;
     }
 }
 
@@ -241,10 +241,10 @@ int main(int argc, char** argv) {
             return 1;
         }
     }
-    if (g_failures == 0) {
+    if (GFailures == 0) {
         std::cout << "[PASS] unit.golden_packages\n";
         return 0;
     }
-    std::cerr << g_failures << " golden package check(s) failed\n";
+    std::cerr << GFailures << " golden package check(s) failed\n";
     return 1;
 }
