@@ -29,18 +29,17 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-constexpr std::int32_t kNameNone = 0;
-constexpr std::int32_t kNameCorePackage = 1;
-constexpr std::int32_t kNameClass = 2;
-constexpr std::int32_t kNameObject = 3;
-constexpr std::int32_t kNamePackage = 4;
-constexpr std::int32_t kNameAsset = 5;
-constexpr std::int32_t kNameRootKey = 6;
-constexpr std::int32_t kNameTagKey = 7;
+constexpr std::int32_t kNameNone = 0, kNameCorePackage = 1, kNameClass = 2, kNameObject = 3;
+constexpr std::int32_t kNamePackage = 4, kNameAsset = 5, kNameRootKey = 6, kNameTagKey = 7;
 constexpr std::int32_t kNameDependencyPackage = 8;
-constexpr std::size_t kNameCount = 9;
-constexpr std::size_t kExportPayloadSize = 13;
-constexpr std::size_t kSavedHashOffset = 24;
+constexpr std::size_t kNameCount = 9, kExportPayloadSize = 13, kSavedHashOffset = 24;
+constexpr std::size_t kSavedHashSize = 20U, kGuidSize = 16U, kEndTagSize = 4U;
+constexpr std::size_t kEngineVersionSize = 14U;
+constexpr std::size_t kRegistryDependencyImportBitsetSize = 8U,
+                      kRegistryDependencyExtraDepsOffset = 16U;
+constexpr std::int32_t kUe4Version = 522, kOlderUe4Version = 521, kNewerUe4Version = 523;
+constexpr std::int32_t kUe5Version = 1018;
+constexpr std::size_t kWorldTileDirectOffset = 8U;
 
 void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
     out.push_back(value);
@@ -133,7 +132,7 @@ void write_i64_at(std::vector<std::uint8_t>& bytes, std::size_t offset, std::int
 
 std::vector<std::uint8_t> zero_hash(std::vector<std::uint8_t> bytes) {
     for (std::size_t index = kSavedHashOffset;
-         index < kSavedHashOffset + 20U && index < bytes.size(); ++index) {
+         index < kSavedHashOffset + kSavedHashSize && index < bytes.size(); ++index) {
         bytes[index] = 0U;
     }
     return bytes;
@@ -305,7 +304,7 @@ std::vector<std::uint8_t> build_export_payload() {
 }
 
 struct SummaryInputs {
-    std::int32_t ue4 = 522;
+    std::int32_t ue4 = kUe4Version;
     std::int32_t total_header_size = 0;
     std::int32_t name_offset = 0;
     std::int32_t soft_paths_offset = 0;
@@ -328,9 +327,9 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_i32(out, -9); // LegacyFileVersion
     append_u32(out, 864U);
     append_i32(out, fields.ue4);
-    append_i32(out, 1018); // FileVersionUE5
+    append_i32(out, kUe5Version); // FileVersionUE5
     append_i32(out, 0);    // FileVersionLicenseeUE
-    append_zeros(out, 20U); // SavedHash placeholder
+    append_zeros(out, kSavedHashSize); // SavedHash placeholder
     append_i32(out, fields.total_header_size);
     append_i32(out, 3); // CustomVersions.Count
     append_guid(out, libuasset::kCoreObjectVersionKey);
@@ -364,12 +363,12 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_i32(out, 0); // ThumbnailTableOffset
     append_i32(out, 0); // ImportTypeHierarchiesCount
     append_i32(out, 0); // ImportTypeHierarchiesOffset
-    append_zeros(out, 16U); // PersistentGuid
+    append_zeros(out, kGuidSize); // PersistentGuid
     append_i32(out, 1);     // GenerationCount
     append_i32(out, 1);     // Generations[0].ExportCount
     append_i32(out, static_cast<std::int32_t>(kNameCount));
-    append_zeros(out, 14U); // SavedByEngineVersion
-    append_zeros(out, 14U); // CompatibleWithEngineVersion
+    append_zeros(out, kEngineVersionSize); // SavedByEngineVersion
+    append_zeros(out, kEngineVersionSize); // CompatibleWithEngineVersion
     append_u32(out, 0U);    // CompressionFlags
     append_u32(out, 0U);    // CompressedChunks count
     append_u32(out, 0U);    // PackageSource
@@ -400,7 +399,7 @@ struct FixtureLayout {
 };
 
 struct FixtureOptions {
-    std::int32_t ue4 = 522;
+    std::int32_t ue4 = kUe4Version;
     bool include_metadata = false;
     bool include_world_tile = false;
 };
@@ -472,7 +471,7 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
         build_registry_main(static_cast<std::int64_t>(layout.dep_offset));
     BuiltFixture built;
     built.layout = layout;
-    built.bytes.reserve(layout.end_tag_offset + 4U);
+    built.bytes.reserve(layout.end_tag_offset + kEndTagSize);
     const auto append = [&built](const std::vector<std::uint8_t>& blob) {
         built.bytes.insert(built.bytes.end(), blob.begin(), blob.end());
     };
@@ -642,9 +641,9 @@ void check_world_tile_package(const libuasset::Package& package, const FixtureLa
 }
 
 void test_metadata_section() {
-    const FixtureOptions options{522, true, false};
+    const FixtureOptions options{kUe4Version, true, false};
     const BuiltFixture fixture = build_fixture(options);
-    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + kEndTagSize);
     libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
     CHECK(loaded.has_value());
     if (!loaded) {
@@ -662,9 +661,9 @@ void test_metadata_section() {
 }
 
 void test_asset_registry_section() {
-    const FixtureOptions options{522, false, false};
+    const FixtureOptions options{kUe4Version, false, false};
     const BuiltFixture fixture = build_fixture(options);
-    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + kEndTagSize);
     libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
     CHECK(loaded.has_value());
     if (!loaded) {
@@ -680,7 +679,7 @@ void test_asset_registry_section() {
 }
 
 void test_asset_registry_rejections() {
-    const BuiltFixture fixture = build_fixture(FixtureOptions{522, false, false});
+    const BuiltFixture fixture = build_fixture(FixtureOptions{kUe4Version, false, false});
     expect_registry_mutation_failure(
         fixture, fixture.layout.registry_offset, true,
         static_cast<std::int64_t>(fixture.layout.total_header_size),
@@ -689,16 +688,18 @@ void test_asset_registry_rejections() {
                                      "dependency offset zero");
     expect_registry_mutation_failure(fixture, fixture.layout.dep_offset, false, 3,
                                      "import bitset NumBits mismatch");
-    expect_registry_mutation_failure(fixture, fixture.layout.dep_offset + 8U, false, 0,
-                                     "soft package bitset NumBits mismatch");
-    expect_registry_mutation_failure(fixture, fixture.layout.dep_offset + 16U, false, 4,
-                                     "truncated ExtraPackageDependencies");
+    expect_registry_mutation_failure(
+        fixture, fixture.layout.dep_offset + kRegistryDependencyImportBitsetSize, false, 0,
+        "soft package bitset NumBits mismatch");
+    expect_registry_mutation_failure(
+        fixture, fixture.layout.dep_offset + kRegistryDependencyExtraDepsOffset, false, 4,
+        "truncated ExtraPackageDependencies");
 }
 
 void test_world_tile_section() {
-    const FixtureOptions options{522, false, true};
+    const FixtureOptions options{kUe4Version, false, true};
     const BuiltFixture fixture = build_fixture(options);
-    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + kEndTagSize);
     libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
     CHECK(loaded.has_value());
     if (!loaded) {
@@ -714,7 +715,7 @@ void test_world_tile_section() {
 }
 
 void test_world_tile_version_gates() {
-    const BuiltFixture older = build_fixture(FixtureOptions{521, false, true});
+    const BuiltFixture older = build_fixture(FixtureOptions{kOlderUe4Version, false, true});
     {
         libuasset::ValueResult<libuasset::Package> loaded = load_package(older.bytes, false);
         CHECK(!loaded.has_value());
@@ -724,7 +725,7 @@ void test_world_tile_version_gates() {
             CHECK(loaded.error().section == "world-tile-info");
         }
     }
-    const BuiltFixture newer = build_fixture(FixtureOptions{523, false, true});
+    const BuiltFixture newer = build_fixture(FixtureOptions{kNewerUe4Version, false, true});
     {
         libuasset::ValueResult<libuasset::Package> loaded = load_package(newer.bytes, false);
         CHECK(!loaded.has_value());
@@ -734,30 +735,30 @@ void test_world_tile_version_gates() {
         }
     }
     const std::vector<std::uint8_t> world = build_world_tile();
-    std::vector<std::uint8_t> data(8U, 0U);
+    std::vector<std::uint8_t> data(kWorldTileDirectOffset, 0U);
     data.insert(data.end(), world.begin(), world.end());
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     libuasset::PackageFileVersion versions;
-    versions.ue4 = 522;
-    versions.ue5 = 1018;
+    versions.ue4 = kUe4Version;
+    versions.ue5 = kUe5Version;
     {
         libuasset::BinaryReader reader(data);
         libuasset::WorldTileInfoSection section;
-        const libuasset::Status status =
-            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        const libuasset::Status status = section.read(reader, kWorldTileDirectOffset,
+                                                      versions, data.size(), limits, diagnostics);
         CHECK(status.has_value());
         CHECK(section.present);
-        CHECK(section.offset == 8U);
-        CHECK(section.end_offset == 8U + world.size());
+        CHECK(section.offset == kWorldTileDirectOffset);
+        CHECK(section.end_offset == kWorldTileDirectOffset + world.size());
         check_world_tile_fields(section.info);
     }
-    versions.ue4 = 521;
+    versions.ue4 = kOlderUe4Version;
     {
         libuasset::BinaryReader reader(data);
         libuasset::WorldTileInfoSection section;
-        const libuasset::Status status =
-            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        const libuasset::Status status = section.read(reader, kWorldTileDirectOffset,
+                                                      versions, data.size(), limits, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category ==
@@ -768,12 +769,12 @@ void test_world_tile_version_gates() {
     // currently accepts versions newer than 522 using that layout, while the
     // package summary loader rejects FileVersionUE4 > 522, so such packages are
     // not fully loadable; this test documents the direct-reader behavior.
-    versions.ue4 = 523;
+    versions.ue4 = kNewerUe4Version;
     {
         libuasset::BinaryReader reader(data);
         libuasset::WorldTileInfoSection section;
-        const libuasset::Status status =
-            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        const libuasset::Status status = section.read(reader, kWorldTileDirectOffset,
+                                                      versions, data.size(), limits, diagnostics);
         CHECK(status.has_value());
         if (status) {
             CHECK(section.present);

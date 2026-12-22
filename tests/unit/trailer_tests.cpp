@@ -669,7 +669,7 @@ void test_trailer_negative_cases() {
     const std::vector<std::uint8_t> valid =
         build_v2_local_trailer_package(test_fixtures::build_f1_package());
     const std::size_t trailer_offset = test_fixtures::kF1Size;
-    const std::size_t footer_offset = valid.size() - 20U;
+    const std::size_t footer_offset = valid.size() - kTrailerFooterSize;
 
     {
         std::vector<std::uint8_t> bytes = valid;
@@ -678,12 +678,12 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, valid.size() - 4U, 0xDEADBEEFU);
+        patch_u32(bytes, valid.size() - kEndTagSize, 0xDEADBEEFU);
         expect_trailer_load_failure(bytes, "bad footer package tag");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u64(bytes, footer_offset + 8U, 162U);
+        patch_u64(bytes, footer_offset + kFooterLengthFieldOffset, 162U);
         expect_trailer_load_failure(bytes, "mismatched footer TrailerLength");
     }
     {
@@ -693,24 +693,26 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset - 4U, 0U);
+        patch_u32(bytes, trailer_offset - kEndTagSize, 0U);
         expect_trailer_load_failure(bytes, "bad package end tag before trailer");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + 24U, static_cast<std::uint32_t>(-1));
+        patch_u32(bytes, trailer_offset + kTrailerPayloadCountFieldOffset,
+                  static_cast<std::uint32_t>(-1));
         expect_trailer_load_failure(bytes, "negative NumPayloads");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
         const std::int32_t oversized =
             static_cast<std::int32_t>(libuasset::ParseLimits{}.max_section_entries + 1U);
-        patch_u32(bytes, trailer_offset + 24U, static_cast<std::uint32_t>(oversized));
+        patch_u32(bytes, trailer_offset + kTrailerPayloadCountFieldOffset,
+                  static_cast<std::uint32_t>(oversized));
         expect_trailer_load_failure(bytes, "oversized NumPayloads");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + 8U, 0U);
+        patch_u32(bytes, trailer_offset + kTrailerVersionFieldOffset, 0U);
         libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
         CHECK(!loaded.has_value());
         if (!loaded) {
@@ -720,7 +722,7 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + 8U, 3U);
+        patch_u32(bytes, trailer_offset + kTrailerVersionFieldOffset, 3U);
         libuasset::ValueResult<libuasset::Package> loaded = load_package(bytes, false);
         CHECK(!loaded.has_value());
         if (!loaded) {
@@ -729,38 +731,49 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + 12U, 28U);
+        patch_u32(bytes, trailer_offset + kTrailerHeaderLengthFieldOffset,
+                  kTrailerHeaderFixedSize);
         expect_trailer_load_failure(bytes, "HeaderLength too small for entries");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u32(bytes, trailer_offset + 12U, 78U);
+        patch_u32(bytes, trailer_offset + kTrailerHeaderLengthFieldOffset,
+                  kSingleEntryV2HeaderSize + 1U);
         expect_trailer_load_failure(bytes, "header arithmetic does not equal TrailerLength");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        bytes[trailer_offset + 28U + 48U] = 3U;
+        bytes[trailer_offset + kTrailerHeaderFixedSize + kTrailerEntryAccessModeV2Offset] = 3U;
         expect_trailer_load_failure(bytes, "invalid AccessMode");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u64(bytes, trailer_offset + 28U + 20U, 66U);
+        patch_u64(bytes,
+                  trailer_offset + kTrailerHeaderFixedSize +
+                      kTrailerEntryOffsetFieldOffset,
+                  kLocalBufferSize);
         expect_trailer_load_failure(bytes, "local payload offset at payload region end");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u64(bytes, trailer_offset + 28U + 20U,
+        patch_u64(bytes,
+                  trailer_offset + kTrailerHeaderFixedSize +
+                      kTrailerEntryOffsetFieldOffset,
                   std::numeric_limits<std::uint64_t>::max());
         expect_trailer_load_failure(bytes, "negative local payload offset");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        patch_u64(bytes, trailer_offset + 28U + 28U, 67U);
+        patch_u64(bytes,
+                  trailer_offset + kTrailerHeaderFixedSize +
+                      kTrailerEntryCompressedSizeFieldOffset,
+                  kLocalBufferSize + 1U);
         expect_trailer_load_failure(bytes, "local payload compressed size overflow");
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        const std::size_t payload_data_offset = trailer_offset + 77U;
+        const std::size_t payload_data_offset =
+            trailer_offset + kSingleEntryV2HeaderSize;
         bytes[payload_data_offset] = 0U;
         bytes[payload_data_offset + 1U] = 0U;
         bytes[payload_data_offset + 2U] = 0U;
@@ -769,8 +782,11 @@ void test_trailer_negative_cases() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        const std::size_t total_compressed_offset = trailer_offset + 77U + 24U;
-        bytes[total_compressed_offset + 7U] = 65U;
+        const std::size_t total_compressed_offset =
+            trailer_offset + kSingleEntryV2HeaderSize +
+            kPayloadTotalCompressedSizeFieldOffset;
+        bytes[total_compressed_offset + kBigEndianU64LastByteOffset] =
+            static_cast<std::uint8_t>(kLocalBufferSize - 1U);
         expect_trailer_load_failure(bytes, "local payload TotalCompressedSize mismatch");
     }
     {
