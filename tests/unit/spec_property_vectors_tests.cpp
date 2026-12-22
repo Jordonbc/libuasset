@@ -16,7 +16,6 @@
 namespace {
 
 int GFailures = 0;
-
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
@@ -38,7 +37,6 @@ constexpr std::size_t kF4NestedStructOffset = 49U, kF4NestedStructSize = 37U;
 constexpr std::size_t kF4ArrayTagOffset = 86U, kF4MapTagOffset = 135U,
                       kF4OptionalTagOffset = 200U;
 constexpr std::size_t kF4TerminatorOffset = 245U, kF4StreamSize = 253U;
-
 void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     const std::uint32_t raw = static_cast<std::uint32_t>(value);
     out.push_back(static_cast<std::uint8_t>(raw & 0xFFU));
@@ -46,18 +44,15 @@ void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     out.push_back(static_cast<std::uint8_t>((raw >> 16U) & 0xFFU));
     out.push_back(static_cast<std::uint8_t>((raw >> 24U) & 0xFFU));
 }
-
 void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index,
                      std::int32_t number = 0) {
     append_i32(out, index);
     append_i32(out, number);
 }
-
 struct TypeNodeInput {
     std::int32_t index;
     std::int32_t inner_count;
 };
-
 void append_modern_tag(std::vector<std::uint8_t>& out, std::int32_t name_index,
                        const std::vector<TypeNodeInput>& nodes,
                        const std::vector<std::uint8_t>& value, std::uint8_t flags = 0) {
@@ -70,7 +65,6 @@ void append_modern_tag(std::vector<std::uint8_t>& out, std::int32_t name_index,
     out.push_back(flags);
     out.insert(out.end(), value.begin(), value.end());
 }
-
 libuasset::NameTable make_name_table(std::int32_t count) {
     libuasset::NameTable table;
     table.entries().resize(static_cast<std::size_t>(count));
@@ -80,17 +74,14 @@ libuasset::NameTable make_name_table(std::int32_t count) {
     }
     return table;
 }
-
 void set_name(libuasset::NameTable& table, std::int32_t index, const char* text) {
     table.entries()[static_cast<std::size_t>(index)].name =
         libuasset::FString::from_ascii(text);
 }
-
 struct NameEntry {
     std::int32_t index;
     const char* text;
 };
-
 void set_names(libuasset::NameTable& table, std::initializer_list<NameEntry> entries) {
     for (const NameEntry& entry : entries) {
         set_name(table, entry.index, entry.text);
@@ -113,13 +104,11 @@ bool value_equals(const libuasset::TaggedPropertyStream& stream,
     }
     return true;
 }
-
 struct ExpectedNode {
     std::int32_t index;
     const char* text;
     std::int32_t inner_count;
 };
-
 void flatten_nodes(const libuasset::TypeNameNode& node,
                    std::vector<const libuasset::TypeNameNode*>& out) {
     out.push_back(&node);
@@ -167,7 +156,6 @@ bool parse_fails_with(const std::vector<std::uint8_t>& bytes, bool class_stream,
                                                 diagnostics);
     return !parsed.has_value() && parsed.error().category == category;
 }
-
 libuasset::ValueResult<libuasset::TaggedPropertyStream> parse_simple(
     const std::vector<std::uint8_t>& bytes, bool class_stream,
     const libuasset::VersionView& versions, const libuasset::NameTable& names,
@@ -176,7 +164,6 @@ libuasset::ValueResult<libuasset::TaggedPropertyStream> parse_simple(
     return libuasset::parse_tagged_property_stream(bytes, class_stream, versions, names, limits,
                                                    diagnostics);
 }
-
 std::int32_t read_i32_le(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
     const std::int32_t b0 = bytes[offset];
     const std::int32_t b1 = bytes[offset + 1U];
@@ -198,7 +185,6 @@ libuasset::NameTable make_tv10_names() {
                       {17, "SetOptionalBool"}});
     return names;
 }
-
 std::vector<std::uint8_t> build_tv10_stream() {
     std::vector<std::uint8_t> stream;
     append_modern_tag(stream, 7, {{3, 1}, {1, 0}}, {0x00, 0x00, 0x00, 0x00});
@@ -223,7 +209,6 @@ std::vector<std::uint8_t> build_tv10_stream() {
     append_name_ref(stream, 0, 0);
     return stream;
 }
-
 void test_tv10_container_and_optional_vectors() {
     struct ExpectedTag {
         std::int32_t name_index;
@@ -308,7 +293,6 @@ void test_tv10_container_and_optional_vectors() {
           stream.consumed_size == bytes.size());
     CHECK(stream.raw.size() == bytes.size());
 }
-
 void test_tv10_container_value_replacement() {
     const std::vector<std::uint8_t> bytes = build_tv10_stream();
     libuasset::PackageFileVersion files;
@@ -356,7 +340,6 @@ void test_tv10_container_value_replacement() {
         CHECK((*replaced)[suffix_new + index] == bytes[suffix_old + index]);
     }
 }
-
 void test_tv10_invalid_value_payloads_preserved_opaque() {
     // Specifications 12.4 §5.2 and §4.1 require strict readers to reject optional
     // presence values > 1 and map remove counts other than -1 or >= 0. The tag
@@ -390,7 +373,6 @@ void test_tv10_invalid_value_payloads_preserved_opaque() {
     CHECK(value_equals(stream, stream.properties[1],
                        {0xFE, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00}));
 }
-
 std::vector<std::uint8_t> build_f4_stream() {
     // Example F4 (29-Test-Vectors/Complete-Package-Examples.md §5, 253 bytes).
     std::vector<std::uint8_t> nested_struct;
@@ -411,7 +393,6 @@ std::vector<std::uint8_t> build_f4_stream() {
     CHECK(stream.size() == kF4StreamSize);
     return stream;
 }
-
 libuasset::NameTable make_f4_names() {
     libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kF4NameCount));
     set_names(names, {{20, "A"}, {21, "IntProperty"}, {22, "S"}, {23, "StructProperty"},
@@ -420,7 +401,6 @@ libuasset::NameTable make_f4_names() {
                       {31, "MyGame"}});
     return names;
 }
-
 void test_f4_nested_struct_stream() {
     const std::vector<std::uint8_t> f4 = build_f4_stream();
     const libuasset::NameTable names = make_f4_names();
@@ -505,15 +485,15 @@ void test_f4_nested_struct_stream() {
         CHECK(tag_layout_matches(a_tag, "A", "IntProperty", 4, 0U, 25U, 25U, 4U));
         CHECK(value_equals(nested_stream, a_tag, {0x05, 0x00, 0x00, 0x00}));
         CHECK(nested_stream.properties[1].terminator &&
-              nested_stream.terminator_offset == 29U &&
-              nested_stream.consumed_size == 37U);
+              nested_stream.terminator_offset ==
+                  kF4NestedStructSize - kTerminatorTagSize &&
+              nested_stream.consumed_size == kF4NestedStructSize);
     }
 }
-
 std::vector<std::uint8_t> build_f3_payload() {
     // Example F3 (29-Test-Vectors/Complete-Package-Examples.md §4, 145 bytes).
     std::vector<std::uint8_t> payload;
-    payload.push_back(0x00); // root class-control mask 0
+    payload.push_back(kRootControlMask); // root class-control mask 0
     append_modern_tag(payload, 40, {{41, 0}}, {0x01, 0x00, 0x00, 0x00}); // Ref -> export 0
     append_modern_tag(payload, 42, {{41, 0}}, {0xFF, 0xFF, 0xFF, 0xFF}); // Imp -> import 0
     append_modern_tag(payload, 43, {{41, 0}}, {0x00, 0x00, 0x00, 0x00}); // Null
@@ -527,14 +507,12 @@ std::vector<std::uint8_t> build_f3_payload() {
     CHECK(payload.size() == 145U);
     return payload;
 }
-
 libuasset::NameTable make_f3_names() {
-    libuasset::NameTable names = make_name_table(46);
+    libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kF3NameCount));
     set_names(names, {{40, "Ref"}, {41, "ObjectProperty"}, {42, "Imp"}, {43, "Null"},
                       {44, "Lazy"}, {45, "LazyObjectProperty"}});
     return names;
 }
-
 void test_f3_object_reference_payload() {
     const std::vector<std::uint8_t> f3 = build_f3_payload();
     libuasset::PackageFileVersion files;
@@ -587,16 +565,14 @@ void test_f3_object_reference_payload() {
         CHECK(stream.raw[index] == f3[index]);
     }
 }
-
 libuasset::NameTable make_tv09_names() {
-    libuasset::NameTable names = make_name_table(32);
+    libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kTv09NameCount));
     set_names(names, {{20, "Running"}, {21, "EnumProperty"}, {22, "EState"}, {23, "MyGame"},
                       {24, "ByteProperty"}, {25, "State"}, {26, "EnumNone"},
                       {27, "ByteEnum"}, {28, "PlainByte"}, {29, "LegacyEnum"},
                       {30, "LegacyByte"}});
     return names;
 }
-
 void test_tv09_enum_and_byte_tags() {
     const libuasset::NameTable names = make_tv09_names();
     libuasset::PackageFileVersion files;
@@ -711,33 +687,31 @@ void test_tv09_enum_and_byte_tags() {
         }
     }
 }
-
 std::vector<std::uint8_t> make_modern_int_tag_with_extension(std::uint8_t extension_mask,
                                                              std::uint8_t operation,
                                                              std::int32_t bool32_overridable,
                                                              std::int32_t bool32_external) {
     std::vector<std::uint8_t> bytes;
-    bytes.push_back(0x00); // root class-control mask
+    bytes.push_back(kRootControlMask); // root class-control mask
     append_name_ref(bytes, 10, 0);
     append_name_ref(bytes, 11, 0);
     append_i32(bytes, 0);  // type tree IntProperty InnerCount 0
     append_i32(bytes, 4);  // Size 4
-    bytes.push_back(0x04); // HasPropertyExtensions
+    bytes.push_back(kExtensionFlag); // HasPropertyExtensions
     bytes.push_back(extension_mask);
-    if ((extension_mask & 0x02U) != 0U) {
+    if ((extension_mask & kBoolExtensionBit) != 0U) {
         bytes.push_back(operation);
         append_i32(bytes, bool32_overridable);
     }
-    if ((extension_mask & 0x04U) != 0U) {
+    if ((extension_mask & kExternalExtensionBit) != 0U) {
         append_i32(bytes, bool32_external);
     }
     append_i32(bytes, 42);
     append_name_ref(bytes, 0, 0);
     return bytes;
 }
-
 void test_tv09_invalid_bool32_and_operations() {
-    libuasset::NameTable names = make_name_table(12);
+    libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kModernIntNameCount));
     set_names(names, {{10, "Count"}, {11, "IntProperty"}});
     libuasset::PackageFileVersion files;
     libuasset::CustomVersionContainer custom;
@@ -745,23 +719,23 @@ void test_tv09_invalid_bool32_and_operations() {
     libuasset::ParseLimits limits;
 
     // Generic 32-bit booleans in the extension block must be 0 or 1.
-    CHECK(parse_fails_with(make_modern_int_tag_with_extension(0x02U, 0x01U, 2, 0), true,
+    CHECK(parse_fails_with(make_modern_int_tag_with_extension(kBoolExtensionBit, 0x01U, 2, 0), true,
                            versions, names, limits,
                            libuasset::ErrorCategory::malformed_structure));
-    CHECK(parse_fails_with(make_modern_int_tag_with_extension(0x04U, 0x00U, 0, 2), true,
-                           versions, names, limits,
+    CHECK(parse_fails_with(make_modern_int_tag_with_extension(kExternalExtensionBit, 0x00U, 0, 2),
+                           true, versions, names, limits,
                            libuasset::ErrorCategory::malformed_structure));
 
     // Valid extension payloads with both bits decode as expected.
     {
         const std::vector<std::uint8_t> bytes =
-            make_modern_int_tag_with_extension(0x06U, 0x01U, 1, 1);
+            make_modern_int_tag_with_extension(kAllExtensionBits, 0x01U, 1, 1);
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
             parse_simple(bytes, true, versions, names, limits);
         CHECK(parsed.has_value());
         if (parsed && parsed->properties.size() == 2U) {
             const libuasset::TaggedPropertyTag& tag = parsed->properties[0];
-            CHECK(tag.has_extensions && tag.extension_mask == 0x06U);
+            CHECK(tag.has_extensions && tag.extension_mask == kAllExtensionBits);
             CHECK(tag.has_overridable_information &&
                   tag.overridden_property_operation == 1U &&
                   tag.experimental_overridable_logic);
@@ -772,8 +746,9 @@ void test_tv09_invalid_bool32_and_operations() {
     }
 
     // OverriddenPropertyOperation must be within 0..6.
-    CHECK(parse_fails_with(make_modern_int_tag_with_extension(0x02U, 0x07U, 1, 0), true,
-                           versions, names, limits, libuasset::ErrorCategory::malformed_property));
+    CHECK(parse_fails_with(make_modern_int_tag_with_extension(kBoolExtensionBit, 0x07U, 1, 0),
+                           true, versions, names, limits,
+                           libuasset::ErrorCategory::malformed_property));
 
     // Root class-control operation must be within 0..6 and unknown bits rejected.
     CHECK(parse_fails_with({0x02, 0x07}, true, versions, names, limits,
@@ -787,7 +762,8 @@ void test_tv09_invalid_bool32_and_operations() {
         legacy_files.ue4 = 522;
         legacy_files.ue5 = 1011;
         libuasset::VersionView legacy_versions(legacy_files, custom);
-        libuasset::NameTable bool_names = make_name_table(14);
+        libuasset::NameTable bool_names =
+            make_name_table(static_cast<std::int32_t>(kLegacyBoolNameCount));
         set_names(bool_names, {{12, "bFlag"}, {13, "BoolProperty"}});
         std::vector<std::uint8_t> bytes;
         append_name_ref(bytes, 12, 0); // Name bFlag
@@ -803,7 +779,6 @@ void test_tv09_invalid_bool32_and_operations() {
 }
 
 } // namespace
-
 int main() {
     test_tv10_container_and_optional_vectors();
     test_tv10_container_value_replacement();
