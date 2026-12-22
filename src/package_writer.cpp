@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -16,6 +17,8 @@
 #include "versioning.h"
 
 #include "package_writer_layout.h"
+#include "package_writer_spot.h"
+#include "package_writer_spot_authoring.h"
 #include "package_writer_slot.h"
 
 namespace libuasset {
@@ -49,75 +52,6 @@ std::uint64_t thumbnail_payload_serialized_size(const ThumbnailSection& section)
         total += size;
     }
     return total;
-}
-
-/** Only named, independently parsed nonempty name/import maps can pin SPOT rows. */
-constexpr std::array<char, 4> kSpotNameMap = {'n', 'm', 'a', 'p'};
-constexpr std::array<char, 4> kSpotImportMap = {'i', 'm', 'a', 'p'};
-
-/** Tests a previously validated offset-table span against the actual emitted header. */
-bool same_header_bytes(std::span<const std::uint8_t> original, std::span<const std::uint8_t> header,
-                       std::uint64_t offset, std::uint64_t size) {
-    if (offset > original.size() || size > original.size() - offset || offset > header.size() ||
-        size > header.size() - offset) {
-        return false;
-    }
-    const std::size_t start = static_cast<std::size_t>(offset);
-    const std::size_t length = static_cast<std::size_t>(size);
-    return std::ranges::equal(original.subspan(start, length), header.subspan(start, length));
-}
-
-/** Allows tail resizing only when all SPOT rows refer to unchanged known header bytes. */
-Status validate_offset_table_tail_resize(const Package& package, const HeaderOffsets& offsets,
-                                         bool original_layout) {
-    const OffsetTable& table = package.offset_table;
-    const auto fail = [&](const char* reason) {
-        return std::unexpected(
-            make_error(ErrorCategory::preservation,
-                       std::string("Cannot resize with this offset table: ") + reason,
-                       "offset-table", table.offset));
-    };
-    if (!original_layout || !package.loaded_from_source || package.summary.total_header_size <= 0 ||
-        offsets.total_header_size !=
-            static_cast<std::uint64_t>(package.summary.total_header_size) ||
-        offsets.total_header_size > package.original_bytes.size() ||
-        table.offset < package.summary.summary_end_offset || table.offset >= table.end_offset ||
-        table.end_offset > offsets.total_header_size) {
-        return fail("the original header layout is not preserved");
-    }
-    if (table.overflow_offset != 0 || table.table_offsets.size() != 1U ||
-        table.table_offsets.front() != table.offset || table.rows.empty()) {
-        return fail("only a single primary table with known header rows can be preserved");
-    }
-    const SectionRange* checked_name = nullptr;
-    const SectionRange* checked_import = nullptr;
-    for (const OffsetTableRow& row : table.rows) {
-        if (row.reserved != 0U) {
-            return fail("a row has nonzero reserved data");
-        }
-        const SectionRange* range = nullptr;
-        if (row.fourcc == kSpotNameMap && checked_name == nullptr &&
-            offsets.name_offset == package.name_range.offset) {
-            checked_name = &package.name_range;
-            range = checked_name;
-        } else if (row.fourcc == kSpotImportMap && checked_import == nullptr &&
-                   offsets.import_offset == package.import_range.offset) {
-            checked_import = &package.import_range;
-            range = checked_import;
-        } else {
-            return fail("a row is unknown, duplicated, or references changed header bytes");
-        }
-        if (!range->present || range->offset >= range->end || row.offset != range->offset ||
-            row.size != range->size() || range->end > offsets.total_header_size ||
-            (range->offset < table.end_offset && table.offset < range->end)) {
-            return fail("a row does not match a complete non-overlapping header section");
-        }
-    }
-    if (checked_name != nullptr && checked_import != nullptr &&
-        checked_name->offset < checked_import->end && checked_import->offset < checked_name->end) {
-        return fail("the referenced header sections overlap");
-    }
-    return {};
 }
 
 } // namespace
@@ -191,6 +125,10 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         summary_length = summary_writer.size();
     }
 
+    const ValueResult<std::uint64_t> prefix = plan_primary_spot(package, summary, summary_length);
+    if (!prefix) {
+        return std::unexpected(prefix.error());
+    }
     HeaderOffsets offsets;
     bool using_original_layout = false;
     if (source) {
@@ -210,7 +148,7 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
                 return std::unexpected(status.error());
             }
         }
-        status = compute_canonical_layout(blobs, package, summary_length, offsets);
+        status = compute_canonical_layout(blobs, package, *prefix, offsets);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -253,13 +191,14 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             : no_pinned_shrink;
     const bool use_pinned_shrink = pinned_shrink < no_pinned_shrink;
     preserve_tail_positions = can_preserve_tail || use_pinned_shrink;
-    const bool validate_resized_offset_table =
-        package.offset_table.present && !preserve_tail_positions;
-    if (validate_resized_offset_table) {
-        status = validate_offset_table_tail_resize(package, offsets, using_original_layout);
-        if (!status) {
-            return std::unexpected(status.error());
+    std::optional<SpotResizePlan> spot_plan;
+    if (package.offset_table.present && !preserve_tail_positions) {
+        const ValueResult<SpotResizePlan> plan =
+            plan_spot_resize(package, offsets, using_original_layout);
+        if (!plan) {
+            return std::unexpected(plan.error());
         }
+        spot_plan = *plan;
     }
 
     std::vector<std::uint8_t> pre_bulk_gap;
@@ -552,6 +491,12 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             make_error(ErrorCategory::internal_error, "Summary exceeds header buffer"));
     }
     std::copy(summary_blob.begin(), summary_blob.end(), header.begin());
+    if (package.write_primary_spot) {
+        status = emit_primary_spot(summary, offsets, blobs, new_bulk_start, swapped, header);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
     const auto write_at = [&](std::uint64_t offset, const std::vector<std::uint8_t>& blob) {
         if (blob.empty()) {
             return;
@@ -599,24 +544,12 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         write_at(offsets.preload_offset, blobs.preload);
     }
 
-    if (validate_resized_offset_table) {
-        const OffsetTable& table = package.offset_table;
-        const std::span<const std::uint8_t> original(package.original_bytes);
-        // Prove neither the copied table nor any pinned row changed after header assembly.
-        if (!same_header_bytes(original, header, table.offset, table.end_offset - table.offset)) {
-            return std::unexpected(make_error(ErrorCategory::preservation,
-                                              "The preserved offset table was changed",
-                                              "offset-table", table.offset));
-        }
-        for (const OffsetTableRow& row : table.rows) {
-            if (!same_header_bytes(original, header, row.offset, row.size)) {
-                return std::unexpected(make_error(ErrorCategory::preservation,
-                                                  "An offset table row references changed bytes",
-                                                  "offset-table", row.offset));
-            }
+    if (spot_plan) {
+        status = finish_spot_resize(package, *spot_plan, final_exports, new_end_tag_offset, header);
+        if (!status) {
+            return std::unexpected(status.error());
         }
     }
-
     if (use_pinned_shrink) {
         status = verify_pinned_shrink_header(package, final_exports, pinned_shrink, header);
         if (!status) {

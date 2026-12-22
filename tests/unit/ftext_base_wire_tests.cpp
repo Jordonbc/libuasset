@@ -1,6 +1,7 @@
 #include "c_api_internal.h"
 #include "libuasset/libuasset_custom_versions.h"
 #include "libuasset/libuasset_ftext_base.h"
+#include "libuasset/libuasset_ftext_table.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -9,6 +10,7 @@
 
 namespace {
 using Owner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
+using TableText = std::unique_ptr<lu_ftext_table_value, decltype(&lu_ftext_table_release)>;
 using Text = std::unique_ptr<lu_ftext_base_value, decltype(&lu_ftext_base_release)>;
 using String = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
 unsigned Failures = 0;
@@ -154,6 +156,93 @@ void verify(int32_t version, bool swapped, bool notes, bool prehistory) {
           string_view.form == LU_FSTRING_UTF16 && string_view.units == 1 && string_view.utf16 &&
           *string_view.utf16 == changed_unit);
 }
+/** Compile and exercise range-tagged TableId/key bytes in both archive orders.
+ */
+void verify_table(int32_t version, bool swapped, bool prehistory) {
+    constexpr int32_t GModernTag = 1012;
+    constexpr uint32_t GTableId = 6;
+    constexpr uint32_t GTableSuffix = 0xfffffffeU;
+    constexpr int8_t GTableHistory = 11;
+    const bool modern = version >= GModernTag;
+    std::vector<uint8_t> text;
+    word(text, 0x08, swapped);
+    text.push_back(GTableHistory);
+    word(text, GTableId, swapped);
+    word(text, GTableSuffix, swapped);
+    word(text, 0xfffffffeU, swapped); // two UTF-16 units, including terminator.
+    const size_t key_byte = text.size() + (swapped ? 1 : 0);
+    text.push_back(swapped ? 0x03 : 0xa9);
+    text.push_back(swapped ? 0xa9 : 0x03);
+    text.push_back(0);
+    text.push_back(0);
+
+    std::vector<uint8_t> wire{0x2a};
+    word(wire, 6, swapped);
+    word(wire, 0, swapped);
+    word(wire, 7, swapped);
+    word(wire, 0, swapped);
+    if (modern)
+        word(wire, 0, swapped);
+    word(wire, static_cast<uint32_t>(text.size()), swapped);
+    if (!modern)
+        word(wire, 0, swapped);
+    wire.push_back(0);
+    if (!modern)
+        wire.push_back(0);
+    const size_t offset = wire.size() + key_byte;
+    wire.insert(wire.end(), text.begin(), text.end());
+    word(wire, 0, swapped);
+    word(wire, 0, swapped);
+    const lu_tagged_stream_range range{1, wire.size() - 1, 0, 0};
+    wire.push_back(0xca);
+
+    Owner p = make(prehistory ? 367 : 522, version, swapped, false, wire);
+    if (!p)
+        return;
+    lu_ftext_table_value* entry = nullptr;
+    const lu_status read = lu_package_get_ftext_table(p.get(), &range, 0, &entry, nullptr);
+    if (!modern || prehistory) {
+        CHECK(read == LU_ERROR_UNSUPPORTED_OPERATION && entry == nullptr);
+        lu_ftext_table_release(entry);
+        return;
+    }
+    CHECK(read == LU_OK && entry);
+    TableText first(entry, lu_ftext_table_release);
+    lu_ftext_table_view view{};
+    lu_fstring_view key{};
+    CHECK(lu_ftext_table_get_view(first.get(), &view, nullptr) == LU_OK && view.flags == 0x08 &&
+          view.table_id.index == static_cast<int32_t>(GTableId) && view.table_id.number == -2);
+    CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.form == LU_FSTRING_UTF16 &&
+          key.units == 1 && key.utf16 && *key.utf16 == 0x03a9);
+    const uint16_t changed_unit = 0x03b2;
+    const lu_fstring_view raw{LU_FSTRING_UTF16, 1, nullptr, &changed_unit};
+    lu_fstring_value* value = nullptr;
+    CHECK(lu_fstring_create(&raw, &value, nullptr) == LU_OK);
+    String replacement(value, lu_fstring_release);
+    CHECK(lu_package_set_ftext_table_key(p.get(), &range, 0, replacement.get(), nullptr) == LU_OK);
+    CHECK(lu_package_set_ftext_base_source(p.get(), &range, 0, replacement.get(), nullptr) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    wire[offset] = 0xb2;
+    uint8_t* encoded = nullptr;
+    size_t count = 0;
+    CHECK(lu_package_write_memory(p.get(), nullptr, &encoded, &count, nullptr) == LU_OK);
+    Owner reopened(lu_package_open_memory(encoded, count, nullptr, nullptr), lu_package_release);
+    lu_buffer_release(encoded);
+    CHECK(reopened);
+    if (!reopened)
+        return;
+    const uint8_t* payload = nullptr;
+    size_t size = 0;
+    CHECK(lu_package_get_export_payload(reopened.get(), 0, &payload, &size, nullptr) == LU_OK &&
+          payload && size == wire.size() && std::equal(wire.begin(), wire.end(), payload));
+    entry = nullptr;
+    CHECK(lu_package_get_ftext_table(reopened.get(), &range, 0, &entry, nullptr) == LU_OK);
+    TableText after(entry, lu_ftext_table_release);
+    CHECK(lu_ftext_table_get_view(after.get(), &view, nullptr) == LU_OK &&
+          view.table_id.index == static_cast<int32_t>(GTableId) && view.table_id.number == -2);
+    CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.form == LU_FSTRING_UTF16 &&
+          key.units == 1 && key.utf16 && *key.utf16 == changed_unit);
+}
 } // namespace
 
 int main() {
@@ -162,5 +251,10 @@ int main() {
             for (const bool notes : {false, true})
                 verify(version, swapped, notes, false);
     verify(1011, false, false, true);
+    for (const bool swapped : {false, true}) {
+        verify_table(1012, swapped, false);
+        verify_table(1011, swapped, false);
+    }
+    verify_table(1012, false, true);
     return Failures != 0;
 }

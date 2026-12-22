@@ -637,8 +637,9 @@ LU_API lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_h
  * @param export_index Index into the export table.
  * @param data Payload bytes; may be NULL only when size is 0.
  * @param size Number of payload bytes.
- * @param script_start Script serialization start offset (0 when unused).
- * @param script_end Script serialization end offset (0 when unused).
+ * @param script_start Script serialization start offset within the payload.
+ * @param script_end Exclusive end offset. Use exactly (0,0) for no script;
+ * otherwise the package must store these fields and 0 <= start < end <= size.
  * @param error Optional error output.
  * @return LU_OK or an error describing invalid arguments/ranges.
  */

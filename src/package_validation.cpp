@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "package_script_span.h"
 #include "section_util.h"
 
 namespace libuasset {
@@ -345,23 +346,14 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
                                                   " payload overlaps the bulk data region",
                                               "export-table", offset));
         }
-        if (entry.has_script_offsets) {
-            if (entry.script_serialization_start_offset < 0 ||
-                entry.script_serialization_end_offset < 0) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure,
-                               "Export " + std::to_string(index) + " has negative script offsets",
-                               "export-table"));
-            }
-            const std::int64_t start = entry.script_serialization_start_offset;
-            const std::int64_t finish = entry.script_serialization_end_offset;
-            if (!(start == 0 && finish == 0) && !(start <= finish && finish <= entry.serial_size)) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure,
-                               "Export " + std::to_string(index) +
-                                   " script offsets violate 0 <= Start <= End <= SerialSize",
-                               "export-table"));
-            }
+        const bool stores_offsets =
+            package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+        if (const char* problem = export_script_span_error(
+                stores_offsets, entry.script_serialization_start_offset,
+                entry.script_serialization_end_offset, size)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Export " + std::to_string(index) + ": " + problem, "export-table"));
         }
         if (size > 0) {
             ranges.push_back(Range{offset, end, index});

@@ -41,6 +41,11 @@ enum {
     N_OPAQUE,
     N_WRONG_OWNER,
     N_CUSTOM_GUID,
+    N_FIXED_GUID,
+    N_FIXED_COLOR,
+    N_FIXED_DATETIME,
+    N_FIXED_TIMESPAN,
+    N_FIXED_FRAME_NUMBER,
     N_COUNT
 };
 static const char* const GNames[N_COUNT] = {"None",
@@ -69,7 +74,12 @@ static const char* const GNames[N_COUNT] = {"None",
                                             "Neighbor",
                                             "OpaqueProperty",
                                             "/Script/CoreUObjectClone",
-                                            "11223344-5566-7788-99AA-BBCCDDEEFF00"};
+                                            "11223344-5566-7788-99AA-BBCCDDEEFF00",
+                                            "Guid",
+                                            "Color",
+                                            "DateTime",
+                                            "Timespan",
+                                            "FrameNumber"};
 
 enum {
     PROPERTY_GUID = 0x02,
@@ -203,6 +213,60 @@ static struct fixture make_fixture(enum scenario mode) {
     memcpy(f.bytes + at, GGuid, sizeof(GGuid)); /* lazy UObject GUID outside script */
     at += sizeof(GGuid);
     f.bytes[at++] = 0xaf; /* opaque native tail */
+    f.payload_size = at;
+    return f;
+}
+
+struct fixed_kind {
+    uint32_t name;
+    uint32_t kind;
+    size_t size;
+};
+
+static const struct fixed_kind GFixed[] = {
+    {N_FIXED_GUID, LU_CORE_GUID, 16},
+    {N_FIXED_COLOR, LU_CORE_COLOR, 4},
+    {N_FIXED_DATETIME, LU_CORE_DATETIME, 8},
+    {N_FIXED_TIMESPAN, LU_CORE_TIMESPAN, 8},
+    {N_FIXED_FRAME_NUMBER, LU_CORE_FRAME_NUMBER, 4},
+};
+enum { FIXED_COUNT = sizeof(GFixed) / sizeof(GFixed[0]) };
+static const uint8_t GFixedBytes[] = {0x08, 7,    6,    5,    4,    3,    2,    1,
+                                      0xff, 0xfe, 0xfd, 0xfc, 0xfb, 0xfa, 0xf9, 0xf8};
+
+static struct fixture make_core_fixture(enum scenario mode) {
+    struct fixture f = {0};
+    size_t at = 0;
+    f.bytes[at++] = 0xfa;
+    f.script_start = at;
+    f.bytes[at++] = 0;
+    tag(f.bytes, &at, N_EXTRA, N_OPAQUE, N_CORE, mode == UNKNOWN_NEIGHBOR_FLAG ? UNKNOWN_FLAGS : 0,
+        GOpaque, sizeof(GOpaque), 0);
+    for (size_t i = 0; i < FIXED_COUNT; ++i) {
+        uint8_t flags = NATIVE | PROPERTY_GUID;
+        size_t size = GFixed[i].size;
+        uint32_t owner = N_CORE;
+        if (i == 0) {
+            if (mode == WRONG_NAMESPACE)
+                owner = N_WRONG_OWNER;
+            if (mode == TAGGED_INSTEAD_OF_NATIVE)
+                flags = PROPERTY_GUID;
+            if (mode == NATIVE_WRONG_WIDTH)
+                --size;
+            if (mode == SKIPPED_VALUE) {
+                flags = SKIP;
+                size = 0;
+            }
+        }
+        f.field_offset[i] = tag(f.bytes, &at, N_FIRST_FIELD + (uint32_t)i, GFixed[i].name, owner,
+                                flags, GFixedBytes, size, i == 0 && mode == CUSTOM_STRUCT_GUID);
+    }
+    name(f.bytes, &at, N_NONE);
+    f.script_end = at;
+    word(f.bytes, &at, 1, 4);
+    memcpy(f.bytes + at, GGuid, sizeof(GGuid));
+    at += sizeof(GGuid);
+    f.bytes[at++] = 0xec;
     f.payload_size = at;
     return f;
 }
@@ -359,6 +423,96 @@ static void refused(enum scenario mode, lu_status expected) {
     lu_package_release(p);
 }
 
+static void core_roundtrip(void) {
+    struct fixture f = make_core_fixture(WELL_FORMED);
+    lu_package* p = fixture_package(&f);
+    if (!p)
+        return;
+    lu_object_property_frame frame = {0};
+    lu_tagged_property_list* tags = NULL;
+    CHECK(lu_package_read_export_properties(p, 0, &frame, &tags, NULL) == LU_OK);
+    CHECK(tags && lu_tagged_property_list_count(tags) == FIXED_COUNT + FIRST_NATIVE);
+    CHECK(frame.stream.offset == f.script_start &&
+          frame.stream.length == f.script_end - f.script_start && frame.has_lazy_guid);
+    lu_tagged_property_list_release(tags);
+
+    for (uint32_t i = 0; i < FIXED_COUNT; ++i) {
+        lu_core_struct_value v = {0};
+        const uint32_t ordinal = i + FIRST_NATIVE;
+        CHECK(lu_package_get_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
+                  LU_OK &&
+              v.kind == GFixed[i].kind);
+        size_t changed = f.field_offset[i];
+        switch (v.kind) {
+        case LU_CORE_GUID:
+            CHECK(v.value.guid_words[0] == UINT32_C(0x05060708) &&
+                  v.value.guid_words[1] == UINT32_C(0x01020304) &&
+                  v.value.guid_words[2] == UINT32_C(0xfcfdfeff) &&
+                  v.value.guid_words[3] == UINT32_C(0xf8f9fafb));
+            v.value.guid_words[3] = UINT32_C(0xf8f9fadb);
+            changed += 12;
+            break;
+        case LU_CORE_COLOR:
+            CHECK(v.value.packed_color == UINT32_C(0x05060708));
+            v.value.packed_color = UINT32_C(0x050607db);
+            break;
+        case LU_CORE_DATETIME:
+        case LU_CORE_TIMESPAN: {
+            CHECK(v.value.ticks == INT64_C(0x0102030405060708));
+            lu_core_struct_value wrong = v;
+            wrong.kind = v.kind == LU_CORE_DATETIME ? LU_CORE_TIMESPAN : LU_CORE_DATETIME;
+            CHECK(lu_package_set_native_core_struct_property(p, &frame.stream, ordinal, &wrong,
+                                                             NULL) == LU_ERROR_INVALID_ARGUMENT);
+            exact_export(p, &f);
+            v.value.ticks = INT64_C(0x01020304050607db);
+            break;
+        }
+        case LU_CORE_FRAME_NUMBER:
+            CHECK(v.value.frame_number == INT32_C(0x05060708));
+            v.value.frame_number = INT32_C(0x050607db);
+            break;
+        default:
+            CHECK(0);
+            break;
+        }
+        CHECK(lu_package_set_native_core_struct_property(p, &frame.stream, ordinal, &v, NULL) ==
+              LU_OK);
+        f.bytes[changed] = 0xdb;
+        exact_export(p, &f);
+    }
+    lu_package* reopened = save_reopen(p);
+    lu_package_release(p);
+    if (!reopened)
+        return;
+    exact_export(reopened, &f);
+    lu_core_struct_value check = {0};
+    CHECK(lu_package_get_native_core_struct_property(reopened, &frame.stream, FIRST_NATIVE, &check,
+                                                     NULL) == LU_OK &&
+          check.kind == LU_CORE_GUID && check.value.guid_words[3] == UINT32_C(0xf8f9fadb));
+    lu_package_release(reopened);
+}
+
+static void core_refused(enum scenario mode, lu_status expected) {
+    const struct fixture f = make_core_fixture(mode);
+    lu_package* p = fixture_package(&f);
+    if (!p)
+        return;
+    const lu_tagged_stream_range range = {f.script_start, f.script_end - f.script_start, 0, 1};
+    lu_core_struct_value out;
+    unsigned char before[sizeof(out)];
+    lu_core_struct_value replace = {0};
+    replace.kind = LU_CORE_GUID;
+    memset(&out, 0x2c, sizeof(out));
+    memcpy(before, &out, sizeof(out));
+    CHECK(lu_package_get_native_core_struct_property(p, &range, FIRST_NATIVE, &out, NULL) ==
+          expected);
+    CHECK(!memcmp(before, &out, sizeof(out)));
+    CHECK(lu_package_set_native_core_struct_property(p, &range, FIRST_NATIVE, &replace, NULL) ==
+          expected);
+    exact_export(p, &f);
+    lu_package_release(p);
+}
+
 int main(void) {
     roundtrip();
     refused(WRONG_NAMESPACE, LU_ERROR_UNSUPPORTED_OPERATION);
@@ -367,5 +521,12 @@ int main(void) {
     refused(NATIVE_WRONG_WIDTH, LU_ERROR_MALFORMED_PROPERTY);
     refused(SKIPPED_VALUE, LU_ERROR_UNSUPPORTED_OPERATION);
     refused(UNKNOWN_NEIGHBOR_FLAG, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_roundtrip();
+    core_refused(WRONG_NAMESPACE, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(CUSTOM_STRUCT_GUID, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(TAGGED_INSTEAD_OF_NATIVE, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(NATIVE_WRONG_WIDTH, LU_ERROR_MALFORMED_PROPERTY);
+    core_refused(SKIPPED_VALUE, LU_ERROR_UNSUPPORTED_OPERATION);
+    core_refused(UNKNOWN_NEIGHBOR_FLAG, LU_ERROR_UNSUPPORTED_OPERATION);
     return GFailures ? 1 : 0;
 }

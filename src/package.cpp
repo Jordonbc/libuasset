@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "blake3.h"
+#include "package_script_span.h"
 #include "package_util.h"
 #include "package_validation.h"
 #include "section_util.h"
@@ -99,36 +100,26 @@ Status Package::set_export_payload(std::uint32_t export_index,
                                           "Export index " + std::to_string(export_index) +
                                               " is out of range"));
     }
-    ExportEntry& entry = exports.entries()[export_index];
-    if (script_start < 0 || script_end < 0) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Script serialization offsets cannot be negative"));
-    }
-    if (entry.has_script_offsets) {
-        const bool empty = script_start == 0 && script_end == 0;
-        if (!empty &&
-            !(script_start <= script_end &&
-              script_end <= static_cast<std::int64_t>(bytes.size()))) {
-            return std::unexpected(make_error(
-                ErrorCategory::invalid_argument,
-                "Script serialization offsets must satisfy 0 <= start <= end <= payload size"));
-        }
-        entry.script_serialization_start_offset = script_start;
-        entry.script_serialization_end_offset = script_end;
-    } else if (script_start != 0 || script_end != 0) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Package version does not serialize export script offsets; both must be 0"));
-    }
     if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Export payload is too large"));
     }
+    const bool stores_offsets =
+        summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+    if (const char* problem = export_script_span_error(stores_offsets, script_start, script_end,
+                                                        bytes.size())) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument, problem, "export-table"));
+    }
+
+    // Complete validation and copy the new bytes before publishing metadata.
+    std::vector<std::uint8_t> stored(bytes.begin(), bytes.end());
     if (export_payload_overrides.size() < exports.entries().size()) {
         export_payload_overrides.resize(exports.entries().size());
     }
-    std::vector<std::uint8_t> stored(bytes.begin(), bytes.end());
     export_payload_overrides[export_index] = std::move(stored);
+    ExportEntry& entry = exports.entries()[export_index];
+    entry.script_serialization_start_offset = script_start;
+    entry.script_serialization_end_offset = script_end;
     entry.serial_size = static_cast<std::int64_t>(bytes.size());
     modified = true;
     return {};
@@ -232,25 +223,23 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     if (!status) {
         return status;
     }
-    if (entry.has_script_offsets) {
-        const bool empty =
-            entry.script_serialization_start_offset == 0 &&
-            entry.script_serialization_end_offset == 0;
-        if (!empty &&
-            !(entry.script_serialization_start_offset >= 0 &&
-              entry.script_serialization_start_offset <=
-                  entry.script_serialization_end_offset &&
-              entry.script_serialization_end_offset <= static_cast<std::int64_t>(payload.size()))) {
-            return std::unexpected(make_error(
-                ErrorCategory::invalid_argument,
-                "Export script offsets must satisfy 0 <= start <= end <= payload size"));
-        }
+    if (payload.size() > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export payload is too large"));
+    }
+    const bool stores_offsets =
+        summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+    if (const char* problem = export_script_span_error(
+            stores_offsets, entry.script_serialization_start_offset,
+            entry.script_serialization_end_offset, payload.size())) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument, problem, "export-table"));
     }
     if (exports.entries().size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Export table is full"));
     }
     const std::uint32_t index = static_cast<std::uint32_t>(exports.entries().size());
     ExportEntry stored = entry;
+    stored.has_script_offsets = stores_offsets;
     stored.serial_size = static_cast<std::int64_t>(payload.size());
     stored.serial_offset = 0;
     exports.entries().push_back(stored);

@@ -174,6 +174,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         }
         table_offsets.push_back(current);
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {
+            const std::uint64_t wire_offset = current + table_reader.position();
             std::span<const std::uint8_t> row_fourcc;
             const ValueResult<std::span<const std::uint8_t>> row_fourcc_result =
                 table_reader.read_span(kFourCCSize);
@@ -214,6 +215,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             OffsetTableRow row;
             row.fourcc = {static_cast<char>(row_fourcc[0]), static_cast<char>(row_fourcc[1]),
                           static_cast<char>(row_fourcc[2]), static_cast<char>(row_fourcc[3])};
+            row.wire_offset = wire_offset;
             row.reserved = reserved;
             row.offset = combine_40(row_offset_high, row_offset_low);
             row.size = combine_40(row_size_high, row_size_low);

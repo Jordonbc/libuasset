@@ -31,6 +31,17 @@ constexpr NativeType GGeometryTypes[] = {{"Matrix", LU_NATIVE_MATRIX},
                                          {"Matrix44f", LU_NATIVE_MATRIX44F},
                                          {"Box", LU_NATIVE_BOX},
                                          {"Box3f", LU_NATIVE_BOX3F}};
+constexpr NativeType GCoreTypes[] = {{"Guid", LU_CORE_GUID},
+                                     {"Color", LU_CORE_COLOR},
+                                     {"DateTime", LU_CORE_DATETIME},
+                                     {"Timespan", LU_CORE_TIMESPAN},
+                                     {"FrameNumber", LU_CORE_FRAME_NUMBER}};
+
+/** Fixed native kinds have no precision or file-version parameter. */
+struct CoreFormat {
+    uint32_t kind;
+    uint8_t swapped;
+};
 
 /** Verified metadata of exactly one native value within its export. */
 struct Field {
@@ -85,6 +96,32 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 template <typename Format> Format format_for(const Package& package, uint32_t kind) noexcept {
     return {kind, package.summary.versions.ue4, package.summary.versions.ue5,
             static_cast<uint32_t>(package.byte_swapped)};
+}
+
+template <> CoreFormat format_for<CoreFormat>(const Package& package, uint32_t kind) noexcept {
+    return {kind, static_cast<uint8_t>(package.byte_swapped)};
+}
+
+lu_status core_decode(const CoreFormat* format, const uint8_t* data, size_t size,
+                      lu_core_struct_value* out, lu_error* error) {
+    return lu_core_struct_decode(format->kind, format->swapped, data, size, out, error);
+}
+
+lu_status core_wire_size(const CoreFormat* format, size_t* out, lu_error* error) {
+    const size_t size = lu_core_struct_wire_size(format->kind);
+    if (size == 0)
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION, "Unknown native core layout",
+                            GSection);
+    *out = size;
+    return LU_OK;
+}
+
+lu_status core_encode(const CoreFormat* format, const lu_core_struct_value* value, uint8_t* bytes,
+                      size_t size, lu_error* error) {
+    if (format->kind != value->kind)
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Core value kind does not match tag",
+                            GSection);
+    return lu_core_struct_encode(value, format->swapped, bytes, size, error);
 }
 
 /** The raw native decoder enforces the selected codec's exact width. */
@@ -185,4 +222,20 @@ lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                   lu_error* error) {
     return write_property(package, range, ordinal, value, error, GGeometryTypes,
                           lu_native_geometry_wire_size, lu_native_geometry_encode);
+}
+
+lu_status lu_package_get_native_core_struct_property(lu_package* package,
+                                                     const lu_tagged_stream_range* range,
+                                                     uint32_t ordinal, lu_core_struct_value* out,
+                                                     lu_error* error) {
+    return read_property(package, range, ordinal, out, error, GCoreTypes, core_decode);
+}
+
+lu_status lu_package_set_native_core_struct_property(lu_package* package,
+                                                     const lu_tagged_stream_range* range,
+                                                     uint32_t ordinal,
+                                                     const lu_core_struct_value* value,
+                                                     lu_error* error) {
+    return write_property(package, range, ordinal, value, error, GCoreTypes, core_wire_size,
+                          core_encode);
 }

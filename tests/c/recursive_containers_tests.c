@@ -1,4 +1,4 @@
-#include <libuasset/libuasset_fixed_containers.h>
+#include <libuasset/libuasset_string_containers.h>
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,7 +6,7 @@
 
 enum wire_name {
     NONE, CORE, PACKAGE, CLASS, OBJECT, ASSET, PROPERTY,
-    ARRAY, SET, MAP, OPTIONAL, INT, FLOAT, BLOB, BOOL, NAME
+    ARRAY, SET, MAP, OPTIONAL, INT, FLOAT, BLOB, BOOL, NAME, STR
 };
 
 enum { PREFIX = 1, NONE_WIDTH = 8, TAG_FIXED_WIDTH = 13, TYPE_NODE_WIDTH = 12,
@@ -47,7 +47,7 @@ static test_package make_package(const test_schema_node* schema, size_t count,
     static const char* const names[] = {
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Data",
         "ArrayProperty", "SetProperty", "MapProperty", "OptionalProperty",
-        "IntProperty", "FloatProperty", "UnknownProperty", "BoolProperty", "NameProperty"
+        "IntProperty", "FloatProperty", "UnknownProperty", "BoolProperty", "NameProperty", "StrProperty"
     };
     test_package result = {0};
     const size_t extension_size = tag_flags == 0x04U ? 6U : 0U;
@@ -82,7 +82,7 @@ static test_package make_package(const test_schema_node* schema, size_t count,
     CHECK(pos == total);
 
     uint32_t index = 0U;
-    for (uint32_t i = CORE; i <= NAME; ++i) {
+    for (uint32_t i = CORE; i <= STR; ++i) {
         CHECK(lu_package_add_name(result.package, names[i], &index, NULL) == LU_OK);
         CHECK(index == i);
     }
@@ -506,6 +506,214 @@ static void reject_fixed_values(void) {
     reject_fixed_leaf(NAME, truncated_name, sizeof truncated_name, 0U, LU_ERROR_MALFORMED_PROPERTY);
 }
 
+/** Copies a caller-owned lossless raw string using the standalone scalar API. */
+static lu_fstring_value* string_value(uint32_t form, size_t units,
+                                      const uint8_t* ansi, const uint16_t* utf16) {
+    const lu_fstring_view view = {form, units, ansi, utf16};
+    lu_fstring_value* value = NULL;
+    CHECK(lu_fstring_create(&view, &value, NULL) == LU_OK && value != NULL);
+    return value;
+}
+
+/** Checks String metadata via the new public API without using the library to build fixtures. */
+static lu_string_container_node_info string_node(const lu_string_container* tree, uint32_t index,
+                                                   uint32_t form, uint64_t units, uint64_t width) {
+    lu_string_container_node_info info = {0};
+    CHECK(lu_string_container_get(tree, index, &info, NULL) == LU_OK);
+    CHECK(info.layout.kind == LU_STRING_CONTAINER_FSTRING && info.layout.value_size == width &&
+          info.string_form == form && info.string_units == units);
+    return info;
+}
+
+/** Owns mixed wire forms, rejects conversions, and preserves all other bytes across saving. */
+static void string_container_roundtrip(void) {
+    const test_schema_node schema[] = {{ARRAY, 1U}, {OPTIONAL, 1U}, {STR, 0U}};
+    const uint8_t value[] = {
+        5,0,0,0,
+        1,0,0,0, 3,0,0,0, 0xE9,0x51,0,                  /* ANSI, not UTF-8. */
+        1,0,0,0, 0xFD,0xFF,0xFF,0xFF, 0x3D,0xD8,0x80,0xDE,0,0, /* U+1F680. */
+        1,0,0,0, 1,0,0,0,0,                               /* Legacy ANSI empty. */
+        1,0,0,0, 0,0,0,0,                                 /* Canonical empty. */
+        1,0,0,0, 0xFF,0xFF,0xFF,0xFF,0,0                  /* Legacy UTF-16 empty. */
+    };
+    test_package test =
+        make_package(schema, sizeof schema / sizeof schema[0], value, sizeof value, 0U);
+    size_t before_size = 0U;
+    uint8_t* before = write_package(test.package, &before_size);
+    lu_open_options options = {0};
+    lu_open_options_init(&options);
+    options.verify_saved_hash = 1U;
+    lu_package* reopened = lu_package_open_memory(before, before_size, &options, NULL);
+    CHECK(reopened);
+
+    lu_string_container* tree = NULL;
+    CHECK(lu_package_read_string_container(reopened, &test.range, 0U, &tree, NULL) == LU_OK);
+    CHECK(lu_string_container_count(tree) == 11U);
+    const lu_string_container_node_info ansi = string_node(tree, 2U, LU_FSTRING_ANSI, 2U, 7U);
+    const lu_string_container_node_info wide = string_node(tree, 4U, LU_FSTRING_UTF16, 2U, 10U);
+    CHECK(ansi.layout.value_offset == 8U && wide.layout.value_offset == 19U);
+    string_node(tree, 6U, LU_FSTRING_ANSI, 0U, 5U);
+    string_node(tree, 8U, LU_FSTRING_EMPTY, 0U, 4U);
+    string_node(tree, 10U, LU_FSTRING_UTF16, 0U, 6U);
+    lu_container_fstring_wire_view snapshot = {0};
+    CHECK(lu_string_container_get_fstring_wire(tree, 2U, &snapshot, NULL) == LU_OK);
+    CHECK(snapshot.size == 7U && snapshot.swapped == 0U &&
+          snapshot.data && memcmp(snapshot.data, value + 8U, snapshot.size) == 0);
+    const lu_container_fstring_wire_view sentinel = snapshot;
+    CHECK(lu_string_container_get_fstring_wire(tree, 0U, &snapshot, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(snapshot.data == sentinel.data && snapshot.size == sentinel.size);
+
+    lu_fixed_container* fixed = NULL;
+    CHECK(lu_package_read_fixed_container(reopened, &test.range, 0U, &fixed, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION && fixed == NULL);
+    lu_fixed_container_release(fixed);
+    const uint8_t short_ansi[] = {0xF1U};
+    const uint8_t same_width_wrong_form[] = {0x41U,0x42U,0x43U,0x44U,0x45U};
+    lu_fstring_value* shorter = string_value(LU_FSTRING_ANSI, 1U, short_ansi, NULL);
+    lu_fstring_value* convert =
+        string_value(LU_FSTRING_ANSI, sizeof same_width_wrong_form, same_width_wrong_form, NULL);
+    lu_fstring_value* canonical = string_value(LU_FSTRING_EMPTY, 0U, NULL, NULL);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, shorter, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, convert, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 6U, canonical, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    lu_fstring_release(shorter);
+    lu_fstring_release(convert);
+    lu_fstring_release(canonical);
+    size_t refused_size = 0U;
+    uint8_t* refused = write_package(reopened, &refused_size);
+    CHECK(before && refused && before_size == refused_size && memcmp(before, refused, before_size) == 0);
+    lu_buffer_release(refused);
+
+    const uint8_t ansi_update[] = {0xA3U,0x49U};
+    const uint16_t utf16_update[] = {0xD83DU,0xDE00U}; /* U+1F600. */
+    lu_fstring_value* ansi_value = string_value(LU_FSTRING_ANSI, 2U, ansi_update, NULL);
+    lu_fstring_value* wide_value = string_value(LU_FSTRING_UTF16, 2U, NULL, utf16_update);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, ansi_value, NULL) ==
+          LU_OK);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, wide_value, NULL) ==
+          LU_OK);
+    lu_fstring_release(ansi_value);
+    lu_fstring_release(wide_value);
+    size_t after_size = 0U;
+    uint8_t* after = write_package(reopened, &after_size);
+    lu_package_release(reopened);
+
+    lu_fstring_value* retained = NULL;
+    CHECK(lu_fstring_decode(snapshot.swapped, snapshot.data, snapshot.size, &retained, NULL) == LU_OK);
+    lu_fstring_view previous = {0};
+    CHECK(lu_fstring_get_view(retained, &previous, NULL) == LU_OK && previous.ansi &&
+          previous.units == 2U && previous.ansi[0] == 0xE9U);
+    lu_fstring_release(retained);
+    lu_string_container_release(tree);
+    tree = NULL;
+
+    lu_package* edited = lu_package_open_memory(after, after_size, &options, NULL);
+    CHECK(edited);
+    CHECK(lu_package_read_string_container(edited, &test.range, 0U, &tree, NULL) == LU_OK);
+    const uint8_t expected_a[] = {3,0,0,0, 0xA3,0x49,0};
+    const uint8_t expected_w[] = {0xFD,0xFF,0xFF,0xFF, 0x3D,0xD8,0,0xDE,0,0};
+    lu_container_fstring_wire_view a = {0}, w = {0};
+    CHECK(lu_string_container_get_fstring_wire(tree, 2U, &a, NULL) == LU_OK &&
+          a.size == sizeof expected_a && a.data && memcmp(a.data, expected_a, a.size) == 0);
+    CHECK(lu_string_container_get_fstring_wire(tree, 4U, &w, NULL) == LU_OK &&
+          w.size == sizeof expected_w && w.data && memcmp(w.data, expected_w, w.size) == 0);
+    lu_export_info entry = {0};
+    CHECK(lu_package_get_export(edited, EXP, &entry, NULL) == LU_OK && entry.serial_offset >= 0);
+    const size_t start = (size_t)entry.serial_offset + test.value_start;
+    const size_t ansi_at = start + (size_t)ansi.layout.value_offset;
+    const size_t wide_at = start + (size_t)wide.layout.value_offset;
+    CHECK(before && after && after_size == before_size &&
+          wide_at <= after_size && sizeof expected_w <= after_size - wide_at);
+    if (before && after && after_size == before_size && after_size >= SAVED_HASH_START + SAVED_HASH_WIDTH
+        && wide_at <= after_size && sizeof expected_w <= after_size - wide_at) {
+        CHECK(memcmp(after + SAVED_HASH_START, before + SAVED_HASH_START, SAVED_HASH_WIDTH) != 0);
+        for (size_t i = 0; i < after_size; ++i) {
+            if ((i < SAVED_HASH_START || i >= SAVED_HASH_START + SAVED_HASH_WIDTH) &&
+                (i < ansi_at || i >= ansi_at + sizeof expected_a) &&
+                (i < wide_at || i >= wide_at + sizeof expected_w)) CHECK(after[i] == before[i]);
+        }
+    }
+    lu_string_container_release(tree);
+    lu_package_release(edited);
+    lu_buffer_release(before);
+    lu_buffer_release(after);
+    release_package(&test);
+}
+
+/** A fixed leaf in a mixed tree stays editable, but a string key is always identity. */
+static void string_key_and_fixed_value(void) {
+    const test_schema_node schema[] = {{MAP, 2U}, {STR, 0U}, {BOOL, 0U}};
+    const uint8_t wire[] = {0,0,0,0, 1,0,0,0, 2,0,0,0,0x4B,0, 1};
+    test_package test = make_package(schema, 3U, wire, sizeof wire, 0U);
+    lu_string_container* tree = NULL;
+    CHECK(lu_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) == LU_OK);
+    const lu_string_container_node_info key = string_node(tree, 2U, LU_FSTRING_ANSI, 1U, 6U);
+    CHECK(key.layout.flags == 0U && key.layout.role == LU_CONTAINER_MAP_KEY);
+    const uint8_t change[] = {0x5AU};
+    lu_fstring_value* text = string_value(LU_FSTRING_ANSI, 1U, change, NULL);
+    CHECK(lu_package_set_string_container_fstring(test.package, &test.range, 0U, 2U, text, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    lu_fstring_release(text);
+    unchanged(&test);
+    lu_fixed_container_leaf flag = {0};
+    flag.kind = LU_FIXED_CONTAINER_BOOL;
+    CHECK(lu_package_set_string_container_fixed_leaf(test.package, &test.range, 0U, 3U, &flag, NULL) ==
+          LU_OK);
+    test.export_data[test.value_start + sizeof wire - 1U] = 0U;
+    unchanged(&test);
+    lu_string_container_release(tree);
+    release_package(&test);
+}
+
+/** Rejects malformed or independently budget-exhausted FString sequences without mutation. */
+static void reject_string_array(const uint8_t* wire, size_t size, lu_status expected) {
+    const test_schema_node schema[] = {{ARRAY, 1U}, {STR, 0U}};
+    test_package test = make_package(schema, 2U, wire, size, 0U);
+    lu_string_container* tree = NULL;
+    CHECK(lu_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) == expected);
+    CHECK(tree == NULL);
+    lu_string_container_release(tree);
+    lu_fstring_value* replacement = string_value(LU_FSTRING_EMPTY, 0U, NULL, NULL);
+    CHECK(lu_package_set_string_container_fstring(test.package, &test.range, 0U, 1U, replacement,
+                                                   NULL) == expected);
+    lu_fstring_release(replacement);
+    unchanged(&test);
+    release_package(&test);
+}
+
+static void string_budgets_and_corruption(void) {
+    const uint8_t no_nul[] = {1,0,0,0, 2,0,0,0,0x44,0x45};
+    reject_string_array(no_nul, sizeof no_nul, LU_ERROR_MALFORMED_PROPERTY);
+    const uint32_t many_count = 8193U;
+    const size_t many_size = sizeof(uint32_t) * (many_count + 1U);
+    uint8_t* many = calloc(many_size, 1U);
+    CHECK(many);
+    if (many != NULL) {
+        put_word(many, 0U, many_count);
+        reject_string_array(many, many_size, LU_ERROR_UNSUPPORTED_OPERATION);
+        free(many);
+    }
+    const uint32_t chars = 900000U, count = 5U;
+    const size_t item = sizeof(uint32_t) + chars + 1U, size = sizeof(uint32_t) + count * item;
+    uint8_t* large = malloc(size);
+    CHECK(large);
+    if (large != NULL) {
+        size_t pos = put_word(large, 0U, count);
+        for (uint32_t i = 0U; i < count; ++i) {
+            pos = put_word(large, pos, chars + 1U);
+            memset(large + pos, 0xD0, chars);
+            pos += chars;
+            large[pos++] = 0U;
+        }
+        reject_string_array(large, size, LU_ERROR_UNSUPPORTED_OPERATION);
+        free(large);
+    }
+}
+
 int main(void) {
     nested_map_update();
     set_and_replace_map();
@@ -513,5 +721,8 @@ int main(void) {
     fixed_bool_containers();
     fixed_name_containers();
     reject_fixed_values();
+    string_container_roundtrip();
+    string_key_and_fixed_value();
+    string_budgets_and_corruption();
     return GFailures != 0 ? 1 : 0;
 }
