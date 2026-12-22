@@ -114,9 +114,9 @@ void patch_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_
 }
 void patch_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
-        if (offset + (shift / 8U) < data.size()) {
-            data[offset + (shift / 8U)] =
-                static_cast<std::uint8_t>((value >> shift) & 0xFFU);
+        const std::size_t byte_index = offset + (shift / 8U);
+        if (byte_index < data.size()) {
+            data.at(byte_index) = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
         }
     }
 }

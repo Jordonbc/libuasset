@@ -27,6 +27,9 @@ constexpr std::uint32_t kOutOfHeaderOffset = 700U;
 constexpr std::size_t kF1SummaryLength = test_fixtures::kF1SummarySize;
 
 void patch_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
+    if (offset + sizeof(std::uint32_t) > bytes.size()) {
+        return;
+    }
     for (std::size_t index = 0; index < sizeof(std::uint32_t); ++index) {
         bytes[offset + index] =
             static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
