@@ -788,17 +788,17 @@ void test_path_classification_and_split_segments(const std::filesystem::path& wo
 void test_truncated_summaries() {
     libuasset::OpenOptions options;
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
-    const std::vector<std::uint8_t> short_input(31U, 0);
-    const std::vector<std::uint8_t> truncated(golden.begin(), golden.begin() + 100);
-    const std::vector<std::uint8_t> missing_tail(
-        golden.begin(),
-        golden.begin() + static_cast<std::ptrdiff_t>(test_fixtures::kF1EndTagOffset));
-    const std::vector<std::uint8_t> empty;
-    const std::vector<std::uint8_t>* inputs[] = {&empty, &short_input, &truncated,
-                                                 &missing_tail};
-    for (const std::vector<std::uint8_t>* input : inputs) {
+    const std::vector<std::vector<std::uint8_t>> inputs = {
+        {},
+        std::vector<std::uint8_t>(31U, 0),
+        std::vector<std::uint8_t>(golden.begin(), golden.begin() + 100),
+        std::vector<std::uint8_t>(
+            golden.begin(),
+            golden.begin() + static_cast<std::ptrdiff_t>(test_fixtures::kF1EndTagOffset)),
+    };
+    for (const std::vector<std::uint8_t>& input : inputs) {
         libuasset::ValueResult<libuasset::Package> loaded =
-            libuasset::load_package_from_memory(*input, options);
+            libuasset::load_package_from_memory(input, options);
         CHECK_FAIL(loaded, libuasset::ErrorCategory::malformed_structure);
     }
 }
