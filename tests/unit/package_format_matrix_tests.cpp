@@ -383,7 +383,6 @@ void test_swapped_package() {
                              swapped.begin()));
         }
     }
-
     libuasset::OpenOptions open_options;
     libuasset::ValueResult<libuasset::Package> little_package =
         libuasset::load_package_from_memory(little, open_options);
@@ -408,8 +407,7 @@ void test_swapped_package() {
             CHECK(swapped_package->exports.entries()[0].script_serialization_end_offset ==
                   little_package->exports.entries()[0].script_serialization_end_offset);
         }
-        std::span<const std::uint8_t> little_payload;
-        std::span<const std::uint8_t> swapped_payload;
+        std::span<const std::uint8_t> little_payload, swapped_payload;
         CHECK(little_package->get_export_payload(0, little_payload));
         CHECK(swapped_package->get_export_payload(0, swapped_payload));
         CHECK(std::equal(little_payload.begin(), little_payload.end(), swapped_payload.begin(),
@@ -418,8 +416,7 @@ void test_swapped_package() {
               little_package->asset_registry.dependency.present);
         CHECK(swapped_package->end_tag_offset == little_package->end_tag_offset);
         libuasset::WriteOptions write_options;
-        write_options.verify_after_write = true;
-        write_options.verify_saved_hash = true;
+        write_options.verify_after_write = true; write_options.verify_saved_hash = true;
         libuasset::ValueResult<libuasset::WriteResult> written =
             libuasset::serialize_package(*swapped_package, write_options);
         CHECK(written.has_value());
