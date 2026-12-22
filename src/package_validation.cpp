@@ -13,14 +13,29 @@ namespace libuasset {
 
 namespace {
 
+/** Size of an int32 field in bytes. */
+constexpr std::uint64_t kInt32Size = 4U;
+
+/** Outer-chain graph color for unvisited nodes. */
+constexpr std::uint8_t kColorUnvisited = 0U;
+
+/** Outer-chain graph color for nodes on the current chain. */
+constexpr std::uint8_t kColorVisiting = 1U;
+
+/** Outer-chain graph color for fully validated nodes. */
+constexpr std::uint8_t kColorVisited = 2U;
+
+/** Sentinel FirstExportDependency value meaning no dependency entries. */
+constexpr std::int32_t kNoExportDependency = -1;
+
 Status validate_outer_chains(const Package& package) {
     const std::size_t export_count = package.exports.entries().size();
     const std::size_t import_count = package.imports.entries().size();
     const std::size_t node_count = export_count + import_count;
-    std::vector<std::uint8_t> colors(node_count, 0);
+    std::vector<std::uint8_t> colors(node_count, kColorUnvisited);
 
     for (std::size_t start = 0; start < node_count; ++start) {
-        if (colors[start] == 2) {
+        if (colors[start] == kColorVisited) {
             continue;
         }
         std::vector<std::size_t> path;
@@ -32,14 +47,14 @@ Status validate_outer_chains(const Package& package) {
                                "Outer chain references an out-of-range package index",
                                "object-graph"));
             }
-            if (colors[current] == 1) {
+            if (colors[current] == kColorVisiting) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                                   "Circular outer chain detected", "object-graph"));
             }
-            if (colors[current] == 2) {
+            if (colors[current] == kColorVisited) {
                 break;
             }
-            colors[current] = 1;
+            colors[current] = kColorVisiting;
             path.push_back(current);
             std::int32_t outer = 0;
             if (current < export_count) {
@@ -73,7 +88,7 @@ Status validate_outer_chains(const Package& package) {
             }
         }
         for (std::size_t node : path) {
-            colors[node] = 2;
+            colors[node] = kColorVisited;
         }
     }
     return {};
@@ -144,7 +159,7 @@ Status validate_preload_dependencies(const Package& package) {
     const std::int64_t preload_size =
         static_cast<std::int64_t>(package.preload_dependencies.size());
     for (const ExportEntry& entry : package.exports.entries()) {
-        if (entry.first_export_dependency < -1 ||
+        if (entry.first_export_dependency < kNoExportDependency ||
             entry.serialization_before_serialization_dependencies < 0 ||
             entry.create_before_serialization_dependencies < 0 ||
             entry.serialization_before_create_dependencies < 0 ||
@@ -158,7 +173,7 @@ Status validate_preload_dependencies(const Package& package) {
             static_cast<std::int64_t>(entry.create_before_serialization_dependencies) +
             static_cast<std::int64_t>(entry.serialization_before_create_dependencies) +
             static_cast<std::int64_t>(entry.create_before_create_dependencies);
-        if (entry.first_export_dependency == -1) {
+        if (entry.first_export_dependency == kNoExportDependency) {
             if (total != 0) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
@@ -295,7 +310,7 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
     }
     const std::uint64_t offset =
         static_cast<std::uint64_t>(package.summary.preload_dependency_offset);
-    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * 4U;
+    const std::uint64_t byte_count = static_cast<std::uint64_t>(count) * kInt32Size;
     if (offset == 0 || offset > header_limit || byte_count > header_limit - offset) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Preload dependency array is outside header bounds",
@@ -317,7 +332,8 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
             return status;
         }
         status = validate_package_index(dependency, export_count, import_count,
-                                        "preload dependency", section_reader.position() - 4);
+                                        "preload dependency",
+                                        section_reader.position() - kInt32Size);
         if (!status) {
             return status;
         }

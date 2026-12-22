@@ -25,6 +25,13 @@
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
 
+namespace {
+
+/** Stored SavedHash digest length in bytes. */
+constexpr std::size_t kSavedHashSize = 20U;
+
+} // namespace
+
 extern "C" {
 
 const char* lu_project_name(void) { return "libuasset"; }
@@ -246,7 +253,7 @@ lu_status lu_package_get_info(lu_package* package, lu_package_info* out_info, lu
     out_info->data_resource_offset = p.summary.data_resource_offset;
     out_info->has_saved_hash = p.summary.has_saved_hash ? 1U : 0U;
     out_info->saved_hash_verified = p.saved_hash_verified ? 1U : 0U;
-    std::memcpy(out_info->saved_hash, p.summary.saved_hash.data(), 20);
+    std::memcpy(out_info->saved_hash, p.summary.saved_hash.data(), kSavedHashSize);
     out_info->has_trailer = p.has_trailer ? 1U : 0U;
     out_info->byte_swapped = p.byte_swapped ? 1U : 0U;
     out_info->diagnostic_count = static_cast<std::uint32_t>(p.diagnostics.items().size());

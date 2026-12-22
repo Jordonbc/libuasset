@@ -70,10 +70,11 @@ lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash, lu
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash coverage range is invalid");
     }
-    const std::array<std::uint8_t, kSavedHashSize> computed = libuasset::blake3_20_with_zeroed_range(
-        std::span<const std::uint8_t>(p.original_bytes.data(),
-                                      static_cast<std::size_t>(hash_end)),
-        static_cast<std::size_t>(p.summary.saved_hash_offset), kSavedHashSize);
+    const std::array<std::uint8_t, kSavedHashSize> computed =
+        libuasset::blake3_20_with_zeroed_range(
+            std::span<const std::uint8_t>(p.original_bytes.data(),
+                                          static_cast<std::size_t>(hash_end)),
+            static_cast<std::size_t>(p.summary.saved_hash_offset), kSavedHashSize);
     if (computed != p.summary.saved_hash) {
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash mismatch: recomputed Blake3 digest does not match "

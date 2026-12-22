@@ -66,7 +66,7 @@ constexpr std::uint32_t kU32Bits = 32, kU64Bits = 64, kByteMask = 0xFFU;
 constexpr std::size_t kF1NameCount = 6, kF1ImportCount = 2, kF1ExportCount = 1;
 constexpr std::size_t kCustomVersionCount = 2;
 constexpr std::size_t kImportEntrySize = 40, kExportEntrySize = 112;
-constexpr std::size_t kNameTableMetadataSize = 8, kRegistryEntrySize = 28;
+constexpr std::size_t kNameTableMetadataSize = 8;
 constexpr std::size_t kRegistryWordCount = 5;
 constexpr std::size_t kExportScalarWordsBeforeSizes = 7;
 constexpr std::size_t kExportSerialSizeOffset = 28, kExportSerialOffsetOffset = 36;
@@ -333,7 +333,7 @@ std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>&
     for (std::size_t word = 0; word < kRegistryWordCount; ++word) {
         swap_u32_at(out, position + word * kU32Size);
     }
-    position += kRegistryEntrySize;
+    position += kRegistryWordCount * kU32Size;
     CHECK(position == test_fixtures::kF1PayloadOffset);
     swap_u32_at(out, position + kPayloadRootSize);
     swap_u32_at(out, position + kPayloadRootSize + kFnameNumberOffset);

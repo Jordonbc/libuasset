@@ -7,6 +7,13 @@
 
 namespace libuasset {
 
+namespace {
+
+/** Size of an int32 field in bytes. */
+constexpr std::uint64_t kInt32Size = 4U;
+
+} // namespace
+
 Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::int32_t offset,
                         std::int32_t import_count, std::uint64_t header_limit,
                         const ParseLimits& limits, Diagnostics& diagnostics,
@@ -27,7 +34,7 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
     }
     BinaryReader table_reader;
     const Status reader_status = read_header_limited_reader(
-        reader, static_cast<std::uint64_t>(offset), header_limit, "depends-map", 4,
+        reader, static_cast<std::uint64_t>(offset), header_limit, "depends-map", kInt32Size,
         table_reader);
     if (!reader_status) {
         return reader_status;
@@ -42,13 +49,13 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
         if (count < 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Dependency array count is negative", "depends-map",
-                                              table_reader.position() - 4));
+                                              table_reader.position() - kInt32Size));
         }
         if (static_cast<std::uint64_t>(count) > limits.max_container_elements ||
-            static_cast<std::uint64_t>(count) > table_reader.remaining() / 4U) {
+            static_cast<std::uint64_t>(count) > table_reader.remaining() / kInt32Size) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Dependency array exceeds remaining input",
-                                              "depends-map", table_reader.position() - 4));
+                                              "depends-map", table_reader.position() - kInt32Size));
         }
         std::vector<std::int32_t>& dependencies =
             export_dependencies[static_cast<std::size_t>(export_index)];
@@ -59,14 +66,15 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
                 return std::unexpected(status.error());
             }
             status = validate_package_index(dependency, export_count, import_count,
-                                            "depends-map entry", table_reader.position() - 4);
+                                            "depends-map entry",
+                                            table_reader.position() - kInt32Size);
             if (!status) {
                 return std::unexpected(status.error());
             }
             if (dependency == 0) {
                 diagnostics.warning(ErrorCategory::none,
                                     "DependsMap contains a null package index", "depends-map",
-                                    true, table_reader.position() - 4);
+                                    true, table_reader.position() - kInt32Size);
             }
         }
     }
@@ -198,7 +206,7 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
     BinaryReader table_reader;
     const Status reader_status =
         read_header_limited_reader(reader, static_cast<std::uint64_t>(offset), header_limit,
-                                   "soft-object-path-list", 4, table_reader);
+                                   "soft-object-path-list", kInt32Size, table_reader);
     if (!reader_status) {
         return reader_status;
     }
