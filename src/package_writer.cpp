@@ -17,6 +17,7 @@
 #include "versioning.h"
 
 #include "package_writer_layout.h"
+#include "package_writer_displacement.h"
 #include "package_writer_spot.h"
 #include "package_writer_spot_authoring.h"
 #include "package_writer_slot.h"
@@ -201,6 +202,7 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         spot_plan = *plan;
     }
 
+    std::optional<ProvedObjectDisplacement> displacement;
     std::vector<std::uint8_t> pre_bulk_gap;
     std::vector<std::uint8_t> bulk_region;
     std::uint64_t new_bulk_start = 0;
@@ -243,16 +245,18 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
                 const std::int64_t old_size = package.original_export_sizes[index];
                 if (old_offset < 0 ||
                     static_cast<std::uint64_t>(old_offset) != new_offset) {
-                    if (!options.allow_opaque_export_relocation &&
+                    if (!options.allow_opaque_export_relocation && !displacement &&
                         (old_size != 0 || size != 0)) {
-                        return std::unexpected(make_error(
-                            ErrorCategory::preservation,
-                            "Relocating unmodified opaque export " + std::to_string(index) +
-                                " from offset " + std::to_string(old_offset) + " to " +
-                                std::to_string(new_offset) +
-                                " is unsafe without decoding its payload; replacing the export "
-                                "payload explicitly or preserving header layout is required",
-                            "package-writer", new_offset));
+                        ValueResult<ProvedObjectDisplacement> plan = prove_object_displacement(
+                            package, blobs, offsets, using_original_layout, payloads);
+                        if (!plan) {
+                            return std::unexpected(make_error(
+                                ErrorCategory::preservation,
+                                "Relocating unmodified export " + std::to_string(index) +
+                                    " without a complete proof is unsafe: " + plan.error().message,
+                                "package-writer", new_offset));
+                        }
+                        displacement = std::move(*plan);
                     }
                 }
             }
@@ -552,6 +556,14 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     }
     if (use_pinned_shrink) {
         status = verify_pinned_shrink_header(package, final_exports, pinned_shrink, header);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
+
+    if (displacement) {
+        status = verify_object_displacement_header(package, *displacement, final_exports,
+                                                    new_bulk_start, new_end_tag_offset, header);
         if (!status) {
             return std::unexpected(status.error());
         }

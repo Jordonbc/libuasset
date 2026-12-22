@@ -185,6 +185,19 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   width. Its fixed-core accessors also recognize exact modern native Guid,
   Color, DateTime, Timespan and FrameNumber tags with the same preservation
   rules.
+- `<libuasset/libuasset_object_reference_property.h>` reads validated
+  `ObjectProperty`, `WeakObjectProperty` and `LazyObjectProperty` package
+  indices in a proven tagged range from stock UE5.9 editor packages
+  (legacy -9, UE4 522, UE5 1018, licensee 0). Use
+  `lu_package_get_object_ref_property` with the exact range and tag ordinal;
+  it reports null, local export, or import and the zero-based table entry.
+  `lu_package_set_object_ref_property` can replace the four bytes with an
+  existing same-package index or null for hard/weak tags. For a lazy tag
+  it can only clear the index or leave it unchanged. The caller remains
+  responsible for target class compatibility; these APIs do not resolve
+  external objects, edit GUID annotations or add table entries. Check each
+  result and write/reopen the package through the normal writer. Historical
+  type tags and unrecognized framing remain opaque.
 - `<libuasset/libuasset_soft_path_property.h>` reads proven modern inline
   soft object paths and exact indices into a validated enabled path table.
   It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
@@ -241,6 +254,18 @@ For an exact native UClass, `lu_package_get_uclass_native_prefix` verifies
 the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
+
+For top-level fixed numeric, Bool and Name values that have a matching stored
+tag, `<libuasset/libuasset_scalar_property.h>` adds automatic typed read and
+same-width edit by export index and property ordinal. Get a copied typed
+value with `lu_scalar_property_snapshot_get_info` and pass a replacement
+of that same kind with the snapshot to `lu_package_set_export_scalar`.
+The opaque snapshot binds the edit to the originating live package and the
+exact encoded tag header and value. A different owner or changed header/value
+is refused. Use the normal writer to save, then release the snapshot with
+`lu_scalar_property_snapshot_release`. This does not make the package
+safe for concurrent use. Unsupported types stay enumerable, not guessed,
+and no defaults are synthesized.
 
 ### Author recursive container values
 
@@ -315,6 +340,13 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   A separate path can shrink one eligible export in place without moving
   any later payloads or the end tag; it zero-fills the freed slot bytes.
   That path does not grow into gaps or relocate bulk/trailer/offset data.
+  For a loaded stock UE5.9 package (UE4 522 / UE5 1018, licensee 0) with
+  contiguous, completely understood editor layout, a single growing plain
+  native UObject export can shift later proved native UObject exports. The
+  writer validates the complete old and new tagged frames and adjusts export
+  offsets and the body end without changing unrelated header or export bytes.
+  This is available through the tagged-value edit workflow; extra sections,
+  SPOT, bulk, trailers, gaps, or unknown/native serializer tails cannot use it.
   Other size-changing edits are refused if unknown offset rows, opaque bytes,
   or embedded offsets could be lost or moved unsafely. An internal
   opaque-relocation override is off by default and is not a C ABI or CLI option.
@@ -338,6 +370,36 @@ presence flag. The writer does not infer ranges for arbitrary edits.
 - `lu_package_write_file` writes to a uniquely named, exclusively created
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
+
+#### Reconstruct an existing tagged value
+
+Discover the authoritative ordinary UObject export with
+`lu_package_read_export_properties` and identify the target's zero-based
+ordinal. Include `<libuasset/libuasset_tagged_edit.h>` and call
+`lu_package_prepare_tagged_value_edit` to capture its exact original tag and
+value in an owned snapshot. The optional
+`lu_tagged_value_edit_get_original_value` accessor returns the old value
+without its tag. Pass complete replacement value bytes in the package's byte
+order to `lu_package_apply_tagged_value_edit` on the originating live package.
+For an Array/Optional value, `lu_encode_container_value` can supply the detached
+bytes; the apply step still checks them against the real tag schema. Closing and reopening invalidates the edit even if the same address is reused;
+the captured bytes remain readable. Release the snapshot with `lu_tagged_value_edit_release` and rediscover.
+Use the normal writer to save.
+
+The library verifies the actual type and old bytes, updates the tag Size and
+export script end, and preserves sibling, None and lazy GUID bytes. Current
+targets are plain FString, numeric and FName values in UE5 >= 1010, plus modern
+bare Array/Optional trees with FString, numeric, Bool or FName leaves. This
+does not add or retype tags, author Set/Map/Struct values, infer unresolved
+schemas, or edit opaque prefixes, native tails and unknown siblings. A changed
+snapshot or unsafe writer plan is refused without changing the package; an
+edit never writes a file itself. Safe placements depend on existing writer
+preservation rules, not permission to shift opaque exports.
+
+The C11 file regression and opposite-byte-order wire regression use synthetic
+fixtures. They cover growth/shrink, stale-value and type guards, exact
+siblings/annotation, hash-checked reopen and refusal to move a later opaque
+export. Unreal Editor interoperability is not established by these tests.
 
 #### Opt in to a primary SPOT on a fresh package
 
@@ -454,6 +516,45 @@ with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
 `LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
 members are not treated as zero. This is read-only; no time scaling,
 defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
+
+#### Encode a detached modern tagged struct value
+
+Include `<libuasset/libuasset_tagged_struct_writer.h>`. Provide the package's
+exact None FName and the selected, ordered `lu_tagged_struct_field` records to
+`lu_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
+Release the returned bytes with `lu_buffer_release`. This produces the value
+stream for UE5 1012+ versioned editor packages, with no outer property tag or
+root class-control byte. Nested fields include their explicit struct path,
+optional canonical type GUID FName, and correct recursive value sizes.
+
+The caller must already know the reflected tagged schema. The writer accepts
+verified fixed numeric, Bool, Name and non-native nested StructProperty
+values, plus the typed Array/Optional fields described below. It emits only
+the supplied fields, without guessing omitted defaults, the skipped state,
+legacy/immutable/native/unversioned layouts, or unsupported property shapes. Duplicate field occurrences are checked by stored
+spelling (with ASCII case folding), FName number and array index. The caller
+must supply the exact reflected name identities without any other Unicode
+casing aliases. Invalid identity, detected duplicates, cycles and resource-limit
+failures do not change the package or either output.
+
+##### Include typed container fields in a tagged struct
+
+For a field of kind `LU_TAGGED_STRUCT_FIELD_CONTAINER`, supply a borrowed
+`lu_tagged_struct_container` descriptor with the explicit Array/Optional
+schema, one existing type FName per schema step, and typed value nodes in
+prefix order. The descriptor's root must match the field's exact FName index
+and number. Type identities are validated even for empty arrays and unset
+optionals. Exact numeric, bare Bool, package-backed FName and raw FString
+leaves follow the standalone container codec's rules.
+
+The field's modern type tree precedes the value. Its tag Size counts only
+the encoded container value, not the name/type header; enclosing struct
+sizes still include their own exact None terminators. Containers count
+against the enclosing field/node, depth and byte limits. They do not
+infer defaults, add names, mutate an export, or author Map/Set, native
+or legacy forms. The C11 round-trip test
+`integration.c.tagged_struct_container` checks the exact bytes, saves
+and reopens an authored nested container, and reads its sibling separately.
 
 ### CLI
 
