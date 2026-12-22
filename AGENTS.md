@@ -128,11 +128,47 @@ All agents must obey these principles.
   `extended`.
 
 ## Third-party dependencies
-- `third_party/CMakeLists.txt` always adds `blake3` and adds `rapidcheck` only
-  when `BUILD_TESTING=ON`. Per-dependency integration lives in
+- Third-party software dependencies are explicitly permitted and preferred over
+  maintaining custom implementations of established hashing, encoding,
+  compression and other standard algorithms where suitable implementations
+  exist. The prohibition on downloading or searching third-party Unreal Engine
+  assets (including example projects or repositories) remains absolute.
+- Dependency policy for every new or replaced algorithm/dependency:
+  - Use reputable, maintained upstream implementations and verify licence
+    compatibility before adoption.
+  - Pin dependencies to immutable commit hashes (never floating branches/tags
+    without a commit pin) and follow the existing BLAKE3 dependency-management
+    approach: try `find_package`/system discovery first, then pinned
+    `FetchContent`; keep dependency configuration in
+    `third_party/<name>/CMakeLists.txt`; never vendor upstream source trees or
+    submodules.
+  - Support Linux and Windows, static and shared builds, and preserve offline
+    builds when dependencies are already available locally
+    (`FETCHCONTENT_FULLY_DISCONNECTED` / populated `_deps`).
+  - Keep third-party types and headers out of the public C ABI (`include/` and
+    `LU_API` signatures); retain thin internal wrappers in `src/` where useful.
+  - Disable unnecessary upstream tests, benchmarks, examples, tools and
+    applications; avoid global compiler flag modifications and avoid adding
+    dependency include directories/global options to consumers.
+  - Verify compatibility using independent known-answer test vectors and never
+    silently substitute an incompatible algorithm or revision (for example
+    different CityHash revisions or Base64 validation semantics).
+  - If no suitable implementation can be found for a format-critical algorithm,
+    document the technical justification in `third_party/README.md` before
+    retaining a custom implementation.
+  - Apply this policy to compression/decompression and all future algorithm
+    integrations, not only hashing/encoding.
+  - Tests must use independent known-answer vectors, not only the library's own
+    encoder output; licence and pinned-revision metadata belong in
+    `third_party/README.md`.
+- `third_party/CMakeLists.txt` always adds production dependencies and adds
+  `rapidcheck` only when `BUILD_TESTING=ON`. Per-dependency integration lives in
   `third_party/<name>/CMakeLists.txt`; no upstream sources or submodules are
   vendored in this repository (FetchContent sources live under the build
-  directory's `_deps/`). See `third_party/README.md`.
+  directory's `_deps/`). See `third_party/README.md` for the required metadata
+  (name, purpose, upstream repository, licence, pinned revision, required or
+  optional, production or testing, acquisition method, build configuration,
+  update procedure).
 - BLAKE3: official C implementation `https://github.com/BLAKE3-team/BLAKE3`,
   pinned tag `1.8.2` / commit `df610ddc3b93841ffc59a87e3da659a15910eb46`.
   Fallback compiles only `c/blake3.c`, `c/blake3_dispatch.c` and
@@ -148,6 +184,12 @@ All agents must obey these principles.
   `BUILD_TESTING=OFF` never download, configure or require RapidCheck.
 - Testing dependencies and synthetic fixtures under `tests/support/` are not
   production asset code and must stay separate from production targets.
+- Never implement custom MD5, CityHash, Base64, BLAKE3, compression codecs or
+  other standard algorithms in `src/` when a suitable third-party
+  implementation can be integrated under this policy. Existing thin wrappers
+  (`src/md5.*`, `src/cityhash64.*`, `src/base64.*`, `src/blake3.*`) must
+  delegate to the pinned dependency and preserve documented Unreal
+  Engine-specific semantics.
 
 ## Verified commands
 - All compiles/builds must be done using the `just` command recipes
