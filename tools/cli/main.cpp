@@ -14,6 +14,18 @@
 
 namespace {
 
+constexpr int kExitSuccess = 0;
+constexpr int kExitFailure = 1;
+constexpr int kExitUsageError = 2;
+constexpr int kExitNotIdentical = 3;
+constexpr std::size_t kJsonEscapeReserveExtra = 8;
+constexpr unsigned char kJsonEscapeControlLimit = 0x20U;
+constexpr unsigned int kHexNibbleShift = 4U;
+constexpr unsigned int kHexNibbleMask = 0x0FU;
+constexpr std::size_t kFileReadBufferSize = 16384;
+constexpr std::size_t kPathArgumentCount = 2;
+constexpr std::size_t kRoundtripArgumentCount = 3;
+
 void print_usage(std::ostream& out) {
     out << "Usage: libuasset-cli <command> [options] <arguments>\n"
         << "\n"
@@ -56,7 +68,7 @@ void print_error(const lu_error& error) {
 
 std::string json_escape(std::string_view input) {
     std::string out;
-    out.reserve(input.size() + 8);
+    out.reserve(input.size() + kJsonEscapeReserveExtra);
     for (char raw : input) {
         const unsigned char byte = static_cast<unsigned char>(raw);
         switch (byte) {
@@ -82,11 +94,11 @@ std::string json_escape(std::string_view input) {
             out += "\\t";
             break;
         default:
-            if (byte < 0x20U) {
+            if (byte < kJsonEscapeControlLimit) {
                 static constexpr char kHex[] = "0123456789abcdef";
                 out += "\\u00";
-                out.push_back(kHex[(byte >> 4) & 0x0F]);
-                out.push_back(kHex[byte & 0x0F]);
+                out.push_back(kHex[(byte >> kHexNibbleShift) & kHexNibbleMask]);
+                out.push_back(kHex[byte & kHexNibbleMask]);
             } else {
                 out.push_back(raw);
             }
@@ -170,13 +182,13 @@ bool print_diagnostics(lu_package* package, bool json, std::ostream& out) {
 int finish_usage_error(const std::string& message) {
     std::cerr << message << "\n\n";
     print_usage(std::cerr);
-    return 2;
+    return kExitUsageError;
 }
 
 int cmd_info(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     lu_package_info info;
     lu_error error;
@@ -184,7 +196,7 @@ int cmd_info(const std::string& path, bool json, bool verify_hash) {
     if (status != LU_OK) {
         print_error(error);
         lu_package_release(package);
-        return 1;
+        return kExitFailure;
     }
     if (json) {
         std::cout << "{\n"
@@ -236,13 +248,13 @@ int cmd_info(const std::string& path, bool json, bool verify_hash) {
                   << "Diagnostics: " << info.diagnostic_count << "\n";
     }
     lu_package_release(package);
-    return 0;
+    return kExitSuccess;
 }
 
 int cmd_names(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     const uint32_t count = lu_package_name_count(package);
     if (json) {
@@ -257,7 +269,7 @@ int cmd_names(const std::string& path, bool json, bool verify_hash) {
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         const std::string text(string.data == nullptr ? "" : string.data, string.length);
         lu_string_release(&string);
@@ -274,13 +286,13 @@ int cmd_names(const std::string& path, bool json, bool verify_hash) {
         std::cout << "]\n";
     }
     lu_package_release(package);
-    return 0;
+    return kExitSuccess;
 }
 
 int cmd_imports(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     const uint32_t count = lu_package_import_count(package);
     if (json) {
@@ -293,7 +305,7 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         std::string class_package;
         std::string class_name;
@@ -305,7 +317,7 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
             (info.has_package_name != 0U &&
              !resolve_name(package, info.package_name, package_name))) {
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         if (json) {
             if (index > 0) {
@@ -336,13 +348,13 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
         std::cout << "]\n";
     }
     lu_package_release(package);
-    return 0;
+    return kExitSuccess;
 }
 
 int cmd_exports(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     const uint32_t count = lu_package_export_count(package);
     if (json) {
@@ -355,12 +367,12 @@ int cmd_exports(const std::string& path, bool json, bool verify_hash) {
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         std::string object_name;
         if (!resolve_name(package, info.object_name, object_name)) {
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         if (json) {
             if (index > 0) {
@@ -390,13 +402,13 @@ int cmd_exports(const std::string& path, bool json, bool verify_hash) {
         std::cout << "]\n";
     }
     lu_package_release(package);
-    return 0;
+    return kExitSuccess;
 }
 
 int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     const uint32_t export_count = lu_package_depends_export_count(package);
     if (json) {
@@ -408,7 +420,7 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         if (error.code != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         if (json) {
             if (export_index > 0) {
@@ -425,7 +437,7 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
             if (status != LU_OK) {
                 print_error(error);
                 lu_package_release(package);
-                return 1;
+                return kExitFailure;
             }
             if (json) {
                 if (dep_index > 0) {
@@ -457,12 +469,12 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         std::string name;
         if (!resolve_name(package, reference, name)) {
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         if (json) {
             if (index > 0) {
@@ -487,7 +499,7 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
-            return 1;
+            return kExitFailure;
         }
         const std::string text(value.data == nullptr ? "" : value.data, value.length);
         lu_string_release(&value);
@@ -504,13 +516,13 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         std::cout << "]}\n";
     }
     lu_package_release(package);
-    return 0;
+    return kExitSuccess;
 }
 
 int cmd_validate(const std::string& path, bool json, bool verify_hash) {
     lu_package* package = nullptr;
     if (!open_package(path, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     lu_error error;
     const lu_status validation = lu_package_validate(package, verify_hash ? 1U : 0U, &error);
@@ -562,7 +574,7 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
     }
     lu_package_release(package);
     if (!diagnostics_ok) {
-        return 1;
+        return kExitFailure;
     }
     return validation == LU_OK ? 0 : 1;
 }
@@ -586,7 +598,7 @@ bool read_file_bytes(const std::filesystem::path& path, std::vector<std::uint8_t
         return false;
     }
     out.clear();
-    char buffer[16384];
+    char buffer[kFileReadBufferSize];
     while (stream) {
         stream.read(buffer, sizeof(buffer));
         const std::streamsize count = stream.gcount();
@@ -605,7 +617,7 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     }
     lu_package* package = nullptr;
     if (!open_package(input, verify_hash, package)) {
-        return 1;
+        return kExitFailure;
     }
     lu_write_options write_options;
     lu_write_options_init(&write_options);
@@ -617,7 +629,7 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     if (write_status != LU_OK) {
         print_error(error);
         lu_package_release(package);
-        return 1;
+        return kExitFailure;
     }
     lu_package_release(package);
 
@@ -652,13 +664,13 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
                   << "byte_identical: " << (identical ? "yes" : "no") << "\n";
     }
     if (!reopen_ok) {
-        return 1;
+        return kExitFailure;
     }
     if (require_identical && !identical) {
         std::cerr << "Round-trip output bytes differ from input bytes\n";
-        return 3;
+        return kExitNotIdentical;
     }
-    return 0;
+    return kExitSuccess;
 }
 
 int run(int argc, char** argv) {
@@ -671,11 +683,11 @@ int run(int argc, char** argv) {
         const std::string argument(argv[index]);
         if (argument == "-h" || argument == "--help") {
             print_usage(std::cout);
-            return 0;
+            return kExitSuccess;
         }
         if (argument == "-V" || argument == "--version") {
             std::cout << lu_project_name() << ' ' << lu_version_string() << '\n';
-            return 0;
+            return kExitSuccess;
         }
         if (argument == "--json" || argument == "-j") {
             json = true;
@@ -692,54 +704,54 @@ int run(int argc, char** argv) {
         if (!argument.empty() && argument[0] == '-') {
             std::cerr << "Unknown option: " << argument << "\n\n";
             print_usage(std::cerr);
-            return 2;
+            return kExitUsageError;
         }
         positionals.push_back(argument);
     }
 
     if (positionals.empty()) {
         print_usage(std::cout);
-        return 0;
+        return kExitSuccess;
     }
     const std::string& command = positionals[0];
     if (command == "info") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("info requires exactly one package path");
         }
         return cmd_info(positionals[1], json, verify_hash);
     }
     if (command == "names") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("names requires exactly one package path");
         }
         return cmd_names(positionals[1], json, verify_hash);
     }
     if (command == "imports") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("imports requires exactly one package path");
         }
         return cmd_imports(positionals[1], json, verify_hash);
     }
     if (command == "exports") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("exports requires exactly one package path");
         }
         return cmd_exports(positionals[1], json, verify_hash);
     }
     if (command == "dependencies") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("dependencies requires exactly one package path");
         }
         return cmd_dependencies(positionals[1], json, verify_hash);
     }
     if (command == "validate") {
-        if (positionals.size() != 2) {
+        if (positionals.size() != kPathArgumentCount) {
             return finish_usage_error("validate requires exactly one package path");
         }
         return cmd_validate(positionals[1], json, verify_hash);
     }
     if (command == "roundtrip") {
-        if (positionals.size() != 3) {
+        if (positionals.size() != kRoundtripArgumentCount) {
             return finish_usage_error("roundtrip requires <input> <output>");
         }
         return cmd_roundtrip(positionals[1], positionals[2], json, verify_hash,
@@ -747,7 +759,7 @@ int run(int argc, char** argv) {
     }
     std::cerr << "Unknown command: " << command << "\n\n";
     print_usage(std::cerr);
-    return 2;
+    return kExitUsageError;
 }
 
 } // namespace
@@ -760,7 +772,7 @@ int wmain(int argc, wchar_t** argv) {
         const int length = WideCharToMultiByte(CP_UTF8, 0, argv[index], -1, nullptr, 0, nullptr,
                                                nullptr);
         if (length <= 0) {
-            return 2;
+            return kExitUsageError;
         }
         std::string value(static_cast<std::size_t>(length - 1), '\0');
         WideCharToMultiByte(CP_UTF8, 0, argv[index], -1, value.data(), length, nullptr, nullptr);
