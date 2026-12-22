@@ -173,6 +173,25 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     bool byte_swapped = false, bool retain_raw = true);
 
 /**
+ * Parses one legacy property tag header (including type extras, GUID and
+ * extension block) from reader without consuming its value bytes.
+ *
+ * The reader advances exactly to the first value byte (or stays after the tag
+ * for a BoolProperty whose value is stored in the tag). A terminating None tag
+ * is rejected because an embedded inner tag is required.
+ *
+ * @param reader Reader positioned at the start of the inner tag.
+ * @param versions Version view controlling the legacy tag layout.
+ * @param names Name table used to validate name references.
+ * @param limits Parsing limits.
+ * @param diagnostics Receives non-fatal warnings.
+ * @return Parsed non-terminator tag or malformed_property Error.
+ */
+ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
+    BinaryReader& reader, const VersionView& versions, const NameTable& names,
+    const ParseLimits& limits, Diagnostics& diagnostics);
+
+/**
  * Replaces a property value region in a parsed tagged property stream.
  *
  * The tag header is preserved except for the serialized size field, which is

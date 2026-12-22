@@ -158,7 +158,296 @@ Status read_root_control(BinaryReader& reader, TaggedPropertyStream& stream) {
     return {};
 }
 
+ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool modern,
+                                               const VersionView& versions,
+                                               const NameTable& names,
+                                               const ParseLimits& limits,
+                                               Diagnostics& diagnostics,
+                                               std::uint64_t tag_start) {
+    TaggedPropertyTag tag;
+    tag.tag_offset = tag_start;
+    tag.modern = modern;
+    Status status = reader.read_name_ref(tag.name);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    status = names.validate_reference(tag.name, limits);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    ValueResult<std::string> name_text = names.resolve_utf8(tag.name);
+    if (!name_text) {
+        return std::unexpected(name_text.error());
+    }
+    tag.name_text = std::move(*name_text);
+    if (names.is_none(tag.name)) {
+        tag.terminator = true;
+        tag.tag_size = reader.position() - tag_start;
+        return tag;
+    }
+    if (modern) {
+        std::size_t node_count = 0;
+        ValueResult<TypeNameNode> root_node =
+            read_type_node(reader, versions, names, limits, 0, node_count);
+        if (!root_node) {
+            return std::unexpected(root_node.error());
+        }
+        tag.root_type_name = root_node->name_text;
+        tag.type_tree.push_back(std::move(*root_node));
+        tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
+        status = reader.read_i32(tag.size);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (tag.size < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property tag Size is negative",
+                                              "property-tag", reader.position() - kInt32Width));
+        }
+        const auto flags_offset = reader.position();
+        status = reader.read_u8(tag.flags);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (tag.root_type_name == "BoolProperty") {
+            tag.bool_wire_offset = flags_offset;
+            tag.bool_wire_mask = kTagFlagBoolTrue;
+        }
+        if ((tag.flags & kTagFlagHasArrayIndex) != 0U) {
+            tag.has_array_index = true;
+            status = reader.read_i32(tag.array_index);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
+        if ((tag.flags & kTagFlagHasPropertyGuid) != 0U) {
+            tag.has_property_guid = true;
+            status = reader.read_guid(tag.property_guid);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
+        if ((tag.flags & kTagFlagHasExtensions) != 0U) {
+            status = read_extension_block(reader, tag, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
+        if ((tag.flags & kTagFlagHasBinaryOrNativeSerialize) != 0U) {
+            tag.has_binary_or_native_serialize = true;
+        }
+        if ((tag.flags & kTagFlagBoolTrue) != 0U) {
+            tag.bool_true = true;
+        }
+        if ((tag.flags & kTagFlagSkippedSerialize) != 0U) {
+            tag.skipped_serialize = true;
+        }
+        if ((tag.flags & kTagFlagUnknownMask) != 0U) {
+            tag.has_unknown_flags = true;
+            diagnostics.warning(ErrorCategory::none,
+                                "Property tag has unknown flag bits 0x" +
+                                    std::to_string(tag.flags & kTagFlagUnknownMask),
+                                "property-tag", true, tag_start);
+        }
+    } else {
+        status = reader.read_name_ref(tag.legacy_type);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        status = names.validate_reference(tag.legacy_type, limits);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        ValueResult<std::string> type_text = names.resolve_utf8(tag.legacy_type);
+        if (!type_text) {
+            return std::unexpected(type_text.error());
+        }
+        tag.root_type_name = std::move(*type_text);
+        tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
+        status = reader.read_i32(tag.size);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (tag.size < 0) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Property tag Size is negative",
+                                              "property-tag", reader.position() - kInt32Width));
+        }
+        tag.has_array_index = true;
+        status = reader.read_i32(tag.array_index);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        if (tag.root_type_name == "StructProperty") {
+            tag.has_legacy_struct_name = true;
+            status = reader.read_name_ref(tag.legacy_struct_name);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_struct_name, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            if (versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
+                tag.has_legacy_struct_guid = true;
+                status = reader.read_guid(tag.legacy_struct_guid);
+                if (!status) {
+                    return std::unexpected(status.error());
+                }
+            }
+        } else if (tag.root_type_name == "BoolProperty") {
+            const auto bool_offset = reader.position();
+            std::uint8_t bool_byte = 0;
+            status = reader.read_u8(bool_byte);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            if (bool_byte > kLegacyBoolTrueValue) {
+                return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                  "Legacy BoolProperty BoolVal is not 0/1",
+                                                  "property-tag",
+                                                  reader.position() - kUint8Width));
+            }
+            tag.has_legacy_bool_value = true;
+            tag.legacy_bool_value = bool_byte == kLegacyBoolTrueValue;
+            tag.bool_true = tag.legacy_bool_value;
+            tag.bool_wire_offset = bool_offset;
+            tag.bool_wire_mask = kLegacyBoolTrueValue;
+        } else if (tag.root_type_name == "ByteProperty" ||
+                   tag.root_type_name == "EnumProperty") {
+            tag.has_legacy_enum_name = true;
+            status = reader.read_name_ref(tag.legacy_enum_name);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_enum_name, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        } else if (tag.root_type_name == "ArrayProperty" &&
+                   versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
+            tag.has_legacy_inner_type = true;
+            status = reader.read_name_ref(tag.legacy_inner_type);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_inner_type, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        } else if (tag.root_type_name == "OptionalProperty") {
+            tag.has_legacy_inner_type = true;
+            status = reader.read_name_ref(tag.legacy_inner_type);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_inner_type, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        } else if (tag.root_type_name == "SetProperty" &&
+                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
+            tag.has_legacy_inner_type = true;
+            status = reader.read_name_ref(tag.legacy_inner_type);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_inner_type, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        } else if (tag.root_type_name == "MapProperty" &&
+                   versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
+            tag.has_legacy_inner_type = true;
+            tag.has_legacy_value_type = true;
+            status = reader.read_name_ref(tag.legacy_inner_type);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = reader.read_name_ref(tag.legacy_value_type);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_inner_type, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = names.validate_reference(tag.legacy_value_type, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
+        if (versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
+            std::uint8_t has_guid = 0;
+            status = reader.read_u8(has_guid);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            if (has_guid > kLegacyBoolTrueValue) {
+                return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                                  "Legacy HasPropertyGuid is not 0/1",
+                                                  "property-tag",
+                                                  reader.position() - kUint8Width));
+            }
+            if (has_guid == kLegacyBoolTrueValue) {
+                tag.has_property_guid = true;
+                status = reader.read_guid(tag.property_guid);
+                if (!status) {
+                    return std::unexpected(status.error());
+                }
+            }
+        }
+        if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
+            status = read_extension_block(reader, tag, limits);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
+    }
+    tag.tag_size = reader.position() - tag_start;
+    const bool tagged_bool = tag.root_type_name == "BoolProperty";
+    if (modern && tag.skipped_serialize) {
+        tag.has_value_bytes = false;
+        if (tag.size != 0) {
+            diagnostics.warning(ErrorCategory::malformed_property,
+                                "SkippedSerialize tag has nonzero Size; no value bytes are "
+                                "present per specification",
+                                "property-tag", true, tag_start);
+        }
+    } else if (tagged_bool) {
+        tag.has_value_bytes = false;
+        if (tag.size != 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property,
+                "Tagged BoolProperty has nonzero value Size; no value bytes are expected",
+                "property-tag", tag_start));
+        }
+    } else {
+        tag.has_value_bytes = true;
+        tag.value_offset = reader.position();
+        tag.value_size = static_cast<std::uint64_t>(tag.size);
+    }
+    return tag;
+}
+
 } // namespace
+
+ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
+    BinaryReader& reader, const VersionView& versions, const NameTable& names,
+    const ParseLimits& limits, Diagnostics& diagnostics) {
+    const std::uint64_t tag_start = reader.position();
+    ValueResult<TaggedPropertyTag> tag =
+        parse_tag_header(reader, false, versions, names, limits, diagnostics, tag_start);
+    if (!tag) {
+        return std::unexpected(tag.error());
+    }
+    if (tag->terminator) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Inner property tag is an unexpected None terminator",
+                                          "property-tag", tag_start));
+    }
+    return tag;
+}
 
 ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
@@ -176,25 +465,13 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     const bool modern = versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
     while (true) {
         const std::uint64_t tag_start = reader.position();
-        TaggedPropertyTag tag;
-        tag.tag_offset = tag_start;
-        tag.modern = modern;
-        Status status = reader.read_name_ref(tag.name);
-        if (!status) {
-            return std::unexpected(status.error());
+        ValueResult<TaggedPropertyTag> parsed =
+            parse_tag_header(reader, modern, versions, names, limits, diagnostics, tag_start);
+        if (!parsed) {
+            return std::unexpected(parsed.error());
         }
-        status = names.validate_reference(tag.name, limits);
-        if (!status) {
-            return std::unexpected(status.error());
-        }
-        ValueResult<std::string> name_text = names.resolve_utf8(tag.name);
-        if (!name_text) {
-            return std::unexpected(name_text.error());
-        }
-        tag.name_text = std::move(*name_text);
-        if (names.is_none(tag.name)) {
-            tag.terminator = true;
-            tag.tag_size = reader.position() - tag_start;
+        TaggedPropertyTag tag = std::move(*parsed);
+        if (tag.terminator) {
             stream.terminator_offset = tag_start;
             stream.properties.push_back(std::move(tag));
             break;
@@ -204,247 +481,7 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
                                               "Tagged stream exceeds property count limit",
                                               "property-tag", tag_start));
         }
-        if (modern) {
-            std::size_t node_count = 0;
-            ValueResult<TypeNameNode> root_node =
-                read_type_node(reader, versions, names, limits, 0, node_count);
-            if (!root_node) {
-                return std::unexpected(root_node.error());
-            }
-            tag.root_type_name = root_node->name_text;
-            tag.type_tree.push_back(std::move(*root_node));
-            tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
-            status = reader.read_i32(tag.size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (tag.size < 0) {
-                return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                  "Property tag Size is negative",
-                                                  "property-tag", reader.position() - kInt32Width));
-            }
-            const auto flags_offset = reader.position();
-            status = reader.read_u8(tag.flags);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (tag.root_type_name == "BoolProperty") {
-                tag.bool_wire_offset = flags_offset;
-                tag.bool_wire_mask = kTagFlagBoolTrue;
-            }
-            if ((tag.flags & kTagFlagHasArrayIndex) != 0U) {
-                tag.has_array_index = true;
-                status = reader.read_i32(tag.array_index);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-            if ((tag.flags & kTagFlagHasPropertyGuid) != 0U) {
-                tag.has_property_guid = true;
-                status = reader.read_guid(tag.property_guid);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-            if ((tag.flags & kTagFlagHasExtensions) != 0U) {
-                status = read_extension_block(reader, tag, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-            if ((tag.flags & kTagFlagHasBinaryOrNativeSerialize) != 0U) {
-                tag.has_binary_or_native_serialize = true;
-            }
-            if ((tag.flags & kTagFlagBoolTrue) != 0U) {
-                tag.bool_true = true;
-            }
-            if ((tag.flags & kTagFlagSkippedSerialize) != 0U) {
-                tag.skipped_serialize = true;
-            }
-            if ((tag.flags & kTagFlagUnknownMask) != 0U) {
-                tag.has_unknown_flags = true;
-                diagnostics.warning(ErrorCategory::none,
-                                    "Property tag has unknown flag bits 0x" +
-                                        std::to_string(tag.flags & kTagFlagUnknownMask),
-                                    "property-tag", true, tag_start);
-            }
-        } else {
-            status = reader.read_name_ref(tag.legacy_type);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            status = names.validate_reference(tag.legacy_type, limits);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            ValueResult<std::string> type_text = names.resolve_utf8(tag.legacy_type);
-            if (!type_text) {
-                return std::unexpected(type_text.error());
-            }
-            tag.root_type_name = std::move(*type_text);
-            tag.size_field_offset = static_cast<std::int32_t>(reader.position() - tag_start);
-            status = reader.read_i32(tag.size);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (tag.size < 0) {
-                return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                  "Property tag Size is negative",
-                                                  "property-tag", reader.position() - kInt32Width));
-            }
-            tag.has_array_index = true;
-            status = reader.read_i32(tag.array_index);
-            if (!status) {
-                return std::unexpected(status.error());
-            }
-            if (tag.root_type_name == "StructProperty") {
-                tag.has_legacy_struct_name = true;
-                status = reader.read_name_ref(tag.legacy_struct_name);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_struct_name, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                if (versions.ue4_at_least(ue4_version::kStructGuidInPropertyTag)) {
-                    tag.has_legacy_struct_guid = true;
-                    status = reader.read_guid(tag.legacy_struct_guid);
-                    if (!status) {
-                        return std::unexpected(status.error());
-                    }
-                }
-            } else if (tag.root_type_name == "BoolProperty") {
-                const auto bool_offset = reader.position();
-                std::uint8_t bool_byte = 0;
-                status = reader.read_u8(bool_byte);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                if (bool_byte > kLegacyBoolTrueValue) {
-                    return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                      "Legacy BoolProperty BoolVal is not 0/1",
-                                                      "property-tag",
-                                                      reader.position() - kUint8Width));
-                }
-                tag.has_legacy_bool_value = true;
-                tag.legacy_bool_value = bool_byte == kLegacyBoolTrueValue;
-                tag.bool_true = tag.legacy_bool_value;
-                tag.bool_wire_offset = bool_offset;
-                tag.bool_wire_mask = kLegacyBoolTrueValue;
-            } else if (tag.root_type_name == "ByteProperty" ||
-                       tag.root_type_name == "EnumProperty") {
-                tag.has_legacy_enum_name = true;
-                status = reader.read_name_ref(tag.legacy_enum_name);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_enum_name, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            } else if (tag.root_type_name == "ArrayProperty" &&
-                       versions.ue4_at_least(ue4_version::kArrayPropertyInnerTags)) {
-                tag.has_legacy_inner_type = true;
-                status = reader.read_name_ref(tag.legacy_inner_type);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_inner_type, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            } else if (tag.root_type_name == "OptionalProperty") {
-                tag.has_legacy_inner_type = true;
-                status = reader.read_name_ref(tag.legacy_inner_type);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_inner_type, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            } else if (tag.root_type_name == "SetProperty" &&
-                       versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-                tag.has_legacy_inner_type = true;
-                status = reader.read_name_ref(tag.legacy_inner_type);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_inner_type, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            } else if (tag.root_type_name == "MapProperty" &&
-                       versions.ue4_at_least(ue4_version::kSetMapTagSupport)) {
-                tag.has_legacy_inner_type = true;
-                tag.has_legacy_value_type = true;
-                status = reader.read_name_ref(tag.legacy_inner_type);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = reader.read_name_ref(tag.legacy_value_type);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_inner_type, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                status = names.validate_reference(tag.legacy_value_type, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-            if (versions.ue4_at_least(ue4_version::kPropertyGuidInTag)) {
-                std::uint8_t has_guid = 0;
-                status = reader.read_u8(has_guid);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-                if (has_guid > kLegacyBoolTrueValue) {
-                    return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                                      "Legacy HasPropertyGuid is not 0/1",
-                                                      "property-tag",
-                                                      reader.position() - kUint8Width));
-                }
-                if (has_guid == kLegacyBoolTrueValue) {
-                    tag.has_property_guid = true;
-                    status = reader.read_guid(tag.property_guid);
-                    if (!status) {
-                        return std::unexpected(status.error());
-                    }
-                }
-            }
-            if (versions.ue5_at_least(ue5_version::kPropertyTagExtension)) {
-                status = read_extension_block(reader, tag, limits);
-                if (!status) {
-                    return std::unexpected(status.error());
-                }
-            }
-        }
-        tag.tag_size = reader.position() - tag_start;
-        const bool tagged_bool = tag.root_type_name == "BoolProperty";
-        if (modern && tag.skipped_serialize) {
-            tag.has_value_bytes = false;
-            if (tag.size != 0) {
-                diagnostics.warning(ErrorCategory::malformed_property,
-                                    "SkippedSerialize tag has nonzero Size; no value bytes are "
-                                    "present per specification",
-                                    "property-tag", true, tag_start);
-            }
-        } else if (tagged_bool) {
-            tag.has_value_bytes = false;
-            if (tag.size != 0) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_property,
-                    "Tagged BoolProperty has nonzero value Size; no value bytes are expected",
-                    "property-tag", tag_start));
-            }
-        } else {
-            tag.has_value_bytes = true;
-            tag.value_offset = reader.position();
-            tag.value_size = static_cast<std::uint64_t>(tag.size);
+        if (tag.has_value_bytes) {
             const ValueResult<std::span<const std::uint8_t>> value =
                 reader.read_span(tag.value_size);
             if (!value) {
