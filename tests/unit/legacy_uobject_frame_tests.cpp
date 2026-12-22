@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_numeric.h>
 #include <libuasset/libuasset_object_properties.h>
+#include <libuasset/libuasset_scalar_property.h>
 
 #include <algorithm>
 #include <array>
@@ -7,6 +8,7 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -16,6 +18,8 @@ namespace {
 using Bytes = std::vector<std::uint8_t>;
 using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using Snapshot = std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
+using ScalarSnapshot = std::unique_ptr<lu_scalar_property_snapshot,
+                                       decltype(&lu_scalar_property_snapshot_release)>;
 
 enum Names { none, core, package, cls, object, health, int_property, asset, derived, other };
 enum class ClassShape { exact, derived_type, spoofed_outer, wrong_metaclass, numbered };
@@ -108,6 +112,34 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
                                  nullptr) == LU_OK && save(source.get(), serialized);
 }
 
+bool refuses_reused_package_address(const lu_package& model) {
+    std::optional<lu_package> storage;
+    lu_package& first = storage.emplace();
+    first.package = model.package;
+    const auto address = reinterpret_cast<std::uintptr_t>(&first);
+    lu_scalar_property_snapshot* old_handle = nullptr;
+    const auto old_status = lu_package_read_export_scalar(&first, 0, 0, &old_handle, nullptr);
+    const ScalarSnapshot old(old_handle, lu_scalar_property_snapshot_release);
+    lu_scalar_property_info info{};
+    if (old_status != LU_OK || lu_scalar_property_snapshot_get_info(old.get(), &info, nullptr) != LU_OK) {
+        return false;
+    }
+    storage.reset();
+    lu_package& replacement_owner = storage.emplace();
+    replacement_owner.package = model.package;
+    lu_scalar_property_snapshot* new_handle = nullptr;
+    const auto new_status = lu_package_read_export_scalar(&replacement_owner, 0, 0, &new_handle, nullptr);
+    const ScalarSnapshot current(new_handle, lu_scalar_property_snapshot_release);
+    if (new_status != LU_OK || reinterpret_cast<std::uintptr_t>(&replacement_owner) != address) {
+        return false;
+    }
+    // This is a live replacement object at the exact same address with the
+    // same bytes; only the owner marker distinguishes the stale snapshot.
+    info.value.value.numeric.value.i32 = 0x55;
+    return lu_package_set_export_scalar(&replacement_owner, old.get(), &info.value, nullptr) ==
+           LU_ERROR_PRESERVATION;
+}
+
 bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_bytes,
              lu_status expected, bool swapped = false, bool with_guid = false, bool empty = false) {
     lu_error error{};
@@ -149,6 +181,24 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
         !info.has_value_bytes || info.value_size != 4 ||
         lu_package_get_numeric_property(loaded.get(), &frame.stream, 0, &value, &error) != LU_OK ||
         value.kind != LU_NUMERIC_INT32 || value.value.i32 != 0x12345678) {
+        return false;
+    }
+    lu_scalar_property_snapshot* raw_scalar = nullptr;
+    const auto scalar_status = lu_package_read_export_scalar(loaded.get(), 0, 0, &raw_scalar, &error);
+    const ScalarSnapshot scalar(raw_scalar, lu_scalar_property_snapshot_release);
+    lu_scalar_property_info resolved{};
+    if (scalar_status != LU_OK ||
+        lu_scalar_property_snapshot_get_info(scalar.get(), &resolved, &error) != LU_OK ||
+        resolved.tag.modern || resolved.value.kind != LU_SCALAR_PROPERTY_NUMERIC ||
+        resolved.value.value.numeric.kind != LU_NUMERIC_INT32 ||
+        resolved.value.value.numeric.value.i32 != 0x12345678 ||
+        (!swapped && with_guid && !refuses_reused_package_address(*loaded))) {
+        return false;
+    }
+    resolved.value.value.numeric.value.i32 = 0x01020304;
+    if (lu_package_set_export_scalar(loaded.get(), scalar.get(), &resolved.value, &error) != LU_OK ||
+        lu_package_set_export_scalar(loaded.get(), scalar.get(), &resolved.value, &error) !=
+            LU_ERROR_PRESERVATION) {
         return false;
     }
     value.value.i32 = 0x01020304;
