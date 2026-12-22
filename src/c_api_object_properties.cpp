@@ -5,6 +5,7 @@
 
 #include "binary_io.h"
 #include "c_api_tagged_internal.h"
+#include "package_object_class.h"
 
 namespace {
 using namespace libuasset;
@@ -21,40 +22,15 @@ constexpr std::string_view kBlueprintClassPath = "/Script/Engine.BlueprintGenera
 
 enum class ClassFrame { reflected_object, exact_uclass, unknown };
 
-constexpr char lower_ascii(char byte) noexcept {
-    return byte >= 'A' && byte <= 'Z' ? static_cast<char>(byte + ('a' - 'A')) : byte;
-}
-
-bool matches(std::string_view found, std::string_view expected) noexcept {
-    return std::ranges::equal(found, expected, {}, lower_ascii, lower_ascii);
-}
-
-bool name_is(const Package& package, const NameRef& name, std::string_view expected) {
-    if (name.number != 0) {
-        return false;
-    }
-    const auto resolved = resolve_name_ref(package, name);
-    return resolved && matches(*resolved, expected);
-}
-
-const ImportEntry* import_at(const Package& package, std::int32_t index) noexcept {
-    const auto& imports = package.imports.entries();
-    if (index >= 0) {
-        return nullptr;
-    }
-    const auto offset = static_cast<std::size_t>(-static_cast<std::int64_t>(index) - 1);
-    return offset < imports.size() ? &imports[offset] : nullptr;
-}
-
 // Path resolution answers where to find an object; it does not establish
 // that an import denotes a native class. Require the serialized identity
 // as well. Keep the normal OuterIndex/PackageName resolution rules, since
 // using an explicit containing package is valid import metadata.
 bool is_native_metaclass_import(const Package& package, const ImportEntry& type,
                                 std::string_view name) {
-    return name_is(package, type.class_package, kCoreUObject) &&
-           name_is(package, type.class_name, "Class") &&
-           name_is(package, type.object_name, name);
+    return package_name_is_ascii(package, type.class_package, kCoreUObject) &&
+           package_name_is_ascii(package, type.class_name, "Class") &&
+           package_name_is_ascii(package, type.object_name, name);
 }
 
 ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t class_index) {
@@ -78,7 +54,7 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     }
     if (reference.kind == PackageIndexKind::imported_reference) {
         const ImportEntry& imported_class = imports[static_cast<std::size_t>(reference.resolved_index)];
-        if (matches(*path, kNativeClassPath)) {
+        if (package_ascii_name_equal(*path, kNativeClassPath)) {
             return is_native_metaclass_import(package, imported_class, "Class")
                        ? ClassFrame::exact_uclass
                        : ClassFrame::unknown;
@@ -95,9 +71,9 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
             package.names.is_none(imported_class.object_name)) {
             return ClassFrame::unknown;
         }
-        if ((matches(*metaclass_package, kCoreUObject) && matches(*metaclass_name, "Class")) ||
-            (matches(*metaclass_package, kEngine) &&
-             matches(*metaclass_name, "BlueprintGeneratedClass"))) {
+        if ((package_ascii_name_equal(*metaclass_package, kCoreUObject) && package_ascii_name_equal(*metaclass_name, "Class")) ||
+            (package_ascii_name_equal(*metaclass_package, kEngine) &&
+             package_ascii_name_equal(*metaclass_name, "BlueprintGeneratedClass"))) {
             return ClassFrame::reflected_object;
         }
     } else if (reference.kind == PackageIndexKind::local_export) {
@@ -113,11 +89,11 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
             if (!metaclass) {
                 return std::unexpected(metaclass.error());
             }
-            const ImportEntry* imported_class = import_at(package, local_class.class_index);
+            const ImportEntry* imported_class = package_import_at(package, local_class.class_index);
             if (imported_class &&
-                ((matches(*metaclass, kNativeClassPath) &&
+                ((package_ascii_name_equal(*metaclass, kNativeClassPath) &&
                   is_native_metaclass_import(package, *imported_class, "Class")) ||
-                 (matches(*metaclass, kBlueprintClassPath) &&
+                 (package_ascii_name_equal(*metaclass, kBlueprintClassPath) &&
                   is_native_metaclass_import(package, *imported_class, "BlueprintGeneratedClass")))) {
                 return ClassFrame::reflected_object;
             }
@@ -128,30 +104,6 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
 
 lu_status bad_frame(lu_error* error, const char* reason) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, reason, kSection);
-}
-
-bool package_name_agrees(const Package& package, const ImportEntry& entry) {
-    return !entry.has_package_name ||
-           (entry.package_name.number == 0 && package.names.is_none(entry.package_name)) ||
-           name_is(package, entry.package_name, kCoreUObject);
-}
-
-// A flattened path can hide a contradictory OuterIndex when an explicit
-// PackageName is stored. Prove the real import chain instead of relying on it.
-bool is_exact_core_uobject_class(const Package& package, std::int32_t class_index,
-                                 std::string_view class_name) {
-    const auto* type = import_at(package, class_index);
-    if (type == nullptr || type->import_optional ||
-        !name_is(package, type->object_name, class_name) ||
-        !name_is(package, type->class_package, kCoreUObject) ||
-        !name_is(package, type->class_name, "Class") || !package_name_agrees(package, *type)) {
-        return false;
-    }
-    const auto* outer = import_at(package, type->outer_index);
-    return outer != nullptr && !outer->import_optional && outer->outer_index == 0 &&
-           name_is(package, outer->object_name, kCoreUObject) &&
-           name_is(package, outer->class_package, kCoreUObject) &&
-           name_is(package, outer->class_name, "Package") && package_name_agrees(package, *outer);
 }
 
 lu_status read_lazy_annotation(std::span<const std::uint8_t> payload, bool swapped,
