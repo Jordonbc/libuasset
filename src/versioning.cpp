@@ -295,6 +295,7 @@ const std::vector<RegisteredCustomVersion>& registered_custom_versions() {
     static const std::vector<RegisteredCustomVersion> registered = {
         {kCoreObjectVersionKey, "FCoreObjectVersion", custom_version::kCoreFProperties, true},
         {kEditorObjectVersionKey, "FEditorObjectVersion", 0, false},
+        {kWorldSettingVersionKey, "WorldSettingVer", custom_version::kWorldSettingLatest, true},
         {kFortniteMainBranchObjectVersionKey, "FFortniteMainBranchObjectVersion",
          custom_version::kFortniteMainLatest, true},
         {kReleaseObjectVersionKey, "FReleaseObjectVersion", 0, false},
@@ -305,39 +306,42 @@ const std::vector<RegisteredCustomVersion>& registered_custom_versions() {
     return registered;
 }
 
-Status validate_custom_version_container(const CustomVersionContainer& container,
-                                         Diagnostics& diagnostics) {
-    for (const CustomVersionEntry& entry : container.entries()) {
-        const RegisteredCustomVersion* matched = nullptr;
-        for (const RegisteredCustomVersion& registered : registered_custom_versions()) {
-            if (registered.key == entry.key) {
-                matched = &registered;
-                break;
-            }
-        }
-        if (matched == nullptr) {
-            diagnostics.warning(ErrorCategory::none,
-                                "Unknown custom version GUID " + entry.key.to_string() +
-                                    " version " + std::to_string(entry.version),
-                                "custom-versions");
+Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics) {
+    for (const auto& registered : registered_custom_versions()) {
+        if (registered.key != key) {
             continue;
         }
-        if (matched->has_latest_supported) {
-            if (entry.version < 0) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    std::string("Custom version ") + matched->name + " has negative value " +
-                        std::to_string(entry.version),
-                    "custom-versions"));
-            }
-            if (entry.version > matched->latest_supported) {
-                return std::unexpected(make_error(
-                    ErrorCategory::unsupported_version,
-                    std::string("Custom version ") + matched->name + " is " +
-                        std::to_string(entry.version) + ", newer than supported " +
-                        std::to_string(matched->latest_supported),
-                    "custom-versions"));
-            }
+        if (registered.has_latest_supported && version < 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                std::string("Custom version ") + registered.name + " has negative value " +
+                    std::to_string(version),
+                "custom-versions"));
+        }
+        if (registered.has_latest_supported && version > registered.latest_supported) {
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_version,
+                std::string("Custom version ") + registered.name + " is " +
+                    std::to_string(version) + ", newer than supported " +
+                    std::to_string(registered.latest_supported),
+                "custom-versions"));
+        }
+        return {};
+    }
+    if (diagnostics != nullptr) {
+        diagnostics->warning(ErrorCategory::none,
+                             "Unknown custom version GUID " + key.to_string() +
+                                 " version " + std::to_string(version),
+                             "custom-versions");
+    }
+    return {};
+}
+
+Status validate_custom_version_container(const CustomVersionContainer& container,
+                                         Diagnostics& diagnostics) {
+    for (const auto& entry : container.entries()) {
+        if (auto status = validate_custom_version(entry.key, entry.version, &diagnostics); !status) {
+            return status;
         }
     }
     return {};
