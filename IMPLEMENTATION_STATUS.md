@@ -160,20 +160,19 @@ provide any package reading/writing capability unavailable through the public C
 ABI.
 
 ### 1.8 Audited revision and date
-- **Audited Git commit:** `bbb390cf4dda46602251d08b3641d3f3949ec469`
-  (`Add UWorld prefix decoder C API`), 2026-12-22 16:51:46 +0000
-  (tree `dfcdfddd11b71e79a4f8ed91c21e4aeea7f974bb`).
+- **Audited Git commit:** `1c80197bd91d820ff36751ea3fee95a0f6f1a742`
+  (`Extend C ABI with streams, limits and pins`), 2026-12-22 17:23:55 +0000
+  (tree `3b8aabec01fee07884f8f02ed6c275b8065159a4`).
 - **Audit date:** 2026-12-22.
-- **Scope of this refresh:** the refresh covers merged PRs #45–#60/#62 and
-  follow-on property-value, schema, Blueprint/compressed-buffer, native-object
-  and UWorld-prefix work through the audited commit. The original `114d5e5`
-  audit and `b6981e5` combined snapshot are historical; covered test results
-  identify their own base and platform.
-- **Working-tree caveat:** the working tree also contains uncommitted bulk-data
-  C bindings, capabilities/limits/raw/stream headers and in-progress Blueprint
-  pin-body/wire code. Rows for the first group reflect that working tree and
-  their C tests passed in the latest run; the uncommitted Blueprint pin-body
-  suite segfaults and is not counted as semantic coverage.
+- **Latest documented main snapshot:** `4f35cb3e5fa6cad344e5ed3b25375b56aeef7e77`
+  (tree `4d1ddd989534273f076ff3cda5fc148f5744ca9c`), the documentation commit
+  immediately after the audited source revision.
+- **Scope of this refresh:** merged PRs #45–#60/#62 plus follow-on
+  property-value, schema, Blueprint/pin, compressed-buffer, strip-data-flags,
+  native-object, UWorld-prefix, bulk-data, stream, limits, raw and capability
+  work through the audited commit. The original `114d5e5` audit and `b6981e5`
+  combined snapshot are historical; covered test results identify their own
+  base and platform.
 
 ### 1.9 Contributors: maintaining this checklist
 See Section 9 for the mandatory maintenance rules. Summary counts and
@@ -305,7 +304,7 @@ ABI regression and an independent strict C11 caller of the CMake-installed
 relinked archive. CRC/block-codec validation remains unverified; ordinary
 opaque access and round-trip behavior are unchanged.
 
-**Current working-tree normal run (2026-12-22, GCC 14.2 Linux Debug and Release):**
+**Current audited-tree normal run (2026-12-22, GCC 14.2 Linux Debug and Release):**
 `just build` + `ctest --preset normal` (Debug) and `just build -r` +
 `ctest --test-dir build-release` (Release) each passed **114/114 normal tests**
 (45 unit, 55 integration, 6 property, 2 model, 6 regression), zero failures or
@@ -1420,7 +1419,7 @@ validation claims from README/AGENTS are recorded as historical only.
 | TEST-018 | Programmatically constructed package interoperability | `property.package_roundtrip`, ABI creation/table-add/write tests roundtrip through libuasset's own reader only | Self-reader tests execute; no UE editor check | [ ] PARTIAL | Need external Unreal Editor load verification; programmatic creation currently limited to empty/table/export-payload packages. |
 | TEST-019 | Large package testing | No large-file/large-payload tests; property/mutation fixtures small (≤1 KiB-scale); `ParseLimits` bounds tested with reduced limits | Not present | [ ] NOT IMPLEMENTED | Add multi-MB/large-export/large-table tests and explicit heavy/allocation tests; >2 GiB/4 GiB strategy separately. |
 | TEST-020 | Concurrent operation testing | None; README states library not thread-safe; only temp-file sequence atomic | Not present | [ ] NOT IMPLEMENTED | Define thread-safety contract, add independent-package concurrent read/write tests if supported. |
-| TEST-021 | Debug and Release configurations | CMake presets `default` (Debug) and `release`; `build-release/` exists; no committed run results | Debug normal preset executed in current audit; Release not re-run | [ ] PARTIAL | Add CI/test log evidence for both presets and verify `NDEBUG` behavior (tests avoid `assert`). |
+| TEST-021 | Debug and Release configurations | CMake presets `default` (Debug) and `release`; both built and executed with `BUILD_TESTING=ON` | `just test` passed 114/114 Debug; `ctest --test-dir build-release` passed 114/114 Release | [x] IMPLEMENTED | Add CI/test log evidence for both presets; tests avoid `assert` and Release exercises `NDEBUG`. |
 | TEST-022 | Static and shared builds | Static default; `BUILD_SHARED_LIBS` CMake option and `LU_API` macros exist; no shared-build preset/tests | Partial setup; no shared run evidence | [ ] PARTIAL | Add shared build/test configuration and verify exports/ABI on Linux/Windows. |
 | TEST-023 | GCC, Clang and MSVC | CMake compiler handling exists; GCC observed in existing build cache; no Clang/MSVC evidence | Partial (GCC only observed) | [ ] PARTIAL | Build/test with Clang and MSVC in CI; capture results. |
 | TEST-024 | Windows and Linux | Linux tests/paths present; Windows code paths exist (`c_api_mutations.cpp`, `c_api_internal.cpp`) but README says Windows/MSVC untested | Partial (Linux; Windows untested) | [ ] PARTIAL | Add Windows CI for file I/O, UTF-8 paths, temp replace, exports, tests. |
