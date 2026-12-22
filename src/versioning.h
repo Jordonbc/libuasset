@@ -13,8 +13,10 @@
 
 namespace libuasset {
 
-// Package format constants from Specifications/03-Package-Summary.md and
-// Specifications/04-Versioning.md.
+/**
+ * Package format constants from Specifications/03-Package-Summary.md and
+ * Specifications/04-Versioning.md.
+ */
 inline constexpr std::uint32_t kPackageFileTag = 0x9E2A83C1U;
 inline constexpr std::uint32_t kPackageFileTagSwapped = 0xC1832A9EU;
 
@@ -30,7 +32,10 @@ inline constexpr std::int32_t kMaxSupportedUE4Version = kCurrentUE4Version;
 inline constexpr std::int32_t kMaxSupportedUE5Version = kCurrentUE5Version;
 inline constexpr std::int32_t kMaxSupportedLicenseeVersion = kCurrentLicenseeVersion;
 
-// UE4 legacy object version gates (Specifications/04-Versioning.md section 3.2).
+/**
+ * UE4 legacy object version gates
+ * (Specifications/04-Versioning.md section 3.2).
+ */
 namespace ue4_version {
 inline constexpr std::int32_t kOldestLoadable = 214;
 inline constexpr std::int32_t kWorldLevelInfo = 224;
@@ -66,7 +71,10 @@ inline constexpr std::int32_t kAutomaticVersion = 522;
 inline constexpr std::int32_t kAutomaticVersionPlusOne = 523;
 } // namespace ue4_version
 
-// UE5 current object version gates (Specifications/04-Versioning.md section 3.1).
+/**
+ * UE5 object version gates
+ * (Specifications/04-Versioning.md section 3.1).
+ */
 namespace ue5_version {
 inline constexpr std::int32_t kInitial = 1000;
 inline constexpr std::int32_t kNamesReferencedFromExportData = 1001;
@@ -90,7 +98,9 @@ inline constexpr std::int32_t kImportTypeHierarchies = 1018;
 inline constexpr std::int32_t kAutomaticVersion = 1018;
 } // namespace ue5_version
 
-// Package flags from Specifications/03-Package-Summary.md section 6.
+/**
+ * Package flags from Specifications/03-Package-Summary.md section 6.
+ */
 namespace package_flags {
 inline constexpr std::uint32_t kNone = 0x00000000U;
 inline constexpr std::uint32_t kNewlyCreated = 0x00000001U;
@@ -120,14 +130,18 @@ inline constexpr std::uint32_t kRuntimeGenerated = 0x20000000U;
 inline constexpr std::uint32_t kReloadingForCooker = 0x40000000U;
 inline constexpr std::uint32_t kFilterEditorOnly = 0x80000000U;
 
+/** Flags masked out of effective package flags. */
 inline constexpr std::uint32_t kTransientMask =
     kNewlyCreated | kIsSaving | kReloadingForCooker;
+/** Flags that make a package cooked/filtered and unsupported for modification. */
 inline constexpr std::uint32_t kForbiddenMask =
     kCooked | kUnversionedProperties | kLoadUncooked | kCookGenerated | kFilterEditorOnly;
 } // namespace package_flags
 
-// Selected custom-version GUID keys from Specifications/04-Versioning.md
-// section 4.1 and Specifications/28-Compatibility-Matrix.md section 5.
+/**
+ * Selected custom-version GUID keys from Specifications/04-Versioning.md
+ * section 4.1 and Specifications/28-Compatibility-Matrix.md section 5.
+ */
 inline constexpr Guid kEditorObjectVersionKey{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
 inline constexpr Guid kFortniteMainBranchObjectVersionKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
                                                          0x0DEAC7D6U};
@@ -139,6 +153,9 @@ inline constexpr Guid kCoreObjectVersionKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0
 inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{
     0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U};
 
+/**
+ * Selected custom-version numeric values consulted by parsing and writing.
+ */
 namespace custom_version {
 inline constexpr std::int32_t kCoreMaterialInputNativeSerialize = 1;
 inline constexpr std::int32_t kCoreEnumProperties = 2;
@@ -153,101 +170,236 @@ inline constexpr std::int32_t kFortniteMainCompactDynamicDelegatePayloads = 263;
 inline constexpr std::int32_t kFortniteMainLatest = 273;
 } // namespace custom_version
 
+/**
+ * Single custom version entry from the package summary.
+ */
 struct CustomVersionEntry {
+    /** Custom version GUID key. */
     Guid key;
+    /** Custom version numeric value. */
     std::int32_t version = 0;
+    /** Optional friendly name string. */
     FString friendly_name;
+    /** True when friendly_name was serialized. */
     bool has_friendly_name = false;
 
     friend bool operator==(const CustomVersionEntry& left, const CustomVersionEntry& right) = default;
 };
 
+/**
+ * Ordered collection of custom version entries with lookup and I/O helpers.
+ */
 class CustomVersionContainer {
 public:
     CustomVersionContainer() = default;
 
+    /** Returns entries in serialized order. */
     const std::vector<CustomVersionEntry>& entries() const noexcept { return entries_; }
+    /** Returns mutable access to entries. */
     std::vector<CustomVersionEntry>& entries() noexcept { return entries_; }
+    /** Returns true when there are no entries. */
     bool empty() const noexcept { return entries_.empty(); }
+    /** Returns the number of entries. */
     std::size_t size() const noexcept { return entries_.size(); }
 
+    /**
+     * Finds the first entry matching key.
+     *
+     * @param key GUID to look up.
+     * @return Entry pointer or nullptr when absent.
+     */
     const CustomVersionEntry* find(const Guid& key) const noexcept;
+    /**
+     * Looks up a version value by key.
+     *
+     * @param key GUID to look up.
+     * @return Version value or std::nullopt when absent.
+     */
     std::optional<std::int32_t> version(const Guid& key) const noexcept;
+    /**
+     * Updates an existing entry's version or appends a new entry.
+     *
+     * @param key Custom version GUID.
+     * @param version New version value.
+     */
     void set(const Guid& key, std::int32_t version);
+    /**
+     * Appends an entry without deduplication.
+     *
+     * @param entry Entry to append.
+     */
     void add(CustomVersionEntry entry);
+    /**
+     * Returns a copy of entries stably sorted by GUID.
+     */
     std::vector<CustomVersionEntry> sorted_entries() const;
 
+    /**
+     * Reads custom version entries for a packable legacy version.
+     *
+     * Clears the container first. For legacy_file_version == -1 no entries are
+     * read; for versions greater than -2 the container is malformed.
+     *
+     * @param reader Reader positioned at the container.
+     * @param legacy_file_version Legacy file version value.
+     * @param limits Parsing limits.
+     * @return Empty Status on success or a structural error.
+     */
     Status read(BinaryReader& reader, std::int32_t legacy_file_version, const ParseLimits& limits);
+    /**
+     * Serializes custom version entries for a packable legacy version.
+     *
+     * @param writer Destination writer.
+     * @param legacy_file_version Legacy file version value.
+     * @return Empty Status on success or an encoding error.
+     */
     Status write(BinaryWriter& writer, std::int32_t legacy_file_version) const;
 
 private:
     std::vector<CustomVersionEntry> entries_;
 };
 
+/**
+ * Global package file versions stored in the summary.
+ */
 struct PackageFileVersion {
+    /** Legacy file version value. */
     std::int32_t legacy_file_version = kCurrentLegacyFileVersion;
+    /** Legacy UE3 version value. */
     std::int32_t legacy_ue3_version = kLegacyUE3VersionCurrent;
+    /** UE4 object version, or 0 when absent. */
     std::int32_t ue4 = kCurrentUE4Version;
+    /** UE5 object version, or 0 when absent. */
     std::int32_t ue5 = kCurrentUE5Version;
+    /** Licensee version. */
     std::int32_t licensee = kCurrentLicenseeVersion;
+    /** True when the legacy UE3 version field is serialized. */
     bool legacy_ue3_field_present = true;
+    /** True when the UE5 version field is serialized. */
     bool ue5_field_present = true;
 
+    /** Returns ue4 >= threshold. */
     bool ue4_at_least(std::int32_t threshold) const noexcept { return ue4 >= threshold; }
+    /** Returns ue5 >= threshold. */
     bool ue5_at_least(std::int32_t threshold) const noexcept { return ue5 >= threshold; }
+    /** Returns legacy_file_version <= threshold. */
     bool legacy_at_most(std::int32_t threshold) const noexcept {
         return legacy_file_version <= threshold;
     }
+    /** Returns legacy_file_version >= threshold. */
     bool legacy_at_least(std::int32_t threshold) const noexcept {
         return legacy_file_version >= threshold;
     }
+    /** Returns true when ue4, ue5, and licensee versions are all zero. */
     bool is_unversioned_native() const noexcept { return ue4 == 0 && ue5 == 0 && licensee == 0; }
 };
 
+/**
+ * Unpacked legacy file version value and optional packed offset-table location.
+ */
 struct LegacyFileVersionUnpacked {
+    /** Decoded signed legacy file version. */
     std::int32_t legacy_file_version = kCurrentLegacyFileVersion;
+    /** Offset table location packed into the legacy version word. */
     std::int64_t offset_table_offset = 0;
+    /** True when a nonzero offset table location was packed. */
     bool had_packed_offset = false;
 };
 
+/**
+ * Unpacks a raw legacy file version integer into version and offset fields.
+ *
+ * @param raw_value Raw int32 legacy file version value.
+ * @return Unpacked fields, always successful.
+ */
 ValueResult<LegacyFileVersionUnpacked> unpack_legacy_file_version(std::int32_t raw_value);
+/**
+ * Packs a legacy file version and offset table location into one int32.
+ *
+ * @param legacy_file_version Legacy version in [-256, -1] when an offset is packed.
+ * @param offset_table_offset Offset in [0, 0x7FFFFF); 0 returns the version unchanged.
+ * @return Packed value or invalid_argument Error for out-of-range input.
+ */
 ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_version,
                                                    std::int64_t offset_table_offset);
 
+/**
+ * Registered custom version descriptor used for validation.
+ */
 struct RegisteredCustomVersion {
+    /** Registered custom version GUID key. */
     Guid key;
+    /** Human-readable registered name. */
     const char* name;
+    /** Highest supported version when has_latest_supported is true. */
     std::int32_t latest_supported;
+    /** True when latest_supported bounds the version value. */
     bool has_latest_supported;
 };
 
+/**
+ * Returns the static table of registered custom versions.
+ */
 const std::vector<RegisteredCustomVersion>& registered_custom_versions();
+/**
+ * Validates custom version entries against known versions.
+ *
+ * Unknown GUIDs produce warnings; registered keys with bounds reject negative
+ * values or values above the latest supported version.
+ *
+ * @param container Container to validate.
+ * @param diagnostics Receives warnings for unknown GUIDs.
+ * @return Empty Status when valid, or malformed_structure/unsupported_version.
+ */
 Status validate_custom_version_container(const CustomVersionContainer& container,
                                          Diagnostics& diagnostics);
 
+/**
+ * View over package file and custom versions used by version-gated code.
+ */
 class VersionView {
 public:
+    /**
+     * Constructs a view copying file versions and referencing custom versions.
+     *
+     * @param file_versions File version state copied into the view.
+     * @param custom_versions Custom version container; must outlive the view.
+     */
     VersionView(const PackageFileVersion& file_versions,
                 const CustomVersionContainer& custom_versions)
         : file_(file_versions), custom_(custom_versions) {}
 
+    /** Returns the stored file versions. */
     const PackageFileVersion& file() const noexcept { return file_; }
+    /** Returns the borrowed custom version container. */
     const CustomVersionContainer& custom() const noexcept { return custom_; }
+    /** Returns the UE4 version. */
     std::int32_t ue4() const noexcept { return file_.ue4; }
+    /** Returns the UE5 version. */
     std::int32_t ue5() const noexcept { return file_.ue5; }
+    /** Returns true when the UE4 version is at least threshold. */
     bool ue4_at_least(std::int32_t threshold) const noexcept { return file_.ue4_at_least(threshold); }
+    /** Returns true when the UE5 version is at least threshold. */
     bool ue5_at_least(std::int32_t threshold) const noexcept { return file_.ue5_at_least(threshold); }
+    /** Returns the custom version value for key when present. */
     std::optional<std::int32_t> custom_version(const Guid& key) const noexcept {
         return custom_.version(key);
     }
+    /** Returns true when key is present and its value is at least threshold. */
     bool custom_at_least(const Guid& key, std::int32_t threshold) const noexcept;
+    /** Returns true when the FortniteMain custom version is at least threshold. */
     bool fortnite_main_at_least(std::int32_t threshold) const noexcept {
         return custom_at_least(kFortniteMainBranchObjectVersionKey, threshold);
     }
+    /** True when field paths are serialized with their owner. */
     bool field_path_owner_serialized() const noexcept;
+    /** True when soft object path sub-paths use UTF-8 encoding. */
     bool soft_object_path_utf8_subpaths() const noexcept;
+    /** True when soft object path trailing NULs are maintained. */
     bool soft_object_path_trailing_nuls_maintained() const noexcept;
+    /** True when dev notes are serialized into FText. */
     bool add_dev_notes_to_ftext() const noexcept;
+    /** Returns the delegate payload custom version, or 0 when absent. */
     std::int32_t delegate_payload_version() const noexcept;
 
 private:
