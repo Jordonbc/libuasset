@@ -25,6 +25,13 @@
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
 
+namespace {
+
+constexpr std::size_t kSavedHashSize = 20;
+constexpr std::size_t kMinimumAllocationSize = 1;
+
+} // namespace
+
 extern "C" {
 
 lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash, lu_error* error) {
@@ -59,14 +66,14 @@ lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash, lu
     const std::uint64_t hash_end = p.summary.payload_toc_offset > 0
                                        ? static_cast<std::uint64_t>(p.summary.payload_toc_offset)
                                        : file_size;
-    if (hash_end > file_size || p.summary.saved_hash_offset + 20U > hash_end) {
+    if (hash_end > file_size || p.summary.saved_hash_offset + kSavedHashSize > hash_end) {
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash coverage range is invalid");
     }
-    const std::array<std::uint8_t, 20> computed = libuasset::blake3_20_with_zeroed_range(
+    const std::array<std::uint8_t, kSavedHashSize> computed = libuasset::blake3_20_with_zeroed_range(
         std::span<const std::uint8_t>(p.original_bytes.data(),
                                       static_cast<std::size_t>(hash_end)),
-        static_cast<std::size_t>(p.summary.saved_hash_offset), 20U);
+        static_cast<std::size_t>(p.summary.saved_hash_offset), kSavedHashSize);
     if (computed != p.summary.saved_hash) {
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash mismatch: recomputed Blake3 digest does not match "
@@ -247,7 +254,8 @@ lu_status lu_package_write_memory(lu_package* package, const lu_write_options* o
         return status_from_category(result.error().category);
     }
     const size_t size = result->bytes.size();
-    uint8_t* buffer = static_cast<uint8_t*>(std::malloc(size == 0 ? 1 : size));
+    uint8_t* buffer =
+        static_cast<uint8_t*>(std::malloc(size == 0 ? kMinimumAllocationSize : size));
     if (buffer == nullptr) {
         return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
                                  "Failed to allocate output buffer");

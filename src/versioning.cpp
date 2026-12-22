@@ -7,6 +7,16 @@ namespace libuasset {
 
 namespace {
 
+constexpr std::uint32_t kHistoricalZeroOffsetRaw = 0x000000F7U;
+constexpr std::uint32_t kHistoricalZeroOffsetRepaired = 0xFFFFFFF7U;
+constexpr std::uint32_t kLowByteMask = 0xFFU;
+constexpr std::uint32_t kPackedOffsetMask = 0x7FFFFFU;
+constexpr std::uint32_t kPackedOffsetAllOnesHigh = 0xFFFFFFU;
+constexpr std::int32_t kPackableLegacyMinimum = -256;
+constexpr std::int32_t kPackableLegacyMaximum = -1;
+constexpr std::uint32_t kPackedMarkerBit = 0x80000000U;
+constexpr unsigned int kPackedOffsetShift = 8U;
+
 bool is_guid_less(const CustomVersionEntry& left, const CustomVersionEntry& right) noexcept {
     return compare_guid(left.key, right.key) < 0;
 }
@@ -200,10 +210,10 @@ Status CustomVersionContainer::write(BinaryWriter& writer,
 ValueResult<LegacyFileVersionUnpacked> unpack_legacy_file_version(std::int32_t raw_value) {
     LegacyFileVersionUnpacked result;
     std::uint32_t raw = static_cast<std::uint32_t>(raw_value);
-    if (raw == 0x000000F7U) {
+    if (raw == kHistoricalZeroOffsetRaw) {
         // Historical zero-offset repair from Specifications/02-Package-Layout.md
         // section 5.1.
-        raw = 0xFFFFFFF7U;
+        raw = kHistoricalZeroOffsetRepaired;
     }
     if (static_cast<std::int32_t>(raw) >= 0) {
         result.legacy_file_version = static_cast<std::int32_t>(raw);
@@ -211,9 +221,10 @@ ValueResult<LegacyFileVersionUnpacked> unpack_legacy_file_version(std::int32_t r
         result.had_packed_offset = false;
         return result;
     }
-    const std::uint32_t low_byte = raw & 0xFFU;
-    const std::uint32_t offset_bits = (raw >> 8) & 0x7FFFFFU;
-    const bool all_ones_offset = (raw >> 8) == 0xFFFFFFU || offset_bits == 0x7FFFFFU;
+    const std::uint32_t low_byte = raw & kLowByteMask;
+    const std::uint32_t offset_bits = (raw >> kPackedOffsetShift) & kPackedOffsetMask;
+    const bool all_ones_offset =
+        (raw >> kPackedOffsetShift) == kPackedOffsetAllOnesHigh || offset_bits == kPackedOffsetMask;
     result.legacy_file_version = static_cast<std::int32_t>(static_cast<std::int8_t>(low_byte));
     if (all_ones_offset) {
         result.offset_table_offset = 0;
@@ -230,19 +241,21 @@ ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_vers
     if (offset_table_offset == 0) {
         return legacy_file_version;
     }
-    if (legacy_file_version < -256 || legacy_file_version > -1) {
+    if (legacy_file_version < kPackableLegacyMinimum ||
+        legacy_file_version > kPackableLegacyMaximum) {
         return std::unexpected(make_error(
             ErrorCategory::invalid_argument,
             "Packed offset-table location requires legacy file version in [-256, -1]"));
     }
-    if (offset_table_offset < 0 || offset_table_offset >= 0x7FFFFF) {
+    if (offset_table_offset < 0 || offset_table_offset >= kPackedOffsetMask) {
         return std::unexpected(make_error(
             ErrorCategory::invalid_argument,
             "Offset-table location must be in [0, 0x7FFFFF) to fit packed encoding"));
     }
     const std::uint32_t packed =
-        0x80000000U | (static_cast<std::uint32_t>(offset_table_offset) << 8) |
-        static_cast<std::uint32_t>(legacy_file_version & 0xFF);
+        kPackedMarkerBit |
+        (static_cast<std::uint32_t>(offset_table_offset) << kPackedOffsetShift) |
+        static_cast<std::uint32_t>(legacy_file_version & kLowByteMask);
     return static_cast<std::int32_t>(packed);
 }
 

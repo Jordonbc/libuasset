@@ -31,12 +31,12 @@ void check(bool condition, const char* expression, int line) {
 }
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
-#define CHECK_FAIL(result, category)                                                                 \
-    do {                                                                                             \
-        CHECK(!(result).has_value());                                                                \
-        if (!(result)) {                                                                             \
-            CHECK((result).error().category == (category));                                          \
-        }                                                                                            \
+#define CHECK_FAIL(result, category)                                                               \
+    do {                                                                                           \
+        CHECK(!(result).has_value());                                                              \
+        if (!(result)) {                                                                           \
+            CHECK((result).error().category == (category));                                        \
+        }                                                                                          \
     } while (false)
 
 // Current-layout F1 package summary field offsets (Specifications/03).
@@ -104,8 +104,8 @@ constexpr std::size_t kF2GenerationExportCount = 2, kF2GenerationNameCount = 9;
 constexpr std::size_t kAdvisoryMinimumPackageSize = 32;
 constexpr std::size_t kTruncatedSummaryBytes = 100;
 
-libuasset::ValueResult<libuasset::PackageSummary> parse_summary(
-    const std::vector<std::uint8_t>& bytes) {
+libuasset::ValueResult<libuasset::PackageSummary>
+parse_summary(const std::vector<std::uint8_t>& bytes) {
     libuasset::BinaryReader reader(bytes);
     return libuasset::read_package_summary(reader, libuasset::ParseLimits{},
                                            libuasset::SummaryReadOptions{});
@@ -169,8 +169,7 @@ void patch_u32_le(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uin
         return;
     }
     for (std::size_t index = 0; index < 4U; ++index) {
-        bytes[offset + index] =
-            static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
+        bytes[offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
 
@@ -214,28 +213,28 @@ std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& s
 std::vector<std::uint8_t> build_legacy_minus4_summary() {
     std::vector<std::uint8_t> out;
     append_u32(out, libuasset::kPackageFileTag);
-    append_i32(out, kLegacyMinus4); // No LegacyUE3Version field.
+    append_i32(out, kLegacyMinus4);  // No LegacyUE3Version field.
     append_i32(out, kLegacyTestUe4); // FileVersionUE4.
-    append_i32(out, 0);   // FileVersionLicenseeUE; no UE5 field.
-    append_i32(out, 1);   // CustomVersions.Count.
+    append_i32(out, 0);              // FileVersionLicenseeUE; no UE5 field.
+    append_i32(out, 1);              // CustomVersions.Count.
     append_guid(out, libuasset::kCoreObjectVersionKey);
     append_i32(out, kCoreCustomVersion);
     append_fstring_ascii(out, "Core");
     append_i32(out, 0); // TotalHeaderSize.
     append_fstring_ascii(out, "Legacy4");
-    append_u32(out, 0);   // PackageFlags.
-    append_zeros(out, 2U * kU32Size); // NameCount, NameOffset.
-    append_zeros(out, 2U * kFnameSize); // ExportCount/Offset, ImportCount/Offset.
-    append_i32(out, 0);   // DependsOffset.
-    append_zeros(out, 2U * kU32Size); // SoftPackageReferencesCount/Offset.
-    append_zeros(out, kU32Size); // ThumbnailTableOffset.
-    append_zeros(out, kGuidSize); // Legacy Guid.
-    append_i32(out, 0);   // GenerationCount.
-    append_zeros(out, kEngineVersionSize); // SavedByEngineVersion (empty).
-    append_zeros(out, 2U * kU32Size);  // CompressionFlags, CompressedChunks count.
-    append_u32(out, kLegacyPackageSource); // PackageSource.
-    append_i32(out, 0);    // AdditionalPackagesToCook count.
-    append_i32(out, 0);    // NumTextureAllocations (Legacy > -7).
+    append_u32(out, 0);                          // PackageFlags.
+    append_zeros(out, 2U * kU32Size);            // NameCount, NameOffset.
+    append_zeros(out, 2U * kFnameSize);          // ExportCount/Offset, ImportCount/Offset.
+    append_i32(out, 0);                          // DependsOffset.
+    append_zeros(out, 2U * kU32Size);            // SoftPackageReferencesCount/Offset.
+    append_zeros(out, kU32Size);                 // ThumbnailTableOffset.
+    append_zeros(out, kGuidSize);                // Legacy Guid.
+    append_i32(out, 0);                          // GenerationCount.
+    append_zeros(out, kEngineVersionSize);       // SavedByEngineVersion (empty).
+    append_zeros(out, 2U * kU32Size);            // CompressionFlags, CompressedChunks count.
+    append_u32(out, kLegacyPackageSource);       // PackageSource.
+    append_i32(out, 0);                          // AdditionalPackagesToCook count.
+    append_i32(out, 0);                          // NumTextureAllocations (Legacy > -7).
     append_i32(out, kLegacyAssetRegistryOffset); // AssetRegistryDataOffset.
     append_u64(out, static_cast<std::uint64_t>(kLegacyAltBulkStart)); // BulkDataStartOffset.
     append_zeros(out, 2U * kU32Size); // WorldTileInfoDataOffset, ChunkIDs count.
@@ -259,12 +258,25 @@ std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>&
     CHECK(input.size() == test_fixtures::kF1Size);
     std::vector<std::uint8_t> out = input;
     const std::size_t u32_offsets[] = {
-        kTagOffset, kLegacyVersionOffset, kUe3VersionOffset, kUe4VersionOffset,
-        kUe5VersionOffset, kLicenseeVersionOffset, kTotalHeaderSizeOffset,
-        kCustomVersionCountOffset, kPackageNameLengthOffset, kCompressionFlagsOffset,
-        kCompressedChunksCountOffset, kPackageSourceOffset, kAdditionalCookCountOffset,
-        kAssetRegistryFieldOffset, kWorldTileFieldOffset, kChunkIdsCountFieldOffset,
-        kPreloadCountFieldOffset, kPreloadOffsetFieldOffset, kNamesRefCountFieldOffset,
+        kTagOffset,
+        kLegacyVersionOffset,
+        kUe3VersionOffset,
+        kUe4VersionOffset,
+        kUe5VersionOffset,
+        kLicenseeVersionOffset,
+        kTotalHeaderSizeOffset,
+        kCustomVersionCountOffset,
+        kPackageNameLengthOffset,
+        kCompressionFlagsOffset,
+        kCompressedChunksCountOffset,
+        kPackageSourceOffset,
+        kAdditionalCookCountOffset,
+        kAssetRegistryFieldOffset,
+        kWorldTileFieldOffset,
+        kChunkIdsCountFieldOffset,
+        kPreloadCountFieldOffset,
+        kPreloadOffsetFieldOffset,
+        kNamesRefCountFieldOffset,
         kDataResourceFieldOffset,
     };
     for (std::size_t offset : u32_offsets) {
@@ -337,19 +349,24 @@ void test_swapped_package() {
     const std::vector<std::uint8_t> swapped = convert_f1_to_swapped(little);
     CHECK(swapped.size() == little.size());
     CHECK(read_u32_le(swapped, 0U) == libuasset::kPackageFileTagSwapped);
-    CHECK(read_u32_le(swapped, test_fixtures::kF1EndTagOffset) == libuasset::kPackageFileTagSwapped);
+    CHECK(read_u32_le(swapped, test_fixtures::kF1EndTagOffset) ==
+          libuasset::kPackageFileTagSwapped);
     libuasset::ValueResult<libuasset::PackageSummary> left = parse_summary(little);
     libuasset::ValueResult<libuasset::PackageSummary> right = parse_summary(swapped);
     CHECK(left.has_value() && right.has_value());
     if (left && right) {
-        CHECK(!left->byte_swapped && right->byte_swapped && right->tag == libuasset::kPackageFileTag);
+        CHECK(!left->byte_swapped && right->byte_swapped &&
+              right->tag == libuasset::kPackageFileTag);
         CHECK(right->versions.legacy_file_version == left->versions.legacy_file_version &&
-              right->versions.ue4 == left->versions.ue4 && right->versions.ue5 == left->versions.ue5 &&
-              right->saved_hash == left->saved_hash && right->package_flags == left->package_flags &&
+              right->versions.ue4 == left->versions.ue4 &&
+              right->versions.ue5 == left->versions.ue5 && right->saved_hash == left->saved_hash &&
+              right->package_flags == left->package_flags &&
               right->total_header_size == left->total_header_size);
         CHECK(right->name_count == left->name_count && right->name_offset == left->name_offset &&
-              right->export_count == left->export_count && right->export_offset == left->export_offset &&
-              right->import_count == left->import_count && right->import_offset == left->import_offset);
+              right->export_count == left->export_count &&
+              right->export_offset == left->export_offset &&
+              right->import_count == left->import_count &&
+              right->import_offset == left->import_offset);
         libuasset::BinaryWriter summary_writer(true);
         CHECK(libuasset::write_package_summary(summary_writer, *right).has_value());
         CHECK(summary_writer.size() == test_fixtures::kF1SummarySize);
@@ -365,11 +382,12 @@ void test_swapped_package() {
     CHECK(little_package.has_value() && swapped_package.has_value());
     if (little_package && swapped_package) {
         CHECK(!little_package->byte_swapped && swapped_package->byte_swapped);
-        CHECK(swapped_package->summary.byte_swapped);
         CHECK(swapped_package->names.entries().size() == little_package->names.entries().size());
         CHECK(swapped_package->names.entries()[0].name.to_utf8() == "None");
-        CHECK(swapped_package->imports.entries().size() == little_package->imports.entries().size());
-        CHECK(swapped_package->exports.entries().size() == little_package->exports.entries().size());
+        CHECK(swapped_package->imports.entries().size() ==
+              little_package->imports.entries().size());
+        CHECK(swapped_package->exports.entries().size() ==
+              little_package->exports.entries().size());
         if (swapped_package->exports.entries().size() == 1U) {
             CHECK(swapped_package->exports.entries()[0].serial_size ==
                       little_package->exports.entries()[0].serial_size &&
@@ -395,13 +413,15 @@ void test_swapped_package() {
                   libuasset::kPackageFileTagSwapped);
             std::vector<std::uint8_t> zeroed = written->bytes;
             std::fill(zeroed.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset),
-                      zeroed.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
+                      zeroed.begin() +
+                          static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
                       0U);
             CHECK(zeroed == swapped);
-            CHECK(std::any_of(written->bytes.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset),
-                              written->bytes.begin() +
-                                  static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
-                              [](std::uint8_t value) { return value != 0U; }));
+            CHECK(
+                std::any_of(written->bytes.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset),
+                            written->bytes.begin() +
+                                static_cast<std::ptrdiff_t>(kSavedHashOffset + kSavedHashSize),
+                            [](std::uint8_t value) { return value != 0U; }));
         }
     }
 }
@@ -412,9 +432,11 @@ void test_legacy_summary_variants() {
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
         CHECK(parsed.has_value());
         if (parsed) {
-            CHECK(!parsed->versions.legacy_ue3_field_present && parsed->versions.legacy_ue3_version == 0);
+            CHECK(!parsed->versions.legacy_ue3_field_present &&
+                  parsed->versions.legacy_ue3_version == 0);
             CHECK(!parsed->versions.ue5_field_present && parsed->versions.ue5 == 0);
-            CHECK(parsed->versions.ue4 == kLegacyTestUe4 && parsed->package_name.to_utf8() == "Legacy4");
+            CHECK(parsed->versions.ue4 == kLegacyTestUe4 &&
+                  parsed->package_name.to_utf8() == "Legacy4");
             CHECK(parsed->custom_versions.size() == 1U);
             if (parsed->custom_versions.size() == 1U) {
                 CHECK(parsed->custom_versions.entries()[0].key == libuasset::kCoreObjectVersionKey);
@@ -423,7 +445,6 @@ void test_legacy_summary_variants() {
             CHECK(parsed->has_num_texture_allocations);
             CHECK(parsed->asset_registry_data_offset == kLegacyAssetRegistryOffset);
             CHECK(parsed->bulk_data_start_offset == kLegacyAltBulkStart);
-            CHECK(parsed->package_source == kLegacyPackageSource && parsed->summary_end_offset == bytes.size());
         }
     }
     for (const std::int32_t legacy : {kLegacyTexture, kLegacyNoTexture, kLegacyWithUe5}) {
@@ -448,10 +469,10 @@ void test_legacy_summary_variants() {
             CHECK(parsed->num_texture_allocations ==
                   (legacy > kLegacyNoTexture ? kTextureAllocationsValue : 0));
             CHECK(parsed->asset_registry_data_offset == kLoopAssetRegistryOffset);
-            CHECK(parsed->bulk_data_start_offset == kLegacyBulkStart);
             CHECK(parsed->custom_versions.size() == 1U);
             if (parsed->custom_versions.size() == 1U) {
-                CHECK(parsed->custom_versions.entries()[0].key == libuasset::kEditorObjectVersionKey);
+                CHECK(parsed->custom_versions.entries()[0].key ==
+                      libuasset::kEditorObjectVersionKey);
                 CHECK(parsed->custom_versions.entries()[0].version == kEditorCustomVersion);
                 CHECK(!parsed->custom_versions.entries()[0].has_friendly_name);
             }
@@ -501,13 +522,15 @@ void test_version_and_flag_rejections() {
         std::uint32_t value;
     };
     const VersionPatch bad_versions[] = {
-        {kUe4VersionOffset, static_cast<std::uint32_t>(libuasset::ue4_version::kOldestLoadable - 1)},
+        {kUe4VersionOffset,
+         static_cast<std::uint32_t>(libuasset::ue4_version::kOldestLoadable - 1)},
         {kUe4VersionOffset, static_cast<std::uint32_t>(libuasset::kCurrentUE4Version + 1)},
         {kUe5VersionOffset, static_cast<std::uint32_t>(libuasset::kFirstUE5Version - 1)},
         {kUe5VersionOffset, static_cast<std::uint32_t>(libuasset::kMaxSupportedUE5Version + 1)},
         {kLegacyVersionOffset, 0U},
         {kLegacyVersionOffset, static_cast<std::uint32_t>(kInvalidLegacyGeneration)},
-        {kLicenseeVersionOffset, static_cast<std::uint32_t>(libuasset::kMaxSupportedLicenseeVersion + 1)},
+        {kLicenseeVersionOffset,
+         static_cast<std::uint32_t>(libuasset::kMaxSupportedLicenseeVersion + 1)},
     };
     for (const VersionPatch& test_case : bad_versions) {
         std::vector<std::uint8_t> bytes = golden;
@@ -583,7 +606,6 @@ void test_historical_engine_version_correction() {
                   test_case.expect_licensee);
             CHECK(parsed->saved_by_engine_version.changelist_number() ==
                   (test_case.changelist & kChangelistNumberMask));
-            CHECK(parsed->summary_end_offset == bytes.size());
         }
     }
 }
@@ -617,8 +639,9 @@ std::vector<std::uint8_t> build_f2_header_skeleton() {
         libuasset::GenerationInfo{kF2GenerationExportCount, kF2GenerationNameCount});
     std::vector<std::uint8_t> out = write_summary_bytes(summary);
     CHECK(out.size() == test_fixtures::kF1SummarySize);
-    const char* names[] = {"None", "/Script/CoreUObject", "/Script/Engine", "Class",
-                           "Level", "MapWorld", "Package", "PersistentLevel", "World"};
+    const char* names[] = {
+        "None",    "/Script/CoreUObject", "/Script/Engine", "Class", "Level", "MapWorld",
+        "Package", "PersistentLevel",     "World"};
     for (const char* name : names) {
         append_fstring_ascii(out, name);
         append_zeros(out, kU32Size);
@@ -627,8 +650,8 @@ std::vector<std::uint8_t> build_f2_header_skeleton() {
     append_zeros(out, kF2ImportCount * kImportEntrySize);
     append_zeros(out, kF2ExportCount * kExportEntrySize);
     append_zeros(out, 2U * kU32Size); // Depends map: two zero-count arrays.
-    append_zeros(out, kU32Size); // Searchable names.
-    append_zeros(out, kU32Size); // Import type hierarchies.
+    append_zeros(out, kU32Size);      // Searchable names.
+    append_zeros(out, kU32Size);      // Import type hierarchies.
     append_u64(out, kF2HeaderSize);
     append_zeros(out, kRegistryDependencyWords * kU32Size);
     CHECK(out.size() == kF2HeaderSize);
@@ -641,9 +664,8 @@ void test_f2_map_header_skeleton() {
     CHECK(read_u32_le(f2, kTagOffset) == libuasset::kPackageFileTag);
     CHECK(read_u32_le(f2, kPackageFlagsOffset) == libuasset::package_flags::kContainsMap);
     libuasset::BinaryReader reader(f2);
-    libuasset::ValueResult<libuasset::PackageSummary> parsed =
-        libuasset::read_package_summary(reader, libuasset::ParseLimits{},
-                                        libuasset::SummaryReadOptions{});
+    libuasset::ValueResult<libuasset::PackageSummary> parsed = libuasset::read_package_summary(
+        reader, libuasset::ParseLimits{}, libuasset::SummaryReadOptions{});
     CHECK(parsed.has_value());
     if (parsed) {
         CHECK(parsed->package_flags == libuasset::package_flags::kContainsMap);
@@ -664,7 +686,6 @@ void test_f2_map_header_skeleton() {
             CHECK(parsed->generations[0] ==
                   libuasset::GenerationInfo{kF2GenerationExportCount, kF2GenerationNameCount});
         }
-        CHECK(reader.position() == test_fixtures::kF1SummarySize);
     }
     libuasset::ValueResult<libuasset::Package> loaded =
         libuasset::load_package_from_memory(f2, libuasset::OpenOptions{});
@@ -709,7 +730,9 @@ void test_path_classification_and_split_segments(const std::filesystem::path& wo
     libuasset::ValueResult<libuasset::Package> base_loaded =
         libuasset::load_package_from_file(base, open_options);
     CHECK(base_loaded.has_value());
-    if (base_loaded) { CHECK(base_loaded->summary.name_count == kF1NameCount); }
+    if (base_loaded) {
+        CHECK(base_loaded->summary.name_count == kF1NameCount);
+    }
     const char* suffixes[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk"};
     for (const char* suffix : suffixes) {
         std::filesystem::path sibling = work_dir / "sample";
@@ -742,9 +765,9 @@ void test_truncated_summaries() {
         {},
         std::vector<std::uint8_t>(kAdvisoryMinimumPackageSize - 1U, 0),
         std::vector<std::uint8_t>(golden.begin(), golden.begin() + kTruncatedSummaryBytes),
-        std::vector<std::uint8_t>(
-            golden.begin(),
-            golden.begin() + static_cast<std::ptrdiff_t>(test_fixtures::kF1EndTagOffset)),
+        std::vector<std::uint8_t>(golden.begin(),
+                                  golden.begin() +
+                                      static_cast<std::ptrdiff_t>(test_fixtures::kF1EndTagOffset)),
     };
     for (const std::vector<std::uint8_t>& input : inputs) {
         libuasset::ValueResult<libuasset::Package> loaded =

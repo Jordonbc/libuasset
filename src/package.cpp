@@ -16,6 +16,14 @@
 
 namespace libuasset {
 
+namespace {
+
+constexpr std::size_t kMinimumPackageSize = 32;
+constexpr std::uint64_t kPackageEndTagSize = 4;
+constexpr std::size_t kSavedHashSize = 20;
+
+} // namespace
+
 bool Package::get_export_payload(std::uint32_t export_index,
                                  std::span<const std::uint8_t>& out) const noexcept {
     if (static_cast<std::size_t>(export_index) >= exports.entries().size()) {
@@ -223,7 +231,7 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
 ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> bytes,
                                               const OpenOptions& options) {
     OpenOptions effective = options;
-    if (bytes.size() < 32) {
+    if (bytes.size() < kMinimumPackageSize) {
         return std::unexpected(add_source_context(
             make_error(ErrorCategory::malformed_structure,
                        "Package is shorter than the advisory 32-byte minimum", "summary", 0),
@@ -262,14 +270,15 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     if (package.summary.payload_toc_offset > 0) {
         const std::uint64_t trailer_offset =
             static_cast<std::uint64_t>(package.summary.payload_toc_offset);
-        if (trailer_offset < 4 || trailer_offset > file_size) {
+        if (trailer_offset < kPackageEndTagSize || trailer_offset > file_size) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure,
                            "PayloadTocOffset is outside file bounds", "trailer", trailer_offset),
                 effective.source_name));
         }
         BinaryReader end_tag_reader;
-        status = make_reader_at(reader, trailer_offset - 4, 4, "end-tag", end_tag_reader);
+        status = make_reader_at(reader, trailer_offset - kPackageEndTagSize, kPackageEndTagSize,
+                                "end-tag", end_tag_reader);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -282,10 +291,10 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure,
                            "Ordinary package end tag precedes trailer but has invalid value",
-                           "end-tag", trailer_offset - 4),
+                           "end-tag", trailer_offset - kPackageEndTagSize),
                 effective.source_name));
         }
-        package.end_tag_offset = trailer_offset - 4;
+        package.end_tag_offset = trailer_offset - kPackageEndTagSize;
         ValueResult<PackageTrailerInfo> trailer = PackageTrailerInfo{};
         PackageTrailerInfo info;
         status = info.read(reader, trailer_offset, file_size, effective.limits, package.diagnostics);
@@ -295,14 +304,15 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
         package.trailer = std::move(info);
         package.has_trailer = true;
     } else {
-        if (file_size < 4) {
+        if (file_size < kPackageEndTagSize) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure, "Package has no end tag", "end-tag"),
                 effective.source_name));
         }
-        package.end_tag_offset = file_size - 4;
+        package.end_tag_offset = file_size - kPackageEndTagSize;
         BinaryReader end_tag_reader;
-        status = make_reader_at(reader, package.end_tag_offset, 4, "end-tag", end_tag_reader);
+        status = make_reader_at(reader, package.end_tag_offset, kPackageEndTagSize, "end-tag",
+                                end_tag_reader);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -544,17 +554,17 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
                                                  package.summary.payload_toc_offset)
                                            : file_size;
         if (hash_end > file_size ||
-            package.summary.saved_hash_offset + 20U > hash_end) {
+            package.summary.saved_hash_offset + kSavedHashSize > hash_end) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::hash_mismatch,
                            "SavedHash coverage range or hash field is outside package bounds",
                            "saved-hash"),
                 effective.source_name));
         }
-        const std::array<std::uint8_t, 20> computed = blake3_20_with_zeroed_range(
+        const std::array<std::uint8_t, kSavedHashSize> computed = blake3_20_with_zeroed_range(
             std::span<const std::uint8_t>(package.original_bytes.data(),
                                           static_cast<std::size_t>(hash_end)),
-            static_cast<std::size_t>(package.summary.saved_hash_offset), 20U);
+            static_cast<std::size_t>(package.summary.saved_hash_offset), kSavedHashSize);
         if (computed != package.summary.saved_hash) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::hash_mismatch,

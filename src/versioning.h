@@ -357,8 +357,7 @@ Status validate_custom_version_container(const CustomVersionContainer& container
 /**
  * View over package file and custom versions used by version-gated code.
  */
-class VersionView {
-public:
+struct VersionView {
     /**
      * Constructs a view copying file versions and referencing custom versions.
      *
