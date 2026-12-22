@@ -241,8 +241,9 @@ lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, s
 }
 
 lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t pins_store_fname, lu_expression_input_info* out,
-                                     size_t* out_consumed, lu_error* error) {
+                                     uint8_t pins_store_fname, uint8_t material_input,
+                                     lu_expression_input_info* out, size_t* out_consumed,
+                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -284,6 +285,17 @@ lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data, size_
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "ExpressionInput mask field is truncated", GSection);
                 }
+            }
+            if (material_input != 0U) {
+                bool use_constant = false;
+                status = reader.read_bool32(use_constant);
+                if (!status) {
+                    return tagged_error(
+                        error, LU_ERROR_MALFORMED_STRUCTURE,
+                        "ExpressionInput UseConstant bool is truncated or invalid", GSection);
+                }
+                result.has_use_constant = 1U;
+                result.use_constant = use_constant ? 1U : 0U;
             }
             result.opaque_tail_offset = reader.position();
             *out = result;
@@ -397,98 +409,6 @@ lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size
             return LU_OK;
         },
         GSection, "Unexpected sound wave prefix decode failure");
-}
-
-lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                           uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                           lu_anim_compressed_header_info* out,
-                                           size_t* out_consumed, lu_error* error) {
-    return guard_tagged_operation(
-        error,
-        [&]() -> lu_status {
-            if ((data == nullptr && size != 0U) || out == nullptr || out_consumed == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Input and outputs are required", GSection);
-            }
-            if (ddc_curve_names == 0U) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Non-DDC indexed FName curve name array layout is unresolved",
-                                    GSection);
-            }
-            libuasset::BinaryReader reader(std::span<const std::uint8_t>(data, size),
-                                           swapped != 0U);
-            lu_anim_compressed_header_info result;
-            std::memset(&result, 0, sizeof(result));
-            result.struct_size = sizeof(result);
-            libuasset::Status status = reader.read_i32(result.compressed_raw_data_size);
-            if (!status || result.compressed_raw_data_size < 0) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "CompressedRawDataSize is invalid", GSection);
-            }
-            std::int32_t track_count = 0;
-            status = reader.read_i32(track_count);
-            if (!status || track_count < 0 || static_cast<std::uint32_t>(track_count) > GMaxListEntries) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Compressed track map count is invalid", GSection);
-            }
-            result.track_map_count = static_cast<std::uint32_t>(track_count);
-            const std::uint64_t track_bytes =
-                static_cast<std::uint64_t>(result.track_map_count) * 8U;
-            if (track_bytes > reader.remaining()) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Compressed track map is truncated", GSection);
-            }
-            status = reader.skip(track_bytes);
-            if (!status) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Compressed track map is truncated", GSection);
-            }
-            std::int32_t curve_count = 0;
-            status = reader.read_i32(curve_count);
-            if (!status || curve_count < 0 || static_cast<std::uint32_t>(curve_count) > GMaxListEntries) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Curve name count is invalid", GSection);
-            }
-            result.curve_count = static_cast<std::uint32_t>(curve_count);
-            libuasset::ParseLimits limits;
-            for (std::int32_t index = 0; index < curve_count; ++index) {
-                ValueResult<libuasset::FString> curve_name = reader.read_fstring(limits);
-                if (!curve_name) {
-                    return set_error(error, curve_name.error());
-                }
-            }
-            status = reader.read_i32(result.num_bytes);
-            if (!status || result.num_bytes < 0) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Compressed NumBytes is invalid", GSection);
-            }
-            bool use_bulk = false;
-            if (has_bulk_flag_gate != 0U) {
-                result.has_bulk_data_flag = 1U;
-                status = reader.read_bool32(use_bulk);
-                if (!status) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "bUseBulkDataForLoad bool is truncated or invalid",
-                                        GSection);
-                }
-            }
-            result.uses_bulk_data_for_load = use_bulk ? 1U : 0U;
-            result.header_end_offset = reader.position();
-            if (!use_bulk) {
-                result.byte_stream_offset = reader.position();
-                if (static_cast<std::uint64_t>(result.num_bytes) > reader.remaining()) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "Inline compressed animation bytes are truncated",
-                                        GSection);
-                }
-            } else {
-                result.byte_stream_offset = 0U;
-            }
-            *out = result;
-            *out_consumed = static_cast<size_t>(reader.position());
-            return LU_OK;
-        },
-        GSection, "Unexpected animation compressed header decode failure");
 }
 
 lu_status lu_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,

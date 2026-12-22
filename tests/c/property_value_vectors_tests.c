@@ -57,7 +57,11 @@ enum property_vector_name {
     N_MINUTES,
     N_SECONDS,
     N_FRAMES,
-    N_DROP
+    N_DROP,
+    N_VECTOR3D,
+    N_FVECTOR3D,
+    N_VV3D,
+    N_VFV3D
 };
 
 static const char* const GNames[] = {
@@ -68,7 +72,8 @@ static const char* const GNames[] = {
     "BoolArray", "EmptyIntSet", "IntSet7", "EmptyIntMap", "ReplaceEmptyIntMap", "IntBoolMap",
     "UnsetOptionalInt", "SetOptionalInt", "SetOptionalBool", "VClass", "VAssetObj",
     "VPlane", "VSphere", "VRay", "VFrameRate", "VTimecode", "VTopLevel", "Numerator",
-    "Denominator", "Hours", "Minutes", "Seconds", "Frames", "bDropFrame"
+    "Denominator", "Hours", "Minutes", "Seconds", "Frames", "bDropFrame",
+    "Vector3d", "FVector3d", "VV3D", "VFV3D"
 };
 
 static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
@@ -269,6 +274,8 @@ static void test_aliases_and_tagged_core_structs(void) {
     const pv_type_node class_type[] = {{N_CLASS, 0U}};
     const pv_type_node asset_obj_type[] = {{N_ASSETOBJ, 0U}};
     const pv_type_node plane_type[] = {{N_STRUCT, 1U}, {N_PLANE4F, 1U}, {PV_CORE, 0U}};
+    const pv_type_node vector3d_type[] = {{N_STRUCT, 1U}, {N_VECTOR3D, 1U}, {PV_CORE, 0U}};
+    const pv_type_node fvector3d_type[] = {{N_STRUCT, 1U}, {N_FVECTOR3D, 1U}, {PV_CORE, 0U}};
     const pv_type_node sphere_type[] = {{N_STRUCT, 1U}, {N_SPHERE3F, 1U}, {PV_CORE, 0U}};
     const pv_type_node ray_type[] = {{N_STRUCT, 1U}, {N_RAY3F, 1U}, {PV_CORE, 0U}};
     const pv_type_node framerate_type[] = {{N_STRUCT, 1U}, {N_FRAMERATE, 1U}, {PV_CORE, 0U}};
@@ -351,6 +358,20 @@ static void test_aliases_and_tagged_core_structs(void) {
         sn = pv_tag(stream, sn, N_ASSETNAME, name_type, 1U, 0U, field, v);
         sn = pv_terminator(stream, sn);
         n = pv_tag(payload, n, N_VTOPLEVEL, toplevel_type, 3U, 0U, stream, sn);
+    }
+    {
+        size_t v = 0U;
+        v = pv_double(value, v, 1.5);
+        v = pv_double(value, v, 2.5);
+        v = pv_double(value, v, 3.5);
+        n = pv_tag(payload, n, N_VV3D, vector3d_type, 3U, 0x08U, value, v);
+    }
+    {
+        size_t v = 0U;
+        v = pv_double(value, v, 4.5);
+        v = pv_double(value, v, 5.5);
+        v = pv_double(value, v, 6.5);
+        n = pv_tag(payload, n, N_VFV3D, fvector3d_type, 3U, 0x08U, value, v);
     }
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
@@ -441,6 +462,33 @@ static void test_aliases_and_tagged_core_structs(void) {
         CHECK(asset_name != LU_VALUE_NO_INDEX &&
               lu_property_value_get_name_text(decoded, asset_name, &text, NULL) == LU_OK &&
               pv_text_equals(&text, "Asset"));
+        lu_property_value_release(decoded);
+    }
+    CHECK(pv_child(&fixture, 8U, &decoded) == LU_OK && decoded != NULL);
+    if (decoded != NULL) {
+        lu_value_node_info info = node_at(decoded, 0U);
+        CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 3U && info.value_size == 24U);
+        lu_value_node_info component = node_at(decoded, child_at(decoded, info, 0U));
+        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 1.5);
+        component = node_at(decoded, child_at(decoded, info, 1U));
+        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 2.5);
+        component = node_at(decoded, child_at(decoded, info, 2U));
+        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 3.5);
+        lu_string name = {0};
+        CHECK(lu_property_value_get_name_text(decoded, 0U, &name, NULL) == LU_OK &&
+              pv_text_equals(&name, "Vector3d"));
+        lu_property_value_release(decoded);
+        decoded = NULL;
+    }
+    CHECK(pv_child(&fixture, 9U, &decoded) == LU_OK && decoded != NULL);
+    if (decoded != NULL) {
+        lu_value_node_info info = node_at(decoded, 0U);
+        CHECK(info.kind == LU_VALUE_STRUCT && info.child_count == 3U && info.value_size == 24U);
+        lu_value_node_info component = node_at(decoded, child_at(decoded, info, 2U));
+        CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 6.5);
+        lu_string name = {0};
+        CHECK(lu_property_value_get_name_text(decoded, 0U, &name, NULL) == LU_OK &&
+              pv_text_equals(&name, "FVector3d"));
         lu_property_value_release(decoded);
     }
     pv_release(&fixture);

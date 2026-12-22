@@ -19,9 +19,10 @@ typedef struct lu_ftext_table_view {
     const lu_fstring_value* key;
 } lu_ftext_table_view;
 
-/** Read a plain modern tagged TextProperty's exact StringTableEntry history.
- * Caller supplies a verified tagged range. Other histories and legacy tags
- * are unsupported. Out is unchanged on failure. */
+/** Read a plain tagged TextProperty's exact StringTableEntry history.
+ * Modern and legacy tag generations are accepted. Caller supplies a verified
+ * tagged range. Other histories and unsupported tag framing are rejected.
+ * Out is unchanged on failure. */
 LU_API lu_status lu_package_get_ftext_table(lu_package* package,
                                             const lu_tagged_stream_range* range, uint32_t ordinal,
                                             lu_ftext_table_value** out, lu_error* error);

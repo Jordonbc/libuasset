@@ -14,7 +14,8 @@ extern "C" {
  *
  * Decoding uses the supported uncooked UE5 package frame (script offsets and
  * lazy GUID annotation) and decodes the documented UField/UStruct/UClass/
- * UFunction native fields following the base UObject payload. The schema
+ * UFunction native fields following the base UObject payload. The lazy GUID
+ * annotation state and GUID words are exposed in the snapshot, and the schema
  * property list, script bytecode bytes, class function-map entries and
  * interface entries are copied into the snapshot. CDO bodies and trailing
  * class-specific native fields are left opaque and reported through the
@@ -62,6 +63,8 @@ typedef struct lu_native_object_info {
     uint64_t trailing_offset;
     /** Number of uninterpreted trailing bytes in the export payload. */
     uint64_t trailing_size;
+    /** Lazy-object GUID words in native byte order; zero unless has_lazy_guid is set. */
+    uint32_t lazy_guid_words[4];
     /** SuperStruct package index. */
     int32_t super_struct;
     /** Number of UField Children references. */
@@ -98,6 +101,8 @@ typedef struct lu_native_object_info {
     int32_t event_graph_call_offset;
     /** Nonzero when the schema property list was decoded. */
     uint8_t has_schema_list;
+    /** Nonzero when the lazy-object GUID marker carried a nonzero FGuid. */
+    uint8_t has_lazy_guid;
     /** Nonzero when StructFlags was present (UScriptStruct). */
     uint8_t has_struct_flags;
     /** Nonzero when a script bytecode section was present. */

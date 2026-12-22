@@ -24,6 +24,8 @@ constexpr std::int32_t kNoPreloadDependency = -1;
 constexpr std::uint64_t kSectionCountFieldSize = 4U;
 /** Fixed header size of a thumbnail payload: width, height and data size. */
 constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+/** Minimum serialized size of one thumbnail table entry: two FStrings and a file offset. */
+constexpr std::uint64_t kMinimumThumbnailEntrySize = 12U;
 /** Minimum size of a TBitArray header: bit count and word count. */
 constexpr std::uint64_t kBitArrayHeaderSize = 8U;
 /** Serialized size of one extra package dependency entry: name ref and flags. */
@@ -270,7 +272,8 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         return reader_status;
     }
     std::int32_t count = 0;
-    Status status = read_limited_count(table_reader, count, "thumbnails", limits);
+    Status status = read_bounded_collection_count(
+        table_reader, count, kMinimumThumbnailEntrySize, limits.max_section_entries, "thumbnails");
     if (!status) {
         return status;
     }
@@ -454,15 +457,11 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         }
     }
     std::int32_t object_count = 0;
-    Status status = read_limited_count(section_reader, object_count, "asset-registry", limits);
+    Status status = read_bounded_collection_count(
+        section_reader, object_count, kMinimumRegistryObjectSize, limits.max_section_entries,
+        "asset-registry");
     if (!status) {
         return status;
-    }
-    if (static_cast<std::uint64_t>(object_count) >
-        section_reader.remaining() / kMinimumRegistryObjectSize) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Asset registry object count exceeds remaining input",
-                                          "asset-registry", section_reader.position()));
     }
     objects.reserve(static_cast<std::size_t>(object_count));
     for (std::int32_t index = 0; index < object_count; ++index) {
@@ -478,15 +477,11 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         }
         entry.object_class_name = std::move(*class_name);
         std::int32_t tag_count = 0;
-        status = read_limited_count(section_reader, tag_count, "asset-registry", limits);
+        status = read_bounded_collection_count(
+            section_reader, tag_count, kMinimumRegistryTagSize, limits.max_section_entries,
+            "asset-registry");
         if (!status) {
             return status;
-        }
-        if (static_cast<std::uint64_t>(tag_count) >
-            section_reader.remaining() / kMinimumRegistryTagSize) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Asset registry tag count exceeds remaining input",
-                                              "asset-registry", section_reader.position()));
         }
         entry.tags.reserve(static_cast<std::size_t>(tag_count));
         for (std::int32_t tag_index = 0; tag_index < tag_count; ++tag_index) {
@@ -537,17 +532,11 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         }
         if (versions.ue5_at_least(ue5_version::kAssetRegistryPackageBuildDependencies)) {
             std::int32_t extra_count = 0;
-            status = read_limited_count(dependency_reader, extra_count,
-                                        "asset-registry-dependencies", limits);
+            status = read_bounded_collection_count(
+                dependency_reader, extra_count, kExtraDependencyEntrySize,
+                limits.max_section_entries, "asset-registry-dependencies");
             if (!status) {
                 return status;
-            }
-            if (static_cast<std::uint64_t>(extra_count) >
-                dependency_reader.remaining() / kExtraDependencyEntrySize) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "ExtraPackageDependencies exceeds remaining input",
-                    "asset-registry-dependencies", dependency_reader.position()));
             }
             dependency.extra_package_dependencies.resize(static_cast<std::size_t>(extra_count));
             for (ExtraPackageDependency& extra : dependency.extra_package_dependencies) {

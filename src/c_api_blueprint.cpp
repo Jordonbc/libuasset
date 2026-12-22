@@ -71,12 +71,19 @@ void store_guid_bytes(const Guid& guid, std::uint8_t out[16]) {
  */
 lu_status allocate_pin_type_strings(const DecodedBlueprintPinType& decoded,
                                     lu_blueprint_pin_type& target, lu_error* error) {
-    const std::string* const sources[4] = {&decoded.pin_category, &decoded.pin_sub_category,
+    const std::string* const sources[6] = {&decoded.pin_category,
+                                           &decoded.pin_category_normalized,
+                                           &decoded.pin_sub_category,
                                            &decoded.terminal.category,
+                                           &decoded.terminal.category_normalized,
                                            &decoded.terminal.sub_category};
-    lu_string* const targets[4] = {&target.pin_category, &target.pin_sub_category,
-                                   &target.terminal_category, &target.terminal_sub_category};
-    for (std::size_t index = 0; index < 4U; ++index) {
+    lu_string* const targets[6] = {&target.pin_category,
+                                   &target.pin_category_normalized,
+                                   &target.pin_sub_category,
+                                   &target.terminal_category,
+                                   &target.terminal_category_normalized,
+                                   &target.terminal_sub_category};
+    for (std::size_t index = 0; index < 6U; ++index) {
         const lu_status status = make_lu_string(*sources[index], targets[index], error);
         if (status != LU_OK) {
             lu_blueprint_pin_type_release(&target);
@@ -261,8 +268,10 @@ void lu_blueprint_pin_type_release(lu_blueprint_pin_type* value) {
         return;
     }
     lu_string_release(&value->pin_category);
+    lu_string_release(&value->pin_category_normalized);
     lu_string_release(&value->pin_sub_category);
     lu_string_release(&value->terminal_category);
+    lu_string_release(&value->terminal_category_normalized);
     lu_string_release(&value->terminal_sub_category);
     std::memset(value, 0, sizeof(*value));
 }

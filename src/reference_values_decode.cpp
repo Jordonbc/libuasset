@@ -46,8 +46,8 @@ lu_status locate_reference(const Package& package, const lu_tagged_stream_range&
         return set_error(error, parsed.error());
     const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Reference property ordinal is out of range",
-                            GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Reference property ordinal is out of range", GSection);
     const TaggedPropertyTag& tag = tags[ordinal];
     if (tag.has_unknown_flags || tag.has_binary_or_native_serialize || tag.skipped_serialize ||
         tag.bool_true || !tag.has_value_bytes)
@@ -60,6 +60,8 @@ lu_status locate_reference(const Package& package, const lu_tagged_stream_range&
         const TypeNameNode& root = tag.type_tree.front();
         if (root.name.number != 0 || !root.children.empty())
             return unsupported(error, "Modern reference tag has unsupported type parameters");
+    } else if (tag.legacy_type.number != 0) {
+        return unsupported(error, "Legacy reference tag has a numbered type");
     }
     if (tag.value_size != GReferenceWidth)
         return malformed(error, "Reference value must be exactly four bytes");

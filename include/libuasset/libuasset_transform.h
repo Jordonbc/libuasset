@@ -34,14 +34,14 @@ typedef struct lu_tagged_transform_value {
 
 /** Decode a stock Transform or Transform3f StructProperty in an exact,
  * caller-identified outer property stream. The ordinal excludes None.
- * Only modern complete-type tags (UE5 >= 1012) and exact matching stock
- * CoreUObject struct type trees are supported. The outer value must be
- * tagged, not binary/native. Member flags/types and field widths are checked;
- * unrecognized, well-framed fields are ignored. No schema defaults,
- * GUID redirects, or mismatched-tag type coercion is applied.
- * Duplicate recognized fields, bad framing, or incorrect native member
- * lengths return MALFORMED_PROPERTY. Unsupported tag forms or type trees
- * return UNSUPPORTED_OPERATION. On failure out is unchanged.
+ * Modern complete-type tags (UE5 >= 1012) and legacy StructProperty tags
+ * (< 1012) with exact matching stock CoreUObject identities are supported.
+ * The outer value must be tagged, not binary/native. Member flags/types and
+ * field widths are checked; unrecognized, well-framed fields are ignored.
+ * No schema defaults, GUID redirects, or mismatched-tag type coercion is
+ * applied. Duplicate recognized fields, bad framing, or incorrect native
+ * member lengths return MALFORMED_PROPERTY. Unsupported tag forms or type
+ * trees return UNSUPPORTED_OPERATION. On failure out is unchanged.
  * error may be NULL. */
 LU_API lu_status lu_package_get_tagged_transform(lu_package* package,
                                                  const lu_tagged_stream_range* outer,

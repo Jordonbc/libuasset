@@ -208,7 +208,9 @@ void verify_table(int32_t version, bool swapped, bool prehistory) {
         return;
     lu_ftext_table_value* entry = nullptr;
     const lu_status read = lu_package_get_ftext_table(p.get(), &range, 0, &entry, nullptr);
-    if (!modern || prehistory) {
+    /* The legacy tag layout carries no TextProperty-specific extras, and the
+     * StringTableEntry payload is identical in both tag generations. */
+    if (prehistory) {
         CHECK(read == LU_ERROR_UNSUPPORTED_OPERATION && entry == nullptr);
         lu_ftext_table_release(entry);
         return;

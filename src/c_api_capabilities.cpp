@@ -25,7 +25,7 @@ uint32_t lu_abi_version(void) {
 }
 
 const char* lu_abi_version_string(void) {
-    return "3";
+    return "1";
 }
 
 lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {

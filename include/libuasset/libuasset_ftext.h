@@ -57,17 +57,33 @@ typedef struct lu_ftext_decode_gates {
     uint32_t struct_size;
     /** Pre-FTEXT_HISTORY top-level Namespace/Key presence (pre-368 only). */
     uint8_t legacy_namespace_key;
-    /** ArgumentFormat/FormatArgumentData name is FString (1) or FText (2). */
+    /** ArgumentFormat/FormatArgumentData ArgumentName is FString (1) or FText (2).
+     * The specification names VER_UE4_K2NODE_VAR_REFERENCEGUIDS without
+     * enumerating its ordinal; auto resolves only for stock FileVersionUE4 522. */
     uint8_t argument_name_is_fstring;
-    /** FFormatArgumentData Type byte is serialized (absent assumes Text). */
+    /** FFormatArgumentData Type byte is serialized (absent assumes Text). The
+     * specification names FEditorObjectVersion::TextFormatArgumentDataIsVariant
+     * without enumerating its ordinal; auto treats an absent or zero stored
+     * FEditorObjectVersion as absent and otherwise returns SCHEMA_UNRESOLVED. */
     uint8_t argument_data_has_variant_type;
-    /** FFormatArgumentData Int width is 64-bit (present) or 32-bit (absent). */
+    /** FFormatArgumentData Int width: absent = 32-bit, present = 64-bit.
+     * Specification 12.3 section 1.5 gives the gate value
+     * FUE5ReleaseStreamObjectVersion::TextFormatArgumentData64bitSupport (12),
+     * but the custom-version GUID is not enumerated in the specifications, so
+     * auto returns SCHEMA_UNRESOLVED for Int arguments. */
     uint8_t argument_data_int64_support;
-    /** FNumberFormattingOptions AlwaysSign bool is serialized. */
+    /** FNumberFormattingOptions AlwaysSign bool is serialized. The
+     * specification names FEditorObjectVersion::AddedAlwaysSignNumberFormattingOption
+     * without enumerating its ordinal; auto treats an absent or zero stored
+     * FEditorObjectVersion as absent and otherwise returns SCHEMA_UNRESOLVED. */
     uint8_t options_always_sign;
-    /** AsCurrency stores a leading CurrencyCode FString. */
+    /** AsCurrency stores a leading CurrencyCode FString. The specification names
+     * VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT without enumerating its ordinal; auto
+     * resolves only for stock FileVersionUE4 522. */
     uint8_t currency_code_present;
-    /** FFormatArgumentData UInt width: absent = 32-bit, present = 64-bit. */
+    /** FFormatArgumentData UInt width: absent = 32-bit, present = 64-bit.
+     * Specification 12.3 section 1.5 omits a UInt width row, so auto always
+     * returns SCHEMA_UNRESOLVED and callers must select the layout explicitly. */
     uint8_t argument_data_uint64_support;
     /** Reserved padding; must be zero. */
     uint8_t reserved[7];

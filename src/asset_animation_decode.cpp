@@ -1,0 +1,128 @@
+#include "asset_animation_decode.h"
+
+#include <string>
+#include <utility>
+
+#include "binary_io.h"
+#include "parse_limits.h"
+
+namespace {
+
+using libuasset::AnimCompressedFraming;
+using libuasset::AnimTrackSkeletonPair;
+using libuasset::Error;
+using libuasset::ErrorCategory;
+using libuasset::NameRef;
+using libuasset::ValueResult;
+
+constexpr const char* GSection = "asset-animation";
+constexpr std::uint32_t GMaxListEntries = 1U << 20;
+constexpr std::uint64_t GTrackMapEntryBytes = 8U;
+
+/** Builds one malformed-structure error attributed to this decoder. */
+std::unexpected<Error> framing_error(const char* message, std::uint64_t offset,
+                                     bool has_offset) {
+    if (has_offset) {
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::malformed_structure, message, GSection, offset));
+    }
+    return std::unexpected(
+        libuasset::make_error(ErrorCategory::malformed_structure, message, GSection));
+}
+
+} // namespace
+
+ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
+    bool swapped, std::span<const std::uint8_t> bytes, bool ddc_curve_names,
+    bool has_bulk_flag_gate) {
+    BinaryReader reader(bytes, swapped);
+    AnimCompressedFraming result;
+    result.ddc_curve_names = ddc_curve_names;
+    libuasset::Status status = reader.read_i32(result.compressed_raw_data_size);
+    if (!status || result.compressed_raw_data_size < 0) {
+        return framing_error("CompressedRawDataSize is invalid", 0U, false);
+    }
+    std::int32_t track_count = 0;
+    status = reader.read_i32(track_count);
+    if (!status || track_count < 0 ||
+        static_cast<std::uint32_t>(track_count) > GMaxListEntries) {
+        return framing_error("Compressed track map count is invalid", reader.position(), true);
+    }
+    result.track_map_count = static_cast<std::uint32_t>(track_count);
+    result.track_map_offset = reader.position();
+    result.track_map_size =
+        static_cast<std::uint64_t>(result.track_map_count) * GTrackMapEntryBytes;
+    if (result.track_map_size > reader.remaining()) {
+        return framing_error("Compressed track map is truncated", reader.position(), true);
+    }
+    result.track_pairs.reserve(static_cast<std::size_t>(result.track_map_count));
+    for (std::int32_t index = 0; index < track_count; ++index) {
+        AnimTrackSkeletonPair pair;
+        status = reader.read_i32(pair.track_index);
+        status = status ? reader.read_i32(pair.bone_tree_index) : status;
+        if (!status) {
+            return framing_error("Compressed track map entry is truncated", reader.position(),
+                                 true);
+        }
+        result.track_pairs.push_back(pair);
+    }
+
+    result.curve_names_offset = reader.position();
+    std::int32_t curve_count = 0;
+    status = reader.read_i32(curve_count);
+    if (!status || curve_count < 0 ||
+        static_cast<std::uint32_t>(curve_count) > GMaxListEntries) {
+        return framing_error("Curve name count is invalid", reader.position(), true);
+    }
+    result.curve_count = static_cast<std::uint32_t>(curve_count);
+    if (ddc_curve_names) {
+        libuasset::ParseLimits limits;
+        result.curve_strings.reserve(static_cast<std::size_t>(result.curve_count));
+        for (std::int32_t index = 0; index < curve_count; ++index) {
+            ValueResult<libuasset::FString> curve_name = reader.read_fstring(limits);
+            if (!curve_name) {
+                return std::unexpected(curve_name.error());
+            }
+            result.curve_strings.push_back(curve_name->to_utf8());
+        }
+    } else {
+        result.curve_name_refs.reserve(static_cast<std::size_t>(result.curve_count));
+        for (std::int32_t index = 0; index < curve_count; ++index) {
+            NameRef curve_name;
+            status = reader.read_name_ref(curve_name);
+            if (!status) {
+                return framing_error("Curve name FName reference is truncated", reader.position(),
+                                     true);
+            }
+            result.curve_name_refs.push_back(curve_name);
+        }
+    }
+    result.curve_names_size = reader.position() - result.curve_names_offset;
+
+    status = reader.read_i32(result.num_bytes);
+    if (!status || result.num_bytes < 0) {
+        return framing_error("Compressed NumBytes is invalid", reader.position(), true);
+    }
+    bool use_bulk = false;
+    if (has_bulk_flag_gate) {
+        result.has_bulk_data_flag = true;
+        status = reader.read_bool32(use_bulk);
+        if (!status) {
+            return framing_error("bUseBulkDataForLoad bool is truncated or invalid",
+                                 reader.position(), true);
+        }
+    }
+    result.uses_bulk_data_for_load = use_bulk;
+    result.header_end_offset = reader.position();
+    result.consumed = result.header_end_offset;
+    if (!use_bulk) {
+        result.byte_stream_offset = reader.position();
+        if (static_cast<std::uint64_t>(result.num_bytes) > reader.remaining()) {
+            return framing_error("Inline compressed animation bytes are truncated",
+                                 reader.position(), true);
+        }
+    } else {
+        result.byte_stream_offset = 0U;
+    }
+    return result;
+}

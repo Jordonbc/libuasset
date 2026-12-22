@@ -1,6 +1,7 @@
 #include "libuasset/libuasset_transform.h"
 
 #include <array>
+#include <string>
 #include <string_view>
 
 #include "c_api_tagged_internal.h"
@@ -77,12 +78,13 @@ lu_status read_members(const Package& package, const ParsedTaggedExport& nested,
                             "Duplicate or array-indexed transform member");
             seen |= field.member;
             if (unsupported_stock_struct_semantics(tag) ||
-                stock_struct_identity(tag) != (float_variant ? field.float_type : field.stock_type))
+                !stock_struct_named(package.names, tag,
+                                    float_variant ? field.float_type : field.stock_type))
                 return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Unsupported transform member flags or struct identity");
             if (tag.skipped_serialize)
                 break;
-            if (!tag.has_binary_or_native_serialize || !tag.has_value_bytes)
+            if ((tag.modern && !tag.has_binary_or_native_serialize) || !tag.has_value_bytes)
                 return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Transform member does not contain a native struct value");
 
@@ -108,10 +110,6 @@ lu_status read_members(const Package& package, const ParsedTaggedExport& nested,
 /** Parse only the caller-supplied outer range and the selected nested tag. */
 lu_status locate_transform(const Package& package, const lu_tagged_stream_range& outer,
                            uint32_t property_index, LocatedTransform& result, lu_error* error) {
-    if (!package.summary.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName))
-        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                    "Tagged transform requires complete-type property tags");
-
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed)
         return report_framing_error(error, parsed.error());
@@ -121,7 +119,20 @@ lu_status locate_transform(const Package& package, const lu_tagged_stream_range&
     if (property_index >= properties.size() || properties[property_index].terminator)
         return fail(error, LU_ERROR_INVALID_ARGUMENT, "Transform property index is out of range");
     const TaggedPropertyTag& tag = properties[property_index];
-    const std::string_view type = stock_struct_identity(tag);
+    std::string identity_text;
+    std::string_view type = stock_struct_identity(tag);
+    if (!tag.modern) {
+        if (tag.root_type_name != "StructProperty" || !tag.has_legacy_struct_name)
+            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        "Selected property is not a supported stock nested tagged transform");
+        const ValueResult<std::string> legacy =
+            package.names.resolve_utf8(tag.legacy_struct_name);
+        if (!legacy)
+            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        "Selected property is not a supported stock nested tagged transform");
+        identity_text = *legacy;
+        type = identity_text;
+    }
     const bool float_variant = type == "Transform3f";
     if ((!float_variant && type != "Transform") || !tag.has_value_bytes ||
         tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag))

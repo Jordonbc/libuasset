@@ -59,7 +59,7 @@ lu_status lu_package_get_ftext_table(lu_package* package, const lu_tagged_stream
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, range or FText table output", GSection);
             const ValueResult<Field> field =
-                locate(package->package, *range, ordinal, true, GSection);
+                locate(package->package, *range, ordinal, false, GSection);
             if (!field)
                 return set_error(error, field.error());
             const std::span<const uint8_t> wire = field->wire();
@@ -104,7 +104,7 @@ lu_status lu_package_set_ftext_table_key(lu_package* package, const lu_tagged_st
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, range or FText table key", GSection);
             const ValueResult<Field> field =
-                locate(package->package, *range, ordinal, true, GSection);
+                locate(package->package, *range, ordinal, false, GSection);
             if (!field)
                 return set_error(error, field.error());
             const ValueResult<TableLayout> table = table_layout(package->package, field->wire());

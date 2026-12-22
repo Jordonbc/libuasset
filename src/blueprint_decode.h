@@ -39,8 +39,10 @@ struct BlueprintFormat {
  * Decoded inline FEdGraphTerminalType payload.
  */
 struct DecodedBlueprintTerminalType {
-    /** Resolved TerminalCategory text. */
+    /** Resolved TerminalCategory text as stored. */
     std::string category;
+    /** Resolved TerminalCategory text after load-time version fixups. */
+    std::string category_normalized;
     /** Resolved TerminalSubCategory text. */
     std::string sub_category;
     /** Raw TerminalSubCategoryObject package index. */
@@ -59,8 +61,10 @@ struct DecodedBlueprintTerminalType {
  * Decoded FEdGraphPinType record.
  */
 struct DecodedBlueprintPinType {
-    /** Resolved PinCategory text. */
+    /** Resolved PinCategory text as stored. */
     std::string pin_category;
+    /** Resolved PinCategory text after load-time version fixups. */
+    std::string pin_category_normalized;
     /** Resolved PinSubCategory text. */
     std::string pin_sub_category;
     /** Raw PinSubCategoryObject package index. */
@@ -214,6 +218,9 @@ ValueResult<BlueprintFormat> parse_blueprint_format(const lu_blueprint_format& f
 
 /**
  * Decodes one FEdGraphPinType custom record.
+ *
+ * Records both stored category text and load-time version-normalized category
+ * text for PinCategory and TerminalCategory per Graphs-And-Pins section 5.1.
  *
  * @param package Package supplying name and import/export tables.
  * @param data Borrowed wire bytes.

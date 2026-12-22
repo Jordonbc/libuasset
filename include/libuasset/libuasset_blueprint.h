@@ -68,14 +68,21 @@ typedef struct lu_blueprint_format {
  * rendered as "_<number>"). Legacy FString pin names convert UTF-16 to UTF-8
  * and pass ANSI bytes through unchanged, documented as raw legacy bytes.
  *
- * BlueprintPinsUseRealNumbers and legacy soft-object category name fixups are
- * not applied; decoded category text is reported as stored.
+ * The *_normalized fields report post-load category text after the documented
+ * version fixups; the primary fields always report the stored category text.
+ * Before FUE5ReleaseStreamObjectVersion BlueprintPinsUseRealNumbers (29),
+ * "double" maps to "real" and "float" maps to "double"; before
+ * FileVersionUE4 ADDED_SOFT_OBJECT_PATH (514), "asset" maps to "softobject"
+ * and "assetclass" maps to "softclass". The fixups apply to PinCategory and
+ * TerminalCategory only.
  */
 typedef struct lu_blueprint_pin_type {
     /** Size of this structure in bytes, set by the decoder. */
     uint32_t struct_size;
-    /** Owned resolved PinCategory text. */
+    /** Owned resolved PinCategory text as stored. */
     lu_string pin_category;
+    /** Owned resolved PinCategory text after load-time version fixups. */
+    lu_string pin_category_normalized;
     /** Owned resolved PinSubCategory text. */
     lu_string pin_sub_category;
     /** Raw PinSubCategoryObject package index (0 is null). */
@@ -88,8 +95,10 @@ typedef struct lu_blueprint_pin_type {
     uint8_t has_terminal_type;
     /** Nonzero when categories were stored as FName; zero for legacy FString. */
     uint8_t pin_category_is_fname;
-    /** Owned resolved TerminalCategory text; empty when has_terminal_type is 0. */
+    /** Owned resolved TerminalCategory text as stored; empty when has_terminal_type is 0. */
     lu_string terminal_category;
+    /** Owned resolved TerminalCategory text after version fixups; empty when has_terminal_type is 0. */
+    lu_string terminal_category_normalized;
     /** Owned resolved TerminalSubCategory text; empty when has_terminal_type is 0. */
     lu_string terminal_sub_category;
     /** Raw TerminalSubCategoryObject package index (0 is null). */
@@ -259,6 +268,11 @@ typedef struct lu_blueprint_pin_list lu_blueprint_pin_list;
  * bIsUObjectWrapper at Release >= 32; bSerializeAsSinglePrecisionFloat at
  * UE5ReleaseStream >= 36. TerminalCategory and TerminalSubCategory are always
  * FName per section 5.2. The spec does not gate them on PinsStoreFName.
+ * Stored PinCategory and TerminalCategory text is reported in pin_category and
+ * terminal_category; load-time version fixups (double/float to real/double
+ * before BlueprintPinsUseRealNumbers >= 29; asset/assetclass to
+ * softobject/softclass before ADDED_SOFT_OBJECT_PATH >= 514) are reported in
+ * pin_category_normalized and terminal_category_normalized.
  *
  * UE4 < 324 (pre-EDGRAPHPINTYPE_SERIALIZATION) is rejected with
  * LU_ERROR_UNSUPPORTED_OPERATION. Package-index fields, including MemberParent,

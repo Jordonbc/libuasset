@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "c_api_internal.h"
+
 namespace {
 
 #define CHECK(condition)                                                                           \
@@ -22,6 +24,11 @@ namespace {
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 
 const lu_custom_version_key GCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+constexpr std::int32_t GDefaultUe4Version = 522;
+constexpr std::int32_t GAtUclassInterfacesGate = 361;
+constexpr std::size_t GUclassInterfaceVersionCount = 2U;
+constexpr std::uint32_t GInterfaceRef = 1U;
+constexpr std::uint32_t GInterfacePointerOffset = 8U;
 
 enum NameIndex {
     N_NONE = 0,
@@ -80,6 +87,14 @@ std::vector<std::uint8_t> lazy_marker() {
     return out;
 }
 
+void append_lazy_marker_guid(std::vector<std::uint8_t>& out,
+                             const std::uint32_t words[4]) {
+    put32(out, 1U);
+    for (std::uint32_t index = 0U; index < 4U; ++index) {
+        put32(out, words[index]);
+    }
+}
+
 std::vector<std::uint8_t> schema_int_field() {
     std::vector<std::uint8_t> out;
     put32(out, 1U); /* PropertyCount */
@@ -105,7 +120,8 @@ void append_script_section(std::vector<std::uint8_t>& out, std::uint32_t buffer_
 
 PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_t class_name,
                           std::int64_t script_start, std::int64_t script_end,
-                          bool exact_uclass = false) {
+                          bool exact_uclass = false,
+                          std::int32_t ue4_version = GDefaultUe4Version) {
     const char* const names[N_NAME_COUNT] = {
         "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "ScriptStruct",
         "Function", "IntProperty", "FieldA", "RepNotify", "FuncName", "ConfigName"
@@ -114,6 +130,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     if (package == nullptr) {
         return package;
     }
+    package->package.summary.versions.ue4 = ue4_version;
     if (lu_package_declare_custom_version(package.get(), GCoreKey, 4, nullptr) != LU_OK) {
         return package;
     }
@@ -174,6 +191,8 @@ bool test_struct_export() {
     CHECK(info.struct_size == sizeof(info) && info.kind == LU_NATIVE_OBJECT_STRUCT);
     CHECK(info.native_tail_offset == 13U && info.trailing_offset == payload.size() &&
           info.trailing_size == 0U);
+    CHECK(info.has_lazy_guid == 0U && info.lazy_guid_words[0] == 0U &&
+          info.lazy_guid_words[3] == 0U);
     CHECK(info.super_struct == 0 && info.child_count == 1U && info.property_count == 1U);
     CHECK(info.has_schema_list == 1U && info.has_struct_flags == 1U &&
           info.struct_flags == 0x12345678U);
@@ -236,7 +255,10 @@ bool test_function_export() {
 }
 
 bool test_exact_uclass_export() {
-    std::vector<std::uint8_t> payload = lazy_marker();
+    const std::uint32_t guid_words[4] = {0x11111111U, 0x22222222U, 0x33333333U,
+                                         0x44444444U};
+    std::vector<std::uint8_t> payload;
+    append_lazy_marker_guid(payload, guid_words);
     put32(payload, 0U); /* SuperStruct */
     put32(payload, 0U); /* Children */
     put32(payload, 0U); /* schema count */
@@ -267,7 +289,9 @@ bool test_exact_uclass_export() {
     lu_native_object_info info;
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.native_tail_offset == 4U);
+    CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.native_tail_offset == 20U);
+    CHECK(info.has_lazy_guid == 1U && info.lazy_guid_words[0] == guid_words[0] &&
+          info.lazy_guid_words[3] == guid_words[3]);
     CHECK(info.func_map_count == 1U && info.class_flags == 0xABCDU &&
           info.class_config_name.index == N_CONFIG_NAME && info.interface_count == 1U);
     CHECK(info.has_class_generated_by == 1U && info.class_generated_by == 0);
@@ -286,6 +310,50 @@ bool test_exact_uclass_export() {
           interface_entry.interface_class_ref == 1 && interface_entry.pointer_offset == 8 &&
           interface_entry.implemented_by_k2 == 1U);
     lu_native_object_release(object);
+    return true;
+}
+
+bool test_uclass_interfaces_from_version_gate() {
+    std::vector<std::uint8_t> payload = lazy_marker();
+    put32(payload, 0U); /* SuperStruct */
+    put32(payload, 0U); /* Children */
+    put32(payload, 0U); /* schema count */
+    append_script_section(payload, 0U, {});
+    put32(payload, 0U); /* FuncMap count */
+    put32(payload, 0x40U); /* ClassFlags */
+    put32(payload, 0U); /* ClassWithin */
+    put_name(payload, N_CONFIG_NAME);
+    put32(payload, 1U); /* Interfaces count */
+    put32(payload, GInterfaceRef);
+    put32(payload, GInterfacePointerOffset);
+    put32(payload, 1U); /* bImplementedByK2 */
+    put32(payload, 0U); /* ClassGeneratedBy */
+    put32(payload, 0U); /* bDeprecatedForceScriptOrder */
+    put_name(payload, N_NONE);
+    put32(payload, 0U); /* bCooked */
+    put32(payload, 0U); /* CDO ref, no body bytes */
+    const std::int32_t versions[] = {GAtUclassInterfacesGate, GDefaultUe4Version};
+    for (std::size_t version_index = 0U; version_index < GUclassInterfaceVersionCount;
+         ++version_index) {
+        PackageOwner package =
+            make_package(payload, N_OBJECT, 0, 0, true, versions[version_index]);
+        CHECK(package != nullptr);
+        lu_native_object* object = nullptr;
+        CHECK(lu_package_decode_native_object(package.get(), 0U, &object, nullptr) == LU_OK);
+        CHECK(object != nullptr);
+        lu_native_object_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_native_object_get_info(object, &info, nullptr) == LU_OK);
+        CHECK(info.kind == LU_NATIVE_OBJECT_CLASS && info.interface_count == 1U);
+        CHECK(info.has_cdo_body == 0U && info.trailing_size == 0U);
+        lu_native_object_interface_entry entry;
+        std::memset(&entry, 0, sizeof(entry));
+        CHECK(lu_native_object_get_interface_entry(object, 0U, &entry, nullptr) == LU_OK);
+        CHECK(entry.interface_class_ref == static_cast<std::int32_t>(GInterfaceRef) &&
+              entry.pointer_offset == static_cast<std::int32_t>(GInterfacePointerOffset) &&
+              entry.implemented_by_k2 == 1U);
+        lu_native_object_release(object);
+    }
     return true;
 }
 
@@ -372,6 +440,9 @@ int main() {
         return 1;
     }
     if (!test_exact_uclass_export()) {
+        return 1;
+    }
+    if (!test_uclass_interfaces_from_version_gate()) {
         return 1;
     }
     if (!test_world_prefix()) {

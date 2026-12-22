@@ -192,6 +192,31 @@ void test_generalized_reference_legacy() {
     }
 }
 
+void test_numbered_legacy_reference_type() {
+    /* A numbered legacy type is not the exact stored root type. */
+    Owner numbered = make_package(522, 1011, false);
+    if (!numbered)
+        return;
+    std::vector<uint8_t> stream{0xb1};
+    const size_t script_begin = stream.size();
+    stream.push_back(0);
+    name(stream, N_REF, 0, false);
+    name(stream, N_OBJECT_PROP, 1, false);
+    word(stream, 4U, false);
+    word(stream, 0U, false);
+    stream.push_back(0);
+    stream.push_back(0);
+    word(stream, 0U, false);
+    name(stream, N_NONE, 0, false);
+    const size_t script_end = stream.size();
+    word(stream, 0U, false);
+    add_stream_export(numbered, stream, script_begin, script_end);
+    const lu_tagged_stream_range range{script_begin, script_end - script_begin, 0, 1};
+    lu_reference_property_value value{};
+    CHECK(lu_package_get_reference_property_value(numbered.get(), &range, 0, &value, nullptr) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+}
+
 void test_soft_path_historical() {
     /* Legacy FName + FString path (UE4 >= 514, UE5 < 1007). */
     {
@@ -461,6 +486,7 @@ void test_ftext_options_without_always_sign() {
 
 int main() {
     test_generalized_reference_legacy();
+    test_numbered_legacy_reference_type();
     test_soft_path_historical();
     test_number_options_and_lazy_annotation_swapped();
     test_ftext_options_without_always_sign();

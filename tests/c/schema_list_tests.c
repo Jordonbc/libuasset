@@ -63,6 +63,7 @@ enum wire_size {
     WIRE_FPROPERTY_SIZE = 27,
     WIRE_MIN_FIELD_SIZE = 51,
     WIRE_BOOL_LAYOUT_SIZE = 6,
+    WIRE_FIELD_FLAGS_DUMMY = 0x01020304U,
     WIRE_IMPORT_COUNT = 2,
     WIRE_EXPORT_COUNT = 1,
     WIRE_PAD_BYTES = 64,
@@ -416,6 +417,33 @@ static void test_metadata_ansi_lossless(const lu_package* package) {
     lu_schema_list_release(list);
 }
 
+/** FField dummy flags and metadata-presence state, including a present empty map. */
+static void test_field_metadata_presence_and_flags(const lu_package* package) {
+    test_wire wire;
+    wire_init(&wire);
+    wire_u32(&wire, 2U);
+    wire_name(&wire, N_INT_PROPERTY, 0);
+    wire_name(&wire, N_FIELD_A, 0);
+    wire_u32(&wire, WIRE_FIELD_FLAGS_DUMMY);
+    wire_u32(&wire, 1U);
+    wire_u32(&wire, 0U); /* empty metadata map */
+    wire_fproperty(&wire, 1, 4, 0U, 0U, N_REP_NOTIFY, 0U);
+    wire_minimal_field(&wire, N_INT_PROPERTY, N_FIELD_B, 4);
+    lu_schema_list* list = decode_ok(package, &wire);
+    CHECK(list != NULL);
+    CHECK(lu_schema_list_node_count(list) == 3U);
+    const lu_schema_node_info root = get_node_checked(list, 0U);
+    CHECK(root.has_metadata == 0U && root.field_flags_dummy == 0U);
+    const lu_schema_node_info first = get_node_checked(list, 1U);
+    CHECK(first.name.index == N_FIELD_A && first.has_metadata == 1U);
+    CHECK(first.field_flags_dummy == WIRE_FIELD_FLAGS_DUMMY);
+    CHECK(first.child_count == 0U && first.first_child == LU_SCHEMA_NO_INDEX);
+    const lu_schema_node_info second = get_node_checked(list, 2U);
+    CHECK(second.name.index == N_FIELD_B && second.has_metadata == 0U);
+    CHECK(second.field_flags_dummy == 0U && second.child_count == 0U);
+    lu_schema_list_release(list);
+}
+
 /** BoolProperty six-byte layout extras. */
 static void test_bool_property(const lu_package* package) {
     test_wire wire;
@@ -757,6 +785,7 @@ int main(void) {
     test_empty_schema(package);
     test_int_with_metadata(package);
     test_metadata_ansi_lossless(package);
+    test_field_metadata_presence_and_flags(package);
     test_bool_property(package);
     test_struct_refs(package);
     test_array_nested(package);

@@ -22,15 +22,22 @@ lu_status report_framing(lu_error* error, Error source) {
     return set_error(error, source);
 }
 
-bool expected_type(const TaggedPropertyTag& tag, bool frame) noexcept {
-    if (!tag.modern || tag.type_tree.size() != 1 || unsupported_stock_struct_semantics(tag))
+bool expected_type(const Package& package, const TaggedPropertyTag& tag, bool frame) {
+    if (tag.modern) {
+        if (tag.type_tree.size() != 1 || unsupported_stock_struct_semantics(tag))
+            return false;
+        if (frame)
+            return (tag.skipped_serialize || tag.has_binary_or_native_serialize) &&
+                   stock_struct_identity(tag) == "FrameNumber";
+        const TypeNameNode& scalar = tag.type_tree.front();
+        return !tag.has_binary_or_native_serialize && scalar.name.number == 0 &&
+               scalar.name_text == "FloatProperty" && scalar.children.empty();
+    }
+    if (unsupported_stock_struct_semantics(tag))
         return false;
     if (frame)
-        return (tag.skipped_serialize || tag.has_binary_or_native_serialize) &&
-               stock_struct_identity(tag) == "FrameNumber";
-    const TypeNameNode& scalar = tag.type_tree.front();
-    return !tag.has_binary_or_native_serialize && scalar.name.number == 0 &&
-           scalar.name_text == "FloatProperty" && scalar.children.empty();
+        return stock_struct_named(package.names, tag, "FrameNumber");
+    return tag.root_type_name == "FloatProperty";
 }
 
 /** Interpret only two named properties, never positional/native FrameTime. */
@@ -46,11 +53,12 @@ lu_status read_members(const Package& package, const ParsedTaggedExport& nested,
         if (!frame && tag.name_text != "SubFrame")
             continue;
         const uint32_t member = frame ? LU_FRAME_TIME_FRAME_NUMBER : LU_FRAME_TIME_SUB_FRAME;
-        if ((seen & member) != 0 || tag.has_array_index)
+        const bool array_indexed = tag.modern ? tag.has_array_index : tag.array_index != 0;
+        if ((seen & member) != 0 || array_indexed)
             return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                         "Duplicate or array-indexed FrameTime child");
         seen |= member;
-        if (!expected_type(tag, frame))
+        if (!expected_type(package, tag, frame))
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                         "Unsupported FrameTime child type or flags");
         if (tag.skipped_serialize)
@@ -90,10 +98,6 @@ lu_status lu_package_get_frame_time_property(lu_package* package,
         [&]() -> lu_status {
             if (!package || !outer || !out)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
-            if (!package->package.summary.versions.ue5_at_least(
-                    ue5_version::kPropertyTagCompleteTypeName))
-                return fail(error, LU_ERROR_UNSUPPORTED_VERSION,
-                            "FrameTime requires complete-type property tags");
 
             const auto parsed = parse_tagged_export(package->package, *outer);
             if (!parsed)
@@ -104,7 +108,7 @@ lu_status lu_package_get_frame_time_property(lu_package* package,
             const TaggedPropertyTag& tag = tags[ordinal];
             if (!understood_struct_framing(parsed->stream) || !tag.has_value_bytes ||
                 tag.has_binary_or_native_serialize || unsupported_stock_struct_semantics(tag) ||
-                stock_struct_identity(tag) != "FrameTime")
+                !stock_struct_named(package->package.names, tag, "FrameTime"))
                 return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Selected property is not stock nested tagged FrameTime");
             if (tag.array_index < 0)

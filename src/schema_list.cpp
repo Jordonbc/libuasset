@@ -360,12 +360,13 @@ class SchemaParser {
         if (!status) {
             return status;
         }
-        (void)flags_dummy;
+        nodes_[field_index].info.field_flags_dummy = flags_dummy;
         bool has_metadata = false;
         status = read_bool32(has_metadata, "metadata presence");
         if (!status) {
             return status;
         }
+        nodes_[field_index].info.has_metadata = has_metadata ? 1U : 0U;
         if (has_metadata) {
             status = parse_metadata(field_index);
             if (!status) {

@@ -60,12 +60,14 @@ static int writer_write(void* user, const uint8_t* data, size_t size) {
 }
 
 static void test_capabilities(void) {
+    CHECK(LU_ABI_VERSION == 1U && LU_PACKAGE_INFO_VERSION == 1U);
     CHECK(lu_abi_version() == LU_ABI_VERSION);
-    CHECK(strcmp(lu_abi_version_string(), "3") == 0);
+    CHECK(strcmp(lu_abi_version_string(), "1") == 0);
     lu_capabilities caps;
     memset(&caps, 0x5A, sizeof(caps));
     CHECK(lu_library_get_capabilities(&caps, NULL) == LU_OK);
     CHECK(caps.struct_size == sizeof(caps) && caps.abi_version == LU_ABI_VERSION);
+    CHECK(caps.file_format_version == LU_PACKAGE_INFO_VERSION);
     CHECK(caps.min_file_version_ue4 == 214 && caps.max_file_version_ue4 == 522);
     CHECK(caps.min_file_version_ue5 == 0 && caps.max_file_version_ue5 == 1018);
     CHECK(caps.max_licensee_version == 0);

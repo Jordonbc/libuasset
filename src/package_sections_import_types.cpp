@@ -15,6 +15,8 @@ namespace {
 constexpr std::uint64_t kInt32Size = 4U;
 /** Serialized size of one type resource: four name references. */
 constexpr std::uint64_t kTypeResourceSize = 32U;
+/** Serialized size of one hierarchy entry header: package index and supertype count. */
+constexpr std::uint64_t kHierarchyEntryHeaderSize = 2U * kInt32Size;
 
 } // namespace
 
@@ -48,8 +50,9 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
         return reader_status;
     }
     std::int32_t entry_count = 0;
-    Status status =
-        read_limited_count(section_reader, entry_count, "import-type-hierarchies", limits);
+    Status status = read_bounded_collection_count(
+        section_reader, entry_count, kHierarchyEntryHeaderSize, limits.max_section_entries,
+        "import-type-hierarchies");
     if (!status) {
         return status;
     }
@@ -74,16 +77,11 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
             return status;
         }
         std::int32_t super_count = 0;
-        status = read_limited_count(section_reader, super_count, "import-type-hierarchies", limits);
+        status = read_bounded_collection_count(section_reader, super_count, kTypeResourceSize,
+                                               limits.max_section_entries,
+                                               "import-type-hierarchies");
         if (!status) {
             return status;
-        }
-        if (static_cast<std::uint64_t>(super_count) >
-            section_reader.remaining() / kTypeResourceSize) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Import type supertype list exceeds remaining input",
-                                              "import-type-hierarchies",
-                                              section_reader.position()));
         }
         entry.super_types.resize(static_cast<std::size_t>(super_count));
         for (TypeResource& resource : entry.super_types) {

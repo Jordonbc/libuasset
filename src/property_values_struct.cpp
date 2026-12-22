@@ -62,6 +62,7 @@ NativeKind native_kind(std::string_view name) noexcept {
     };
     static constexpr Entry GEntries[] = {
         {"Vector", NativeKind::vector}, {"FVector", NativeKind::vector},
+        {"Vector3d", NativeKind::vector}, {"FVector3d", NativeKind::vector},
         {"Vector3f", NativeKind::vector3f}, {"FVector3f", NativeKind::vector3f},
         {"Vector2D", NativeKind::vector2d}, {"FVector2D", NativeKind::vector2d},
         {"Vector2d", NativeKind::vector2d}, {"FVector2d", NativeKind::vector2d},

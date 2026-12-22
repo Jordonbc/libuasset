@@ -103,9 +103,19 @@ Status read_bool_field(BinaryReader& reader, const char* field, bool& out) {
     return {};
 }
 
-/** Reads the lazy GUID marker and returns the first native field offset. */
-ValueResult<std::uint64_t> read_lazy_marker(std::span<const std::uint8_t> payload,
-                                            std::uint64_t start_offset, bool byte_swapped) {
+/** Decoded lazy-object GUID marker and its first native field offset. */
+struct LazyMarkerRead {
+    /** First byte after the marker. */
+    std::uint64_t end_offset = 0U;
+    /** True when the marker carried a nonzero FGuid. */
+    bool has_guid = false;
+    /** GUID words in native byte order; zero unless has_guid is true. */
+    std::uint32_t words[4] = {0U, 0U, 0U, 0U};
+};
+
+/** Reads the lazy GUID marker and returns its offset and optional GUID words. */
+ValueResult<LazyMarkerRead> read_lazy_marker(std::span<const std::uint8_t> payload,
+                                             std::uint64_t start_offset, bool byte_swapped) {
     if (start_offset > payload.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Lazy GUID marker starts beyond payload", GSection));
@@ -118,6 +128,7 @@ ValueResult<std::uint64_t> read_lazy_marker(std::span<const std::uint8_t> payloa
                                           "Missing or malformed lazy GUID marker", GSection,
                                           start_offset));
     }
+    LazyMarkerRead result;
     if (has_guid) {
         Guid guid;
         const Status read = reader.read_guid(guid);
@@ -131,8 +142,14 @@ ValueResult<std::uint64_t> read_lazy_marker(std::span<const std::uint8_t> payloa
                                               "Lazy GUID annotation is zero", GSection,
                                               start_offset + 4U));
         }
+        result.has_guid = true;
+        result.words[0] = guid.a;
+        result.words[1] = guid.b;
+        result.words[2] = guid.c;
+        result.words[3] = guid.d;
     }
-    return start_offset + reader.position();
+    result.end_offset = start_offset + reader.position();
+    return result;
 }
 
 /** Determines native object kind and exact-UClass status from the class path. */
@@ -426,7 +443,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
         return status;
     }
     out.info.has_class_default_object = 1U;
-    out.info.has_cdo_body = 1U;
+    out.info.has_cdo_body = reader.remaining() != 0U ? 1U : 0U;
     return {};
 }
 
@@ -464,6 +481,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     std::uint64_t native_offset = 0U;
+    LazyMarkerRead lazy_marker;
     if (exact_uclass) {
         const bool has_offsets =
             package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
@@ -474,12 +492,13 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                               "Exact UClass export has unexpected script bounds",
                                               GSection));
         }
-        const ValueResult<std::uint64_t> marker =
+        const ValueResult<LazyMarkerRead> marker =
             read_lazy_marker(payload, 0U, package.byte_swapped);
         if (!marker) {
             return std::unexpected(marker.error());
         }
-        native_offset = *marker;
+        lazy_marker = *marker;
+        native_offset = lazy_marker.end_offset;
     } else {
         if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
             !entry.has_script_offsets) {
@@ -508,17 +527,22 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                               "Export script stream does not end at None",
                                               GSection));
         }
-        const ValueResult<std::uint64_t> marker =
+        const ValueResult<LazyMarkerRead> marker =
             read_lazy_marker(payload, static_cast<std::uint64_t>(end), package.byte_swapped);
         if (!marker) {
             return std::unexpected(marker.error());
         }
-        native_offset = *marker;
+        lazy_marker = *marker;
+        native_offset = lazy_marker.end_offset;
     }
     NativeObjectSnapshot result;
     result.info.struct_size = sizeof(result.info);
     result.info.kind = static_cast<std::uint32_t>(*class_kind);
     result.info.native_tail_offset = native_offset;
+    result.info.has_lazy_guid = lazy_marker.has_guid ? 1U : 0U;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        result.info.lazy_guid_words[index] = lazy_marker.words[index];
+    }
     BinaryReader reader(payload, package.byte_swapped);
     const Status seek = reader.seek(native_offset);
     if (!seek) {

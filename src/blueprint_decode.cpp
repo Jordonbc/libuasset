@@ -29,6 +29,19 @@ constexpr std::int32_t kSerializePinTypeConstUe4Version = 456;
 constexpr std::int32_t kPinTypeUObjectWrapperReleaseVersion = 32;
 /** FUE5ReleaseStreamObjectVersion single-precision flag gate. */
 constexpr std::int32_t kSinglePrecisionUe5ReleaseVersion = 36;
+/** FUE5ReleaseStreamObjectVersion::BlueprintPinsUseRealNumbers. */
+constexpr std::int32_t kBlueprintPinsUseRealNumbersUe5ReleaseVersion = 29;
+/** FileVersionUE4::ADDED_SOFT_OBJECT_PATH. */
+constexpr std::int32_t kAddedSoftObjectPathUe4Version = 514;
+
+/** Legacy pin category names mapped by load-time version fixups. */
+constexpr const char* kCategoryDouble = "double";
+constexpr const char* kCategoryFloat = "float";
+constexpr const char* kCategoryReal = "real";
+constexpr const char* kCategoryAsset = "asset";
+constexpr const char* kCategoryAssetClass = "assetclass";
+constexpr const char* kCategorySoftObject = "softobject";
+constexpr const char* kCategorySoftClass = "softclass";
 
 /** EPinContainerType wire values. */
 constexpr std::uint8_t kContainerNone = 0;
@@ -42,6 +55,29 @@ constexpr std::uint64_t kMaxPinRefEntries = 65536U;
 constexpr std::uint64_t kMinPinRefEntryBytes = 4U;
 
 /**
+ * Applies documented load-time category name fixups for older packages.
+ */
+std::string normalize_pin_category(const std::string& stored, const BlueprintFormat& format) {
+    if (format.ue5_release_stream_version < kBlueprintPinsUseRealNumbersUe5ReleaseVersion) {
+        if (stored == kCategoryDouble) {
+            return kCategoryReal;
+        }
+        if (stored == kCategoryFloat) {
+            return kCategoryDouble;
+        }
+    }
+    if (format.file_version_ue4 < kAddedSoftObjectPathUe4Version) {
+        if (stored == kCategoryAsset) {
+            return kCategorySoftObject;
+        }
+        if (stored == kCategoryAssetClass) {
+            return kCategorySoftClass;
+        }
+    }
+    return stored;
+}
+
+/**
  * Decodes one inline FEdGraphTerminalType payload.
  */
 ValueResult<DecodedBlueprintTerminalType>
@@ -52,6 +88,7 @@ decode_terminal_type(BinaryReader& reader, const Package& package, const Bluepri
         return std::unexpected(category.error());
     }
     result.category = std::move(*category);
+    result.category_normalized = normalize_pin_category(result.category, format);
 
     ValueResult<std::string> sub_category =
         decode_name_text(reader, package, true, "TerminalSubCategory");
@@ -228,6 +265,7 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
         return std::unexpected(category.error());
     }
     result.pin_category = std::move(*category);
+    result.pin_category_normalized = normalize_pin_category(result.pin_category, format);
 
     ValueResult<std::string> sub_category =
         decode_name_text(reader, package, use_fname, "PinSubCategory");

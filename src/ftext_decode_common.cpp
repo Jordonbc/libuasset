@@ -184,6 +184,12 @@ ValueResult<std::uint32_t> decode_format_argument_value(DecodeState& state, Bina
     return argument_node;
 }
 
+/** Decodes FFormatArgumentData using specification 12.3 section 1.5.
+ * The ArgumentName string class and Type-field gates are named without
+ * enumerated ordinals in specification 28 section 5, so auto mode resolves
+ * only absent custom versions or stock FileVersionUE4 522. Int width needs
+ * the unresolved FUE5ReleaseStreamObjectVersion GUID; UInt width is absent
+ * from the specification and requires an explicit caller gate. */
 ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, BinaryReader& reader,
                                                        std::uint64_t base_offset,
                                                        std::uint32_t parent, std::uint32_t role,

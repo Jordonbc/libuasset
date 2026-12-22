@@ -433,6 +433,12 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
             return std::unexpected(normalize_value_error(inner_tag.error()));
         }
         state.diagnostics.merge(diagnostics);
+        if (inner_tag->root_type_name != "StructProperty") {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_property,
+                "Legacy array inner tag does not describe a StructProperty",
+                GContainerSection, base_offset + reader.position()));
+        }
         const ValueResult<PropertyTypeSpec> inner_type =
             build_property_type_spec(state.package, *inner_tag);
         if (!inner_type) {

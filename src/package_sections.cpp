@@ -18,8 +18,22 @@ constexpr std::uint64_t kInt32Size = 4U;
 constexpr std::uint64_t kNameRefSize = 8U;
 /** Serialized size of the metadata section's two count fields. */
 constexpr std::uint64_t kMetadataHeaderSize = 8U;
+/** Minimum serialized size of one searchable-name map entry. */
+constexpr std::uint64_t kSearchableNameEntryMinSize = 8U;
+/** Minimum serialized size of one metadata object entry. */
+constexpr std::uint64_t kMetadataObjectEntryMinSize = 8U;
+/** Minimum serialized size of one metadata root entry. */
+constexpr std::uint64_t kMetadataRootEntryMinSize = 12U;
+/** Minimum serialized size of one metadata tag pair. */
+constexpr std::uint64_t kMetadataTagMinSize = 12U;
+/** Minimum serialized size of one gatherable text entry. */
+constexpr std::uint64_t kGatherableEntryMinSize = 16U;
+/** Minimum serialized size of one gatherable source site context. */
+constexpr std::uint64_t kGatherableContextMinSize = 24U;
 /** Lower bound on the serialized size of one loc metadata entry. */
-constexpr std::uint64_t kLocMetadataEntryMinSize = 8U;
+constexpr std::uint64_t kLocMetadataEntryMinSize = 12U;
+/** Lower bound on the serialized size of one loc metadata array value. */
+constexpr std::uint64_t kLocMetadataArrayValueMinSize = 8U;
 /** Loc metadata value type tag for a boolean. */
 constexpr std::int32_t kLocMetadataTypeBool = 1;
 /** Loc metadata value type tag for a string. */
@@ -131,15 +145,15 @@ ValueResult<LocMetadataObject> parse_loc_metadata_object(BinaryReader& reader,
                                           "loc-metadata", reader.position()));
     }
     std::int32_t count = 0;
-    const Status count_status = read_limited_count(reader, count, "loc-metadata", limits);
+    const std::size_t max_entries =
+        limits.max_metadata_entries >
+                static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())
+            ? std::numeric_limits<std::size_t>::max()
+            : static_cast<std::size_t>(limits.max_metadata_entries);
+    const Status count_status = read_bounded_collection_count(
+        reader, count, kLocMetadataEntryMinSize, max_entries, "loc-metadata");
     if (!count_status) {
         return std::unexpected(count_status.error());
-    }
-    if (static_cast<std::uint64_t>(count) > limits.max_metadata_entries ||
-        static_cast<std::uint64_t>(count) > reader.remaining() / kLocMetadataEntryMinSize + 1U) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Loc metadata entry count exceeds input bounds",
-                                          "loc-metadata", reader.position() - kInt32Size));
     }
     LocMetadataObject object;
     object.entries.reserve(static_cast<std::size_t>(count));
@@ -196,14 +210,11 @@ ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& rea
                                               "loc-metadata", reader.position()));
         }
         std::int32_t count = 0;
-        const Status status = read_limited_count(reader, count, "loc-metadata-array", limits);
+        const Status status = read_bounded_collection_count(
+            reader, count, kLocMetadataArrayValueMinSize, limits.max_container_elements,
+            "loc-metadata-array");
         if (!status) {
             return std::unexpected(status.error());
-        }
-        if (static_cast<std::uint64_t>(count) > limits.max_container_elements) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Loc metadata array too large", "loc-metadata",
-                                              reader.position()));
         }
         value.array_values.reserve(static_cast<std::size_t>(count));
         for (std::int32_t index = 0; index < count; ++index) {
@@ -260,7 +271,9 @@ Status SearchableNamesSection::read(BinaryReader& reader, std::uint64_t section_
         return reader_status;
     }
     std::int32_t map_count = 0;
-    Status status = read_limited_count(section_reader, map_count, "searchable-names", limits);
+    Status status = read_bounded_collection_count(
+        section_reader, map_count, kSearchableNameEntryMinSize, limits.max_section_entries,
+        "searchable-names");
     if (!status) {
         return status;
     }
@@ -278,14 +291,11 @@ Status SearchableNamesSection::read(BinaryReader& reader, std::uint64_t section_
             return status;
         }
         std::int32_t name_count = 0;
-        status = read_limited_count(section_reader, name_count, "searchable-names", limits);
+        status = read_bounded_collection_count(
+            section_reader, name_count, kNameRefSize, limits.max_section_entries,
+            "searchable-names");
         if (!status) {
             return status;
-        }
-        if (static_cast<std::uint64_t>(name_count) > section_reader.remaining() / kNameRefSize) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Searchable name count exceeds remaining input",
-                                              "searchable-names", section_reader.position()));
         }
         entry.names.resize(static_cast<std::size_t>(name_count));
         for (NameRef& name : entry.names) {
@@ -410,11 +420,15 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
     }
     std::int32_t object_count = 0;
     std::int32_t root_count = 0;
-    Status status = read_limited_count(section_reader, object_count, "package-metadata", limits);
+    Status status = read_bounded_collection_count(
+        section_reader, object_count, kMetadataObjectEntryMinSize, limits.max_section_entries,
+        "package-metadata");
     if (!status) {
         return status;
     }
-    status = read_limited_count(section_reader, root_count, "package-metadata", limits);
+    status = read_bounded_collection_count(
+        section_reader, root_count, kMetadataRootEntryMinSize, limits.max_section_entries,
+        "package-metadata");
     if (!status) {
         return status;
     }
@@ -451,7 +465,9 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
             entry.object_path = std::move(*path);
         }
         std::int32_t tag_count = 0;
-        status = read_limited_count(section_reader, tag_count, "package-metadata", limits);
+        status = read_bounded_collection_count(
+            section_reader, tag_count, kMetadataTagMinSize, limits.max_section_entries,
+            "package-metadata");
         if (!status) {
             return status;
         }
@@ -595,6 +611,12 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
     if (!reader_status) {
         return reader_status;
     }
+    if (static_cast<std::uint64_t>(count) >
+        section_reader.remaining() / kGatherableEntryMinSize) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Gatherable text entry count exceeds remaining input",
+                                          "gatherable-text", section_reader.position()));
+    }
     entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         GatherableTextData entry;
@@ -615,7 +637,9 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
         }
         entry.source_metadata = std::move(*source_metadata);
         std::int32_t context_count = 0;
-        Status status = read_limited_count(section_reader, context_count, "gatherable-text", limits);
+        Status status = read_bounded_collection_count(
+            section_reader, context_count, kGatherableContextMinSize, limits.max_section_entries,
+            "gatherable-text");
         if (!status) {
             return status;
         }

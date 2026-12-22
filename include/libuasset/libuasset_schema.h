@@ -156,6 +156,8 @@ typedef enum lu_schema_property_kind {
  * Object-family and class/struct/function extras expose their primary package
  * index in object_ref and any secondary reference (for example MetaClass on
  * ClassProperty/SoftClassProperty/VerseClassProperty) in secondary_object_ref.
+ * Field nodes also expose the FField dummy-flags word and the metadata-presence
+ * boolean, distinguishing a present empty metadata map from an absent map.
  * Name refs refer to the source package name table.
  */
 typedef struct lu_schema_node_info {
@@ -195,10 +197,14 @@ typedef struct lu_schema_node_info {
     int32_t element_size;
     /** PropertyFlags bitmask. */
     uint64_t property_flags;
+    /** FField FlagsPrivateDummy serialized value (zero in unfiltered editor packages). */
+    uint32_t field_flags_dummy;
     /** DefaultRepIndex compatibility field. */
     uint16_t default_rep_index;
     /** BlueprintReplicationCondition byte. */
     uint8_t blueprint_replication_condition;
+    /** Nonzero when the FField metadata presence flag was set (even for an empty map). */
+    uint8_t has_metadata;
     /** Nonzero when field_path_property_class is populated. */
     uint8_t has_field_path_property_class;
     /** Primary raw package index carried by the field. */

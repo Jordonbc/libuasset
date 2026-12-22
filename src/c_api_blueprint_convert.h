@@ -46,12 +46,19 @@ inline lu_status copy_string(const std::string& source, lu_string* target, lu_er
 inline lu_status fill_pin_type(const DecodedBlueprintPinType& source, lu_blueprint_pin_type& target,
                                lu_error* error) {
     target = {};
-    const std::string* const strings[4] = {&source.pin_category, &source.pin_sub_category,
+    const std::string* const strings[6] = {&source.pin_category,
+                                           &source.pin_category_normalized,
+                                           &source.pin_sub_category,
                                            &source.terminal.category,
+                                           &source.terminal.category_normalized,
                                            &source.terminal.sub_category};
-    lu_string* const outputs[4] = {&target.pin_category, &target.pin_sub_category,
-                                   &target.terminal_category, &target.terminal_sub_category};
-    for (std::size_t index = 0; index < 4U; ++index) {
+    lu_string* const outputs[6] = {&target.pin_category,
+                                   &target.pin_category_normalized,
+                                   &target.pin_sub_category,
+                                   &target.terminal_category,
+                                   &target.terminal_category_normalized,
+                                   &target.terminal_sub_category};
+    for (std::size_t index = 0; index < 6U; ++index) {
         const lu_status status = copy_string(*strings[index], outputs[index], error);
         if (status != LU_OK) {
             lu_blueprint_pin_type_release(&target);

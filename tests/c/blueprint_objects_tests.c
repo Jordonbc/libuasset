@@ -439,6 +439,7 @@ static void test_blueprint_object_and_variables(void) {
     CHECK(pin_type.container_type == 0U && pin_type.pin_is_reference == 0U &&
           pin_type.pin_is_const == 1U && pin_type.pin_is_uobject_wrapper == 1U);
     CHECK(string_is(&pin_type.pin_category, "MyVar") &&
+          string_is(&pin_type.pin_category_normalized, "MyVar") &&
           string_is(&pin_type.pin_sub_category, "DataKey"));
     CHECK(pin_type.has_member_reference == 1U && pin_type.member_name.index == (int32_t)n_member);
     CHECK(guid_is(pin_type.member_guid, 0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U));

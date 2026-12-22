@@ -8,7 +8,7 @@ extern "C" {
 #endif
 
 /** ABI layout/version identifier returned by lu_abi_version(). */
-#define LU_ABI_VERSION 3U
+#define LU_ABI_VERSION 1U
 
 /* Package lifecycle and I/O feature bits (lu_capabilities.package_features). */
 #define LU_CAP_PACKAGE_OPEN_MEMORY (1ULL << 0)
@@ -203,7 +203,7 @@ typedef struct lu_capabilities {
 /** Returns the numeric public ABI version. */
 LU_API uint32_t lu_abi_version(void);
 
-/** Returns a static string naming the public ABI version ("3"). */
+/** Returns a static string naming the public ABI version ("1"). */
 LU_API const char* lu_abi_version_string(void);
 
 /**

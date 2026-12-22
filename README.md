@@ -172,8 +172,8 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   A snapshot accepts at most 8,192 FString leaves and 4 MiB of their encoded
   bytes; the broader framing limits still apply.
 - `<libuasset/libuasset_transform.h>` reads present `Rotation`, `Translation`
-  and `Scale3D` members of known modern tagged `Transform` and `Transform3f`
-  values (UE5 object version 1012 or newer). It can edit one present
+  and `Scale3D` members of known legacy and modern tagged `Transform` and
+  `Transform3f` values. It can edit one present
   same-size member, leaving omitted fields absent and preserving unknown
   fields. It does not decode arbitrary native `FTransform` blobs or infer
   defaults.
@@ -521,8 +521,8 @@ and are invalidated by mutation or release. Failure diagnostics map to the
 Include `<libuasset/libuasset_frame_time.h>`. After selecting the property
 ordinal from a verified export frame, call
 `lu_package_get_frame_time_property(package, &frame.stream, ordinal, &value, &error)`
-with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
-(object version 1012 or newer), the result contains the signed
+with a `lu_frame_time_value`. For legacy and modern stock `FrameTime`
+tags, the result contains the signed
 `frame_number` and the original binary32 `sub_frame_bits`. Check
 `value.present` for `LU_FRAME_TIME_FRAME_NUMBER` or
 `LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
