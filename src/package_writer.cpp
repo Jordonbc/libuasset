@@ -18,6 +18,7 @@
 
 #include "package_writer_layout.h"
 #include "package_writer_spot.h"
+#include "package_writer_spot_authoring.h"
 #include "package_writer_slot.h"
 
 namespace libuasset {
@@ -124,6 +125,10 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         summary_length = summary_writer.size();
     }
 
+    const ValueResult<std::uint64_t> prefix = plan_primary_spot(package, summary, summary_length);
+    if (!prefix) {
+        return std::unexpected(prefix.error());
+    }
     HeaderOffsets offsets;
     bool using_original_layout = false;
     if (source) {
@@ -143,7 +148,7 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
                 return std::unexpected(status.error());
             }
         }
-        status = compute_canonical_layout(blobs, package, summary_length, offsets);
+        status = compute_canonical_layout(blobs, package, *prefix, offsets);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -486,6 +491,12 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             make_error(ErrorCategory::internal_error, "Summary exceeds header buffer"));
     }
     std::copy(summary_blob.begin(), summary_blob.end(), header.begin());
+    if (package.write_primary_spot) {
+        status = emit_primary_spot(summary, offsets, blobs, new_bulk_start, swapped, header);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+    }
     const auto write_at = [&](std::uint64_t offset, const std::vector<std::uint8_t>& blob) {
         if (blob.empty()) {
             return;

@@ -1,5 +1,7 @@
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_ftext_none.h>
+#include <libuasset/libuasset_metadata_sections.h>
+#include <libuasset/libuasset_offset_table.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -90,9 +92,22 @@ static void compare(const lu_tagged_stream_range* range, lu_package* p, const ui
 static lu_package* reopen(lu_package* p) {
     uint8_t* bytes = NULL;
     size_t n = 0;
-    CHECK(lu_package_write_memory(p, NULL, &bytes, &n, NULL) == LU_OK);
-    lu_package* loaded = lu_package_open_memory(bytes, n, NULL, NULL);
+    lu_error error = {0};
+    const lu_status saved = lu_package_write_memory(p, NULL, &bytes, &n, &error);
+    CHECK(saved == LU_OK);
+    if (saved != LU_OK) {
+        fprintf(stderr, "FText package write: %s\n", error.message);
+        lu_buffer_release(bytes);
+        lu_package_release(p);
+        return NULL;
+    }
+    lu_open_options options = {0};
+    lu_open_options_init(&options);
+    options.verify_saved_hash = 1;
+    lu_package* loaded = lu_package_open_memory(bytes, n, &options, &error);
     CHECK(loaded);
+    if (!loaded)
+        fprintf(stderr, "FText package reopen: %s\n", error.message);
     lu_buffer_release(bytes);
     lu_package_release(p);
     return loaded;
@@ -124,7 +139,7 @@ static void verify_view(const lu_ftext_none_value* value, int marker_serialized,
 }
 
 /** The package writer must preserve the bytes outside the selected FString. */
-static void qualified(int32_t custom, int marker_serialized, int present) {
+static void qualified(int32_t custom, int marker_serialized, int present, int primary_spot) {
     const uint8_t original[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
     const uint32_t flags = present ? 2U : 0U;
     uint8_t wire[160] = {0x33, 0x56};
@@ -133,8 +148,20 @@ static void qualified(int32_t custom, int marker_serialized, int present) {
     const lu_tagged_stream_range range = {2, n, 0, 0};
     wire[2 + n] = 0xe8;
     lu_package* p = fixture(wire, n + 3, &range, custom);
-    if (!p || !(p = reopen(p)))
+    if (!p)
         return;
+    if (primary_spot)
+        CHECK(lu_package_set_primary_offset_table(p, 1, NULL) == LU_OK);
+    p = reopen(p);
+    if (!p)
+        return;
+    /* The ordinary writer remains default-off; the opt-in case keeps exact rows. */
+    lu_offset_table_row_info before[16] = {0};
+    const uint32_t rows = lu_package_offset_table_row_count(p);
+    const size_t capacity = sizeof(before) / sizeof(*before);
+    CHECK((rows != 0) == (primary_spot != 0) && rows <= capacity);
+    for (uint32_t i = 0; i < rows && i < capacity; ++i)
+        CHECK(lu_package_get_offset_table_row(p, i, &before[i], NULL) == LU_OK);
     lu_ftext_none_value* first = NULL;
     CHECK(lu_package_get_ftext_none(p, &range, 0, &first, NULL) == LU_OK && first);
     verify_view(first, marker_serialized, present ? "old" : NULL, flags);
@@ -159,6 +186,15 @@ static void qualified(int32_t custom, int marker_serialized, int present) {
     if (present)
         memcpy(wire + 2 + TAG_SIZE + HEADER_SIZE + 2 * sizeof(uint32_t), "NEW", 3);
     compare(&range, p, wire, n + 3);
+    CHECK(lu_package_offset_table_row_count(p) == rows);
+    for (uint32_t i = 0; i < rows && i < capacity; ++i) {
+        lu_offset_table_row_info after = {0};
+        CHECK(lu_package_get_offset_table_row(p, i, &after, NULL) == LU_OK &&
+              memcmp(after.fourcc, before[i].fourcc, sizeof(after.fourcc)) == 0 &&
+              after.reserved_field == before[i].reserved_field &&
+              after.reserved_padding == before[i].reserved_padding &&
+              after.offset == before[i].offset && after.size == before[i].size);
+    }
     lu_ftext_none_value* reloaded = NULL;
     CHECK(lu_package_get_ftext_none(p, &range, 0, &reloaded, NULL) == LU_OK && reloaded);
     lu_package_release(p);
@@ -204,11 +240,12 @@ static void reject(int32_t version, uint8_t history, uint32_t flags, int marker_
 int main(void) {
     const uint8_t valid[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
     const uint8_t no_nul[] = {4, 0, 0, 0, 'o', 'l', 'd', 'x'};
-    qualified(-1, 0, 0); /* Absent custom version is older, never a fallback. */
-    qualified(31, 0, 0);
-    qualified(32, 1, 0);
-    qualified(32, 1, 1);
-    qualified(33, 1, 1);
+    qualified(-1, 0, 0, 0); /* Absent custom version is older, never a fallback. */
+    qualified(31, 0, 0, 0);
+    qualified(32, 1, 0, 0);
+    qualified(32, 1, 1, 0);
+    qualified(33, 1, 1, 0);
+    qualified(32, 1, 1, 1); /* Explicit primary SPOT; preserve on reopened edit. */
     stored_empty();
     reject(-1, GHistoryNone, 0, 1, 0, NULL, 0);
     reject(31, GHistoryNone, 0, 1, 0, NULL, 0);

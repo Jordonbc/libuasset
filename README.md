@@ -121,7 +121,16 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   UTF-16 code units and legacy empty forms; new empty values are canonical.
   Use `lu_package_get_fstring_property` and `lu_package_set_fstring_property`
   for a tagged `StrProperty`. An edit requires the same encoded byte length
-  and preserves the enclosing tag and neighboring bytes.
+  and preserves the enclosing tag and neighboring bytes. The separate
+  `lu_package_resize_fstring_property` is opt-in: it requires an exact
+  ordinary UObject frame with authoritative script bounds, no opaque prefix
+  or tail, supported siblings, a verified GUID annotation and the existing
+  writer's preservation checks. It updates the value, tag Size and script end;
+  refusal leaves the original export unchanged.
+- `<libuasset/libuasset_compact_string.h>` supports modern counted
+  `Utf8StrProperty` and `AnsiStrProperty` bytes with no added terminator.
+  UTF-8 is validated and ANSI preserved raw. Only same-width, same-encoding
+  tagged writes are supported.
 - `<libuasset/libuasset_ftext_none.h>` reads only explicit stored `None`
   history from a bounded tagged `TextProperty` (UE4 file version 368 or
   newer). With stored Dev-Editor custom version 32 or newer it reads a
@@ -156,12 +165,36 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   tag ordinal, then `lu_package_set_fixed_container_leaf` for a same-width
   non-identity leaf. A nested Bool is not the optional's own presence marker.
   This API never changes record topology, adds names or coerces values.
+- `<libuasset/libuasset_string_containers.h>` extends that narrow modern
+  container model with exact ANSI/UTF-16/legacy-empty FString leaves. An
+  immutable snapshot owns the returned wire spans; the setter requires the
+  existing raw form and length, and refuses edits to identity-bearing nodes.
+  A snapshot accepts at most 8,192 FString leaves and 4 MiB of their encoded
+  bytes; the broader framing limits still apply.
 - `<libuasset/libuasset_transform.h>` reads present `Rotation`, `Translation`
   and `Scale3D` members of known modern tagged `Transform` and `Transform3f`
   values (UE5 object version 1012 or newer). It can edit one present
   same-size member, leaving omitted fields absent and preserving unknown
   fields. It does not decode arbitrary native `FTransform` blobs or infer
   defaults.
+
+- `<libuasset/libuasset_tagged_native.h>` reads and replaces proven modern
+  native Vector/Vector3f, Quat/Quat4f, Matrix/Matrix44f and Box/Box3f
+  properties by ordinal. Stored archive version and byte order select
+  the existing fixed-width layout; replacement keeps the same type and
+  width. Its fixed-core accessors also recognize exact modern native Guid,
+  Color, DateTime, Timespan and FrameNumber tags with the same preservation
+  rules.
+- `<libuasset/libuasset_soft_path_property.h>` reads proven modern inline
+  soft object paths and exact indices into a validated enabled path table.
+  It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
+  native reads require UE5 object version 1007 and Fortnite main 193; tagged
+  reads require complete type names (1012+). There is no setter or legacy
+  fallback.
+- `<libuasset/libuasset_top_level_path.h>` reads exact modern nested
+  `FTopLevelAssetPath`. The presence mask distinguishes an omitted or skipped
+  component from a present None. No path is synthesized and no bytes are
+  edited.
 
 Export payloads otherwise remain opaque. Known bounded values can be edited
 without decoding the enclosing native object. General native object schemas
@@ -178,7 +211,9 @@ offset or tag-layout guess is needed. Use `lu_tagged_property_list_count` and
 `lu_tagged_property_list_get` to select a unique property ordinal, then pass
 `&frame.stream` and that ordinal to the supported typed API. Release the
 snapshot with `lu_tagged_property_list_release` and rediscover after a layout
-change.
+change. For a local class export, discovery recognizes native Class and
+BlueprintGeneratedClass links only when the stored import names agree with
+the resolved path. A matching displayed path alone is not enough.
 
 Discovery requires a supported uncooked versioned UObject and authoritative
 script bounds (UE5 object version 1010 or newer). It respects the 1011 root
@@ -196,7 +231,18 @@ bounds. Exact UClass, unproven framing and malformed streams do not yield
 a list. The API never scans native bytes, tries alternate layouts or
 reconstructs an object schema/default values.
 
+For an exact native UClass, `lu_package_get_uclass_native_prefix` verifies
+the base lazy GUID annotation at byte zero and returns the start of the
+opaque native tail. It supplies no reflected property list and does not
+interpret UField/UStruct/UClass fields or prove derived class framing.
+
 ### Writing and preservation rules
+
+For authoring and reading a stored export script range, use exactly
+`(0, 0)` for absent or `0 <= start < end <= payload size` for a real
+span. UE5 object versions before 1010 cannot represent a nonzero span.
+Public export addition uses the package version, not a caller-supplied
+presence flag. The writer does not infer ranges for arbitrary edits.
 
 - Packages loaded from memory or a file retain their original bytes and parsed
   sections. A no-op reserialize reproduces the original layout and bytes where
@@ -215,15 +261,16 @@ reconstructs an object schema/default values.
   `SavedHash` (the F6 Modification A test vector).
 - Size-changing edits are supported where the layout can be reconstructed
   safely: the test suite covers the single-export F6 Modification B vector.
-  A size-changing edit can preserve a primary-only SPOT table when it lists
-  only independently validated, unchanged name/import table spans. A separate
-  in-place path can shrink one eligible export without moving any later
-  payloads or the end tag; it zero-fills the freed part of the original slot.
+  A size-changing edit can preserve a primary-only SPOT table with
+  independently validated, unchanged name/import spans. A single `uexp`
+  row can be retargeted only when it exactly describes the one whole
+  replaced export and no prefix, bulk or trailer complicates that layout.
+  A separate path can shrink one eligible export in place without moving
+  any later payloads or the end tag; it zero-fills the freed slot bytes.
   That path does not grow into gaps or relocate bulk/trailer/offset data.
   Other size-changing edits are refused if unknown offset rows, opaque bytes,
-  or embedded offsets could be lost or moved unsafely. No offset table is
-  synthesized. An internal opaque-relocation override is off by default and
-  is not a C ABI or CLI option.
+  or embedded offsets could be lost or moved unsafely. An internal
+  opaque-relocation override is off by default and is not a C ABI or CLI option.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
   payloads. Programmatic packages created with `lu_package_create()` can add
@@ -240,6 +287,24 @@ reconstructs an object schema/default values.
 - `lu_package_write_file` writes to a uniquely named, exclusively created
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
+
+#### Opt in to a primary SPOT on a fresh package
+
+To emit the optional offset index on a new stock UE5.9 editor package, include
+`<libuasset/libuasset_offset_table.h>` and call
+`lu_package_set_primary_offset_table(package, 1, &error)` before writing.
+Check the status, then use the ordinary memory or file writer. The writer
+aligns the primary table, packs its location into the summary, and derives
+each nonempty standard row from the bytes it writes. Unused slots are zero.
+Existing callers get no table by default, and passing `0` turns it off again
+before writing a new package.
+
+This API does not alter a loaded package's table or authorize size-changing
+edits across its other header rows after reopening. It does not create
+overflow/bulk rows or support cooked, unversioned or other version targets.
+`unit.primary_spot_authoring` checks both byte orders, exact rows and boundaries,
+hash-verified reopening, unchanged defaults and refusal without output. This
+uses synthetic packages, not an Unreal Editor interoperability test.
 
 ### Public C ABI
 
@@ -281,7 +346,16 @@ development CLI are not consumer interfaces. The API includes:
   `<libuasset/libuasset_trailer.h>` borrows the entire encoded
   `FCompressedBuffer` for a local v1/v2 entry. The package owns the bytes.
   Referenced and virtualized entries do not trigger I/O or return payload
-  bytes. No decoding, replacement or trailer generation is provided.
+  bytes. Opening and borrowing do not require a codec. As a separate
+  opt-in diagnostic, `lu_package_validate_trailer_local_uncompressed_header`
+  checks only that a local method-None 64-byte header, lookup row and stored
+  raw length agree. Compressed/unknown or nonlocal entries are unsupported
+  by that check, while compatible opaque borrowing remains unchanged. It
+  does not check CRC or raw hash, decode a payload or generate a trailer.
+- For UE4 object versions below 336, `lu_package_get_engine_version`
+  interprets a nonzero legacy changelist as Saved and Compatible 4.0.0.
+  The raw changelist bits are retained; the full version fields were not
+  on disk and the raw field-presence flags remain unset. Zero stays absent.
 - Derived Blueprint class metadata is unavailable if its declared script
   range has bytes after the `None` terminator.
 - Mutations: `lu_package_set_export_payload` (with script-offset validation),
@@ -302,6 +376,10 @@ development CLI are not consumer interfaces. The API includes:
   `FMatrix` / `FMatrix44f` (16 components) and `FBox` / `FBox3f` (two
   XYZ vectors and the exact stored IsValid byte). The caller supplies the
   format, version and byte order. Explicit float variants stay binary32.
+- `<libuasset/libuasset_lwc.h>` explicitly promotes the supported old
+  version-dependent native coordinates/geometry to double-width values.
+  Already-double, explicit float-only and NaN cases are refused; package
+  version, original bytes and raw Box IsValid are not normalized.
 - New uncooked writes reject non-default preload metadata before producing
   bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
 
