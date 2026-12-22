@@ -124,10 +124,10 @@ Status build_names_blob(const Package& package, bool swapped, std::vector<std::u
  */
 Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& blobs);
 /**
- * Computes sequential canonical offsets for all present header blobs.
+ * Computes canonical offsets after the complete summary/offset-table prefix.
  */
 Status compute_canonical_layout(const HeaderBlobs& blobs, const Package& package,
-                                std::uint64_t summary_length, HeaderOffsets& offsets);
+                                std::uint64_t header_prefix_size, HeaderOffsets& offsets);
 /**
  * Attempts to preserve the source package's original header layout.
  *

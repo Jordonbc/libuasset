@@ -246,9 +246,9 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
 }
 
 Status compute_canonical_layout(const HeaderBlobs& blobs, const Package& package,
-                                std::uint64_t summary_length, HeaderOffsets& offsets) {
+                                std::uint64_t header_prefix_size, HeaderOffsets& offsets) {
     const PackageFileVersion& versions = package.summary.versions;
-    std::uint64_t cursor = summary_length;
+    std::uint64_t cursor = header_prefix_size;
     offsets.name_offset = cursor;
     cursor += blobs.names.size();
     if (blobs.has_soft_paths_field) {

@@ -211,9 +211,8 @@ reconstructs an object schema/default values.
   payloads or the end tag; it zero-fills the freed part of the original slot.
   That path does not grow into gaps or relocate bulk/trailer/offset data.
   Other size-changing edits are refused if unknown offset rows, opaque bytes,
-  or embedded offsets could be lost or moved unsafely. No offset table is
-  synthesized. An internal opaque-relocation override is off by default and
-  is not a C ABI or CLI option.
+  or embedded offsets could be lost or moved unsafely. An internal
+  opaque-relocation override is off by default and is not a C ABI or CLI option.
 - Loaded packages do not support adding names, imports or exports
   (`unsupported-operation`): index changes cannot be proven safe with opaque
   payloads. Programmatic packages created with `lu_package_create()` can add
@@ -230,6 +229,24 @@ reconstructs an object schema/default values.
 - `lu_package_write_file` writes to a uniquely named, exclusively created
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
+
+#### Opt in to a primary SPOT on a fresh package
+
+To emit the optional offset index on a new stock UE5.9 editor package, include
+`<libuasset/libuasset_offset_table.h>` and call
+`lu_package_set_primary_offset_table(package, 1, &error)` before writing.
+Check the status, then use the ordinary memory or file writer. The writer
+aligns the primary table, packs its location into the summary, and derives
+each nonempty standard row from the bytes it writes. Unused slots are zero.
+Existing callers get no table by default, and passing `0` turns it off again
+before writing a new package.
+
+This API does not alter a loaded package's table or authorize size-changing
+edits across its other header rows after reopening. It does not create
+overflow/bulk rows or support cooked, unversioned or other version targets.
+`unit.primary_spot_authoring` checks both byte orders, exact rows and boundaries,
+hash-verified reopening, unchanged defaults and refusal without output. This
+uses synthetic packages, not an Unreal Editor interoperability test.
 
 ### Public C ABI
 
