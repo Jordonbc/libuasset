@@ -112,8 +112,9 @@ bool check_version(std::int32_t version, bool swapped) {
     status = lu_package_read_export_properties(loaded.get(), 0, &frame, &list, &error);
     ListHandle properties(list, lu_tagged_property_list_release);
     if (version < 1010) {
-        return status == LU_ERROR_UNSUPPORTED_OPERATION && !properties &&
-               frame.native_tail_offset == 0x1234;
+        // Unlike ordinary exact UObject, this fixture has an opaque prefix.
+        // Pre-offset discovery cannot step over it to the valid-looking tags.
+        return status != LU_OK && !properties && frame.native_tail_offset == 0x1234;
     }
     if (status != LU_OK) {
         std::fprintf(stderr, "property query: %s\n", error.message);

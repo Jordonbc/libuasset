@@ -95,6 +95,121 @@ lu_status bad_frame(lu_error* error, const char* reason) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, reason, kSection);
 }
 
+bool name_is(const Package& package, const NameRef& name, std::string_view expected) {
+    if (name.number != 0) {
+        return false;
+    }
+    const auto resolved = resolve_name_ref(package, name);
+    return resolved && matches(*resolved, expected);
+}
+
+bool package_name_agrees(const Package& package, const ImportEntry& entry) {
+    return !entry.has_package_name ||
+           (entry.package_name.number == 0 && package.names.is_none(entry.package_name)) ||
+           name_is(package, entry.package_name, kCoreUObject);
+}
+
+const ImportEntry* import_at(const Package& package, std::int32_t index) noexcept {
+    const auto& imports = package.imports.entries();
+    if (index >= 0) {
+        return nullptr;
+    }
+    const auto offset = static_cast<std::size_t>(-static_cast<std::int64_t>(index) - 1);
+    return offset < imports.size() ? &imports[offset] : nullptr;
+}
+
+// A flattened path can hide a contradictory OuterIndex when an explicit
+// PackageName is stored. Prove the real import chain instead of relying on it.
+bool is_exact_native_uobject(const Package& package, const ExportEntry& entry) {
+    const auto* type = import_at(package, entry.class_index);
+    if (type == nullptr || type->import_optional ||
+        !name_is(package, type->object_name, "Object") ||
+        !name_is(package, type->class_package, kCoreUObject) ||
+        !name_is(package, type->class_name, "Class") || !package_name_agrees(package, *type)) {
+        return false;
+    }
+    const auto* outer = import_at(package, type->outer_index);
+    return outer != nullptr && !outer->import_optional && outer->outer_index == 0 &&
+           name_is(package, outer->object_name, kCoreUObject) &&
+           name_is(package, outer->class_package, kCoreUObject) &&
+           name_is(package, outer->class_name, "Package") && package_name_agrees(package, *outer);
+}
+
+lu_status read_lazy_annotation(std::span<const std::uint8_t> payload, bool swapped,
+                               lu_object_property_frame& frame, lu_error* error) {
+    BinaryReader annotation(payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
+                            swapped);
+    bool has_guid = false;
+    if (!annotation.read_bool32(has_guid)) {
+        return bad_frame(error, "Missing or invalid 32-bit UObject lazy GUID marker");
+    }
+    frame.has_lazy_guid_marker = 1;
+    if (has_guid) {
+        Guid guid;
+        if (!annotation.read_guid(guid)) {
+            return bad_frame(error, "Truncated UObject lazy GUID annotation");
+        }
+        if (guid == Guid{}) {
+            return bad_frame(error, "UObject lazy GUID annotation is zero");
+        }
+        frame.has_lazy_guid = 1;
+        frame.lazy_guid_words[0] = guid.a;
+        frame.lazy_guid_words[1] = guid.b;
+        frame.lazy_guid_words[2] = guid.c;
+        frame.lazy_guid_words[3] = guid.d;
+    }
+    frame.native_tail_offset += annotation.position();
+    return LU_OK;
+}
+
+lu_status read_legacy_native_frame(const Package& source, const ExportEntry& entry,
+                                   std::uint32_t export_index,
+                                   lu_object_property_frame* out_frame,
+                                   lu_tagged_property_list** out_list, lu_error* error) {
+    if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) || entry.has_script_offsets ||
+        (entry.object_flags & kClassDefaultObject) != 0 || !is_exact_native_uobject(source, entry)) {
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "No authoritative bounds or provable legacy native UObject frame",
+                            kSection);
+    }
+    std::span<const std::uint8_t> payload;
+    if (!source.get_export_payload(export_index, payload)) {
+        return bad_frame(error, "Export payload is unavailable");
+    }
+
+    // An exact ordinary UObject has no derived Serialize overrides. In this
+    // pre-offset UE5 slice its base stream starts at byte zero, with no prefix
+    // and no root control (introduced at 1011). Stop at the first *parsed*
+    // None tag, then consume the entire remaining base annotation. No scan.
+    const VersionView versions(source.summary.versions, source.summary.custom_versions);
+    Diagnostics diagnostics;
+    const auto parsed = parse_tagged_property_stream(payload, true, versions, source.names,
+                                                       ParseLimits{}, diagnostics,
+                                                       source.byte_swapped, false);
+    if (!parsed) {
+        return set_error(error, parsed.error());
+    }
+    lu_object_property_frame result{};
+    result.struct_size = sizeof(result);
+    result.stream = {0, parsed->consumed_size, export_index, 1};
+    result.native_tail_offset = parsed->consumed_size;
+    if (const auto status = read_lazy_annotation(payload, source.byte_swapped, result, error);
+        status != LU_OK) {
+        return status;
+    }
+    if (result.native_tail_offset != payload.size()) {
+        return bad_frame(error, "Unexpected bytes after the exact legacy UObject annotation");
+    }
+    lu_tagged_property_list* list = nullptr;
+    const auto status = snapshot_tagged_properties(*parsed, 0, &list, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    *out_frame = result;
+    *out_list = list;
+    return LU_OK;
+}
+
 } // namespace
 
 lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t export_index,
@@ -112,10 +227,12 @@ lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t e
                                 kSection);
         }
         const ExportEntry& entry = exports[export_index];
-        if (!entry.has_script_offsets ||
-            !source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
+        if (!source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
+            return read_legacy_native_frame(source, entry, export_index, out_frame, out_list, error);
+        }
+        if (!entry.has_script_offsets) {
             return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                "Package version has no authoritative export script offsets", kSection);
+                                "Package has no authoritative export script offsets", kSection);
         }
         const auto start = entry.script_serialization_start_offset;
         const auto end = entry.script_serialization_end_offset;
@@ -151,28 +268,10 @@ lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t e
         const auto is_cdo = (entry.object_flags & kClassDefaultObject) != 0;
         frame.is_class_default_object = is_cdo;
         if (!is_cdo) {
-            BinaryReader annotation(payload.subspan(static_cast<std::size_t>(end)),
-                                    source.byte_swapped);
-            bool has_guid = false;
-            if (!annotation.read_bool32(has_guid)) {
-                return bad_frame(error, "Missing or invalid 32-bit UObject lazy GUID marker");
+            if (const auto status = read_lazy_annotation(payload, source.byte_swapped, frame, error);
+                status != LU_OK) {
+                return status;
             }
-            frame.has_lazy_guid_marker = 1;
-            if (has_guid) {
-                Guid guid;
-                if (!annotation.read_guid(guid)) {
-                    return bad_frame(error, "Truncated UObject lazy GUID annotation");
-                }
-                if (guid == Guid{}) {
-                    return bad_frame(error, "UObject lazy GUID annotation is zero");
-                }
-                frame.has_lazy_guid = 1;
-                frame.lazy_guid_words[0] = guid.a;
-                frame.lazy_guid_words[1] = guid.b;
-                frame.lazy_guid_words[2] = guid.c;
-                frame.lazy_guid_words[3] = guid.d;
-            }
-            frame.native_tail_offset += annotation.position();
         }
         lu_tagged_property_list* list = nullptr;
         // Parse exactly once through the same exact-None validator used by
