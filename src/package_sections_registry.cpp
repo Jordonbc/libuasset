@@ -101,6 +101,13 @@ Status validate_programmatic_package(const Package& package) {
 
     for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
         const ExportEntry& entry = package.exports.entries()[index];
+        if (entry.template_index != 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Export " + std::to_string(index) +
+                    ": TemplateIndex must be 0 for a newly authored uncooked export; no output was produced",
+                "export-table"));
+        }
         if (entry.first_export_dependency != kNoPreloadDependency ||
             entry.serialization_before_serialization_dependencies != 0 ||
             entry.create_before_serialization_dependencies != 0 ||

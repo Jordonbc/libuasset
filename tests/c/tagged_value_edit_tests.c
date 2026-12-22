@@ -1,3 +1,4 @@
+#include <libuasset/libuasset_container_write.h>
 #include <libuasset/libuasset_object_properties.h>
 
 #include <stdio.h>
@@ -211,6 +212,49 @@ static void check_geometry(const char* path) {
     lu_package_release(package);
 }
 
+/** The published detached encoder composes with this real package edit, not just handbuilt bytes. */
+static void check_detached_encoder(const char* path) {
+    static const uint8_t text[] = "authored through the public detached encoder";
+    const recon_bytes previous = re_nested_value("before", 0);
+    const recon_bytes expected = re_nested_value((const char*)text, 0);
+    const recon_bytes before = re_export(&previous, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
+    const recon_bytes after = re_export(&expected, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
+    lu_package* package = fresh(&before, 0);
+    if (package == NULL) return;
+    const lu_container_write_schema_step schema[] = {
+        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_FIXED_CONTAINER_OPTIONAL, 0},
+        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_STRING_CONTAINER_FSTRING, 0}
+    };
+    const lu_fstring_view in = {LU_FSTRING_ANSI, sizeof(text) - 1U, text, NULL};
+    lu_fstring_value* leaf = NULL;
+    CHECK(lu_fstring_create(&in, &leaf, NULL) == LU_OK);
+    const lu_container_write_node nodes[] = {
+        {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 2},
+        {.kind = LU_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
+        {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 1},
+        {.kind = LU_STRING_CONTAINER_FSTRING, .value.fstring = leaf},
+        {.kind = LU_FIXED_CONTAINER_OPTIONAL}
+    };
+    uint8_t* encoded = NULL;
+    size_t length = 0;
+    CHECK(lu_encode_container_value(schema, sizeof schema / sizeof *schema,
+                                     nodes, sizeof nodes / sizeof *nodes, 0, NULL,
+                                     &encoded, &length, NULL) == LU_OK &&
+          encoded != NULL && length == expected.size && memcmp(encoded, expected.data, length) == 0);
+    lu_tagged_value_edit* edit = NULL;
+    CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
+                                               NULL) == LU_OK);
+    CHECK(lu_package_apply_tagged_value_edit(package, edit, encoded, length, NULL) == LU_OK);
+    CHECK(lu_package_write_file(package, path, NULL, NULL) == LU_OK);
+    lu_tagged_value_edit_release(edit);
+    lu_buffer_release(encoded);
+    lu_fstring_release(leaf);
+    lu_package_release(package);
+    package = reopen(path);
+    if (package != NULL) check_target(package, &after);
+    lu_package_release(package);
+}
+
 /** A closed binding is stale even though the reopened file and property are unchanged. */
 static void check_reopened_owner(const char* path) {
     const recon_bytes old = re_nested_value("same original bytes after closing", 0);
@@ -302,6 +346,7 @@ int main(int argc, char** argv) {
     if (argc != 2) return 1;
     roundtrip(argv[1]);
     check_geometry(argv[1]);
+    check_detached_encoder(argv[1]);
     check_reopened_owner(argv[1]);
     check_retyped_tag();
     refusals();

@@ -226,6 +226,47 @@ the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
 
+### Author recursive container values
+
+Include `<libuasset/libuasset_container_write.h>` and call
+`lu_encode_container_value` to encode a **bare** standard modern Array or
+Optional value (complete-type-name tags, UE5 object version 1012 or newer).
+Supply the exact outer-to-inner type sequence and the values in depth-first order. For example, a present `Optional<Array<IntProperty>>` with
+one element:
+
+```c
+const lu_container_write_schema_step schema[] = {
+    {LU_FIXED_CONTAINER_OPTIONAL, 0},
+    {LU_FIXED_CONTAINER_ARRAY, 0},
+    {LU_FIXED_CONTAINER_NUMERIC, LU_NUMERIC_INT32}
+};
+const lu_container_write_node nodes[] = {
+    {.kind = LU_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
+    {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 1},
+    {.kind = LU_FIXED_CONTAINER_NUMERIC,
+     .value.numeric = {.kind = LU_NUMERIC_INT32, .value.i32 = 42}}
+};
+uint8_t* wire = NULL;
+size_t size = 0;
+lu_status status = lu_encode_container_value(schema, 3, nodes, 3,
+                                             0, NULL, &wire, &size, NULL);
+if (status == LU_OK) {
+    /* Use the size bytes under a matching standard modern tag. */
+    lu_buffer_release(wire);
+}
+```
+
+The leaves can be exact numeric, bare Bool, package-backed FName, or raw
+FString values. For FName, pass the package that owns the existing names in
+the requested byte order. An optional's four-byte presence marker and a
+one-byte Bool leaf are separate encodings. Empty arrays and unset optionals
+are valid; extra nodes, wrong leaf kinds, malformed fields and values over
+the API's bounds fail without changing the outputs. The result contains no
+tag or terminator. This API does not insert tags, edit loaded packages, or
+author Map, Set, legacy or override forms. The synthetic C11 test
+`integration.c.container_write` checks both byte orders and constructs,
+saves, reopens and replays a matching tagged value through the public ABI.
+
 ### Writing and preservation rules
 
 For authoring and reading a stored export script range, use exactly
@@ -267,6 +308,10 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   names, imports and exports, are validated against write-time graph/dependency
   invariants even when optional post-write reparse is disabled, and are written
   in a canonical layout.
+- Leave `TemplateIndex` zero on freshly authored uncooked exports, including
+  versions before UE4 object version 508 where the field is not stored.
+  Existing stored values can be preserved when reading and rewriting a
+  package; they do not resolve archetype defaults.
 - `SavedHash` is a 20-byte prefix of the BLAKE3 digest over package bytes from
   offset 0 up to `PayloadTocOffset` (if present) or file size, computed with
   the 20 hash bytes treated as zero. Verification is opt-in on open
@@ -288,7 +333,8 @@ value in an owned snapshot. The optional
 `lu_tagged_value_edit_get_original_value` accessor returns the old value
 without its tag. Pass complete replacement value bytes in the package's byte
 order to `lu_package_apply_tagged_value_edit` on the originating live package.
-Closing and reopening invalidates the edit even if the same address is reused;
+For an Array/Optional value, `lu_encode_container_value` can supply the detached
+bytes; the apply step still checks them against the real tag schema. Closing and reopening invalidates the edit even if the same address is reused;
 the captured bytes remain readable. Release the snapshot with `lu_tagged_value_edit_release` and rediscover.
 Use the normal writer to save.
 
@@ -401,12 +447,27 @@ development CLI are not consumer interfaces. The API includes:
   version, original bytes and raw Box IsValid are not normalized.
 - New uncooked writes reject non-default preload metadata before producing
   bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
+- Nonempty preload ranges for different exports in a loaded package must not
+  overlap. Adjacent or unordered disjoint ranges and empty ranges remain valid.
 
 Returned `lu_string` values own library-allocated memory and must be released
 with `lu_string_release`. Export payload pointers point into package storage
 and are invalidated by mutation or release. Failure diagnostics map to the
 `lu_status` taxonomy (`unsupported-*`, `malformed-*`, `hash-mismatch`,
 `preservation-error`, `unsupported-operation`, etc.).
+
+#### Read the stored members of a FrameTime
+
+Include `<libuasset/libuasset_frame_time.h>`. After selecting the property
+ordinal from a verified export frame, call
+`lu_package_get_frame_time_property(package, &frame.stream, ordinal, &value, &error)`
+with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
+(object version 1012 or newer), the result contains the signed
+`frame_number` and the original binary32 `sub_frame_bits`. Check
+`value.present` for `LU_FRAME_TIME_FRAME_NUMBER` or
+`LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
+members are not treated as zero. This is read-only; no time scaling,
+defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
 
 ### CLI
 
