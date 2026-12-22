@@ -261,10 +261,10 @@ std::vector<std::uint8_t> build_imports() {
     return out;
 }
 
-std::vector<std::uint8_t> build_export_payloads() {
+std::vector<std::uint8_t> build_export0_payload() {
     std::vector<std::uint8_t> out;
-    // Export 0: tagged script stream with ParentClass (-5 -> Actor) and
-    // GeneratedClass (2 -> local export 1), followed by the lazy GUID marker.
+    // Tagged script stream with ParentClass (-5 -> Actor) and GeneratedClass
+    // (2 -> local export 1), followed by the lazy GUID marker.
     append_u8(out, 0U); // Root class-control mask
     append_name_ref(out, kNameParentClass);
     append_name_ref(out, kNameClassProperty);
@@ -280,7 +280,11 @@ std::vector<std::uint8_t> build_export_payloads() {
     append_i32(out, 2); // local export 1
     append_name_ref(out, kNameNone); // terminator
     append_zeros(out, 4U);          // lazy marker bHasGuid = 0
-    // Export 1: empty tagged stream plus lazy marker.
+    return out;
+}
+
+std::vector<std::uint8_t> build_export1_payload() {
+    std::vector<std::uint8_t> out;
     append_u8(out, 0U);
     append_name_ref(out, kNameNone);
     append_zeros(out, 4U);
@@ -515,9 +519,9 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     const std::vector<std::uint8_t> world_tile = build_world_tile();
     const std::vector<std::uint8_t> ith = build_import_type_hierarchies();
     const std::vector<std::uint8_t> preload = build_preload_dependencies();
-    const std::vector<std::uint8_t> payloads = build_export_payloads();
-    const std::size_t payload0_size = 71U;
-    const std::size_t payload1_size = 13U;
+    const std::vector<std::uint8_t> payload0 = build_export0_payload();
+    const std::vector<std::uint8_t> payload1 = build_export1_payload();
+    constexpr std::size_t kExportEntrySize = 112U;
 
     const std::size_t summary_size = build_summary(SummaryFields{}).size();
     std::size_t cursor = summary_size;
@@ -533,7 +537,7 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     fields.import_offset = static_cast<std::int32_t>(cursor);
     cursor += imports.size();
     fields.export_offset = static_cast<std::int32_t>(cursor);
-    cursor += kExportCount * 96U;
+    cursor += kExportCount * kExportEntrySize;
     fields.depends_offset = static_cast<std::int32_t>(cursor);
     cursor += depends.size();
     fields.soft_ref_offset = static_cast<std::int32_t>(cursor);
@@ -543,6 +547,7 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     const std::size_t thumbnail_payload_offset = cursor;
     cursor += thumbnail_payload.size();
     const std::size_t thumbnail_table_offset = cursor;
+    fields.thumbnail_table_offset = static_cast<std::int32_t>(thumbnail_table_offset);
     const std::vector<std::uint8_t> thumbnail_table =
         build_thumbnail_table(static_cast<std::int32_t>(thumbnail_payload_offset));
     cursor += thumbnail_table.size();
@@ -552,7 +557,6 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     const std::vector<std::uint8_t> registry_main = build_registry_main(
         static_cast<std::int64_t>(cursor + build_registry_main(0).size()));
     cursor += registry_main.size();
-    const std::size_t registry_dep_offset = cursor;
     cursor += registry_dep.size();
     fields.world_tile_offset = static_cast<std::int32_t>(cursor);
     cursor += world_tile.size();
@@ -560,15 +564,15 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     cursor += preload.size();
     fields.total_header_size = static_cast<std::int32_t>(cursor);
     const std::size_t export0_offset = cursor;
-    const std::size_t export1_offset = export0_offset + payload0_size;
-    fields.bulk_start = export1_offset + payload1_size;
+    const std::size_t export1_offset = export0_offset + payload0.size();
+    fields.bulk_start = export1_offset + payload1.size();
     const std::size_t end_tag_offset = static_cast<std::size_t>(fields.bulk_start);
     const std::size_t trailer_offset = end_tag_offset + 4U;
     fields.payload_toc_offset = static_cast<std::int64_t>(trailer_offset);
 
     std::vector<std::uint8_t> exports;
-    append_export(exports, -4, 0, 0, kNameTestAsset, payload0_size, export0_offset, 1U, 67U);
-    append_export(exports, -6, -5, 0, kNameTestAssetC, payload1_size, export1_offset, 0U, 9U);
+    append_export(exports, -4, 0, 0, kNameTestAsset, payload0.size(), export0_offset, 1U, 67U);
+    append_export(exports, -6, -5, 0, kNameTestAssetC, payload1.size(), export1_offset, 0U, 9U);
 
     const std::vector<std::uint8_t> summary = build_summary(fields);
     const std::vector<std::uint8_t> trailer = build_empty_trailer_v2();
@@ -594,33 +598,10 @@ std::vector<std::uint8_t> build_metadata_rich_package() {
     append(registry_dep);
     append(world_tile);
     append(preload);
-    // Payloads are embedded in exact appended order.
-    std::vector<std::uint8_t> payload0;
-    append_u8(payload0, 0U);
-    append_name_ref(payload0, kNameParentClass);
-    append_name_ref(payload0, kNameClassProperty);
-    append_i32(payload0, 0);
-    append_i32(payload0, 4);
-    append_u8(payload0, 0U);
-    append_i32(payload0, -5);
-    append_name_ref(payload0, kNameGeneratedClass);
-    append_name_ref(payload0, kNameObjectProperty);
-    append_i32(payload0, 0);
-    append_i32(payload0, 4);
-    append_u8(payload0, 0U);
-    append_i32(payload0, 2);
-    append_name_ref(payload0, kNameNone);
-    append_zeros(payload0, 4U);
-    std::vector<std::uint8_t> payload1;
-    append_u8(payload1, 0U);
-    append_name_ref(payload1, kNameNone);
-    append_zeros(payload1, 4U);
     append(payload0);
     append(payload1);
     append_u32(out, kPackageTag);
     append(trailer);
-    (void)payloads;
-    (void)registry_dep_offset;
     return out;
 }
 

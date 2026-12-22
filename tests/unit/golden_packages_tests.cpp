@@ -11,6 +11,7 @@
 #include "package.h"
 #include "package_writer.h"
 #include "support/golden_packages.h"
+#include "support/metadata_fixture.h"
 
 namespace {
 
@@ -29,6 +30,23 @@ std::vector<std::uint8_t> zero_hash_field(const std::vector<std::uint8_t>& bytes
     std::vector<std::uint8_t> result = bytes;
     for (std::size_t index = 24; index < 44 && index < result.size(); ++index) {
         result[index] = 0;
+    }
+    return result;
+}
+
+std::vector<std::uint8_t> truncated_package(const std::vector<std::uint8_t>& bytes) {
+    const std::size_t limit = bytes.size() < 16U ? bytes.size() : 16U;
+    return std::vector<std::uint8_t>(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(limit));
+}
+
+std::vector<std::uint8_t> unsupported_version_package(const std::vector<std::uint8_t>& bytes) {
+    std::vector<std::uint8_t> result = bytes;
+    if (result.size() >= 16U) {
+        const std::uint32_t newer_ue4 = 999U;
+        result[12] = static_cast<std::uint8_t>(newer_ue4 & 0xFFU);
+        result[13] = static_cast<std::uint8_t>((newer_ue4 >> 8U) & 0xFFU);
+        result[14] = static_cast<std::uint8_t>((newer_ue4 >> 16U) & 0xFFU);
+        result[15] = static_cast<std::uint8_t>((newer_ue4 >> 24U) & 0xFFU);
     }
     return result;
 }
@@ -233,10 +251,17 @@ int main(int argc, char** argv) {
         const std::vector<std::uint8_t> f6 = test_fixtures::build_f6_base_package();
         const std::vector<std::uint8_t> f6b =
             test_fixtures::build_f6_mod_b_package(f6);
+        const std::vector<std::uint8_t> metadata_rich =
+            test_fixtures::build_metadata_rich_package();
         if (!write_fixture_file(directory / "f1.uasset", f1) ||
             !write_fixture_file(directory / "f5.uasset", f5) ||
             !write_fixture_file(directory / "f6.uasset", f6) ||
-            !write_fixture_file(directory / "f6_mod_b.uasset", f6b)) {
+            !write_fixture_file(directory / "f6_mod_b.uasset", f6b) ||
+            !write_fixture_file(directory / "metadata_rich.uasset", metadata_rich) ||
+            !write_fixture_file(directory / "metadata_rich.umap", metadata_rich) ||
+            !write_fixture_file(directory / "truncated.uasset", truncated_package(f1)) ||
+            !write_fixture_file(directory / "unsupported_version.uasset",
+                                unsupported_version_package(f1))) {
             std::cerr << "Failed to write golden fixture files\n";
             return 1;
         }
