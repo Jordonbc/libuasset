@@ -43,7 +43,8 @@ struct Error {
     bool empty() const noexcept { return category == ErrorCategory::none && message.empty(); }
 };
 
-using Result = std::expected<void, Error>;
+using Status = std::expected<void, Error>;
+using Result = Status;
 
 template <typename T> using ValueResult = std::expected<T, Error>;
 
@@ -51,6 +52,14 @@ inline Error make_error(ErrorCategory category, std::string message) {
     Error error;
     error.category = category;
     error.message = std::move(message);
+    return error;
+}
+
+inline Error make_error(ErrorCategory category, std::string message, std::string section) {
+    Error error;
+    error.category = category;
+    error.message = std::move(message);
+    error.section = std::move(section);
     return error;
 }
 

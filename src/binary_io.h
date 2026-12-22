@@ -15,6 +15,7 @@ namespace libuasset {
 
 class BinaryReader {
 public:
+    BinaryReader() = default;
     BinaryReader(std::span<const std::uint8_t> data, bool byte_swapped = false);
 
     const std::uint8_t* data() const noexcept { return data_.data(); }

@@ -13,4 +13,4 @@ test: build
 
 # Format all C++ sources and headers with clang-format.
 format:
-    find include src tools tests -type f \( -name '*.hpp' -o -name '*.h' -o -name '*.cpp' \) -exec clang-format -i {} +
+    find include src tools tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.c' \) -exec clang-format -i {} +

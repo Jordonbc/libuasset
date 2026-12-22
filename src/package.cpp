@@ -118,7 +118,7 @@ Status validate_outer_chains(const Package& package) {
     return {};
 }
 
-Status validate_object_graph(const Package& package) {
+Status validate_object_graph(Package& package) {
     const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
     const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
 
@@ -146,9 +146,9 @@ Status validate_object_graph(const Package& package) {
             return status;
         }
         if (entry.class_index == 0) {
-            const bool benign =
-                entry.serial_size == 0 && entry.serial_offset == 0 ? true : true;
-            (void)benign;
+            package.diagnostics.info(
+                "Export has ClassIndex 0; valid only when the object is itself a UClass object",
+                "export-table");
         }
         std::string name;
         ValueResult<std::string> resolved =
@@ -446,7 +446,7 @@ Status Package::set_export_payload(std::uint32_t export_index,
     std::vector<std::uint8_t> stored(bytes.begin(), bytes.end());
     export_payload_overrides[export_index] = std::move(stored);
     entry.serial_size = static_cast<std::int64_t>(bytes.size());
-    programmatic = programmatic; // no-op; keeps explicit state
+    modified = true;
     return {};
 }
 
@@ -465,6 +465,7 @@ Status Package::set_package_flags(std::uint32_t flags) {
                        "Cannot set cooked/filtered package flags on a supported package"));
     }
     summary.package_flags = flags;
+    modified = true;
     return {};
 }
 
@@ -761,6 +762,8 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     package.import_range = SectionRange{static_cast<std::uint64_t>(package.summary.import_offset),
                                         import_end, package.summary.import_count != 0};
 
+    package.original_export_offsets.clear();
+    package.original_export_sizes.clear();
     std::uint64_t export_end = 0;
     status = package.exports.read(reader, package.summary.export_count,
                                   package.summary.export_offset, package.summary.versions,
@@ -771,6 +774,12 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     }
     package.export_range = SectionRange{static_cast<std::uint64_t>(package.summary.export_offset),
                                         export_end, package.summary.export_count != 0};
+    package.original_export_offsets.reserve(package.exports.entries().size());
+    package.original_export_sizes.reserve(package.exports.entries().size());
+    for (const ExportEntry& entry : package.exports.entries()) {
+        package.original_export_offsets.push_back(entry.serial_offset);
+        package.original_export_sizes.push_back(entry.serial_size);
+    }
 
     std::uint64_t depends_end = 0;
     status = package.depends_map.read(reader, package.summary.export_count,

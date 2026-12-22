@@ -36,6 +36,7 @@ struct OpenOptions {
 struct Package {
     bool loaded_from_source = false;
     bool programmatic = false;
+    bool modified = false;
     bool byte_swapped = false;
     std::vector<std::uint8_t> original_bytes;
 
@@ -80,6 +81,8 @@ struct Package {
     SectionRange preload_range;
 
     std::vector<std::optional<std::vector<std::uint8_t>>> export_payload_overrides;
+    std::vector<std::int64_t> original_export_offsets;
+    std::vector<std::int64_t> original_export_sizes;
 
     std::size_t export_count() const noexcept { return exports.entries().size(); }
     std::size_t import_count() const noexcept { return imports.entries().size(); }
