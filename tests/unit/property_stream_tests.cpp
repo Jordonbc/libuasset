@@ -574,11 +574,11 @@ void test_replace_tagged_property_value() {
         CHECK(expected.size() == 42U);
         CHECK(replaced->size() == 42U);
         CHECK(*replaced == expected);
-        // Unchanged bytes are preserved.
-        for (std::size_t index = 0; index < 21U; ++index) {
-            CHECK((*replaced)[index] == tv04[index]);
-        }
         if (replaced->size() == 42U) {
+            for (std::size_t index = 0; index < 21U; ++index) {
+                CHECK((*replaced)[index] == tv04[index]);
+            }
+            CHECK(tv04[30] == 0x00U);
             CHECK((*replaced)[21] == 0x08U);
             CHECK((*replaced)[22] == 0x00U);
             CHECK((*replaced)[23] == 0x00U);
