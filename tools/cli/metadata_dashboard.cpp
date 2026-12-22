@@ -36,8 +36,6 @@ std::string format_dashboard_size(std::uint64_t bytes) {
     return format_size_human(bytes) + " (" + std::to_string(bytes) + " B)";
 }
 
-std::string cell_text(const Cell& cell) { return cell.label + ": " + cell.value; }
-
 std::string repeat_unit(const char* unit, std::size_t count) {
     std::string out;
     const std::string_view view(unit);
@@ -66,7 +64,7 @@ void write_plain_row(std::ostream& out, const TerminalStyle& style, const std::v
         write_plain_full_row(out, style, cells[0]);
         return;
     }
-    out << " ";
+    out << "  ";
     for (std::size_t index = 0U; index < columns; ++index) {
         if (index > 0U) {
             out << "    ";

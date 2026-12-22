@@ -17,7 +17,10 @@ namespace {
 
 class JsonWriter {
 public:
-    explicit JsonWriter(std::ostream& out) : out_(out) { scopes_.push_back(Scope{true, true}); }
+    explicit JsonWriter(std::ostream& out) : out_(out) {
+        out_ << "{";
+        scopes_.push_back(Scope{true, true});
+    }
 
     void key(std::string_view name) {
         Scope& scope = scopes_.back();

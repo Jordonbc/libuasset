@@ -176,12 +176,13 @@ std::string apply_style(const TerminalStyle& style, TextStyle role, std::string_
 }
 
 std::string format_uint_with_commas(std::uint64_t value) {
-    std::string digits = std::to_string(value);
+    const std::string digits = std::to_string(value);
+    const std::size_t first_group = digits.size() % 3U == 0U ? 3U : digits.size() % 3U;
     std::string out;
     out.reserve(digits.size() + digits.size() / 3U);
-    const std::size_t first_group = digits.size() % 3U == 0U ? 3U : digits.size() % 3U;
     for (std::size_t index = 0U; index < digits.size(); ++index) {
-        if (index > 0U && (index - first_group) % 3U == 0U) {
+        if (index > 0U && (index == first_group ||
+                           (index > first_group && (index - first_group) % 3U == 0U))) {
             out.push_back(',');
         }
         out.push_back(digits[index]);

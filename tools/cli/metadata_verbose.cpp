@@ -13,7 +13,7 @@ namespace cli {
 
 namespace {
 
-constexpr std::size_t kVerboseLabelWidth = 30U;
+constexpr std::size_t kVerboseLabelWidth = 36U;
 
 void write_heading(std::ostream& out, const TerminalStyle& style, const std::string& title) {
     out << apply_style(style, TextStyle::heading, title) << "\n";
