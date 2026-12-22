@@ -114,6 +114,12 @@ bytecode are not decoded.
   the parsed sections, offsets, unknown header/tail gaps and hash are
   reproducible; returned results report whether the output was byte-identical
   to the source.
+- To declare version streams required by opaque payloads, include
+  `<libuasset/libuasset_custom_versions.h>` and call
+  `lu_package_declare_custom_version` on a new package before adding its first
+  export. Use `lu_package_find_custom_version` to distinguish a missing GUID
+  from a stored zero on any package. The declarations do not register a codec,
+  change the package target, or make a loaded package's opaque data editable.
 - For an unmodified loaded package, the writer first tries to preserve the
   original header layout and tail positions. Same-length export payload edits
   keep sections, offsets and tail placement stable and update the stored

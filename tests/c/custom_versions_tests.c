@@ -1,0 +1,78 @@
+#include <libuasset/libuasset_custom_versions.h>
+
+#include <stdio.h>
+#include <string.h>
+
+#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+
+int main(void) {
+    /* Independent GUID words from the compatibility matrix. Plugin key is synthetic. */
+    const lu_custom_version_key world = {0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+    const lu_custom_version_key plugin = {0xDECAFBADU, 0x12131415U, 0xABADBABEU, 0x87654321U};
+    /* Optimized count + sorted GUID/int32 records, starting at byte 48 on the new target. */
+    const uint8_t expected[] = {
+        2,0,0,0, 0xF4,0x48,0xD0,0x1E, 0x68,0x4C,0x2E,0x2F,
+        0xA4,0x53,0xD0,0x89, 0x2D,0x10,0x8F,0xF1, 0,0,0,0,
+        0xAD,0xFB,0xCA,0xDE, 0x15,0x14,0x13,0x12, 0xBE,0xBA,0xAD,0xAB,
+        0x21,0x43,0x65,0x87, 0xFE,0xFF,0xFF,0xFF
+    };
+    lu_error error;
+    lu_package* p = lu_package_create(&error);
+    uint8_t found = 99;
+    int32_t value = 99;
+    REQUIRE(p != NULL);
+    REQUIRE(lu_package_find_custom_version(p, world, &found, &value, &error) == LU_OK);
+    REQUIRE(found == 0 && value == 0);
+    REQUIRE(lu_package_find_custom_version(NULL, world, &found, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_find_custom_version(p, world, NULL, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_find_custom_version(p, world, &found, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_declare_custom_version(NULL, world, 1, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_declare_custom_version(p, world, -1, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    REQUIRE(lu_package_declare_custom_version(p, world, 2, &error) == LU_ERROR_UNSUPPORTED_VERSION);
+    REQUIRE(lu_package_custom_version_count(p) == 0);
+    REQUIRE(lu_package_declare_custom_version(p, plugin, -2, NULL) == LU_OK);
+    REQUIRE(lu_package_declare_custom_version(p, world, 0, &error) == LU_OK);
+    REQUIRE(error.code == LU_OK);
+    REQUIRE(lu_package_declare_custom_version(p, world, 0, NULL) == LU_OK);
+    REQUIRE(lu_package_declare_custom_version(p, world, 1, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_custom_version_count(p) == 2);
+
+    uint8_t *bytes = NULL, *rewritten = NULL;
+    size_t length = 0, rewritten_length = 0;
+    REQUIRE(lu_package_write_memory(p, NULL, &bytes, &length, &error) == LU_OK);
+    REQUIRE(length >= 48U + sizeof(expected));
+    REQUIRE(memcmp(bytes + 48, expected, sizeof(expected)) == 0);
+    lu_export_info ex = {0};
+    uint32_t index = 0;
+    ex.first_export_dependency = -1;
+    REQUIRE(lu_package_add_export(p, &ex, NULL, 0, &index, &error) == LU_OK);
+    REQUIRE(lu_package_declare_custom_version(p, world, 0, &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    lu_package_release(p);
+
+    lu_open_options open_options;
+    lu_open_options_init(&open_options);
+    open_options.verify_saved_hash = 1;
+    p = lu_package_open_memory(bytes, length, &open_options, &error);
+    REQUIRE(p != NULL);
+    REQUIRE(lu_package_find_custom_version(p, world, &found, &value, &error) == LU_OK);
+    REQUIRE(found == 1 && value == 0);
+    REQUIRE(lu_package_find_custom_version(p, plugin, &found, &value, &error) == LU_OK);
+    REQUIRE(found == 1 && value == -2);
+    REQUIRE(lu_package_declare_custom_version(p, plugin, 7, &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    int saw_unknown = 0;
+    for (uint32_t i = 0; i < lu_package_diagnostic_count(p); ++i) {
+        lu_severity severity;
+        lu_string message = {0};
+        REQUIRE(lu_package_get_diagnostic(p, i, &severity, &message, &error) == LU_OK);
+        if (severity == LU_SEVERITY_WARNING && strstr(message.data, "Unknown custom version GUID") != NULL)
+            ++saw_unknown;
+        lu_string_release(&message);
+    }
+    REQUIRE(saw_unknown == 1);
+    REQUIRE(lu_package_write_memory(p, NULL, &rewritten, &rewritten_length, &error) == LU_OK);
+    REQUIRE(length == rewritten_length && memcmp(bytes, rewritten, length) == 0);
+    lu_buffer_release(rewritten);
+    lu_buffer_release(bytes);
+    lu_package_release(p);
+    return 0;
+}

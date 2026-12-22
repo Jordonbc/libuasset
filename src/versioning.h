@@ -149,6 +149,8 @@ inline constexpr Guid kReleaseObjectVersionKey{0x9C54D522U, 0xA8264FBEU, 0x94210
                                                0x61B482D0U};
 inline constexpr Guid kBlueprintsObjectVersionKey{0xB0D832E4U, 0x1F894F0DU, 0xACCF7EB7U,
                                                   0x36FD4AA2U};
+// WorldSettings custom-version stream (format compatibility matrix, section 5).
+inline constexpr Guid kWorldSettingVersionKey{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
 inline constexpr Guid kCoreObjectVersionKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{
     0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U};
@@ -160,6 +162,7 @@ namespace custom_version {
 inline constexpr std::int32_t kCoreMaterialInputNativeSerialize = 1;
 inline constexpr std::int32_t kCoreEnumProperties = 2;
 inline constexpr std::int32_t kCoreFProperties = 4;
+inline constexpr std::int32_t kWorldSettingLatest = 1;
 inline constexpr std::int32_t kFortniteMainFieldPathOwnerSerialization = 33;
 inline constexpr std::int32_t kReleaseFieldPathOwnerSerialization = 30;
 inline constexpr std::int32_t kFortniteMainSoftObjectPathUtf8SubPaths = 192;
@@ -341,6 +344,8 @@ struct RegisteredCustomVersion {
  * Returns the static table of registered custom versions.
  */
 const std::vector<RegisteredCustomVersion>& registered_custom_versions();
+/** Checks a single declaration. Unknown keys are allowed and optionally diagnosed. */
+Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics);
 /**
  * Validates custom version entries against known versions.
  *

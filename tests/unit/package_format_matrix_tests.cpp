@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include <libuasset/libuasset_custom_versions.h>
+
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
@@ -344,6 +346,50 @@ std::vector<std::uint8_t> convert_f1_to_swapped(const std::vector<std::uint8_t>&
     swap_u32_at(out, position);
     return out;
 }
+// Validate the public reader against independently encoded little- and big-endian
+// current-version packages, not only bytes emitted by the builder.
+void test_world_setting_custom_version() {
+    constexpr lu_custom_version_key world{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
+    for (const bool swapped : {false, true}) {
+        for (const std::int32_t version : {-1, 0, 1, 2}) {
+            auto bytes = test_fixtures::build_f1_package();
+            const std::array<std::uint32_t, 5> entry{world.a, world.b, world.c, world.d,
+                                                     static_cast<std::uint32_t>(version)};
+            for (std::size_t i = 0; i < entry.size(); ++i) {
+                patch_u32_le(bytes, kCustomVersionEntryOffset + i * kU32Size, entry[i]);
+            }
+            if (swapped) {
+                bytes = convert_f1_to_swapped(bytes);
+            }
+            lu_error error{};
+            lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+            if (version < 0 || version > 1) {
+                CHECK(package == nullptr);
+                CHECK(error.code == (version < 0 ? LU_ERROR_MALFORMED_STRUCTURE
+                                                 : LU_ERROR_UNSUPPORTED_VERSION));
+            } else {
+                CHECK(package != nullptr);
+                std::uint8_t found = 0;
+                std::int32_t stored = -99;
+                CHECK(lu_package_find_custom_version(package, world, &found, &stored, &error) == LU_OK);
+                CHECK(found == 1 && stored == version);
+                std::uint8_t* written = nullptr;
+                std::size_t size = 0;
+                CHECK(lu_package_write_memory(package, nullptr, &written, &size, &error) == LU_OK);
+                CHECK(size == bytes.size());
+                if (size == bytes.size() && written != nullptr) {
+                    // Synthetic fixture's hash placeholder is replaced by a real SavedHash.
+                    CHECK(std::equal(bytes.begin(), bytes.begin() + kSavedHashOffset, written));
+                    const auto first = kSavedHashOffset + kSavedHashSize;
+                    CHECK(std::equal(bytes.begin() + first, bytes.end(), written + first));
+                }
+                lu_buffer_release(written);
+            }
+            lu_package_release(package);
+        }
+    }
+}
+
 void test_swapped_package() {
     const std::vector<std::uint8_t> little = test_fixtures::build_f1_package();
     const std::vector<std::uint8_t> swapped = convert_f1_to_swapped(little);
@@ -783,6 +829,7 @@ int main(int argc, char** argv) {
                  : std::filesystem::temp_directory_path() / "libuasset_package_format_matrix";
     work_dir += ".d";
     test_swapped_package();
+    test_world_setting_custom_version();
     test_legacy_summary_variants();
     test_version_and_flag_rejections();
     test_historical_engine_version_correction();
