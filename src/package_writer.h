@@ -65,6 +65,9 @@ Status validate_programmatic_package(const Package& package);
  */
 ValueResult<WriteResult> serialize_package(const Package& package,
                                            const WriteOptions& options = {});
+
+/** Preflight with the ordinary writer, refusing any layout change to a loaded source. */
+ValueResult<WriteResult> serialize_stationary_package(const Package& package);
 /**
  * Returns a copy of the original bytes of a source-loaded package.
  *

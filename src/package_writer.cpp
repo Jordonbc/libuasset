@@ -65,7 +65,11 @@ ValueResult<std::vector<std::uint8_t>> serialize_original_buffer(const Package& 
     return package.original_bytes;
 }
 
-ValueResult<WriteResult> serialize_package(const Package& package, const WriteOptions& options) {
+namespace {
+
+/** Both writer entry points use the same serializer; stationary preflight never falls back. */
+ValueResult<WriteResult> serialize_with_layout(const Package& package, const WriteOptions& options,
+                                              bool require_stationary_source_layout) {
     const bool source = package.loaded_from_source;
     const bool swapped = package.byte_swapped;
     PackageSummary summary = package.summary;
@@ -183,6 +187,13 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
                 break;
             }
         }
+    }
+    if (source && require_stationary_source_layout &&
+        (!using_original_layout || !can_preserve_tail)) {
+        return std::unexpected(make_error(
+            ErrorCategory::preservation,
+            "This edit requires the original source header, export and tail positions",
+            "package-writer"));
     }
     // Use the first out-of-range export index as an explicit no-plan sentinel.
     const std::size_t no_pinned_shrink = payloads.size();
@@ -710,5 +721,14 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     return result;
 }
 
+} // namespace
+
+ValueResult<WriteResult> serialize_package(const Package& package, const WriteOptions& options) {
+    return serialize_with_layout(package, options, false);
+}
+
+ValueResult<WriteResult> serialize_stationary_package(const Package& package) {
+    return serialize_with_layout(package, WriteOptions{}, true);
+}
 
 } // namespace libuasset

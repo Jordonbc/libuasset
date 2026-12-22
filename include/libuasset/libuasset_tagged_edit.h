@@ -15,7 +15,11 @@ typedef struct lu_tagged_value_edit lu_tagged_value_edit;
  * schema are used. Inspect tags with lu_package_read_export_properties.
  * Supported targets are a plain FString, fixed numeric or FName value, or a
  * modern bare Array/Optional tree with FString/numeric/Bool/FName leaves.
- * Native tails, prefixes, unknown siblings and unsupported flags are refused.
+ * An ordinary complete non-built-in modern StructProperty can also be edited
+ * at the same size if all its nested fields are understood. For this case, unrelated
+ * length-framed sibling bytes are retained without interpreting them.
+ * Native tails, prefixes and unsupported target flags are refused. Other
+ * reconstruction paths also reject unknown sibling values.
  * On error out remains unchanged. Release the snapshot with
  * lu_tagged_value_edit_release. */
 LU_API lu_status lu_package_prepare_tagged_value_edit(lu_package* package, uint32_t export_index,
@@ -34,8 +38,11 @@ LU_API lu_status lu_tagged_value_edit_get_original_value(const lu_tagged_value_e
  * for applying even if a reopened package reuses the address. A stale
  * ordinal, relocated tag within the
  * export, changed tag or old value is refused. Unsupported value bytes never
- * bypass validation. The property tag Size and script end are recomputed;
- * all other tagged and lazy GUID bytes are kept. The ordinary writer
+ * bypass validation. General supported value resizing recomputes the property
+ * tag Size and script end. A tagged struct must keep its value size and exact
+ * ordered field identities, occurrences, types and GUIDs. No tags or offsets
+ * move for that edit, and any existing staged resize is refused on loaded
+ * packages. All other tagged and lazy GUID bytes are kept. The ordinary writer
  * preflights the result without allowing unknown offset relocation. On error
  * the package remains unchanged and no file is written. Invalid container
  * framing or name references use LU_ERROR_MALFORMED_PROPERTY; primitive
