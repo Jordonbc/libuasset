@@ -109,6 +109,13 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   `NameProperty` values through the existing package name table. `None` and
   the signed instance number are preserved; edits never insert or reindex
   names or resize the value.
+- `<libuasset/libuasset_enum_property.h>` distinguishes a plain one-byte
+  `ByteProperty`, an enum-backed `ByteProperty` FName and a strong
+  `EnumProperty` FName in supported modern/legacy tags. The paired
+  `lu_package_get_byte_property` / `lu_package_set_byte_property` and
+  `lu_package_get_enum_property` / `lu_package_set_enum_property` functions
+  preserve the tag, neighboring bytes and name table. Stored names are not
+  enum-membership or numeric-resolution results.
 - `<libuasset/libuasset_fstring.h>` decodes and encodes a single exact
   FString value without character set conversion. It preserves ANSI bytes,
   UTF-16 code units and legacy empty forms; new empty values are canonical.
@@ -131,7 +138,14 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   leaves. Call `lu_package_read_numeric_container` with a verified stream
   range and tag ordinal. `lu_package_set_numeric_container_leaf` can change a
   same-width leaf not used as a key, set element or removal. Legacy and
-  override forms, nonnumeric leaves and topology changes are not supported.
+  override forms, nonnumeric leaves and topology changes are not supported
+  by this numeric-only API.
+- `<libuasset/libuasset_fixed_containers.h>` uses the same modern container
+  grammar and adds direct one-byte Bool and package-backed FName leaves.
+  Use `lu_package_read_fixed_container` with a verified stream range and
+  tag ordinal, then `lu_package_set_fixed_container_leaf` for a same-width
+  non-identity leaf. A nested Bool is not the optional's own presence marker.
+  This API never changes record topology, adds names or coerces values.
 - `<libuasset/libuasset_transform.h>` reads present `Rotation`, `Translation`
   and `Scale3D` members of known modern tagged `Transform` and `Transform3f`
   values (UE5 object version 1012 or newer). It can edit one present
@@ -161,9 +175,16 @@ script bounds (UE5 object version 1010 or newer). It respects the 1011 root
 control and 1012 complete-type-name gates, and validates the ordinary
 object's lazy GUID annotation after the exact `None` terminator. Supported
 class-default objects have no such annotation. A valid None-only stream
-returns an empty list. Absent or 0/0 bounds, exact UClass exports, unproven
-class framing or malformed streams do not yield a list. This API never
-scans native bytes or reconstructs an object schema or default values.
+returns an empty list.
+
+There is one offset-free legacy case: UE5 object versions 1000–1009,
+an ordinary exact native `CoreUObject.Object` with verified import identity,
+and a base-level stream that starts at byte zero and consumes the entire
+export including its lazy GUID annotation. This fallback does not apply to
+derived classes, class-default objects, UE4 or newer exports with missing
+bounds. Exact UClass, unproven framing and malformed streams do not yield
+a list. The API never scans native bytes, tries alternate layouts or
+reconstructs an object schema/default values.
 
 ### Writing and preservation rules
 
@@ -267,6 +288,10 @@ development CLI are not consumer interfaces. The API includes:
   object-version 1004 precision gate; explicit float forms and linear color
   stay binary32. The caller supplies the type, stored version and byte
   order. Components are not converted, normalized or clamped.
+- `<libuasset/libuasset_native_geometry.h>` reads and writes row-major
+  `FMatrix` / `FMatrix44f` (16 components) and `FBox` / `FBox3f` (two
+  XYZ vectors and the exact stored IsValid byte). The caller supplies the
+  format, version and byte order. Explicit float variants stay binary32.
 - New uncooked writes reject non-default preload metadata before producing
   bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
 
