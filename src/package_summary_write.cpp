@@ -13,6 +13,8 @@ constexpr std::int32_t kLegacyVersionWithoutUE3Field = -4;
 constexpr std::int32_t kFirstLegacyVersionWithUE5Field = -8;
 /** Legacy file version above which texture allocations are serialized. */
 constexpr std::int32_t kLegacyVersionWithTextureAllocations = -7;
+/** Count written for the unsupported legacy compressed-chunk array. */
+constexpr std::int32_t kNoCompressedChunks = 0;
 
 } // namespace
 
@@ -143,7 +145,8 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
     }
 
     writer.write_u32(summary.compression_flags);
-    writer.write_i32(0);
+    // Compressed legacy chunks are unsupported for serialization; write an empty array.
+    writer.write_i32(kNoCompressedChunks);
     writer.write_u32(summary.package_source);
 
     if (summary.additional_packages_to_cook.size() >

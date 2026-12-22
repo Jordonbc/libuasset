@@ -23,8 +23,8 @@ constexpr unsigned char kJsonEscapeControlLimit = 0x20U;
 constexpr unsigned int kHexNibbleShift = 4U;
 constexpr unsigned int kHexNibbleMask = 0x0FU;
 constexpr std::size_t kFileReadBufferSize = 16384;
-constexpr std::size_t kPathArgumentCount = 2;
-constexpr std::size_t kRoundtripArgumentCount = 3;
+constexpr std::size_t kSinglePathPositionalCount = 2;
+constexpr std::size_t kRoundtripPositionalCount = 3;
 
 void print_usage(std::ostream& out) {
     out << "Usage: libuasset-cli <command> [options] <arguments>\n"
@@ -683,43 +683,43 @@ int run(int argc, char** argv) {
     }
     const std::string& command = positionals[0];
     if (command == "info") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("info requires exactly one package path");
         }
         return cmd_info(positionals[1], json, verify_hash);
     }
     if (command == "names") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("names requires exactly one package path");
         }
         return cmd_names(positionals[1], json, verify_hash);
     }
     if (command == "imports") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("imports requires exactly one package path");
         }
         return cmd_imports(positionals[1], json, verify_hash);
     }
     if (command == "exports") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("exports requires exactly one package path");
         }
         return cmd_exports(positionals[1], json, verify_hash);
     }
     if (command == "dependencies") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("dependencies requires exactly one package path");
         }
         return cmd_dependencies(positionals[1], json, verify_hash);
     }
     if (command == "validate") {
-        if (positionals.size() != kPathArgumentCount) {
+        if (positionals.size() != kSinglePathPositionalCount) {
             return finish_usage_error("validate requires exactly one package path");
         }
         return cmd_validate(positionals[1], json, verify_hash);
     }
     if (command == "roundtrip") {
-        if (positionals.size() != kRoundtripArgumentCount) {
+        if (positionals.size() != kRoundtripPositionalCount) {
             return finish_usage_error("roundtrip requires <input> <output>");
         }
         return cmd_roundtrip(positionals[1], positionals[2], json, verify_hash,

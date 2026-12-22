@@ -32,6 +32,8 @@ constexpr std::uint64_t kMinimumRegistryTagSize = 8U;
 constexpr unsigned kBitWordShift = 5U;
 /** Bit index mask selecting the bit within a 32-bit word. */
 constexpr unsigned kBitWordMask = 31U;
+/** Sentinel for an absent registry dependency record offset. */
+constexpr std::int64_t kAbsentDependencyOffset = -1;
 
 Status validate_writer_name_ref(const NameTable& names, const NameRef& reference,
                                 const std::string& field) {
@@ -315,7 +317,8 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
             static_cast<std::uint64_t>(data_size) > payload_reader.remaining()) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Thumbnail data size is invalid/truncated",
-                                              "thumbnail-payload", payload_reader.position() - 4));
+                                              "thumbnail-payload",
+                                              payload_reader.position() - kSectionCountFieldSize));
         }
         const ValueResult<std::span<const std::uint8_t>> data =
             payload_reader.read_span(static_cast<std::uint64_t>(data_size));
@@ -408,7 +411,7 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
     end_offset = offset;
     has_dependency_offset_field = false;
-    dependency_data_offset = -1;
+    dependency_data_offset = kAbsentDependencyOffset;
     if (!present) {
         return {};
     }
@@ -550,7 +553,7 @@ Status AssetRegistrySection::write(BinaryWriter& writer, const PackageFileVersio
                                    std::uint64_t section_file_offset) const {
     BinaryWriter main_writer(writer.byte_swapped());
     if (has_dependency_offset_field) {
-        main_writer.write_i64(dependency.present ? 0 : -1);
+        main_writer.write_i64(dependency.present ? 0 : kAbsentDependencyOffset);
     }
     if (objects.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(

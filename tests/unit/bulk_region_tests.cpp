@@ -325,6 +325,43 @@ void test_bulk_region_relocation_on_export_growth() {
                 fixture.end_tag + kEndTagSize - kF5ExportEndOffset));
 }
 
+void test_bulk_relocation_guard_without_export_relocation() {
+    const std::vector<std::uint8_t> gap = {0x01u, 0x02u, 0x03u, 0x04u};
+    const std::vector<std::uint8_t> bulk = {0xAAu, 0xBBu, 0xCCu, 0xDDu, 0xEEu, 0xFFu};
+    const std::vector<std::uint8_t> base = test_fixtures::build_f5_package();
+    const BulkFixture fixture = build_bulk_fixture(base, kF5ExportEndOffset, gap, bulk);
+
+    libuasset::OpenOptions open_options;
+    libuasset::ValueResult<libuasset::Package> loaded =
+        libuasset::load_package_from_memory(fixture.bytes, open_options);
+    CHECK(loaded.has_value());
+    if (!loaded) {
+        return;
+    }
+    std::span<const std::uint8_t> span;
+    CHECK(loaded->get_export_payload(2U, span));
+    std::vector<std::uint8_t> grown(span.begin(), span.end());
+    grown.push_back(0x77u);
+    grown.push_back(0x88u);
+    CHECK(loaded->set_export_payload(2U, grown, 0, 0).has_value());
+
+    libuasset::WriteOptions refused_options;
+    refused_options.verify_after_write = true;
+    libuasset::ValueResult<libuasset::WriteResult> refused =
+        libuasset::serialize_package(*loaded, refused_options);
+    CHECK(!refused.has_value());
+    if (!refused) {
+        CHECK(refused.error().category == libuasset::ErrorCategory::preservation);
+    }
+
+    libuasset::WriteOptions allowed_options;
+    allowed_options.verify_after_write = true;
+    allowed_options.allow_opaque_export_relocation = true;
+    libuasset::ValueResult<libuasset::WriteResult> allowed =
+        libuasset::serialize_package(*loaded, allowed_options);
+    CHECK(allowed.has_value());
+}
+
 void test_bulk_start_offset_rejections() {
     const std::vector<std::uint8_t> gap = {0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
     const std::vector<std::uint8_t> bulk = {
@@ -405,6 +442,7 @@ int main() {
     test_bulk_region_roundtrip();
     test_bulk_region_at_export_boundary();
     test_bulk_region_relocation_on_export_growth();
+    test_bulk_relocation_guard_without_export_relocation();
     test_bulk_start_offset_rejections();
     test_export_overlapping_bulk_region_rejected();
     if (GFailures == 0) {
