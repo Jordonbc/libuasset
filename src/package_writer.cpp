@@ -136,6 +136,13 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
         }
     }
     preserve_tail_positions = can_preserve_tail;
+    if (package.offset_table.present && !preserve_tail_positions) {
+        return std::unexpected(make_error(
+            ErrorCategory::preservation,
+            "Package has an offset table; relocating tail sections would leave stale offset-table "
+            "entries in the copied header",
+            "package-writer"));
+    }
 
     std::vector<std::uint8_t> pre_bulk_gap;
     std::vector<std::uint8_t> bulk_region;

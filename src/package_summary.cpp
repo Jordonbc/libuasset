@@ -37,6 +37,15 @@ Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t
     return {};
 }
 
+void apply_historical_engine_version_correction(EngineVersion& version, std::int32_t ue4_version) {
+    if (ue4_version < ue4_version::kCorrectLicenseeFlag && version.major == 4 &&
+        version.minor == 26 && version.patch == 0 &&
+        (version.changelist & 0x80000000U) != 0U &&
+        (version.changelist & 0x7FFFFFFFU) >= 12740027U) {
+        version.changelist &= 0x7FFFFFFFU;
+    }
+}
+
 std::string hex_u32(std::uint32_t value) {
     static constexpr char kDigits[] = "0123456789abcdef";
     std::string out = "00000000";
@@ -456,6 +465,8 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         }
         summary.has_saved_by_engine_version = true;
         summary.saved_by_engine_version = std::move(*saved);
+        apply_historical_engine_version_correction(summary.saved_by_engine_version,
+                                                   summary.versions.ue4);
         if (versions.ue4_at_least(ue4_version::kCompatibleEngineVersion)) {
             ValueResult<EngineVersion> compatible = reader.read_engine_version(limits);
             if (!compatible) {
@@ -463,6 +474,8 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             }
             summary.has_compatible_with_engine_version = true;
             summary.compatible_with_engine_version = std::move(*compatible);
+            apply_historical_engine_version_correction(
+                summary.compatible_with_engine_version, summary.versions.ue4);
         } else {
             summary.has_compatible_with_engine_version = true;
             summary.compatible_with_engine_version = summary.saved_by_engine_version;

@@ -8,35 +8,166 @@
 - Always use Doxygen documentation for source code.
 - Do not use `@brief` tags.
 
+## File and encoding conventions
+- Use LF line endings and UTF-8 for all source files.
+- Public headers live under `include/libuasset/` as `.h` extension; internal
+  headers and sources live under `src/` as `.h`/`.cpp` (and `.c` where
+  appropriate). Do not introduce `.hpp` headers.
+
 ## Principles
 All agents must obey these principles.
+- **KISS** (Keep It Simple, Stupid): simple over clever.
 - **DRY** (Don't Repeat Yourself): avoid duplicating logic; extract shared code.
-- **SoC** (Separation of Concerns): keep distinct responsibilities in separate modules.
+- **SOLID**: single responsibility, open/closed, Liskov substitution, interface
+  segregation and dependency inversion.
+- **SoC** (Separation of Concerns): keep distinct responsibilities in separate
+  modules.
 - **SRP** (Single Responsibility Principle): each unit should have one reason to change.
+- **Law of Demeter**: talk only to immediate neighbors; avoid chained access.
 
 ## Project status
-- `libuasset` is a C++23 library with a small `libuasset-cli` executable, licensed under GPL-3.0.
-- Only the version API and CLI scaffold (`--version`, `--help`) exist so far. Do not implement asset functionality prematurely.
-- Build system: CMake 3.25+ with Ninja presets in `CMakePresets.json`; convenience recipes are in `justfile`.
-- Tests use CTest and RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg, or Conan). Testing dependencies are confined to `tests/` and only configured when `BUILD_TESTING=ON`.
-- RapidCheck acquisition prefers an existing `find_package(rapidcheck CONFIG)` installation; otherwise CMake FetchContent uses the pinned commit `2c3c4365aca21ef4e612768fdc95b1ce8b39a651`.
-- CTest labels: `unit`, `integration`, `regression`, `property`, `model`, `extended`.
-- Test-only synthetic fixtures under `tests/support/` are not production asset code.
+- `libuasset` is a C++23 library with a public C ABI (`include/libuasset/libuasset.h`)
+  and a `libuasset-cli` development executable, licensed under GPL-3.0.
+- Implemented: uncooked `.uasset`/`.umap` package parsing and reserialization;
+  summary, tables, supported sections (soft object paths, depends, soft package
+  references, searchable names, gatherable text, metadata, thumbnails,
+  asset registry, world tile info for UE4=522, import type hierarchies,
+  preload dependencies, offset table parsing, trailer v1/v2 lookup metadata);
+  raw export payload access and replacement; package flag changes; programmatic
+  package creation with table additions; SavedHash/BLAKE3 verification and
+  recomputation; structural preservation/byte-identical round-trips; rejection
+  of cooked/filtered, unversioned, split-segment, container and text inputs.
+- Internal tagged-property stream parsing/value replacement exists under
+  `src/properties.{h,cpp}` and is unit-tested, but semantic property decoding
+  and arbitrary asset/object serialization are not implemented or exposed in
+  the C ABI/CLI. Loaded packages cannot add/remove/reindex names, imports or
+  exports; opaque export relocation is refused by default. Do not overclaim
+  compatibility with real Unreal assets: all tests use synthetic fixtures and
+  the format specs are static-analysis-only.
+- Read-only reference specifications are in `UnrealPackageFormat/`; never modify
+  that directory. Asset functionality must follow the documented rejection
+  boundaries and known limitations in specifications 22, 28, 30 and 31.
+- Build system: CMake 3.25+ with Ninja presets in `CMakePresets.json`;
+  convenience recipes are in `justfile`.
+
+## Build options and packaging
+- Options: `LIBUASSET_BUILD_CLI` (default `ON`), `LIBUASSET_ENABLE_SANITIZERS`
+  (default `OFF`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`), plus
+  standard `BUILD_TESTING` and `BUILD_SHARED_LIBS`.
+- Production build always configures `third_party/blake3`; `third_party/rapidcheck`
+  is configured only when `BUILD_TESTING=ON`.
+- System packages are preferred when found: `find_package(blake3 CONFIG QUIET)`
+  accepts `BLAKE3::blake3`/`blake3` before pinned FetchContent; RapidCheck tries
+  `find_package(rapidcheck CONFIG QUIET)` before pinned FetchContent. Use
+  `CMAKE_PREFIX_PATH` for local prefix installs.
+- Install/export support: `cmake --install build --prefix <prefix>` installs
+  public headers, generated `version.h`, the `libuasset::libuasset` export,
+  package config/version files and (if built) the CLI. When a system BLAKE3
+  target is used the package config records `find_dependency(blake3 CONFIG)`;
+  otherwise the pinned portable C objects are embedded into `libuasset`.
+- Shared builds use `-DBUILD_SHARED_LIBS=ON` and define
+  `LIBUASSET_BUILD_SHARED`/`LIBUASSET_EXPORTS`.
+
+## Automatic source and test discovery
+- Root `CMakeLists.txt` uses `file(GLOB_RECURSE ... CONFIGURE_DEPENDS)` for
+  `src/*.cpp`, `src/*.c`, `src/*.h`, `include/libuasset/*.h` and (when
+  `LIBUASSET_BUILD_CLI`) `tools/cli/*.{cpp,c,h}`. Adding, moving or renaming
+  files under these directories does not require editing CMake files.
+- `tests/CMakeLists.txt` uses `CONFIGURE_DEPENDS` for `tests/support/*.{cpp,c,h}`
+  and each registered test directory. Convention:
+  `tests/<label>/<test_name>_tests.cpp` (or nested directories / `.c`) yields
+  executable `libuasset_<label>[_<subdir>]_<test_name>_tests` and CTest test
+  `<label>[.<subdir>].<test_name>` labelled `<label>`. The `_tests`/`_test`
+  suffix is stripped from the CTest name. Duplicate target names are fatal.
+- Registered directories: `unit` (label `unit`, no RapidCheck), `property`,
+  `model`, `extended` (only when `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`; link
+  RapidCheck), and `c`, `cpp`, `integration` (all labelled `integration`; `c`
+  and `cpp` add `_c`/`_cpp` target and `.c`/`.cpp` test prefixes). `.c` test
+  executables use the C++ linker.
+- Property/model/extended test targets link RapidCheck and must contain exactly
+  one `rc::check` property (reproduce mode is per executable). Every test
+  executable receives one argv argument: a unique output path under
+  `<build>/tests/test-output/<test_name>.out`. Test targets also receive the
+  `LIBUASSET_EXPECTED_VERSION` compile definition and environment variables
+  `LIBUASSET_TEST_OUTPUT_DIR`, plus `LIBUASSET_CLI_PATH` when the CLI target
+  exists.
+- `.cmake` scripts under `tests/regression/` and `tests/integration/` are
+  discovered automatically and registered only when the CLI target exists.
+  Scripts run as `cmake -DCLI=<cli> -DBINARY_DIR=<test-output>
+  -DINPUT_PACKAGE=<f1.uasset> -DPACKAGE_INPUT=<f1.uasset>
+  -DNOT_USED...` — specifically the supported variables are `CLI`,
+  `BINARY_DIR`, `INPUT_PACKAGE`, `PACKAGE_INPUT` and `OUTPUT_PACKAGE`.
+  `tests/regression/*.cmake` register with label `regression`;
+  `tests/integration/*.cmake` (and subdirectories) with label `integration`.
+  `unit.golden_packages_tests` is a fixture setup (`golden_package_fixture`)
+  and CLI scripts depend on it when that test exists.
+- CTest labels: `unit`, `integration`, `regression`, `property`, `model`,
+  `extended`.
+
+## Third-party dependencies
+- `third_party/CMakeLists.txt` always adds `blake3` and adds `rapidcheck` only
+  when `BUILD_TESTING=ON`. Per-dependency integration lives in
+  `third_party/<name>/CMakeLists.txt`; no upstream sources or submodules are
+  vendored in this repository (FetchContent sources live under the build
+  directory's `_deps/`). See `third_party/README.md`.
+- BLAKE3: official C implementation `https://github.com/BLAKE3-team/BLAKE3`,
+  pinned tag `1.8.2` / commit `df610ddc3b93841ffc59a87e3da659a15910eb46`.
+  Fallback compiles only `c/blake3.c`, `c/blake3_dispatch.c` and
+  `c/blake3_portable.c` as a private object library with C99, PIC and SIMD
+  disabled (`BLAKE3_USE_NEON=0`, `BLAKE3_NO_SSE2`, `BLAKE3_NO_SSE41`,
+  `BLAKE3_NO_AVX2`, `BLAKE3_NO_AVX512`); objects are embedded in `libuasset`.
+  The internal wrapper is `src/blake3.h` / `src/blake3.cpp`. No production
+  target uses upstream CMake install/global flags.
+- RapidCheck: testing-only, standalone mode (no GoogleTest/Catch2/vcpkg/Conan),
+  pinned commit `2c3c4365aca21ef4e612768fdc95b1ce8b39a651`; `RC_ENABLE_TESTS`,
+  `RC_ENABLE_EXAMPLES` and framework adapters are forced off; its include dirs
+  are marked system on the dependency target only. Production builds with
+  `BUILD_TESTING=OFF` never download, configure or require RapidCheck.
+- Testing dependencies and synthetic fixtures under `tests/support/` are not
+  production asset code and must stay separate from production targets.
 
 ## Verified commands
-- Configure and build (Ninja, Debug, tests enabled): `just build` or `cmake --preset default && cmake --build --preset default`.
-- Format C++ sources/headers: `just format` (uses `clang-format` and `.clang-format`).
-- Normal tests (fast, deterministic, excludes `extended`): `just test` or `ctest --preset normal`.
-- Run one CTest test: `ctest --preset normal -R '^property.synthetic_roundtrip$' -V`.
-- Run a label: `ctest --preset normal -L property` (also `unit`, `integration`, `regression`, `model`).
+- Configure and build (Ninja, Debug, tests enabled): `just build` or
+  `cmake --preset default && cmake --build --preset default`.
+- Format C++ sources/headers: `just format` (uses `clang-format` and
+  `.clang-format`).
+- Normal tests (fast, deterministic, excludes `extended`): `just test` or
+  `ctest --preset normal`.
+- Run one CTest test: `ctest --preset normal -R '^property.synthetic_roundtrip$' -V`
+  or `ctest --preset normal -R '^unit.golden_packages$' -V`.
+- Run a label: `ctest --preset normal -L property` (also `unit`, `integration`,
+  `regression`, `model`).
 - Run in parallel: `ctest --preset normal -j 4`.
-- Extended tests (opt-in, not in the default build/test preset): `cmake --preset extended && cmake --build --preset extended && ctest --preset extended`.
-- Custom RapidCheck seed/iteration count or failure replay: run the test executable directly with `RC_PARAMS`, e.g. `RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests` or `RC_PARAMS="reproduce=<string>" ./build/tests/libuasset_property_roundtrip_tests`. Plain `ctest --test-dir build` inherits `RC_PARAMS`; the CTest presets set their own `RC_PARAMS`.
-- Production-only build (no RapidCheck acquisition/build): `cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF && cmake --build build-no-tests`.
-- Sanitizers (optional): add `-DLIBUASSET_ENABLE_SANITIZERS=ON` when configuring. On this machine GCC ASan linking was unavailable because `libasan.so.8.0.0` was missing, so sanitizer runtime execution has not been verified here.
+- Extended tests (opt-in, not in the default build/test preset):
+  `cmake --preset extended && cmake --build --preset extended && ctest --preset extended`.
+- Custom RapidCheck seed/iteration count or failure replay: run the test
+  executable directly with `RC_PARAMS`, e.g.
+  `RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests`
+  or `RC_PARAMS="reproduce=<string>" ./build/tests/libuasset_property_roundtrip_tests`.
+  Plain `ctest --test-dir build` inherits `RC_PARAMS`; the CTest presets set
+  their own `RC_PARAMS`.
+- Production-only build (no RapidCheck acquisition/build):
+  `cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF && cmake --build build-no-tests`.
+- Sanitizers (optional): add `-DLIBUASSET_ENABLE_SANITIZERS=ON` when
+  configuring. On this machine GCC ASan linking was unavailable because
+  `libasan.so.8.0.0` was missing, so sanitizer runtime execution has not been
+  verified here.
+- Install/export check:
+  `cmake --install build --prefix /tmp/opencode/libuasset-install` and configure
+  a consumer with `CMAKE_PREFIX_PATH`/`find_package(libuasset CONFIG REQUIRED)`.
 
 ## When adding tests
-- Use standard C++ checks for conventional deterministic tests; do not use `assert` because `NDEBUG` disables it in Release builds.
-- Use RapidCheck standalone directly (`rc::check`, `rc::gen`, `rc::state::check`, `RC_ASSERT`, `RC_PRE`) rather than wrapping it in another framework.
-- Keep tests fast and deterministic for the normal preset; put larger/longer runs behind `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` and the `extended` label.
+- Use standard C++ checks for conventional deterministic tests; do not use
+  `assert` because `NDEBUG` disables it in Release builds.
+- Use RapidCheck standalone directly (`rc::check`, `rc::gen`, `rc::state::check`,
+  `RC_ASSERT`, `RC_PRE`) rather than wrapping it in another framework. Keep one
+  RapidCheck property per property/model/extended executable.
+- Keep tests fast and deterministic for the normal preset; put larger/longer
+  runs behind `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` and the `extended` label.
 - Keep testing dependencies and fixtures separate from production targets.
+- Follow the automatic naming/layout conventions above; do not add manual CMake
+  registration for ordinary test files. Keep ABI tests in `tests/c`/`tests/cpp`
+  and CLI contract scripts as `.cmake` files under `tests/integration` or
+  `tests/regression`.
+- No real Unreal assets are available in the repository; use synthetic or
+  manually constructed fixtures and say so when reporting validation.

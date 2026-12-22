@@ -616,6 +616,13 @@ ValueResult<std::string> resolve_name_ref(const Package& package, const NameRef&
     return package.names.resolve_utf8(reference);
 }
 
+/// Resolves a package index to its canonical object path.
+///
+/// Export chains use the local package segment from `package_path_hint`, falling
+/// back to the package summary name. Import chains derive the package segment
+/// from an explicit non-`None` import `PackageName` or from a top-level package
+/// import's `ObjectName`; an explicit import `PackageName` terminates the outer
+/// walk and contributes only its own `ObjectName` as a path leaf.
 ValueResult<std::string> resolve_object_path(const Package& package, std::int32_t package_index,
                                              std::string_view package_path_hint) {
     const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
@@ -634,19 +641,14 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
 
     std::vector<std::string> names; // leaf to root
     std::string package_segment;
-    bool use_hint = !package_path_hint.empty();
-    if (use_hint) {
-        package_segment.assign(package_path_hint.begin(), package_path_hint.end());
-    }
+    bool package_segment_from_import = false;
+    bool chain_uses_local_exports = false;
     std::set<std::size_t> visited;
 
     std::int32_t current = package_index;
-    bool first = true;
-    while (true) {
-        if (current == 0) {
-            break;
-        }
+    while (current != 0) {
         if (current > 0) {
+            chain_uses_local_exports = true;
             const std::size_t index = static_cast<std::size_t>(current - 1);
             if (index >= package.exports.entries().size() || visited.count(index) != 0) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -671,8 +673,9 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
             }
             visited.insert(node_id);
             const ImportEntry& entry = package.imports.entries()[index];
-            if (!package_segment.empty() && use_hint) {
-                // Caller-provided package path hint applies only to local exports.
+            ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
+            if (!name) {
+                return std::unexpected(name.error());
             }
             if (entry.has_package_name && !package.names.is_none(entry.package_name)) {
                 ValueResult<std::string> package_name =
@@ -680,37 +683,31 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
                 if (!package_name) {
                     return std::unexpected(package_name.error());
                 }
-                if (package_segment.empty() || !use_hint) {
-                    package_segment = std::move(*package_name);
-                    use_hint = true;
-                }
-            }
-            ValueResult<std::string> name = resolve_name_ref(package, entry.object_name);
-            if (!name) {
-                return std::unexpected(name.error());
-            }
-            if (entry.outer_index == 0) {
-                if (!package_segment.empty()) {
-                    if (!use_hint && *name == package_segment) {
-                        current = 0;
-                        first = false;
-                        continue;
-                    }
-                    names.push_back(std::move(*name));
-                } else {
-                    package_segment = std::move(*name);
-                }
+                package_segment = std::move(*package_name);
+                package_segment_from_import = true;
+                names.push_back(std::move(*name));
+                current = 0;
+            } else if (entry.outer_index == 0) {
+                // Top-level package import: ObjectName is the package segment.
+                package_segment = std::move(*name);
+                package_segment_from_import = true;
                 current = 0;
             } else {
                 names.push_back(std::move(*name));
                 current = entry.outer_index;
             }
         }
-        first = false;
-        (void)first;
     }
 
-    if (package_segment.empty() && !package.summary.package_name.is_semantically_empty()) {
+    if (chain_uses_local_exports) {
+        if (!package_path_hint.empty()) {
+            package_segment.assign(package_path_hint.begin(), package_path_hint.end());
+        } else if (!package.summary.package_name.is_semantically_empty()) {
+            package_segment = package.summary.package_name.to_utf8();
+        } else {
+            package_segment.clear();
+        }
+    } else if (!package_segment_from_import && !package.summary.package_name.is_semantically_empty()) {
         package_segment = package.summary.package_name.to_utf8();
     }
 

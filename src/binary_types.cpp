@@ -194,29 +194,26 @@ ValueResult<FString> FString::from_utf8(std::string_view text) {
 }
 
 std::string Guid::to_string() const {
-    static constexpr char kHexDigits[] = "0123456789abcdef";
+    static constexpr char kHexDigits[] = "0123456789ABCDEF";
     std::string out;
     out.reserve(36);
-    const std::uint32_t words[4] = {a, b, c, d};
-    for (std::size_t word_index = 0; word_index < 4; ++word_index) {
-        if (word_index == 1 || word_index == 2 || word_index == 3) {
-            out.push_back('-');
+    const auto append_nibbles = [&](std::uint32_t value, int count) {
+        for (int shift = (count - 1) * 4; shift >= 0; shift -= 4) {
+            out.push_back(kHexDigits[(value >> shift) & 0xFU]);
         }
-        if (word_index == 3) {
-            // Text form DDDD-EEEEEEEEFFFF splits the fourth word into 16-bit
-            // and 16-bit halves only for the first group, and EEEEEEEEFFFF is
-            // formed from the lower 16 bits of the final word and its upper
-            // 16 bits? Keep canonical grouping of four 32-bit words as
-            // AAAAAAAA-BBBBBBBB-CCCCCCCC-DDDDDDDD; see Guid tests.
-            for (int shift = 28; shift >= 0; shift -= 4) {
-                out.push_back(kHexDigits[(d >> shift) & 0xFU]);
-            }
-            continue;
-        }
-        for (int shift = 28; shift >= 0; shift -= 4) {
-            out.push_back(kHexDigits[(words[word_index] >> shift) & 0xFU]);
-        }
-    }
+    };
+    // Unreal's FGuid::ToString(EGuidFormats::DigitsWithHyphens) layout:
+    // AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE over the four uint32 words.
+    append_nibbles(a, 8);
+    out.push_back('-');
+    append_nibbles(b >> 16, 4);
+    out.push_back('-');
+    append_nibbles(b & 0xFFFFU, 4);
+    out.push_back('-');
+    append_nibbles(c >> 16, 4);
+    out.push_back('-');
+    append_nibbles(c & 0xFFFFU, 4);
+    append_nibbles(d, 8);
     return out;
 }
 
