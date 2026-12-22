@@ -51,12 +51,6 @@ std::uint64_t read_big_u64(std::span<const std::uint8_t> bytes, std::size_t offs
     return value;
 }
 
-Status write_name_ref_checked(BinaryWriter& writer, const NameRef& reference) {
-    (void)writer;
-    (void)reference;
-    return {};
-}
-
 Status write_loc_metadata_value(BinaryWriter& writer, const LocMetadataValue& value);
 
 Status write_loc_metadata_object(BinaryWriter& writer, const LocMetadataObject& object) {

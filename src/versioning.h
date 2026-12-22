@@ -233,6 +233,8 @@ public:
 
     const PackageFileVersion& file() const noexcept { return file_; }
     const CustomVersionContainer& custom() const noexcept { return custom_; }
+    std::int32_t ue4() const noexcept { return file_.ue4; }
+    std::int32_t ue5() const noexcept { return file_.ue5; }
     bool ue4_at_least(std::int32_t threshold) const noexcept { return file_.ue4_at_least(threshold); }
     bool ue5_at_least(std::int32_t threshold) const noexcept { return file_.ue5_at_least(threshold); }
     std::optional<std::int32_t> custom_version(const Guid& key) const noexcept {

@@ -408,7 +408,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         if (!status) {
             return std::unexpected(status.error());
         }
-        if (versions.ue4 < ue4_version::kNonOuterPackageImport) {
+        if (versions.ue4() < ue4_version::kNonOuterPackageImport) {
             summary.has_owner_persistent_guid = true;
             status = reader.read_guid(summary.owner_persistent_guid);
             if (!status) {
@@ -726,7 +726,7 @@ Status write_package_summary(BinaryWriter& writer, const PackageSummary& summary
     if (!summary.is_filter_editor_only() &&
         versions.ue4_at_least(ue4_version::kPackageOwner)) {
         writer.write_guid(summary.persistent_guid);
-        if (versions.ue4 < ue4_version::kNonOuterPackageImport) {
+        if (versions.ue4() < ue4_version::kNonOuterPackageImport) {
             writer.write_guid(summary.owner_persistent_guid);
         }
     }

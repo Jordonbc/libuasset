@@ -288,6 +288,7 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                          const PackageFileVersion& versions, const NameTable& names,
                          std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics, std::uint64_t& end_offset) {
+    (void)diagnostics;
     entries_.clear();
     if (count < 0) {
         return std::unexpected(
