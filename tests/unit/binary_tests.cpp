@@ -320,6 +320,13 @@ void test_utf8_conversion_roundtrip() {
         CHECK(writer.write_fstring(*wide).has_value());
         CHECK(writer.bytes() == make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
     }
+    libuasset::ValueResult<libuasset::FString> mixed =
+        libuasset::FString::from_utf8("A\xC3\xA9" "Z");
+    CHECK(mixed.has_value());
+    if (mixed) {
+        CHECK(mixed->encoding == libuasset::FString::Encoding::utf16);
+        CHECK(mixed->to_utf8() == "A\xC3\xA9Z");
+    }
     libuasset::ValueResult<libuasset::FString> empty =
         libuasset::FString::from_utf8("");
     CHECK(empty.has_value());

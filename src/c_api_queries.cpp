@@ -1,0 +1,217 @@
+#include "libuasset/libuasset.h"
+
+#include <array>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <new>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+#include "blake3.h"
+#include "package.h"
+#include "package_writer.h"
+#include <libuasset/version.h>
+
+#include "c_api_internal.h"
+
+using libuasset::ErrorCategory;
+using namespace libuasset::c_api_detail;
+
+extern "C" {
+
+lu_status lu_package_classify_reference(lu_package* package, int32_t package_index,
+                                        lu_reference_kind* out_kind,
+                                        int32_t* out_resolved_index, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_kind == nullptr || out_resolved_index == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output pointers must be non-NULL");
+    }
+    const libuasset::PackageIndexClassification classification =
+        libuasset::classify_package_index(
+            package_index,
+            static_cast<std::int32_t>(package->package.exports.entries().size()),
+            static_cast<std::int32_t>(package->package.imports.entries().size()));
+    *out_resolved_index = classification.resolved_index;
+    switch (classification.kind) {
+    case libuasset::PackageIndexKind::null_reference:
+        *out_kind = LU_REFERENCE_NULL;
+        break;
+    case libuasset::PackageIndexKind::local_export:
+        *out_kind = LU_REFERENCE_EXPORT;
+        break;
+    case libuasset::PackageIndexKind::imported_reference:
+        *out_kind = LU_REFERENCE_IMPORT;
+        break;
+    case libuasset::PackageIndexKind::invalid:
+        *out_kind = LU_REFERENCE_INVALID;
+        break;
+    }
+    return LU_OK;
+}
+
+lu_status lu_package_resolve_reference(lu_package* package, int32_t package_index,
+                                       lu_string* out_path, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_path == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output string must be non-NULL");
+    }
+    libuasset::ValueResult<std::string> path =
+        libuasset::resolve_object_path(package->package, package_index);
+    if (!path) {
+        set_error(error, path.error());
+        return status_from_category(path.error().category);
+    }
+    return make_lu_string(*path, out_path, error);
+}
+
+uint32_t lu_package_depends_export_count(lu_package* package) {
+    return package == nullptr
+               ? 0U
+               : static_cast<uint32_t>(package->package.depends_map.export_dependencies.size());
+}
+
+uint32_t lu_package_depends_count(lu_package* package, uint32_t export_index, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr) {
+        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                          "Package must be non-NULL");
+        return 0;
+    }
+    if (export_index >= package->package.depends_map.export_dependencies.size()) {
+        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                          "Export dependency index is out of range");
+        return 0;
+    }
+    return static_cast<uint32_t>(
+        package->package.depends_map.export_dependencies[export_index].size());
+}
+
+lu_status lu_package_get_depends(lu_package* package, uint32_t export_index,
+                                 uint32_t dependency_index, int32_t* out_package_index,
+                                 lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_package_index == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output pointer must be non-NULL");
+    }
+    if (export_index >= package->package.depends_map.export_dependencies.size() ||
+        dependency_index >=
+            package->package.depends_map.export_dependencies[export_index].size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Dependency index is out of range");
+    }
+    *out_package_index =
+        package->package.depends_map.export_dependencies[export_index][dependency_index];
+    return LU_OK;
+}
+
+uint32_t lu_package_soft_package_reference_count(lu_package* package) {
+    return package == nullptr
+               ? 0U
+               : static_cast<uint32_t>(package->package.soft_package_references.references.size());
+}
+
+lu_status lu_package_get_soft_package_reference(lu_package* package, uint32_t index,
+                                                lu_name_ref* out_name, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_name == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output name must be non-NULL");
+    }
+    if (index >= package->package.soft_package_references.references.size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Soft package reference index is out of range");
+    }
+    const libuasset::NameRef reference =
+        package->package.soft_package_references.references[index];
+    *out_name = lu_name_ref{reference.index, reference.number};
+    return LU_OK;
+}
+
+uint32_t lu_package_soft_object_path_count(lu_package* package) {
+    return package == nullptr
+               ? 0U
+               : static_cast<uint32_t>(package->package.soft_object_paths.entries.size());
+}
+
+lu_status lu_package_get_soft_object_path(lu_package* package, uint32_t index,
+                                          lu_string* out_path, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_path == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output string must be non-NULL");
+    }
+    if (index >= package->package.soft_object_paths.entries.size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Soft object path index is out of range");
+    }
+    const std::string path = format_soft_object_path(
+        package->package, package->package.soft_object_paths.entries[index]);
+    return make_lu_string(path, out_path, error);
+}
+
+uint32_t lu_package_diagnostic_count(lu_package* package) {
+    return package == nullptr
+               ? 0U
+               : static_cast<uint32_t>(package->package.diagnostics.items().size());
+}
+
+lu_status lu_package_get_diagnostic(lu_package* package, uint32_t index,
+                                    lu_severity* out_severity, lu_string* out_message,
+                                    lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_severity == nullptr || out_message == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Package and output pointers must be non-NULL");
+    }
+    if (index >= package->package.diagnostics.items().size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Diagnostic index is out of range");
+    }
+    const libuasset::Diagnostic& diagnostic = package->package.diagnostics.items()[index];
+    if (diagnostic.severity == libuasset::Severity::info) {
+        *out_severity = LU_SEVERITY_INFO;
+    } else if (diagnostic.severity == libuasset::Severity::warning) {
+        *out_severity = LU_SEVERITY_WARNING;
+    } else {
+        *out_severity = LU_SEVERITY_ERROR;
+    }
+    return make_lu_string(diagnostic.message, out_message, error);
+}
+
+
+} // extern "C"

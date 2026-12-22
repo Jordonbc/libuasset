@@ -1,0 +1,216 @@
+#include "c_api_internal.h"
+
+#include <array>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <new>
+#include <span>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#if defined(_WIN32)
+#include <windows.h>
+#endif
+
+#include "blake3.h"
+#include "package.h"
+#include "package_writer.h"
+#include <libuasset/version.h>
+
+namespace libuasset::c_api_detail {
+
+void copy_c_string(char* destination, std::size_t capacity, std::string_view source) {
+    if (destination == nullptr || capacity == 0) {
+        return;
+    }
+    const std::size_t count = source.size() < capacity - 1 ? source.size() : capacity - 1;
+    if (count > 0) {
+        std::memcpy(destination, source.data(), count);
+    }
+    destination[count] = '\0';
+}
+
+lu_status status_from_category(ErrorCategory category) {
+    switch (category) {
+    case ErrorCategory::none:
+        return LU_OK;
+    case ErrorCategory::invalid_argument:
+        return LU_ERROR_INVALID_ARGUMENT;
+    case ErrorCategory::io_error:
+        return LU_ERROR_IO;
+    case ErrorCategory::unsupported_version:
+        return LU_ERROR_UNSUPPORTED_VERSION;
+    case ErrorCategory::unsupported_cooked:
+        return LU_ERROR_UNSUPPORTED_COOKED;
+    case ErrorCategory::unsupported_segment:
+        return LU_ERROR_UNSUPPORTED_SEGMENT;
+    case ErrorCategory::unsupported_unversioned:
+        return LU_ERROR_UNSUPPORTED_UNVERSIONED;
+    case ErrorCategory::unsupported_container:
+        return LU_ERROR_UNSUPPORTED_CONTAINER;
+    case ErrorCategory::unsupported_text_format:
+        return LU_ERROR_UNSUPPORTED_TEXT_FORMAT;
+    case ErrorCategory::unsupported_compression:
+        return LU_ERROR_UNSUPPORTED_COMPRESSION;
+    case ErrorCategory::malformed_structure:
+        return LU_ERROR_MALFORMED_STRUCTURE;
+    case ErrorCategory::malformed_property:
+        return LU_ERROR_MALFORMED_PROPERTY;
+    case ErrorCategory::schema_unresolved:
+        return LU_ERROR_SCHEMA_UNRESOLVED;
+    case ErrorCategory::hash_mismatch:
+        return LU_ERROR_HASH_MISMATCH;
+    case ErrorCategory::preservation:
+        return LU_ERROR_PRESERVATION;
+    case ErrorCategory::unsupported_operation:
+        return LU_ERROR_UNSUPPORTED_OPERATION;
+    case ErrorCategory::internal_error:
+        return LU_ERROR_INTERNAL;
+    }
+    return LU_ERROR_INTERNAL;
+}
+
+lu_status set_error(lu_error* error, const Error& source) {
+    if (error == nullptr) {
+        return status_from_category(source.category);
+    }
+    lu_error_clear(error);
+    error->code = status_from_category(source.category);
+    error->struct_size = static_cast<std::uint32_t>(sizeof(lu_error));
+    copy_c_string(error->category, sizeof(error->category),
+                  libuasset::error_category_name(source.category));
+    copy_c_string(error->message, sizeof(error->message), source.message);
+    copy_c_string(error->section, sizeof(error->section), source.section);
+    error->offset = source.offset;
+    error->has_offset = source.has_offset ? 1U : 0U;
+    return error->code;
+}
+
+lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory category,
+                            std::string message, std::string section) {
+    Error source;
+    source.category = category;
+    source.message = std::move(message);
+    source.section = std::move(section);
+    const lu_status result = status;
+    if (error != nullptr) {
+        set_error(error, source);
+        error->code = result;
+        return result;
+    }
+    return result;
+}
+
+bool parse_open_options(const lu_open_options* options, OpenOptions& out) {
+    if (options == nullptr) {
+        return true;
+    }
+    if (options->struct_size != 0 && options->struct_size < sizeof(lu_open_options)) {
+        return false;
+    }
+    out.verify_saved_hash = options->verify_saved_hash != 0U;
+    return true;
+}
+
+bool parse_write_options(const lu_write_options* options, WriteOptions& out) {
+    if (options == nullptr) {
+        return true;
+    }
+    if (options->struct_size != 0 && options->struct_size < sizeof(lu_write_options)) {
+        return false;
+    }
+    out.verify_after_write = options->verify_after_write != 0U;
+    out.verify_saved_hash = options->verify_saved_hash != 0U;
+    return true;
+}
+
+ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
+    if (path_utf8 == nullptr || path_utf8[0] == '\0') {
+        return std::unexpected(libuasset::make_error(ErrorCategory::invalid_argument,
+                                                     "Path must be a non-empty UTF-8 string"));
+    }
+    const std::size_t length = std::strlen(path_utf8);
+#if defined(_WIN32)
+    const int wide_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8,
+                                                static_cast<int>(length), nullptr, 0);
+    if (wide_length <= 0) {
+        return std::unexpected(libuasset::make_error(
+            ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
+    }
+    std::wstring wide(static_cast<std::size_t>(wide_length), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8,
+                            static_cast<int>(length), wide.data(), wide_length) <= 0) {
+        return std::unexpected(libuasset::make_error(
+            ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
+    }
+    return std::filesystem::path(wide);
+#else
+    return std::filesystem::path(std::string(path_utf8, length));
+#endif
+}
+
+lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error) {
+    if (out == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument, "Output lu_string is NULL");
+    }
+    char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
+    if (buffer == nullptr) {
+        return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+                                 "Failed to allocate string result");
+    }
+    if (!text.empty()) {
+        std::memcpy(buffer, text.data(), text.size());
+    }
+    buffer[text.size()] = '\0';
+    out->data = buffer;
+    out->length = text.size();
+    return LU_OK;
+}
+
+std::string format_soft_object_path(const Package& package, const SoftObjectPath& path) {
+    if (path.variant == SoftObjectPath::Variant::legacy_fstring_only) {
+        return path.legacy_full_path.to_utf8();
+    }
+    if (path.variant == SoftObjectPath::Variant::legacy_fname_fstring) {
+        ValueResult<std::string> base = package.names.resolve_utf8(path.legacy_asset_path);
+        std::string result = base ? *base : std::string();
+        const std::string sub = path.legacy_sub_path.to_utf8();
+        if (!sub.empty()) {
+            result.push_back(':');
+            result += sub;
+        }
+        return result;
+    }
+    const bool package_none = package.names.is_none(path.package_name);
+    const bool asset_none = package.names.is_none(path.asset_name);
+    if (package_none && asset_none && path.sub_path.bytes.empty()) {
+        return {};
+    }
+    std::string result;
+    if (!package_none) {
+        ValueResult<std::string> package_part = package.names.resolve_utf8(path.package_name);
+        if (package_part) {
+            result = *package_part;
+        }
+    }
+    if (!asset_none) {
+        ValueResult<std::string> asset_part = package.names.resolve_utf8(path.asset_name);
+        if (asset_part) {
+            if (!result.empty()) {
+                result.push_back('.');
+            }
+            result += *asset_part;
+        }
+    }
+    if (!path.sub_path.bytes.empty()) {
+        result.push_back(':');
+        result += path.sub_path.bytes;
+    }
+    return result;
+}
+
+} // namespace libuasset::c_api_detail

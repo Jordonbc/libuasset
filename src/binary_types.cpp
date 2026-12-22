@@ -122,7 +122,9 @@ ValueResult<std::u16string> utf8_to_utf16(std::string_view bytes) {
             code_point = (code_point << 6) | (continuation & 0x3FU);
         }
         const std::uint32_t minimum_code_point =
-            extra_bytes == 1 ? 0x80U : (extra_bytes == 2 ? 0x800U : 0x10000U);
+            extra_bytes == 0 ? 0U
+                             : (extra_bytes == 1 ? 0x80U
+                                                 : (extra_bytes == 2 ? 0x800U : 0x10000U));
         if (code_point < minimum_code_point || code_point > 0x10FFFFU ||
             (code_point >= 0xD800U && code_point <= 0xDFFFU)) {
             return std::unexpected(

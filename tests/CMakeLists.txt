@@ -161,7 +161,9 @@ if(TARGET libuasset_cli)
             COMMAND ${CMAKE_COMMAND}
                 -DCLI=$<TARGET_FILE:libuasset_cli>
                 -DBINARY_DIR=${LIBUASSET_TEST_OUTPUT_DIR}
+                -DINPUT_PACKAGE=${LIBUASSET_TEST_OUTPUT_DIR}/unit.golden_packages.out/f1.uasset
                 -DPACKAGE_INPUT=${LIBUASSET_TEST_OUTPUT_DIR}/unit.golden_packages.out/f1.uasset
+                -DOUTPUT_PACKAGE=${LIBUASSET_TEST_OUTPUT_DIR}/${script_test_name}.uasset
                 -P "${script_file}"
         )
         set_tests_properties(${script_test_name} PROPERTIES LABELS "${script_label}")
