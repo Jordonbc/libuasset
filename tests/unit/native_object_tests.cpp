@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_native_object.h>
+#include <libuasset/libuasset_world.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -288,6 +289,50 @@ bool test_exact_uclass_export() {
     return true;
 }
 
+bool test_world_prefix() {
+    const char* const names[] = {
+        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "/Script/Engine",
+        "World"
+    };
+    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    CHECK(package != nullptr);
+    std::uint32_t index = 0U;
+    for (std::uint32_t name = 1U; name < 8U; ++name) {
+        CHECK(lu_package_add_name(package.get(), names[name], &index, nullptr) == LU_OK &&
+              index == name);
+    }
+    lu_import_info import;
+    std::memset(&import, 0, sizeof(import));
+    import.class_package.index = 1;
+    import.class_name.index = 2;
+    import.object_name.index = 6;
+    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+    import.class_name.index = 3;
+    import.outer_index = -1;
+    import.object_name.index = 7;
+    CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK);
+    std::vector<std::uint8_t> payload;
+    put32(payload, 0U);
+    append(payload, script_none(true));
+    append(payload, lazy_marker());
+    lu_export_info entry;
+    std::memset(&entry, 0, sizeof(entry));
+    entry.class_index = -2;
+    entry.object_name.index = 5;
+    entry.first_export_dependency = -1;
+    entry.script_serialization_start_offset = 4;
+    entry.script_serialization_end_offset = static_cast<std::int64_t>(payload.size() - 4U);
+    CHECK(lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == LU_OK);
+    lu_world_prefix_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_decode_world_prefix(package.get(), 0U, &info, nullptr) == LU_OK);
+    CHECK(info.struct_size == sizeof(info) && info.has_persistent_level == 1U &&
+          info.persistent_level == 0 && info.script_start_offset == 4U &&
+          info.script_end_offset == 13U);
+    return true;
+}
+
 bool test_unsupported_and_malformed() {
     std::vector<std::uint8_t> payload = script_none(true);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
@@ -327,6 +372,9 @@ int main() {
         return 1;
     }
     if (!test_exact_uclass_export()) {
+        return 1;
+    }
+    if (!test_world_prefix()) {
         return 1;
     }
     if (!test_unsupported_and_malformed()) {
