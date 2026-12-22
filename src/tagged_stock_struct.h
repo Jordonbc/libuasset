@@ -1,0 +1,42 @@
+#pragma once
+
+#include <string_view>
+
+#include "properties.h"
+
+namespace libuasset::c_api_detail {
+
+/** Extract a stock CoreUObject reflected struct identity without basename
+ * matching or accepting custom GUID/namespace aliases. */
+inline std::string_view stock_struct_identity(const TaggedPropertyTag& tag) noexcept {
+    if (!tag.modern || tag.type_tree.size() != 1)
+        return {};
+    const TypeNameNode& root = tag.type_tree.front();
+    if (root.name.number != 0 || root.name_text != "StructProperty" || root.children.size() != 1)
+        return {};
+    const TypeNameNode& type = root.children.front();
+    if (type.name.number != 0 || type.children.size() != 1)
+        return {};
+    const TypeNameNode& owner = type.children.front();
+    if (owner.name.number != 0 || owner.name_text != "/Script/CoreUObject" ||
+        !owner.children.empty())
+        return {};
+    return type.name_text;
+}
+
+/** Do not trust later offsets in a stream containing an unknown framing flag.
+ */
+inline bool understood_struct_framing(const TaggedPropertyStream& stream) noexcept {
+    for (const TaggedPropertyTag& tag : stream.properties) {
+        if (tag.has_unknown_flags)
+            return false;
+    }
+    return true;
+}
+
+/** Struct flags with semantics outside stock same-size native edits. */
+inline bool unsupported_stock_struct_semantics(const TaggedPropertyTag& tag) noexcept {
+    return tag.bool_true || tag.has_overridable_information || tag.has_external_objects;
+}
+
+} // namespace libuasset::c_api_detail
