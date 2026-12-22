@@ -226,6 +226,47 @@ the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
 
+### Author recursive container values
+
+Include `<libuasset/libuasset_container_write.h>` and call
+`lu_encode_container_value` to encode a **bare** standard modern Array or
+Optional value (complete-type-name tags, UE5 object version 1012 or newer).
+Supply the exact outer-to-inner type sequence and the values in depth-first order. For example, a present `Optional<Array<IntProperty>>` with
+one element:
+
+```c
+const lu_container_write_schema_step schema[] = {
+    {LU_FIXED_CONTAINER_OPTIONAL, 0},
+    {LU_FIXED_CONTAINER_ARRAY, 0},
+    {LU_FIXED_CONTAINER_NUMERIC, LU_NUMERIC_INT32}
+};
+const lu_container_write_node nodes[] = {
+    {.kind = LU_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
+    {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 1},
+    {.kind = LU_FIXED_CONTAINER_NUMERIC,
+     .value.numeric = {.kind = LU_NUMERIC_INT32, .value.i32 = 42}}
+};
+uint8_t* wire = NULL;
+size_t size = 0;
+lu_status status = lu_encode_container_value(schema, 3, nodes, 3,
+                                             0, NULL, &wire, &size, NULL);
+if (status == LU_OK) {
+    /* Use the size bytes under a matching standard modern tag. */
+    lu_buffer_release(wire);
+}
+```
+
+The leaves can be exact numeric, bare Bool, package-backed FName, or raw
+FString values. For FName, pass the package that owns the existing names in
+the requested byte order. An optional's four-byte presence marker and a
+one-byte Bool leaf are separate encodings. Empty arrays and unset optionals
+are valid; extra nodes, wrong leaf kinds, malformed fields and values over
+the API's bounds fail without changing the outputs. The result contains no
+tag or terminator. This API does not insert tags, edit loaded packages, or
+author Map, Set, legacy or override forms. The synthetic C11 test
+`integration.c.container_write` checks both byte orders and constructs,
+saves, reopens and replays a matching tagged value through the public ABI.
+
 ### Writing and preservation rules
 
 For authoring and reading a stored export script range, use exactly
