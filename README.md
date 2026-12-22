@@ -379,6 +379,23 @@ and are invalidated by mutation or release. Failure diagnostics map to the
 `lu_status` taxonomy (`unsupported-*`, `malformed-*`, `hash-mismatch`,
 `preservation-error`, `unsupported-operation`, etc.).
 
+#### Encode a detached modern tagged struct value
+
+Include `<libuasset/libuasset_tagged_struct_writer.h>`. Provide the package's
+exact None FName and the selected, ordered `lu_tagged_struct_field` records to
+`lu_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
+Release the returned bytes with `lu_buffer_release`. This produces the value
+stream for UE5 1012+ versioned editor packages, with no outer property tag or
+root class-control byte. Nested fields include their explicit struct path,
+optional canonical type GUID FName, and correct recursive value sizes.
+
+The caller must already know the reflected tagged schema. The writer accepts
+verified fixed numeric, Bool, Name and non-native nested StructProperty
+values. It emits only the fields supplied, without guessing omitted defaults,
+the skipped state, legacy/immutable/native/unversioned layouts, or container
+and other property shapes. Invalid identity, duplicate occurrences, cycles and
+resource-limit failures do not change the package or either output.
+
 ### CLI
 
 `libuasset-cli` is a development and integration-testing utility exercising
