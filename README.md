@@ -103,6 +103,19 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   changing the export layout. Malformed/truncated streams and streams above
   65,536 tags fail without returning a partial list.
 
+
+- `<libuasset/libuasset_array.h>` reads and writes standard arrays of the
+  nine supported numeric scalar types. For a standalone value, the caller
+  supplies the element kind and byte order. For a tagged export the library
+  requires an explicit scalar inner type in the stored tag, and supports
+  modern and non-struct legacy layouts with that type information. An array
+  can be queried for count/kind before filling a caller-provided buffer.
+  Truncated values, trailing bytes, negative or oversized counts, and
+  unsupported tag encodings are rejected. A tagged-array edit can replace
+  elements in place, but not change count or kind, so unrelated bytes and
+  script offsets stay unchanged. Override records, nested and nonnumeric
+  arrays are outside this scope; no type guessing is performed.
+
 Structurally, export payloads are treated as opaque bytes unless the caller
 explicitly replaces them or selects a numeric property edit. Object/struct-specific native blocks and Blueprint
 bytecode are not decoded.
