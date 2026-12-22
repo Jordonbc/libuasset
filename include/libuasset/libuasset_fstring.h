@@ -72,6 +72,23 @@ LU_API lu_status lu_package_set_fstring_property(lu_package* package,
                                                  uint32_t ordinal, const lu_fstring_value* value,
                                                  lu_error* error);
 
+/** Explicitly replace a StrProperty with a differently sized FString in an
+ * ordinary, fully framed editor UObject export (UE5 >= 1010). The script must
+ * start at byte zero and its verified lazy GUID annotation must end at the
+ * export boundary. Siblings must be standard fixed numeric fields or exact
+ * FStrings. No unknown native bytes or speculative offset relocation are
+ * allowed. In a loaded package, save and reopen any pending replacements
+ * of other exports before changing size. The tag Size and script end are
+ * recomputed, while sibling bytes and the annotation remain unchanged. The
+ * ordinary writer preflights the edit in memory; on any error the package is
+ * unchanged and no file is written. Rediscover the property range before
+ * subsequent reads or writes.
+ * The existing same-size setter retains its original contract. */
+LU_API lu_status lu_package_resize_fstring_property(lu_package* package, uint32_t export_index,
+                                                    uint32_t ordinal,
+                                                    const lu_fstring_value* value,
+                                                    lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif
