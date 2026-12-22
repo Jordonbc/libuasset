@@ -1,0 +1,179 @@
+#include <libuasset/libuasset_capabilities.h>
+#include <libuasset/libuasset_limits.h>
+#include <libuasset/libuasset_raw.h>
+#include <libuasset/libuasset_stream.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int GFailures;
+#define CHECK(expression)                                                                          \
+    do {                                                                                           \
+        if (!(expression)) {                                                                       \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #expression);                               \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
+
+typedef struct memory_reader {
+    const uint8_t* data;
+    size_t size;
+    size_t position;
+    size_t chunk;
+    int fail;
+} memory_reader;
+
+typedef struct memory_writer {
+    uint8_t* data;
+    size_t size;
+    size_t capacity;
+    int fail;
+    unsigned calls;
+} memory_writer;
+
+static int reader_read(void* user, uint8_t* destination, size_t capacity, size_t* out_read) {
+    memory_reader* reader = (memory_reader*)user;
+    if (reader->fail != 0)
+        return 1;
+    size_t limit = capacity < reader->chunk ? capacity : reader->chunk;
+    const size_t remaining = reader->size - reader->position;
+    if (limit > remaining)
+        limit = remaining;
+    if (limit != 0U)
+        memcpy(destination, reader->data + reader->position, limit);
+    reader->position += limit;
+    *out_read = limit;
+    return 0;
+}
+
+static int writer_write(void* user, const uint8_t* data, size_t size) {
+    memory_writer* writer = (memory_writer*)user;
+    writer->calls++;
+    if (writer->fail != 0)
+        return 1;
+    if (size > writer->capacity)
+        return 1;
+    memcpy(writer->data, data, size);
+    writer->size = size;
+    return 0;
+}
+
+static void test_capabilities(void) {
+    CHECK(lu_abi_version() == LU_ABI_VERSION);
+    CHECK(strcmp(lu_abi_version_string(), "1") == 0);
+    lu_capabilities caps;
+    memset(&caps, 0x5A, sizeof(caps));
+    CHECK(lu_library_get_capabilities(&caps, NULL) == LU_OK);
+    CHECK(caps.struct_size == sizeof(caps) && caps.abi_version == LU_ABI_VERSION);
+    CHECK(caps.min_file_version_ue4 == 214 && caps.max_file_version_ue4 == 522);
+    CHECK(caps.min_file_version_ue5 == 0 && caps.max_file_version_ue5 == 1018);
+    CHECK(caps.max_licensee_version == 0);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_OPEN_STREAM) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_CONFIGURABLE_LIMITS) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_ORIGINAL_BYTES_VIEW) != 0U);
+    CHECK((caps.section_features & LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION) != 0U);
+    CHECK((caps.property_type_features & LU_CAP_PROPERTY_UNKNOWN_PRESERVATION) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_SCHEMA_LIST) != 0U);
+    CHECK(caps.max_property_value_bytes == (8U << 20) && caps.max_property_nodes == 65536U);
+    lu_capabilities unchanged = caps;
+    CHECK(lu_library_get_capabilities(NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    lu_error error = {0};
+    CHECK(lu_library_get_capabilities(NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(memcmp(&caps, &unchanged, sizeof(caps)) == 0);
+}
+
+static uint8_t* build_package(size_t* out_size) {
+    lu_package* package = lu_package_create(NULL);
+    CHECK(package != NULL);
+    if (package == NULL)
+        return NULL;
+    uint32_t index = 0U;
+    CHECK(lu_package_add_name(package, "Alpha", &index, NULL) == LU_OK);
+    lu_write_options options = {0};
+    lu_write_options_init(&options);
+    uint8_t* bytes = NULL;
+    size_t size = 0U;
+    CHECK(lu_package_write_memory(package, &options, &bytes, &size, NULL) == LU_OK);
+    lu_package_release(package);
+    *out_size = size;
+    return bytes;
+}
+
+static void test_stream_and_raw(void) {
+    size_t size = 0U;
+    uint8_t* bytes = build_package(&size);
+    CHECK(bytes != NULL && size > 0U);
+    if (bytes == NULL)
+        return;
+    memory_reader reader = {bytes, size, 0U, 1U, 0};
+    lu_read_callbacks read_callbacks = {sizeof(read_callbacks), &reader, reader_read};
+    lu_package* package = lu_package_open_stream(&read_callbacks, NULL, NULL);
+    CHECK(package != NULL && reader.position == size);
+    const uint8_t* original = NULL;
+    size_t original_size = 0U;
+    CHECK(lu_package_get_original_bytes(package, &original, &original_size, NULL) == LU_OK);
+    CHECK(original != NULL && original_size == size && memcmp(original, bytes, size) == 0);
+
+    uint8_t output[4096] = {0};
+    memory_writer writer = {output, 0U, sizeof(output), 0, 0U};
+    lu_write_callbacks write_callbacks = {sizeof(write_callbacks), &writer, writer_write};
+    lu_write_options write_options = {0};
+    lu_write_options_init(&write_options);
+    CHECK(lu_package_write_stream(package, &write_callbacks, &write_options, NULL) == LU_OK);
+    CHECK(writer.calls == 1U && writer.size == size && memcmp(output, bytes, size) == 0);
+    lu_package_release(package);
+
+    writer = (memory_writer){output, 0U, sizeof(output), 1, 0U};
+    CHECK(lu_package_write_stream(NULL, &write_callbacks, &write_options, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_package* created = lu_package_create(NULL);
+    CHECK(created != NULL);
+    CHECK(lu_package_write_stream(created, &write_callbacks, &write_options, NULL) == LU_ERROR_IO &&
+          writer.calls == 1U && writer.size == 0U);
+    const uint8_t* empty = (const uint8_t*)1;
+    size_t empty_size = 99U;
+    CHECK(lu_package_get_original_bytes(created, &empty, &empty_size, NULL) == LU_OK &&
+          empty == NULL && empty_size == 0U);
+    lu_package_release(created);
+
+    reader = (memory_reader){bytes, size, 0U, 7U, 1};
+    CHECK(lu_package_open_stream(&read_callbacks, NULL, NULL) == NULL);
+    CHECK(lu_package_open_stream(NULL, NULL, NULL) == NULL);
+    lu_read_callbacks missing = {sizeof(missing), NULL, NULL};
+    CHECK(lu_package_open_stream(&missing, NULL, NULL) == NULL);
+    lu_read_callbacks bad_size = {1U, &reader, reader_read};
+    CHECK(lu_package_open_stream(&bad_size, NULL, NULL) == NULL);
+
+    const uint8_t dummy = 0U;
+    lu_package* limited = lu_package_open_memory_with_limits(&dummy, 0U, NULL, NULL, NULL);
+    CHECK(limited == NULL);
+    lu_parse_limits limits;
+    memset(&limits, 0x5A, sizeof(limits));
+    lu_parse_limits_init(&limits);
+    CHECK(limits.struct_size == sizeof(limits) && limits.max_string_characters > 0U);
+    lu_parse_limits small = limits;
+    small.max_name_characters = 1U;
+    lu_error error = {0};
+    CHECK(lu_package_open_memory_with_limits(bytes, size, NULL, &small, &error) == NULL);
+    CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+    lu_package* reopened = lu_package_open_memory_with_limits(bytes, size, NULL, &limits, NULL);
+    CHECK(reopened != NULL);
+    lu_package_release(reopened);
+    lu_parse_limits bad = limits;
+    bad.struct_size = 4U;
+    CHECK(lu_package_open_memory_with_limits(bytes, size, NULL, &bad, NULL) == NULL);
+    bad = limits;
+    bad.reserved0 = 1U;
+    CHECK(lu_package_open_memory_with_limits(bytes, size, NULL, &bad, NULL) == NULL);
+    lu_buffer_release(bytes);
+}
+
+int main(int argc, char** argv) {
+    (void)argc;
+    (void)argv;
+    test_capabilities();
+    test_stream_and_raw();
+    return GFailures == 0 ? 0 : 1;
+}

@@ -18,8 +18,7 @@ constexpr std::uint64_t kMaxSchemaNodes = 65536ULL;
 constexpr std::size_t kMaxNestingDepth = 64U;
 constexpr std::size_t kNameRefBytes = 8U;
 constexpr std::size_t kUint32Bytes = 4U;
-constexpr std::size_t kFieldBasePrefixBytes =
-    kNameRefBytes + kUint32Bytes + kUint32Bytes;
+constexpr std::size_t kFieldBasePrefixBytes = kNameRefBytes + kUint32Bytes + kUint32Bytes;
 constexpr std::size_t kFPropertyBaseBytes = 27U;
 constexpr std::size_t kMinFieldEntryBytes =
     kNameRefBytes + kFieldBasePrefixBytes + kFPropertyBaseBytes;
@@ -93,7 +92,7 @@ lu_name_ref public_name(const NameRef& reference) noexcept {
  * Parser for one self-delimiting schema property list.
  */
 class SchemaParser {
-public:
+  public:
     /**
      * Constructs a parser over caller-provided bytes using package byte order.
      */
@@ -122,8 +121,7 @@ public:
                 malformed_error("PropertyCount exceeds remaining input", kUint32Bytes));
         }
         if (count + 1U > kMaxSchemaNodes) {
-            return std::unexpected(
-                malformed_error("Schema node budget exceeded", kUint32Bytes));
+            return std::unexpected(malformed_error("Schema node budget exceeded", kUint32Bytes));
         }
 
         lu_schema_node_info root{};
@@ -140,8 +138,7 @@ public:
 
         for (std::int32_t index = 0; index < property_count; ++index) {
             std::uint32_t field_index = 0U;
-            const Status field_status =
-                parse_field(root_index, PROPERTY, 1U, false, field_index);
+            const Status field_status = parse_field(root_index, PROPERTY, 1U, false, field_index);
             if (!field_status) {
                 return std::unexpected(field_status.error());
             }
@@ -155,7 +152,7 @@ public:
         return result;
     }
 
-private:
+  private:
     /** Builds a malformed-property Error with schema section context. */
     Error malformed_error(const std::string& message, std::uint64_t offset) const {
         return make_error(ErrorCategory::malformed_property, message, GSection, offset);
@@ -168,8 +165,7 @@ private:
         }
         const Error& source = status.error();
         const std::uint64_t offset = source.has_offset ? source.offset : reader_.position();
-        return std::unexpected(
-            malformed_error(std::string(field) + ": " + source.message, offset));
+        return std::unexpected(malformed_error(std::string(field) + ": " + source.message, offset));
     }
 
     /** Reads a uint8 and maps failures to malformed_property. */
@@ -212,8 +208,7 @@ private:
         ValueResult<FString> value = reader_.read_fstring(limits_);
         if (!value) {
             const Error& source = value.error();
-            const std::uint64_t offset =
-                source.has_offset ? source.offset : reader_.position();
+            const std::uint64_t offset = source.has_offset ? source.offset : reader_.position();
             return std::unexpected(
                 malformed_error(std::string(field) + ": " + source.message, offset));
         }
@@ -221,14 +216,13 @@ private:
     }
 
     /** Validates that an FName reference indexes an existing name table entry. */
-    Status validate_name(const NameRef& reference, const char* field,
-                         std::uint64_t offset) const {
+    Status validate_name(const NameRef& reference, const char* field, std::uint64_t offset) const {
         if (package_.names.get(reference.index) == nullptr) {
-            return std::unexpected(malformed_error(
-                std::string(field) + " FName index " + std::to_string(reference.index) +
-                    " is out of range for " + std::to_string(package_.name_count()) +
-                    " name entries",
-                offset));
+            return std::unexpected(
+                malformed_error(std::string(field) + " FName index " +
+                                    std::to_string(reference.index) + " is out of range for " +
+                                    std::to_string(package_.name_count()) + " name entries",
+                                offset));
         }
         return {};
     }
@@ -252,8 +246,7 @@ private:
     }
 
     /** Appends a node, initializes links and attaches it under parent. */
-    Status add_node(std::uint32_t parent, lu_schema_node_info info,
-                    std::uint32_t& out_index) {
+    Status add_node(std::uint32_t parent, lu_schema_node_info info, std::uint32_t& out_index) {
         if (static_cast<std::uint64_t>(nodes_.size()) >= kMaxSchemaNodes) {
             return std::unexpected(
                 malformed_error("Schema node budget exceeded", reader_.position()));
@@ -280,8 +273,8 @@ private:
     }
 
     /** Parses one top-level or nested field entry with its type FName. */
-    Status parse_field(std::uint32_t parent, std::uint32_t role, std::size_t depth,
-                       bool allow_none, std::uint32_t& out_index) {
+    Status parse_field(std::uint32_t parent, std::uint32_t role, std::size_t depth, bool allow_none,
+                       std::uint32_t& out_index) {
         const std::uint64_t entry_start = reader_.position();
         if (depth > kMaxNestingDepth) {
             return std::unexpected(
@@ -316,8 +309,7 @@ private:
         }
         const lu_schema_property_kind kind = classify_type(type_reference);
         if (kind == LU_SCHEMA_PROPERTY_UNKNOWN) {
-            return std::unexpected(
-                malformed_error("Unknown schema field type name", entry_start));
+            return std::unexpected(malformed_error("Unknown schema field type name", entry_start));
         }
         lu_schema_node_info info{};
         info.kind = LU_SCHEMA_FIELD;
@@ -389,8 +381,7 @@ private:
             return status;
         }
         if (element_size < static_cast<std::int32_t>(kMinElementSize)) {
-            return std::unexpected(
-                malformed_error("ElementSize is negative", element_size_offset));
+            return std::unexpected(malformed_error("ElementSize is negative", element_size_offset));
         }
         nodes_[field_index].info.element_size = element_size;
 
@@ -437,25 +428,21 @@ private:
             return status;
         }
         if (pair_count < 0) {
-            return std::unexpected(
-                malformed_error("Metadata pair count is negative",
-                                reader_.position() - kUint32Bytes));
+            return std::unexpected(malformed_error("Metadata pair count is negative",
+                                                   reader_.position() - kUint32Bytes));
         }
         const std::uint64_t count = static_cast<std::uint64_t>(pair_count);
         if (count > limits_.max_metadata_entries) {
-            return std::unexpected(
-                malformed_error("Metadata pair count exceeds configured limit",
-                                reader_.position() - kUint32Bytes));
+            return std::unexpected(malformed_error("Metadata pair count exceeds configured limit",
+                                                   reader_.position() - kUint32Bytes));
         }
         if (count > reader_.remaining() / kMinMetadataPairBytes) {
-            return std::unexpected(
-                malformed_error("Metadata pair count exceeds remaining input",
-                                reader_.position() - kUint32Bytes));
+            return std::unexpected(malformed_error("Metadata pair count exceeds remaining input",
+                                                   reader_.position() - kUint32Bytes));
         }
         if (static_cast<std::uint64_t>(nodes_.size()) + count > kMaxSchemaNodes) {
             return std::unexpected(
-                malformed_error("Schema node budget exceeded",
-                                reader_.position() - kUint32Bytes));
+                malformed_error("Schema node budget exceeded", reader_.position() - kUint32Bytes));
         }
         for (std::int32_t index = 0; index < pair_count; ++index) {
             const std::uint64_t pair_start = reader_.position();
@@ -498,15 +485,14 @@ private:
         if (!status) {
             return status;
         }
-        const PackageIndexClassification classification = classify_package_index(
-            out, static_cast<std::int32_t>(package_.export_count()),
-            static_cast<std::int32_t>(package_.import_count()));
+        const PackageIndexClassification classification =
+            classify_package_index(out, static_cast<std::int32_t>(package_.export_count()),
+                                   static_cast<std::int32_t>(package_.import_count()));
         if (!classification.valid) {
             return std::unexpected(malformed_error(
                 std::string(field) + " package index " + std::to_string(out) +
-                    " is out of range for " +
-                    std::to_string(package_.export_count()) + " exports and " +
-                    std::to_string(package_.import_count()) + " imports",
+                    " is out of range for " + std::to_string(package_.export_count()) +
+                    " exports and " + std::to_string(package_.import_count()) + " imports",
                 offset));
         }
         return {};
@@ -524,14 +510,15 @@ private:
         return {};
     }
 
-    /** Reads and validates a secondary object ref that is not exposed. */
-    Status validate_secondary_object_ref(const char* field) {
+    /** Reads, validates and stores a secondary object ref (for example MetaClass). */
+    Status set_secondary_object_ref(std::uint32_t field_index, const char* field) {
         std::int32_t raw = 0;
         const Status status = read_validated_object_ref(raw, field);
         if (!status) {
             return status;
         }
-        (void)raw;
+        nodes_[field_index].info.secondary_object_ref = raw;
+        nodes_[field_index].info.has_secondary_object_ref = 1U;
         return {};
     }
 
@@ -583,7 +570,7 @@ private:
         if (!status) {
             return status;
         }
-        status = validate_secondary_object_ref("MetaClass");
+        status = set_secondary_object_ref(field_index, "MetaClass");
         if (!status) {
             return status;
         }
@@ -626,8 +613,7 @@ private:
     }
 
     /** Parses nested SerializeSingleField children with a given role. */
-    Status parse_nested_field(std::uint32_t field_index, std::uint32_t role,
-                              std::size_t depth) {
+    Status parse_nested_field(std::uint32_t field_index, std::uint32_t role, std::size_t depth) {
         std::uint32_t child_index = 0U;
         return parse_field(field_index, role, depth + 1U, true, child_index);
     }
@@ -678,11 +664,11 @@ private:
         case LU_SCHEMA_PROPERTY_DELEGATE:
             return set_primary_object_ref(field_index, "DelegateProperty SignatureFunction");
         case LU_SCHEMA_PROPERTY_MULTICAST_INLINE_DELEGATE:
-            return set_primary_object_ref(
-                field_index, "MulticastInlineDelegateProperty SignatureFunction");
+            return set_primary_object_ref(field_index,
+                                          "MulticastInlineDelegateProperty SignatureFunction");
         case LU_SCHEMA_PROPERTY_MULTICAST_SPARSE_DELEGATE:
-            return set_primary_object_ref(
-                field_index, "MulticastSparseDelegateProperty SignatureFunction");
+            return set_primary_object_ref(field_index,
+                                          "MulticastSparseDelegateProperty SignatureFunction");
         case LU_SCHEMA_PROPERTY_FIELDPATH:
             return parse_field_path_class(field_index);
         case LU_SCHEMA_PROPERTY_VERSE_CLASS:
@@ -726,14 +712,14 @@ ValueResult<ParsedSchemaList> decode_schema_list(const Package& package,
                                                  std::span<const std::uint8_t> data,
                                                  bool editor_metadata) {
     if (!editor_metadata) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Schema list decoding requires the editor metadata block", GSection));
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Schema list decoding requires the editor metadata block",
+                                          GSection));
     }
     if (package.summary.is_filter_editor_only()) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Filtered packages do not contain the schema metadata block", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Filtered packages do not contain the schema metadata block", GSection));
     }
     SchemaParser parser(package, data);
     return parser.parse();

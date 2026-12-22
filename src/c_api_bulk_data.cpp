@@ -1,0 +1,210 @@
+#include "libuasset/libuasset_bulk_data.h"
+
+#include <cstdint>
+#include <cstring>
+#include <span>
+
+#include "bulk_data.h"
+#include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
+
+namespace {
+
+using libuasset::BulkPlacement;
+using libuasset::BulkRecordInfo;
+using libuasset::EditorBulkDataInfo;
+using libuasset::Error;
+using libuasset::ValueResult;
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
+
+constexpr const char* GSection = "bulk-data";
+
+/** Maps internal placement classification to the public enumeration. */
+std::uint32_t public_placement(BulkPlacement placement) noexcept {
+    switch (placement) {
+    case BulkPlacement::none:
+        return LU_BULK_PLACEMENT_NONE;
+    case BulkPlacement::inline_payload:
+        return LU_BULK_PLACEMENT_INLINE;
+    case BulkPlacement::end_of_package:
+        return LU_BULK_PLACEMENT_END_OF_PACKAGE;
+    case BulkPlacement::separate_file:
+        return LU_BULK_PLACEMENT_SEPARATE_FILE;
+    case BulkPlacement::workspace_domain:
+        return LU_BULK_PLACEMENT_WORKSPACE_DOMAIN;
+    case BulkPlacement::unknown:
+        return LU_BULK_PLACEMENT_UNKNOWN;
+    }
+    return LU_BULK_PLACEMENT_UNKNOWN;
+}
+
+/** Converts public record metadata into the internal decoder model. */
+BulkRecordInfo internal_record(const lu_bulk_record_info& source) noexcept {
+    BulkRecordInfo record;
+    record.flags = source.flags;
+    record.element_count = source.element_count;
+    record.size_on_disk = source.size_on_disk;
+    record.offset = source.offset;
+    record.has_bad_data_version = source.has_bad_data_version != 0U;
+    record.bad_data_version = source.bad_data_version;
+    record.has_duplicate = source.has_duplicate != 0U;
+    record.duplicate_flags = source.duplicate_flags;
+    record.duplicate_size_on_disk = source.duplicate_size_on_disk;
+    record.duplicate_offset = source.duplicate_offset;
+    record.is_compressed = source.is_compressed != 0U;
+    record.has_unknown_flags = source.has_unknown_flags != 0U;
+    switch (source.placement) {
+    case LU_BULK_PLACEMENT_NONE:
+        record.placement = BulkPlacement::none;
+        break;
+    case LU_BULK_PLACEMENT_INLINE:
+        record.placement = BulkPlacement::inline_payload;
+        break;
+    case LU_BULK_PLACEMENT_END_OF_PACKAGE:
+        record.placement = BulkPlacement::end_of_package;
+        break;
+    case LU_BULK_PLACEMENT_SEPARATE_FILE:
+        record.placement = BulkPlacement::separate_file;
+        break;
+    case LU_BULK_PLACEMENT_WORKSPACE_DOMAIN:
+        record.placement = BulkPlacement::workspace_domain;
+        break;
+    default:
+        record.placement = BulkPlacement::unknown;
+        break;
+    }
+    return record;
+}
+
+} // namespace
+
+lu_status lu_bulk_record_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                lu_bulk_record_info* out, size_t* out_consumed, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output and input pointers are required", GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            BulkRecordInfo decoded;
+            ValueResult<std::size_t> consumed =
+                libuasset::decode_bulk_record(bytes, swapped != 0U, decoded);
+            if (!consumed) {
+                return set_error(error, consumed.error());
+            }
+            lu_bulk_record_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.flags = decoded.flags;
+            result.element_count = decoded.element_count;
+            result.size_on_disk = decoded.size_on_disk;
+            result.offset = decoded.offset;
+            result.has_bad_data_version = decoded.has_bad_data_version ? 1U : 0U;
+            result.bad_data_version = decoded.bad_data_version;
+            result.has_duplicate = decoded.has_duplicate ? 1U : 0U;
+            result.duplicate_flags = decoded.duplicate_flags;
+            result.duplicate_size_on_disk = decoded.duplicate_size_on_disk;
+            result.duplicate_offset = decoded.duplicate_offset;
+            result.placement = public_placement(decoded.placement);
+            result.is_compressed = decoded.is_compressed ? 1U : 0U;
+            result.has_unknown_flags = decoded.has_unknown_flags ? 1U : 0U;
+            *out = result;
+            *out_consumed = *consumed;
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk record decode failure");
+}
+
+lu_status lu_bulk_record_validate_payload_support(const lu_bulk_record_info* record,
+                                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (record == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Bulk record metadata is required", GSection);
+            }
+            const BulkRecordInfo internal = internal_record(*record);
+            const libuasset::Status status = libuasset::validate_bulk_payload_support(internal);
+            if (!status) {
+                return set_error(error, status.error());
+            }
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk payload validation failure");
+}
+
+lu_status lu_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                     lu_editor_bulk_data_info* out, size_t* out_consumed,
+                                     lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output and input pointers are required", GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            EditorBulkDataInfo decoded;
+            ValueResult<std::size_t> consumed =
+                libuasset::decode_editor_bulk_data(bytes, swapped != 0U, decoded);
+            if (!consumed) {
+                return set_error(error, consumed.error());
+            }
+            lu_editor_bulk_data_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.flags = decoded.flags;
+            for (std::size_t index = 0; index < 4U; ++index) {
+                result.bulk_data_id_words[index] = decoded.bulk_data_id_words[index];
+            }
+            std::memcpy(result.payload_content_id, decoded.payload_content_id.data(),
+                        sizeof(result.payload_content_id));
+            result.payload_size = decoded.payload_size;
+            result.has_offset_in_file = decoded.has_offset_in_file ? 1U : 0U;
+            result.offset_in_file = decoded.offset_in_file;
+            result.has_unknown_flags = decoded.has_unknown_flags ? 1U : 0U;
+            result.is_transient_flags_present = decoded.is_transient_flags_present ? 1U : 0U;
+            *out = result;
+            *out_consumed = *consumed;
+            return LU_OK;
+        },
+        GSection, "Unexpected editor bulk data decode failure");
+}
+
+lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
+                                                 const lu_bulk_record_info* record,
+                                                 uint64_t* out_file_offset, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || record == nullptr || out_file_offset == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, record and output are required", GSection);
+            }
+            const BulkRecordInfo internal = internal_record(*record);
+            ValueResult<std::uint64_t> resolved = libuasset::resolve_bulk_payload_offset(
+                internal, package->package.summary.bulk_data_start_offset,
+                package->package.summary.versions.ue5);
+            if (!resolved) {
+                return set_error(error, resolved.error());
+            }
+            *out_file_offset = *resolved;
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk payload offset resolution failure");
+}

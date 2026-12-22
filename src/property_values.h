@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "libuasset/libuasset_numeric.h"
 #include "package.h"
 #include "properties.h"
 #include "versioning.h"
@@ -118,8 +119,8 @@ struct PropertyTypeSpec {
  * unsupported values become a single LU_VALUE_UNKNOWN root preserving bytes.
  * Malformed known values return malformed_property without partial output.
  */
-ValueResult<DecodedPropertyValue> decode_tagged_property_value(
-    const Package& package, const TaggedPropertyTag& tag,
-    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits);
+ValueResult<DecodedPropertyValue>
+decode_tagged_property_value(const Package& package, const TaggedPropertyTag& tag,
+                             std::span<const std::uint8_t> value_bytes, const ParseLimits& limits);
 
 } // namespace libuasset

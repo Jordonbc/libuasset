@@ -1,0 +1,55 @@
+#ifndef LIBUASSET_LIBUASSET_STRIP_DATA_FLAGS_H
+#define LIBUASSET_LIBUASSET_STRIP_DATA_FLAGS_H
+
+#include "libuasset.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* FStripDataFlags global byte bits (unrecognized bits are preserved raw). */
+#define LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY 0x01U
+#define LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL 0x02U
+#define LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING 0x04U
+
+/**
+ * Decoded two-byte FStripDataFlags prefix.
+ *
+ * Both stored bytes are raw and never normalized or masked; unknown bits are
+ * preserved in the corresponding bytes.
+ */
+typedef struct lu_strip_data_flags {
+    /** Size of this structure in bytes, set by the decoder. */
+    uint32_t struct_size;
+    /** Stored GlobalStripFlags byte. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte. */
+    uint8_t class_strip_flags;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} lu_strip_data_flags;
+
+/**
+ * Decodes the two-byte FStripDataFlags prefix.
+ *
+ * The caller establishes that archive-version compatibility requires or omits
+ * the prefix; when present, this function reads exactly two bytes and leaves
+ * the stored values untouched. Trailing bytes after the prefix are permitted.
+ * On failure out and out_consumed are unchanged. error may be NULL.
+ *
+ * @param data Input bytes; must be non-NULL and contain at least two bytes.
+ * @param size Input byte count.
+ * @param out Required destination receiving the decoded flags.
+ * @param out_consumed Optional destination receiving the consumed 2-byte count.
+ * @param error Optional structured error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for NULL arguments or
+ *         LU_ERROR_MALFORMED_PROPERTY when fewer than two bytes are supplied.
+ */
+LU_API lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size,
+                                            lu_strip_data_flags* out, size_t* out_consumed,
+                                            lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* LIBUASSET_LIBUASSET_STRIP_DATA_FLAGS_H */

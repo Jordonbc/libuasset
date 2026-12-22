@@ -1,0 +1,102 @@
+#include "libuasset/libuasset_capabilities.h"
+
+#include <cstring>
+
+#include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
+#include "parse_limits.h"
+#include "property_values.h"
+#include "versioning.h"
+
+namespace {
+
+using libuasset::ErrorCategory;
+using libuasset::ParseLimits;
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::tagged_error;
+
+constexpr const char* GSection = "capabilities";
+constexpr std::uint32_t GSchemaMaxNodes = 65536U;
+
+} // namespace
+
+uint32_t lu_abi_version(void) {
+    return LU_ABI_VERSION;
+}
+
+const char* lu_abi_version_string(void) {
+    return "1";
+}
+
+lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Capabilities output is required", GSection);
+            }
+            const ParseLimits defaults{};
+            lu_capabilities result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.abi_version = LU_ABI_VERSION;
+            result.file_format_version = LU_PACKAGE_INFO_VERSION;
+            result.min_file_version_ue4 = libuasset::kOldestLoadableUE4Version;
+            result.max_file_version_ue4 = libuasset::kMaxSupportedUE4Version;
+            result.min_file_version_ue5 = 0;
+            result.max_file_version_ue5 = libuasset::kMaxSupportedUE5Version;
+            result.max_licensee_version = libuasset::kMaxSupportedLicenseeVersion;
+            result.max_string_characters =
+                static_cast<std::uint32_t>(defaults.max_string_characters);
+            result.max_type_tree_nodes = static_cast<std::uint32_t>(defaults.max_type_tree_nodes);
+            result.max_nesting_depth = static_cast<std::uint32_t>(defaults.max_nesting_depth);
+            result.max_property_tags = static_cast<std::uint32_t>(defaults.max_property_tags);
+            result.max_container_elements =
+                static_cast<std::uint32_t>(defaults.max_container_elements);
+            result.max_property_value_bytes = static_cast<std::uint32_t>(libuasset::GValueMaxBytes);
+            result.max_property_nodes = static_cast<std::uint32_t>(libuasset::GValueMaxNodes);
+            result.max_schema_nodes = GSchemaMaxNodes;
+
+            result.package_features =
+                LU_CAP_PACKAGE_OPEN_MEMORY | LU_CAP_PACKAGE_OPEN_FILE | LU_CAP_PACKAGE_OPEN_STREAM |
+                LU_CAP_PACKAGE_WRITE_MEMORY | LU_CAP_PACKAGE_WRITE_FILE |
+                LU_CAP_PACKAGE_WRITE_STREAM | LU_CAP_PACKAGE_SAVED_HASH_VERIFY |
+                LU_CAP_PACKAGE_PRIMARY_SPOT_AUTHORING | LU_CAP_PACKAGE_CUSTOM_VERSION_DECLARE |
+                LU_CAP_PACKAGE_RAW_EXPORT_REPLACE | LU_CAP_PACKAGE_CONFIGURABLE_LIMITS |
+                LU_CAP_PACKAGE_ORIGINAL_BYTES_VIEW | LU_CAP_PACKAGE_TAGGED_STRUCT_AUTHORING |
+                LU_CAP_PACKAGE_PROVED_EXPORT_DISPLACEMENT;
+            result.section_features =
+                LU_CAP_SECTION_NAMES | LU_CAP_SECTION_IMPORTS | LU_CAP_SECTION_EXPORTS |
+                LU_CAP_SECTION_SOFT_OBJECT_PATHS | LU_CAP_SECTION_GATHERABLE_TEXT |
+                LU_CAP_SECTION_PACKAGE_METADATA | LU_CAP_SECTION_DEPENDS |
+                LU_CAP_SECTION_SOFT_PACKAGE_REFS | LU_CAP_SECTION_SEARCHABLE_NAMES |
+                LU_CAP_SECTION_THUMBNAILS | LU_CAP_SECTION_ASSET_REGISTRY |
+                LU_CAP_SECTION_WORLD_TILE_INFO | LU_CAP_SECTION_IMPORT_TYPE_HIERARCHIES |
+                LU_CAP_SECTION_PRELOAD_DEPENDENCIES | LU_CAP_SECTION_OFFSET_TABLE |
+                LU_CAP_SECTION_TRAILER_V1 | LU_CAP_SECTION_TRAILER_V2 |
+                LU_CAP_SECTION_THUMBNAIL_PAYLOAD_VIEW | LU_CAP_SECTION_TRAILER_PAYLOAD_VIEW |
+                LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION;
+            result.property_type_features =
+                LU_CAP_PROPERTY_SCALARS | LU_CAP_PROPERTY_BOOL | LU_CAP_PROPERTY_BYTE_ENUM |
+                LU_CAP_PROPERTY_NAME | LU_CAP_PROPERTY_FSTRING | LU_CAP_PROPERTY_COMPACT_STRINGS |
+                LU_CAP_PROPERTY_TEXT | LU_CAP_PROPERTY_OBJECT_REFERENCES |
+                LU_CAP_PROPERTY_WEAK_LAZY_INTERFACE | LU_CAP_PROPERTY_SOFT_PATHS |
+                LU_CAP_PROPERTY_DELEGATES | LU_CAP_PROPERTY_FIELD_PATH | LU_CAP_PROPERTY_STRUCTS |
+                LU_CAP_PROPERTY_ARRAY | LU_CAP_PROPERTY_SET | LU_CAP_PROPERTY_MAP |
+                LU_CAP_PROPERTY_OPTIONAL | LU_CAP_PROPERTY_LEGACY_TAGS |
+                LU_CAP_PROPERTY_OVERRIDE_RECORDS | LU_CAP_PROPERTY_UNKNOWN_PRESERVATION;
+            result.struct_features = LU_CAP_STRUCT_NATIVE_MATH | LU_CAP_STRUCT_NATIVE_GEOMETRY |
+                                     LU_CAP_STRUCT_NATIVE_CORE | LU_CAP_STRUCT_TAGGED_STREAM |
+                                     LU_CAP_STRUCT_LWC_VARIANTS | LU_CAP_STRUCT_SCHEMA_LIST |
+                                     LU_CAP_STRUCT_NATIVE_OBJECT_FIELDS |
+                                     LU_CAP_STRUCT_BLUEPRINT_PIN_TYPE |
+                                     LU_CAP_STRUCT_COMPRESSED_BUFFER | LU_CAP_STRUCT_BULK_RECORD;
+            *out = result;
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected capability query failure");
+}

@@ -154,8 +154,9 @@ typedef enum lu_schema_property_kind {
  * For metadata nodes they cover the key FName and encoded FString value pair.
  * Root byte_offset is zero and byte_size is the number of bytes consumed.
  * Object-family and class/struct/function extras expose their primary package
- * index in object_ref; secondary refs (for example MetaClass) are validated
- * but not separately exposed. Name refs refer to the source package name table.
+ * index in object_ref and any secondary reference (for example MetaClass on
+ * ClassProperty/SoftClassProperty/VerseClassProperty) in secondary_object_ref.
+ * Name refs refer to the source package name table.
  */
 typedef struct lu_schema_node_info {
     /** Size of this structure in bytes, set by the library. */
@@ -224,8 +225,12 @@ typedef struct lu_schema_node_info {
     uint8_t verse_requires_castable;
     /** Nonzero when the VerseClassProperty flags are populated. */
     uint8_t has_verse_flags;
+    /** Secondary raw package index (for example MetaClass). */
+    int32_t secondary_object_ref;
+    /** Nonzero when secondary_object_ref is populated (including null zero). */
+    uint8_t has_secondary_object_ref;
     /** Reserved padding; zero. */
-    uint8_t reserved[5];
+    uint8_t reserved[3];
 } lu_schema_node_info;
 
 /**

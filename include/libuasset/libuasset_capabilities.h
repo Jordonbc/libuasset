@@ -1,0 +1,152 @@
+#ifndef LIBUASSET_LIBUASSET_CAPABILITIES_H
+#define LIBUASSET_LIBUASSET_CAPABILITIES_H
+
+#include "libuasset.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** ABI layout/version identifier returned by lu_abi_version(). */
+#define LU_ABI_VERSION 1U
+
+/* Package lifecycle and I/O feature bits (lu_capabilities.package_features). */
+#define LU_CAP_PACKAGE_OPEN_MEMORY (1ULL << 0)
+#define LU_CAP_PACKAGE_OPEN_FILE (1ULL << 1)
+#define LU_CAP_PACKAGE_OPEN_STREAM (1ULL << 2)
+#define LU_CAP_PACKAGE_WRITE_MEMORY (1ULL << 3)
+#define LU_CAP_PACKAGE_WRITE_FILE (1ULL << 4)
+#define LU_CAP_PACKAGE_WRITE_STREAM (1ULL << 5)
+#define LU_CAP_PACKAGE_SAVED_HASH_VERIFY (1ULL << 6)
+#define LU_CAP_PACKAGE_PRIMARY_SPOT_AUTHORING (1ULL << 7)
+#define LU_CAP_PACKAGE_CUSTOM_VERSION_DECLARE (1ULL << 8)
+#define LU_CAP_PACKAGE_RAW_EXPORT_REPLACE (1ULL << 9)
+#define LU_CAP_PACKAGE_CONFIGURABLE_LIMITS (1ULL << 10)
+#define LU_CAP_PACKAGE_ORIGINAL_BYTES_VIEW (1ULL << 11)
+#define LU_CAP_PACKAGE_TAGGED_STRUCT_AUTHORING (1ULL << 12)
+#define LU_CAP_PACKAGE_PROVED_EXPORT_DISPLACEMENT (1ULL << 13)
+
+/* Parsed package section feature bits (lu_capabilities.section_features). */
+#define LU_CAP_SECTION_NAMES (1ULL << 0)
+#define LU_CAP_SECTION_IMPORTS (1ULL << 1)
+#define LU_CAP_SECTION_EXPORTS (1ULL << 2)
+#define LU_CAP_SECTION_SOFT_OBJECT_PATHS (1ULL << 3)
+#define LU_CAP_SECTION_GATHERABLE_TEXT (1ULL << 4)
+#define LU_CAP_SECTION_PACKAGE_METADATA (1ULL << 5)
+#define LU_CAP_SECTION_DEPENDS (1ULL << 6)
+#define LU_CAP_SECTION_SOFT_PACKAGE_REFS (1ULL << 7)
+#define LU_CAP_SECTION_SEARCHABLE_NAMES (1ULL << 8)
+#define LU_CAP_SECTION_THUMBNAILS (1ULL << 9)
+#define LU_CAP_SECTION_ASSET_REGISTRY (1ULL << 10)
+#define LU_CAP_SECTION_WORLD_TILE_INFO (1ULL << 11)
+#define LU_CAP_SECTION_IMPORT_TYPE_HIERARCHIES (1ULL << 12)
+#define LU_CAP_SECTION_PRELOAD_DEPENDENCIES (1ULL << 13)
+#define LU_CAP_SECTION_OFFSET_TABLE (1ULL << 14)
+#define LU_CAP_SECTION_TRAILER_V1 (1ULL << 15)
+#define LU_CAP_SECTION_TRAILER_V2 (1ULL << 16)
+#define LU_CAP_SECTION_THUMBNAIL_PAYLOAD_VIEW (1ULL << 17)
+#define LU_CAP_SECTION_TRAILER_PAYLOAD_VIEW (1ULL << 18)
+#define LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION (1ULL << 19)
+
+/* Property type value decoding feature bits. */
+#define LU_CAP_PROPERTY_SCALARS (1ULL << 0)
+#define LU_CAP_PROPERTY_BOOL (1ULL << 1)
+#define LU_CAP_PROPERTY_BYTE_ENUM (1ULL << 2)
+#define LU_CAP_PROPERTY_NAME (1ULL << 3)
+#define LU_CAP_PROPERTY_FSTRING (1ULL << 4)
+#define LU_CAP_PROPERTY_COMPACT_STRINGS (1ULL << 5)
+#define LU_CAP_PROPERTY_TEXT (1ULL << 6)
+#define LU_CAP_PROPERTY_OBJECT_REFERENCES (1ULL << 7)
+#define LU_CAP_PROPERTY_WEAK_LAZY_INTERFACE (1ULL << 8)
+#define LU_CAP_PROPERTY_SOFT_PATHS (1ULL << 9)
+#define LU_CAP_PROPERTY_DELEGATES (1ULL << 10)
+#define LU_CAP_PROPERTY_FIELD_PATH (1ULL << 11)
+#define LU_CAP_PROPERTY_STRUCTS (1ULL << 12)
+#define LU_CAP_PROPERTY_ARRAY (1ULL << 13)
+#define LU_CAP_PROPERTY_SET (1ULL << 14)
+#define LU_CAP_PROPERTY_MAP (1ULL << 15)
+#define LU_CAP_PROPERTY_OPTIONAL (1ULL << 16)
+#define LU_CAP_PROPERTY_LEGACY_TAGS (1ULL << 17)
+#define LU_CAP_PROPERTY_OVERRIDE_RECORDS (1ULL << 18)
+#define LU_CAP_PROPERTY_UNKNOWN_PRESERVATION (1ULL << 19)
+
+/* Native structure / object feature bits. */
+#define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
+#define LU_CAP_STRUCT_NATIVE_GEOMETRY (1ULL << 1)
+#define LU_CAP_STRUCT_NATIVE_CORE (1ULL << 2)
+#define LU_CAP_STRUCT_TAGGED_STREAM (1ULL << 3)
+#define LU_CAP_STRUCT_LWC_VARIANTS (1ULL << 4)
+#define LU_CAP_STRUCT_SCHEMA_LIST (1ULL << 5)
+#define LU_CAP_STRUCT_NATIVE_OBJECT_FIELDS (1ULL << 6)
+#define LU_CAP_STRUCT_BLUEPRINT_PIN_TYPE (1ULL << 7)
+#define LU_CAP_STRUCT_COMPRESSED_BUFFER (1ULL << 8)
+#define LU_CAP_STRUCT_BULK_RECORD (1ULL << 9)
+
+/**
+ * Runtime capability and configured format-limit discovery.
+ *
+ * Bit flags describe implemented library capabilities; limits report the
+ * compiled default bounds used by parsing and property decoding. Consumers
+ * should test feature bits rather than infer support from package versions.
+ */
+typedef struct lu_capabilities {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Public ABI version (LU_ABI_VERSION). */
+    uint32_t abi_version;
+    /** Package-info structure layout version. */
+    uint32_t file_format_version;
+    /** Reserved field; zero. */
+    uint32_t reserved0;
+    /** Minimum supported FileVersionUE4. */
+    int32_t min_file_version_ue4;
+    /** Maximum supported FileVersionUE4. */
+    int32_t max_file_version_ue4;
+    /** Minimum supported FileVersionUE5 (0 means UE4-era absent). */
+    int32_t min_file_version_ue5;
+    /** Maximum supported FileVersionUE5. */
+    int32_t max_file_version_ue5;
+    /** Maximum supported FileVersionLicenseeUE. */
+    int32_t max_licensee_version;
+    /** Default maximum general FString characters. */
+    uint32_t max_string_characters;
+    /** Default maximum property type-tree nodes. */
+    uint32_t max_type_tree_nodes;
+    /** Default maximum nesting depth. */
+    uint32_t max_nesting_depth;
+    /** Default maximum non-terminating property tags per stream. */
+    uint32_t max_property_tags;
+    /** Default maximum container elements. */
+    uint32_t max_container_elements;
+    /** Maximum decoded property value bytes (8 MiB). */
+    uint32_t max_property_value_bytes;
+    /** Maximum decoded property value nodes (65,536). */
+    uint32_t max_property_nodes;
+    /** Maximum schema-list nodes (65,536). */
+    uint32_t max_schema_nodes;
+    /** Package lifecycle/I/O feature bits. */
+    uint64_t package_features;
+    /** Parsed package section feature bits. */
+    uint64_t section_features;
+    /** Property value decode feature bits. */
+    uint64_t property_type_features;
+    /** Native structure and auxiliary decode feature bits. */
+    uint64_t struct_features;
+} lu_capabilities;
+
+/** Returns the numeric public ABI version. */
+LU_API uint32_t lu_abi_version(void);
+
+/** Returns a static string naming the public ABI version ("1"). */
+LU_API const char* lu_abi_version_string(void);
+
+/**
+ * Fills the capability and default-limit descriptor. out is unchanged on
+ * error. error may be NULL.
+ */
+LU_API lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* LIBUASSET_LIBUASSET_CAPABILITIES_H */

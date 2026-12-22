@@ -3,12 +3,15 @@
 #include <utility>
 
 #include "binary_io.h"
+#include "blueprint_wire.h"
 #include "package_tables.h"
 #include "parse_limits.h"
 
 namespace libuasset {
 
 namespace {
+
+using namespace blueprint_wire;
 
 /** Pre-EDGRAPHPINTYPE_SERIALIZATION layouts are not specified. */
 constexpr std::int32_t kMinSupportedUe4Version = 324;
@@ -38,152 +41,20 @@ constexpr std::uint64_t kMaxPinRefEntries = 65536U;
 /** Minimum bytes per pin reference array entry (the null marker). */
 constexpr std::uint64_t kMinPinRefEntryBytes = 4U;
 
-/** Section name shared by Blueprint decoder errors. */
-constexpr const char* GBlueprintSection = "blueprint";
-
-/**
- * Converts a BinaryReader framing error into a property decoding error.
- */
-Error reader_error(const Error& source, const char* field) {
-    Error converted = source;
-    if (converted.category == ErrorCategory::malformed_structure) {
-        converted.category = ErrorCategory::malformed_property;
-    }
-    converted.section = GBlueprintSection;
-    if (field != nullptr && field[0] != '\0') {
-        converted.message = std::string(field) + ": " + converted.message;
-    }
-    return converted;
-}
-
-/**
- * Reads one strict generic archive boolean (32-bit 0/1).
- */
-Status read_bool_field(BinaryReader& reader, const char* field, bool& out) {
-    const Status status = reader.read_bool32(out);
-    if (!status) {
-        return std::unexpected(reader_error(status.error(), field));
-    }
-    return {};
-}
-
-/**
- * Reads one strict 32-bit signed field.
- */
-Status read_i32_field(BinaryReader& reader, const char* field, std::int32_t& out) {
-    const Status status = reader.read_i32(out);
-    if (!status) {
-        return std::unexpected(reader_error(status.error(), field));
-    }
-    return {};
-}
-
-/**
- * Reads one FGuid field.
- */
-Status read_guid_field(BinaryReader& reader, const char* field, Guid& out) {
-    const Status status = reader.read_guid(out);
-    if (!status) {
-        return std::unexpected(reader_error(status.error(), field));
-    }
-    return {};
-}
-
-/**
- * Reads one one-byte enum field.
- */
-Status read_u8_field(BinaryReader& reader, const char* field, std::uint8_t& out) {
-    const Status status = reader.read_u8(out);
-    if (!status) {
-        return std::unexpected(reader_error(status.error(), field));
-    }
-    return {};
-}
-
-/**
- * Validates a package index reference against the package import/export tables.
- */
-Status validate_package_ref(const Package& package, std::int32_t raw_index, const char* field,
-                            std::uint64_t offset) {
-    const PackageIndexClassification classification = classify_package_index(
-        raw_index, static_cast<std::int32_t>(package.export_count()),
-        static_cast<std::int32_t>(package.import_count()));
-    if (classification.valid) {
-        return {};
-    }
-    return std::unexpected(make_error(
-        ErrorCategory::malformed_property,
-        std::string(field) + " package index " + std::to_string(raw_index) +
-            " is out of range for " + std::to_string(package.export_count()) + " exports and " +
-            std::to_string(package.import_count()) + " imports",
-        GBlueprintSection, offset));
-}
-
-/**
- * Decodes pin category text from FName or legacy FString form.
- */
-ValueResult<std::string> decode_pin_name_text(BinaryReader& reader, const Package& package,
-                                              bool use_fname, const char* field) {
-    if (!use_fname) {
-        const ValueResult<FString> text = reader.read_fstring(ParseLimits{});
-        if (!text) {
-            return std::unexpected(reader_error(text.error(), field));
-        }
-        return text->to_utf8();
-    }
-    NameRef reference;
-    const Status name_status = reader.read_name_ref(reference);
-    if (!name_status) {
-        return std::unexpected(reader_error(name_status.error(), field));
-    }
-    const ValueResult<std::string> resolved = package.names.resolve_utf8(reference);
-    if (!resolved) {
-        Error converted = resolved.error();
-        converted.category = ErrorCategory::malformed_property;
-        converted.section = GBlueprintSection;
-        converted.message = std::string(field) + ": " + converted.message;
-        return std::unexpected(converted);
-    }
-    return *resolved;
-}
-
-/**
- * Decodes an FName reference and validates its name table index.
- */
-ValueResult<NameRef> decode_validated_name_ref(BinaryReader& reader, const Package& package,
-                                               const char* field) {
-    NameRef reference;
-    const Status read_status = reader.read_name_ref(reference);
-    if (!read_status) {
-        return std::unexpected(reader_error(read_status.error(), field));
-    }
-    const Status validation = package.names.validate_reference(reference, ParseLimits{});
-    if (!validation) {
-        Error converted = validation.error();
-        converted.category = ErrorCategory::malformed_property;
-        converted.section = GBlueprintSection;
-        converted.message = std::string(field) + ": " + converted.message;
-        return std::unexpected(converted);
-    }
-    return reference;
-}
-
 /**
  * Decodes one inline FEdGraphTerminalType payload.
  */
-ValueResult<DecodedBlueprintTerminalType> decode_terminal_type(BinaryReader& reader,
-                                                               const Package& package,
-                                                               const BlueprintFormat& format) {
+ValueResult<DecodedBlueprintTerminalType>
+decode_terminal_type(BinaryReader& reader, const Package& package, const BlueprintFormat& format) {
     DecodedBlueprintTerminalType result;
-    ValueResult<std::string> category =
-        decode_pin_name_text(reader, package, true, "TerminalCategory");
+    ValueResult<std::string> category = decode_name_text(reader, package, true, "TerminalCategory");
     if (!category) {
         return std::unexpected(category.error());
     }
     result.category = std::move(*category);
 
     ValueResult<std::string> sub_category =
-        decode_pin_name_text(reader, package, true, "TerminalSubCategory");
+        decode_name_text(reader, package, true, "TerminalSubCategory");
     if (!sub_category) {
         return std::unexpected(sub_category.error());
     }
@@ -191,13 +62,12 @@ ValueResult<DecodedBlueprintTerminalType> decode_terminal_type(BinaryReader& rea
 
     std::int32_t object_ref = 0;
     const std::uint64_t object_offset = reader.position();
-    const Status object_status =
-        read_i32_field(reader, "TerminalSubCategoryObject", object_ref);
+    const Status object_status = read_i32_field(reader, "TerminalSubCategoryObject", object_ref);
     if (!object_status) {
         return std::unexpected(object_status.error());
     }
-    const Status index_status = validate_package_ref(package, object_ref,
-                                                     "TerminalSubCategoryObject", object_offset);
+    const Status index_status =
+        validate_package_ref(package, object_ref, "TerminalSubCategoryObject", object_offset);
     if (!index_status) {
         return std::unexpected(index_status.error());
     }
@@ -218,8 +88,7 @@ ValueResult<DecodedBlueprintTerminalType> decode_terminal_type(BinaryReader& rea
     result.is_weak_pointer = flag;
 
     if (format.release_object_version >= kPinTypeUObjectWrapperReleaseVersion) {
-        const Status wrapper_status =
-            read_bool_field(reader, "bTerminalIsUObjectWrapper", flag);
+        const Status wrapper_status = read_bool_field(reader, "bTerminalIsUObjectWrapper", flag);
         if (!wrapper_status) {
             return std::unexpected(wrapper_status.error());
         }
@@ -232,8 +101,7 @@ ValueResult<DecodedBlueprintTerminalType> decode_terminal_type(BinaryReader& rea
  * Decodes one legacy (framework < 26) container flag sequence.
  */
 Status decode_legacy_container(BinaryReader& reader, const Package& package,
-                               const BlueprintFormat& format,
-                               DecodedBlueprintPinType& result) {
+                               const BlueprintFormat& format, DecodedBlueprintPinType& result) {
     bool is_map = false;
     bool is_set = false;
     bool is_array = false;
@@ -319,9 +187,14 @@ ValueResult<BlueprintFormat> parse_blueprint_format(const lu_blueprint_format& f
             "lu_blueprint_format struct_size is smaller than the structure", GBlueprintSection));
     }
     if (format.swapped > 1U) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "lu_blueprint_format swapped must be 0 or 1", GBlueprintSection));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "lu_blueprint_format swapped must be 0 or 1",
+                                          GBlueprintSection));
+    }
+    if (format.has_editor_only_data > 1U) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "lu_blueprint_format has_editor_only_data must be 0 or 1",
+                                          GBlueprintSection));
     }
     BlueprintFormat result;
     result.swapped = format.swapped != 0U;
@@ -331,12 +204,14 @@ ValueResult<BlueprintFormat> parse_blueprint_format(const lu_blueprint_format& f
     result.release_object_version = format.release_object_version;
     result.ue5_main_stream_version = format.ue5_main_stream_version;
     result.ue5_release_stream_version = format.ue5_release_stream_version;
+    result.has_editor_only_data = format.has_editor_only_data != 0U;
     return result;
 }
 
-ValueResult<DecodedBlueprintPinType>
-decode_blueprint_pin_type(const Package& package, std::span<const std::uint8_t> data,
-                          const BlueprintFormat& format, std::size_t& out_consumed) {
+ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& package,
+                                                               std::span<const std::uint8_t> data,
+                                                               const BlueprintFormat& format,
+                                                               std::size_t& out_consumed) {
     if (format.file_version_ue4 < kMinSupportedUe4Version) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
@@ -348,15 +223,14 @@ decode_blueprint_pin_type(const Package& package, std::span<const std::uint8_t> 
     const bool use_fname = format.framework_object_version >= kPinsStoreFNameFrameworkVersion;
     result.pin_category_is_fname = use_fname;
 
-    ValueResult<std::string> category =
-        decode_pin_name_text(reader, package, use_fname, "PinCategory");
+    ValueResult<std::string> category = decode_name_text(reader, package, use_fname, "PinCategory");
     if (!category) {
         return std::unexpected(category.error());
     }
     result.pin_category = std::move(*category);
 
     ValueResult<std::string> sub_category =
-        decode_pin_name_text(reader, package, use_fname, "PinSubCategory");
+        decode_name_text(reader, package, use_fname, "PinSubCategory");
     if (!sub_category) {
         return std::unexpected(sub_category.error());
     }
@@ -378,16 +252,15 @@ decode_blueprint_pin_type(const Package& package, std::span<const std::uint8_t> 
 
     if (format.framework_object_version >= kPinContainerTypeFrameworkVersion) {
         std::uint8_t container_type = 0;
-        const Status container_status =
-            read_u8_field(reader, "ContainerType", container_type);
+        const Status container_status = read_u8_field(reader, "ContainerType", container_type);
         if (!container_status) {
             return std::unexpected(container_status.error());
         }
         if (container_type > kContainerMap) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_property,
-                "ContainerType " + std::to_string(container_type) + " is not 0..3",
-                GBlueprintSection, reader.position() - 1U));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "ContainerType " + std::to_string(container_type) + " is not 0..3",
+                           GBlueprintSection, reader.position() - 1U));
         }
         result.container_type = container_type;
         if (container_type == kContainerMap) {
@@ -431,8 +304,7 @@ decode_blueprint_pin_type(const Package& package, std::span<const std::uint8_t> 
         if (!parent_index_status) {
             return std::unexpected(parent_index_status.error());
         }
-        ValueResult<NameRef> member_name =
-            decode_validated_name_ref(reader, package, "MemberName");
+        ValueResult<NameRef> member_name = decode_validated_name_ref(reader, package, "MemberName");
         if (!member_name) {
             return std::unexpected(member_name.error());
         }
@@ -476,9 +348,10 @@ decode_blueprint_pin_type(const Package& package, std::span<const std::uint8_t> 
     return result;
 }
 
-ValueResult<DecodedBlueprintPinRef>
-decode_blueprint_pin_ref(const Package& package, std::span<const std::uint8_t> data,
-                         const BlueprintFormat& format, std::size_t& out_consumed) {
+ValueResult<DecodedBlueprintPinRef> decode_blueprint_pin_ref(const Package& package,
+                                                             std::span<const std::uint8_t> data,
+                                                             const BlueprintFormat& format,
+                                                             std::size_t& out_consumed) {
     BinaryReader reader(data, format.swapped);
     DecodedBlueprintPinRef result;
     const Status status = decode_pin_ref_entry(reader, package, result);
@@ -505,17 +378,16 @@ decode_blueprint_pin_ref_array(const Package& package, std::span<const std::uint
     }
     const std::uint64_t count64 = static_cast<std::uint64_t>(count);
     if (count64 > kMaxPinRefEntries) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Pin reference array count " + std::to_string(count) + " exceeds the 65536-entry cap",
-            GBlueprintSection));
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Pin reference array count " + std::to_string(count) +
+                                              " exceeds the 65536-entry cap",
+                                          GBlueprintSection));
     }
     if (count64 > reader.remaining() / kMinPinRefEntryBytes) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Pin reference array count " + std::to_string(count) +
-                " exceeds remaining input for minimum entries",
-            GBlueprintSection));
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Pin reference array count " + std::to_string(count) +
+                                              " exceeds remaining input for minimum entries",
+                                          GBlueprintSection));
     }
 
     DecodedBlueprintPinRefList result;

@@ -14,6 +14,7 @@ enum test_name {
     N_ENUM_PROPERTY,
     N_FIELDPATH_PROPERTY,
     N_VERSE_CLASS_PROPERTY,
+    N_SOFT_CLASS_PROPERTY,
     N_UNKNOWN_PROPERTY,
     N_FIELD_A,
     N_FIELD_B,
@@ -38,6 +39,7 @@ static const char* const GNames[N_NAME_COUNT] = {
     [N_ENUM_PROPERTY] = "EnumProperty",
     [N_FIELDPATH_PROPERTY] = "FieldPathProperty",
     [N_VERSE_CLASS_PROPERTY] = "VerseClassProperty",
+    [N_SOFT_CLASS_PROPERTY] = "SoftClassProperty",
     [N_UNKNOWN_PROPERTY] = "UnknownProperty",
     [N_FIELD_A] = "FieldA",
     [N_FIELD_B] = "FieldB",
@@ -76,12 +78,12 @@ typedef struct test_wire {
 
 static int GFailures;
 
-#define CHECK(value)                                                                   \
-    do {                                                                               \
-        if (!(value)) {                                                                \
-            fprintf(stderr, "schema list line %d: %s\n", __LINE__, #value);            \
-            ++GFailures;                                                               \
-        }                                                                              \
+#define CHECK(value)                                                                               \
+    do {                                                                                           \
+        if (!(value)) {                                                                            \
+            fprintf(stderr, "schema list line %d: %s\n", __LINE__, #value);                        \
+            ++GFailures;                                                                           \
+        }                                                                                          \
     } while (0)
 
 /** Initializes one caller-owned hand-authored wire buffer. */
@@ -161,8 +163,8 @@ static void wire_ffield(test_wire* wire, uint32_t name, uint32_t metadata_presen
 
 /** Appends the 27-byte FProperty base fields. */
 static void wire_fproperty(test_wire* wire, int32_t array_dim, int32_t element_size,
-                           uint64_t property_flags, uint16_t default_rep_index,
-                           uint32_t rep_notify, uint8_t replication_condition) {
+                           uint64_t property_flags, uint16_t default_rep_index, uint32_t rep_notify,
+                           uint8_t replication_condition) {
     wire_u32(wire, (uint32_t)array_dim);
     wire_u32(wire, (uint32_t)element_size);
     wire_u64(wire, property_flags);
@@ -262,8 +264,7 @@ static lu_schema_node_info get_node_checked(const lu_schema_list* list, uint32_t
 }
 
 /** Checks a metadata node's owned string value and releases it. */
-static void check_metadata_text(const lu_schema_list* list, uint32_t index,
-                                const char* expected) {
+static void check_metadata_text(const lu_schema_list* list, uint32_t index, const char* expected) {
     lu_string value = {0};
     lu_error error = {0};
     CHECK(lu_schema_list_get_metadata_value(list, index, &value, &error) == LU_OK);
@@ -307,13 +308,10 @@ static void test_empty_schema(const lu_package* package) {
     CHECK(lu_schema_list_get_metadata_value(list, 0U, &value, &error) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(value.data == (char*)(uintptr_t)1U && value.length == 123U);
-    CHECK(lu_schema_list_get_metadata_value(list, 1U, &value, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_schema_list_get_metadata_value(list, 1U, &value, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(value.data == (char*)(uintptr_t)1U && value.length == 123U);
-    CHECK(lu_schema_list_get_metadata_value(NULL, 0U, &value, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_schema_list_get_metadata_value(list, 0U, NULL, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_schema_list_get_metadata_value(NULL, 0U, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_schema_list_get_metadata_value(list, 0U, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     lu_schema_list_release(list);
 
     wire_init(&wire);
@@ -568,7 +566,7 @@ static void test_enum_underlying(const lu_package* package) {
 static void test_fieldpath_and_verse(const lu_package* package) {
     test_wire wire;
     wire_init(&wire);
-    wire_u32(&wire, 2U);
+    wire_u32(&wire, 3U);
     wire_name(&wire, N_FIELDPATH_PROPERTY, 0);
     wire_minimal_body(&wire, N_FIELD_A, 8);
     wire_name(&wire, N_FIELD_CLASS, 0);
@@ -578,20 +576,31 @@ static void test_fieldpath_and_verse(const lu_package* package) {
     wire_u32(&wire, (uint32_t)-2);
     wire_u32(&wire, 1U);
     wire_u32(&wire, 0U);
+    wire_name(&wire, N_SOFT_CLASS_PROPERTY, 0);
+    wire_minimal_body(&wire, N_FIELD_A, 8);
+    wire_u32(&wire, (uint32_t)-1);
+    wire_u32(&wire, 1U);
     lu_schema_list* list = decode_ok(package, &wire);
-    CHECK(list != NULL && lu_schema_list_node_count(list) == 3U);
+    CHECK(list != NULL && lu_schema_list_node_count(list) == 4U);
     const lu_schema_node_info field_path = get_node_checked(list, 1U);
     CHECK(field_path.property_kind == LU_SCHEMA_PROPERTY_FIELDPATH);
     CHECK(field_path.has_field_path_property_class == 1U);
     CHECK(field_path.field_path_property_class.index == N_FIELD_CLASS);
     CHECK(field_path.field_path_property_class.number == 0);
     CHECK(field_path.has_object_ref == 0U && field_path.has_verse_flags == 0U);
+    CHECK(field_path.has_secondary_object_ref == 0U);
     const lu_schema_node_info verse = get_node_checked(list, 2U);
     CHECK(verse.property_kind == LU_SCHEMA_PROPERTY_VERSE_CLASS);
     CHECK(verse.has_object_ref == 1U && verse.object_ref == 1);
+    CHECK(verse.has_secondary_object_ref == 1U && verse.secondary_object_ref == -2);
     CHECK(verse.has_verse_flags == 1U);
     CHECK(verse.verse_requires_concrete == 1U && verse.verse_requires_castable == 0U);
     CHECK(verse.has_field_path_property_class == 0U && verse.has_bool_layout == 0U);
+    const lu_schema_node_info soft_class = get_node_checked(list, 3U);
+    CHECK(soft_class.property_kind == LU_SCHEMA_PROPERTY_SOFT_CLASS);
+    CHECK(soft_class.has_object_ref == 1U && soft_class.object_ref == -1);
+    CHECK(soft_class.has_secondary_object_ref == 1U && soft_class.secondary_object_ref == 1);
+    CHECK(soft_class.has_verse_flags == 0U);
     lu_schema_list_release(list);
 }
 
@@ -723,20 +732,20 @@ static void test_null_arguments(const lu_package* package) {
     lu_schema_list* out_list = sentinel;
     size_t out_consumed = SIZE_MAX;
     lu_error error = {0};
-    CHECK(lu_package_decode_schema_list(NULL, wire.bytes, wire.pos, 1U, &out_list,
-                                        &out_consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_decode_schema_list(NULL, wire.bytes, wire.pos, 1U, &out_list, &out_consumed,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
-    CHECK(lu_package_decode_schema_list(package, NULL, wire.pos, 1U, &out_list,
-                                        &out_consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_decode_schema_list(package, NULL, wire.pos, 1U, &out_list, &out_consumed,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
-    CHECK(lu_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, NULL,
-                                        &out_consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, NULL, &out_consumed,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(out_consumed == SIZE_MAX);
-    CHECK(lu_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, &out_list,
-                                        NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_decode_schema_list(package, wire.bytes, wire.pos, 1U, &out_list, NULL,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(out_list == sentinel);
-    CHECK(lu_package_decode_schema_list(package, NULL, 0U, 1U, &out_list, &out_consumed,
-                                        &error) == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(lu_package_decode_schema_list(package, NULL, 0U, 1U, &out_list, &out_consumed, &error) ==
+          LU_ERROR_MALFORMED_PROPERTY);
     CHECK(out_list == sentinel && out_consumed == SIZE_MAX);
 }
 
