@@ -108,6 +108,11 @@ struct MetadataTag {
 struct MetadataObjectEntry {
     /** Object path identifying the metadata target. */
     SoftObjectPath object_path;
+    /**
+     * Original soft-object-path table index when the section stored an indexed
+     * archive value; -1 when the path was serialized inline.
+     */
+    std::int32_t soft_object_path_index = -1;
     /** Metadata tags attached to the object. */
     std::vector<MetadataTag> tags;
 };
@@ -144,16 +149,21 @@ struct MetadataSection {
      * @param section_offset Section start offset.
      * @param versions Version view controlling encoding rules.
      * @param names Name table used to validate references.
+     * @param soft_paths Parsed soft-object-path table for indexed values.
      * @param header_limit End of the header region.
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal warnings.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t section_offset, const VersionView& versions,
-                const NameTable& names, std::uint64_t header_limit, const ParseLimits& limits,
-                Diagnostics& diagnostics);
-    /** Serializes the section using version-dependent encoding rules. */
-    Status write(BinaryWriter& writer, const VersionView& versions) const;
+                const NameTable& names, const SoftObjectPathTable& soft_paths,
+                std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics);
+    /**
+     * Serializes the section using version-dependent encoding rules and the
+     * package's soft-object-path table for indexed keys.
+     */
+    Status write(BinaryWriter& writer, const VersionView& versions,
+                 const SoftObjectPathTable& soft_paths) const;
 };
 
 /** Forward declaration for recursive localization metadata objects. */

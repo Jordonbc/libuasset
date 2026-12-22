@@ -86,7 +86,7 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
     blobs.metadata_section = package.metadata;
     if (blobs.has_metadata_field) {
         BinaryWriter writer(swapped);
-        status = blobs.metadata_section.write(writer, view);
+        status = blobs.metadata_section.write(writer, view, package.soft_object_paths);
         if (!status) {
             return status;
         }

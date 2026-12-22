@@ -387,8 +387,8 @@ Status SoftPackageReferenceList::write(BinaryWriter& writer) const {
 
 Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
                              const VersionView& versions, const NameTable& names,
-                             std::uint64_t header_limit, const ParseLimits& limits,
-                             Diagnostics& diagnostics) {
+                             const SoftObjectPathTable& soft_paths, std::uint64_t header_limit,
+                             const ParseLimits& limits, Diagnostics& diagnostics) {
     object_entries.clear();
     root_entries.clear();
     present = section_offset != 0;
@@ -418,15 +418,38 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
     if (!status) {
         return status;
     }
+    const bool indexed_soft_paths =
+        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) &&
+        !soft_paths.entries.empty();
     object_entries.reserve(static_cast<std::size_t>(object_count));
     for (std::int32_t index = 0; index < object_count; ++index) {
         MetadataObjectEntry entry;
-        ValueResult<SoftObjectPath> path =
-            read_soft_object_path(section_reader, versions, names, limits, diagnostics);
-        if (!path) {
-            return std::unexpected(path.error());
+        if (indexed_soft_paths) {
+            std::int32_t path_index = 0;
+            status = section_reader.read_i32(path_index);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            if (path_index < 0 ||
+                static_cast<std::size_t>(path_index) >= soft_paths.entries.size()) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Package metadata soft object path index " + std::to_string(path_index) +
+                        " is outside the soft object path table of " +
+                        std::to_string(soft_paths.entries.size()) + " entries",
+                    "package-metadata", static_cast<std::uint64_t>(section_offset) +
+                                            section_reader.position() - kInt32Size));
+            }
+            entry.soft_object_path_index = path_index;
+            entry.object_path = soft_paths.entries[static_cast<std::size_t>(path_index)];
+        } else {
+            ValueResult<SoftObjectPath> path =
+                read_soft_object_path(section_reader, versions, names, limits, diagnostics);
+            if (!path) {
+                return std::unexpected(path.error());
+            }
+            entry.object_path = std::move(*path);
         }
-        entry.object_path = std::move(*path);
         std::int32_t tag_count = 0;
         status = read_limited_count(section_reader, tag_count, "package-metadata", limits);
         if (!status) {
@@ -474,7 +497,8 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
     return {};
 }
 
-Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions) const {
+Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions,
+                              const SoftObjectPathTable& soft_paths) const {
     if (object_entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) ||
         root_entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(
@@ -482,10 +506,36 @@ Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions)
     }
     writer.write_i32(static_cast<std::int32_t>(object_entries.size()));
     writer.write_i32(static_cast<std::int32_t>(root_entries.size()));
+    const bool indexed_soft_paths =
+        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) &&
+        !soft_paths.entries.empty();
     for (const MetadataObjectEntry& entry : object_entries) {
-        Status status = write_soft_object_path(writer, entry.object_path, versions);
-        if (!status) {
-            return status;
+        if (indexed_soft_paths) {
+            std::int32_t path_index = entry.soft_object_path_index;
+            if (path_index < 0 ||
+                static_cast<std::size_t>(path_index) >= soft_paths.entries.size() ||
+                !(soft_paths.entries[static_cast<std::size_t>(path_index)] == entry.object_path)) {
+                path_index = -1;
+                for (std::size_t candidate = 0U; candidate < soft_paths.entries.size();
+                     ++candidate) {
+                    if (soft_paths.entries[candidate] == entry.object_path) {
+                        path_index = static_cast<std::int32_t>(candidate);
+                        break;
+                    }
+                }
+            }
+            if (path_index < 0) {
+                return std::unexpected(make_error(
+                    ErrorCategory::preservation,
+                    "Package metadata object path is not present in the soft object path table",
+                    "package-metadata"));
+            }
+            writer.write_i32(path_index);
+        } else {
+            const Status status = write_soft_object_path(writer, entry.object_path, versions);
+            if (!status) {
+                return status;
+            }
         }
         if (entry.tags.size() >
             static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {

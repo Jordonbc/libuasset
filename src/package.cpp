@@ -427,8 +427,8 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
 
     if (versions.ue5_at_least(ue5_version::kMetadataSerializationOffset)) {
         status = package.metadata.read(reader, package.summary.metadata_offset, versions,
-                                       package.names, header_limit, effective.limits,
-                                       package.diagnostics);
+                                       package.names, package.soft_object_paths, header_limit,
+                                       effective.limits, package.diagnostics);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
