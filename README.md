@@ -249,6 +249,18 @@ the base lazy GUID annotation at byte zero and returns the start of the
 opaque native tail. It supplies no reflected property list and does not
 interpret UField/UStruct/UClass fields or prove derived class framing.
 
+For top-level fixed numeric, Bool and Name values that have a matching stored
+tag, `<libuasset/libuasset_scalar_property.h>` adds automatic typed read and
+same-width edit by export index and property ordinal. Get a copied typed
+value with `lu_scalar_property_snapshot_get_info` and pass a replacement
+of that same kind with the snapshot to `lu_package_set_export_scalar`.
+The opaque snapshot binds the edit to the originating live package and the
+exact encoded tag header and value. A different owner or changed header/value
+is refused. Use the normal writer to save, then release the snapshot with
+`lu_scalar_property_snapshot_release`. This does not make the package
+safe for concurrent use. Unsupported types stay enumerable, not guessed,
+and no defaults are synthesized.
+
 ### Author recursive container values
 
 Include `<libuasset/libuasset_container_write.h>` and call
