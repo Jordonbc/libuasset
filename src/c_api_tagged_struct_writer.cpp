@@ -10,6 +10,7 @@
 #include <tuple>
 
 #include "c_api_tagged_internal.h"
+#include "modern_container_field_wire.h"
 #include "numeric_types.h"
 
 using namespace libuasset;
@@ -30,6 +31,17 @@ constexpr uint8_t GBoolTrue = 0x10;
 
 static_assert(GMaxBytes < static_cast<size_t>(std::numeric_limits<int32_t>::max()));
 
+// Adding a typed descriptor pointer must not change existing C field layouts.
+union PriorFieldStorage {
+    lu_numeric_value numeric;
+    uint8_t boolean;
+    lu_name_ref name_value;
+    lu_tagged_struct_children children;
+};
+using FieldStorage = decltype(lu_tagged_struct_field::value);
+static_assert(sizeof(FieldStorage) == sizeof(PriorFieldStorage));
+static_assert(alignof(FieldStorage) == alignof(PriorFieldStorage));
+
 lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
 }
@@ -46,21 +58,21 @@ bool metadata_name(const Package& package, lu_name_ref name) {
     if (name.number < 0 || !existing_name(package, name) ||
         package.names.is_none(internal_name(name)))
         return false;
-    const auto text = package.names.resolve_utf8({name.index, 0});
+    const ValueResult<std::string> text = package.names.resolve_utf8({name.index, 0});
     return text && !text->empty() && text->find('\0') == std::string::npos;
 }
 
 bool matches(const Package& package, lu_name_ref name, std::string_view text) {
     if (name.number != 0 || !metadata_name(package, name))
         return false;
-    const auto stored = package.names.resolve_utf8(internal_name(name));
+    const ValueResult<std::string> stored = package.names.resolve_utf8(internal_name(name));
     return stored && *stored == text;
 }
 
 bool type_guid_name(const Package& package, lu_name_ref name) {
     if (name.number != 0 || !metadata_name(package, name))
         return false;
-    const auto stored = package.names.resolve_utf8(internal_name(name));
+    const ValueResult<std::string> stored = package.names.resolve_utf8(internal_name(name));
     if (!stored || stored->size() != 32)
         return false;
     bool nonzero = false;
@@ -83,8 +95,9 @@ using FieldIdentity = std::tuple<std::string, int32_t, int32_t>;
  * each level; each tag's known Size slot is patched in place. */
 class Encoder {
   public:
-    Encoder(const Package& pkg, NameRef none, lu_error* out_error)
-        : package(pkg), writer(pkg.byte_swapped), terminator(none), error(out_error) {}
+    Encoder(const lu_package& handle, NameRef none, lu_error* out_error)
+        : package_handle(handle), package(handle.package), writer(package.byte_swapped),
+          terminator(none), error(out_error) {}
 
     lu_status fields(const lu_tagged_struct_field* input, size_t count, size_t depth) {
         if (depth > GMaxDepth || count > GMaxFields - used_fields)
@@ -99,7 +112,7 @@ class Encoder {
             const lu_tagged_struct_field& field = input[i];
             if (!metadata_name(package, field.name) || field.array_index < 0)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid field FName or array index");
-            auto text = package.names.resolve_utf8({field.name.index, 0});
+            ValueResult<std::string> text = package.names.resolve_utf8({field.name.index, 0});
             if (!text || text->empty())
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Field name must not be empty");
             std::ranges::transform(*text, text->begin(), ascii_lower);
@@ -130,22 +143,56 @@ class Encoder {
         writer.write_i32(child_count);
     }
 
+    /** Validates the full typed field before adding it to the enclosing stream budget. */
+    lu_status prepare_container(const lu_tagged_struct_field& field, size_t depth, size_t extra,
+                                ModernContainerFieldWire& wire) {
+        const lu_tagged_struct_container* descriptor = field.value.container;
+        const size_t remaining_types = GMaxDepth - depth + 1U;
+        const size_t remaining_nodes = GMaxFields - used_fields;
+        if (!descriptor || !descriptor->schema || !descriptor->type_names || !descriptor->nodes ||
+            descriptor->schema_count < 2U || descriptor->node_count == 0U) {
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing typed container field descriptor");
+        }
+        if (descriptor->schema_count > remaining_types || descriptor->node_count > remaining_nodes ||
+            !within_budget(GTagFixedBytes + extra)) {
+            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        "Typed container field exceeds the enclosing struct budget");
+        }
+
+        const lu_name_ref root = descriptor->type_names[0];
+        if (root.index != field.type_name.index || root.number != field.type_name.number)
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Container root type FName disagrees with field");
+        const size_t remaining_wire =
+            GMaxBytes - static_cast<size_t>(writer.size()) - GTagFixedBytes - extra;
+        const lu_status status = prepare_modern_container_field(
+            package_handle, {descriptor->schema, descriptor->schema_count},
+            {descriptor->type_names, descriptor->schema_count},
+            {descriptor->nodes, descriptor->node_count},
+            {remaining_types, remaining_nodes, remaining_wire}, wire, error);
+        if (status == LU_OK)
+            used_fields += descriptor->node_count;
+        return status;
+    }
+
     lu_status one(const lu_tagged_struct_field& field, size_t depth) {
         std::array<uint8_t, sizeof(uint64_t)> scalar{};
-        size_t scalar_bytes = 0;
+        size_t value_bytes = 0;
         const lu_tagged_struct_children* nested = nullptr;
         size_t type_nodes = 1;
+        ModernContainerFieldWire container;
         uint8_t flags = 0;
+        const size_t extra = (field.array_index != 0 ? sizeof(int32_t) : 0U) +
+                             (field.property_guid_words ? 4U * sizeof(uint32_t) : 0U);
         switch (field.kind) {
         case LU_TAGGED_STRUCT_FIELD_NUMERIC: {
             const NumericType* type = numeric_type(field.value.numeric.kind);
             if (!type || !matches(package, field.type_name, type->name))
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Numeric field does not match its type FName");
-            scalar_bytes = type->width;
+            value_bytes = type->width;
             const lu_status status =
                 lu_numeric_encode(&field.value.numeric, static_cast<uint8_t>(package.byte_swapped),
-                                  scalar.data(), scalar_bytes, error);
+                                  scalar.data(), value_bytes, error);
             if (status != LU_OK)
                 return status;
             break;
@@ -159,7 +206,7 @@ class Encoder {
             if (!matches(package, field.type_name, "NameProperty") ||
                 !existing_name(package, field.value.name_value))
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid plain NameProperty");
-            scalar_bytes = GNameBytes;
+            value_bytes = GNameBytes;
             break;
         case LU_TAGGED_STRUCT_FIELD_STRUCT: {
             if (!matches(package, field.type_name, "StructProperty"))
@@ -183,23 +230,27 @@ class Encoder {
                             "Recursive struct cycle or nesting limit");
             break;
         }
+        case LU_TAGGED_STRUCT_FIELD_CONTAINER: {
+            const lu_status status = prepare_container(field, depth, extra, container);
+            if (status != LU_OK)
+                return status;
+            value_bytes = container.size;
+            type_nodes = container.type.size();
+            break;
+        }
         default:
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION, "Unsupported tagged field encoding");
         }
-        size_t extra = 0;
-        if (field.array_index != 0) {
+        if (field.array_index != 0)
             flags |= GArrayIndex;
-            extra += sizeof(int32_t);
-        }
         Guid property_guid;
         if (const uint32_t* words = field.property_guid_words) {
             property_guid = {words[0], words[1], words[2], words[3]};
             if (property_guid.is_zero())
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Property GUID must be nonzero");
             flags |= GPropertyGuid;
-            extra += 4 * sizeof(uint32_t);
         }
-        if (!within_budget(GTagFixedBytes + GNodeBytes * type_nodes + extra + scalar_bytes))
+        if (!within_budget(GTagFixedBytes + GNodeBytes * type_nodes + extra + value_bytes))
             return fail(error, LU_ERROR_INVALID_ARGUMENT, "Tagged struct exceeds byte limit");
 
         writer.write_name_ref(internal_name(field.name));
@@ -210,11 +261,17 @@ class Encoder {
                 type_node(nested->outers[i], 0);
             if (nested->type_guid)
                 type_node(*nested->type_guid, 0);
-        } else
+        } else if (!container.type.empty()) {
+            for (const ModernContainerTypeNode& type : container.type) {
+                writer.write_name_ref(type.name);
+                writer.write_i32(type.inner_count);
+            }
+        } else {
             type_node(field.type_name, 0);
+        }
 
         const uint64_t size_position = writer.size();
-        writer.write_i32(static_cast<int32_t>(scalar_bytes));
+        writer.write_i32(static_cast<int32_t>(value_bytes));
         writer.write_u8(flags);
         if (field.array_index != 0)
             writer.write_i32(field.array_index);
@@ -234,12 +291,15 @@ class Encoder {
                 return set_error(error, sized.error());
         } else if (field.kind == LU_TAGGED_STRUCT_FIELD_NAME) {
             writer.write_name_ref(internal_name(field.value.name_value));
-        } else if (scalar_bytes != 0) {
-            writer.write_bytes(std::span<const uint8_t>(scalar).first(scalar_bytes));
+        } else if (!container.type.empty()) {
+            writer.write_bytes(container.value());
+        } else if (value_bytes != 0) {
+            writer.write_bytes(std::span<const uint8_t>(scalar).first(value_bytes));
         }
         return LU_OK;
     }
 
+    const lu_package& package_handle;
     const Package& package;
     BinaryWriter writer;
     const NameRef terminator;
@@ -270,12 +330,12 @@ lu_status lu_package_encode_tagged_struct_value(const lu_package* package, lu_na
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Terminator must be an exact None FName");
 
-            Encoder encoder(package->package, internal_name(term_none), error);
+            Encoder encoder(*package, internal_name(term_none), error);
             const lu_status status = encoder.fields(fields, field_count, 0);
             if (status != LU_OK)
                 return status;
-            const auto bytes = encoder.bytes();
-            auto* output = static_cast<uint8_t*>(std::malloc(bytes.size()));
+            const std::span<const uint8_t> bytes = encoder.bytes();
+            uint8_t* output = static_cast<uint8_t*>(std::malloc(bytes.size()));
             if (!output)
                 return fail(error, LU_ERROR_INTERNAL, "Failed to allocate tagged struct bytes");
             std::memcpy(output, bytes.data(), bytes.size());
