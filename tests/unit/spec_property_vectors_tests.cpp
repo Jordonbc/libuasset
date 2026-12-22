@@ -26,6 +26,19 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
+constexpr std::size_t kTagFixedHeaderSize = 8U, kTypeNodeSize = 12U,
+                      kTagSizeFieldSize = 4U, kTagFlagsSize = 1U, kTerminatorTagSize = 8U;
+constexpr std::size_t kRootControlSize = 1U;
+constexpr std::uint8_t kRootControlMask = 0x00U, kBoolExtensionBit = 0x02U,
+                      kExternalExtensionBit = 0x04U, kAllExtensionBits = 0x06U;
+constexpr std::size_t kTv10NameCount = 18U, kF4NameCount = 32U, kF3NameCount = 46U,
+                      kTv09NameCount = 32U, kModernIntNameCount = 12U,
+                      kLegacyBoolNameCount = 14U;
+constexpr std::size_t kF4NestedStructOffset = 49U, kF4NestedStructSize = 37U;
+constexpr std::size_t kF4ArrayTagOffset = 86U, kF4MapTagOffset = 135U,
+                      kF4OptionalTagOffset = 200U;
+constexpr std::size_t kF4TerminatorOffset = 245U, kF4StreamSize = 253U;
+
 void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     const std::uint32_t raw = static_cast<std::uint32_t>(value);
     out.push_back(static_cast<std::uint8_t>(raw & 0xFFU));
@@ -175,7 +188,7 @@ std::int32_t read_i32_le(const std::vector<std::uint8_t>& bytes, std::size_t off
 // TV-10 name table: 0=None, 1=IntProperty, 2=BoolProperty, 3=ArrayProperty,
 // 4=SetProperty, 5=MapProperty, 6=OptionalProperty, 7..17 property names.
 libuasset::NameTable make_tv10_names() {
-    libuasset::NameTable names = make_name_table(18);
+    libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kTv10NameCount));
     set_names(names, {{1, "IntProperty"}, {2, "BoolProperty"}, {3, "ArrayProperty"},
                       {4, "SetProperty"}, {5, "MapProperty"}, {6, "OptionalProperty"},
                       {7, "EmptyIntArray"}, {8, "IntArray12"}, {9, "BoolArray"},
@@ -273,7 +286,8 @@ void test_tv10_container_and_optional_vectors() {
         const ExpectedTag& exp = expected[index];
         const libuasset::TaggedPropertyTag& tag = stream.properties[index];
         const std::uint64_t expected_tag_size =
-            8U + 12U * static_cast<std::uint64_t>(exp.nodes.size()) + 4U + 1U;
+            kTagFixedHeaderSize + kTypeNodeSize * static_cast<std::uint64_t>(exp.nodes.size()) +
+            kTagSizeFieldSize + kTagFlagsSize;
         CHECK(!tag.terminator && tag.modern);
         CHECK(tag.name == (libuasset::NameRef{exp.name_index, 0}));
         CHECK(tag.name_text == exp.name_text && tag.root_type_name == exp.root_text);
@@ -288,9 +302,10 @@ void test_tv10_container_and_optional_vectors() {
 
     const libuasset::TaggedPropertyTag& terminator = stream.properties.back();
     CHECK(terminator.terminator && terminator.name_text == "None");
-    CHECK(terminator.tag_offset == expected_offset && terminator.tag_size == 8U);
+    CHECK(terminator.tag_offset == expected_offset && terminator.tag_size == kTerminatorTagSize);
     CHECK(stream.terminator_offset == expected_offset);
-    CHECK(stream.consumed_size == expected_offset + 8U && stream.consumed_size == bytes.size());
+    CHECK(stream.consumed_size == expected_offset + kTerminatorTagSize &&
+          stream.consumed_size == bytes.size());
     CHECK(stream.raw.size() == bytes.size());
 }
 
@@ -381,7 +396,7 @@ std::vector<std::uint8_t> build_f4_stream() {
     std::vector<std::uint8_t> nested_struct;
     append_modern_tag(nested_struct, 20, {{21, 0}}, {0x05, 0x00, 0x00, 0x00});
     append_name_ref(nested_struct, 0, 0);
-    CHECK(nested_struct.size() == 37U);
+    CHECK(nested_struct.size() == kF4NestedStructSize);
 
     std::vector<std::uint8_t> stream;
     append_modern_tag(stream, 22, {{23, 1}, {30, 1}, {31, 0}}, nested_struct);
@@ -393,12 +408,12 @@ std::vector<std::uint8_t> build_f4_stream() {
     append_modern_tag(stream, 28, {{29, 1}, {21, 0}},
                       {0x01, 0x00, 0x00, 0x00, 0x2A, 0x00, 0x00, 0x00});
     append_name_ref(stream, 0, 0);
-    CHECK(stream.size() == 253U);
+    CHECK(stream.size() == kF4StreamSize);
     return stream;
 }
 
 libuasset::NameTable make_f4_names() {
-    libuasset::NameTable names = make_name_table(32);
+    libuasset::NameTable names = make_name_table(static_cast<std::int32_t>(kF4NameCount));
     set_names(names, {{20, "A"}, {21, "IntProperty"}, {22, "S"}, {23, "StructProperty"},
                       {24, "Arr"}, {25, "ArrayProperty"}, {26, "M"}, {27, "MapProperty"},
                       {28, "Opt"}, {29, "OptionalProperty"}, {30, "FMyStruct"},
@@ -437,7 +452,8 @@ void test_f4_nested_struct_stream() {
 
     // Array property Arr with type tree ArrayProperty(IntProperty) and [1,2].
     const libuasset::TaggedPropertyTag& arr_tag = stream.properties[1];
-    CHECK(tag_layout_matches(arr_tag, "Arr", "ArrayProperty", 12, 86U, 37U, 123U, 12U));
+    CHECK(tag_layout_matches(arr_tag, "Arr", "ArrayProperty", 12, kF4ArrayTagOffset, 37U,
+                             kF4ArrayTagOffset + 37U, 12U));
     CHECK(arr_tag.type_tree.size() == 1U &&
           tree_matches(arr_tag.type_tree[0],
                        {{25, "ArrayProperty", 1}, {21, "IntProperty", 0}}));
@@ -446,7 +462,8 @@ void test_f4_nested_struct_stream() {
 
     // Map property M with type tree MapProperty(IntProperty, IntProperty).
     const libuasset::TaggedPropertyTag& map_tag = stream.properties[2];
-    CHECK(tag_layout_matches(map_tag, "M", "MapProperty", 16, 135U, 49U, 184U, 16U));
+    CHECK(tag_layout_matches(map_tag, "M", "MapProperty", 16, kF4MapTagOffset, 49U,
+                             kF4MapTagOffset + 49U, 16U));
     CHECK(map_tag.type_tree.size() == 1U &&
           tree_matches(map_tag.type_tree[0], {{27, "MapProperty", 2},
                                               {21, "IntProperty", 0},
@@ -457,7 +474,8 @@ void test_f4_nested_struct_stream() {
 
     // Optional property Opt with type tree OptionalProperty(IntProperty) set to 42.
     const libuasset::TaggedPropertyTag& opt_tag = stream.properties[3];
-    CHECK(tag_layout_matches(opt_tag, "Opt", "OptionalProperty", 8, 200U, 37U, 237U, 8U));
+    CHECK(tag_layout_matches(opt_tag, "Opt", "OptionalProperty", 8, kF4OptionalTagOffset, 37U,
+                             kF4OptionalTagOffset + 37U, 8U));
     CHECK(opt_tag.type_tree.size() == 1U &&
           tree_matches(opt_tag.type_tree[0],
                        {{29, "OptionalProperty", 1}, {21, "IntProperty", 0}}));
@@ -465,14 +483,18 @@ void test_f4_nested_struct_stream() {
                        {0x01, 0x00, 0x00, 0x00, 0x2A, 0x00, 0x00, 0x00}));
 
     const libuasset::TaggedPropertyTag& terminator = stream.properties[4];
-    CHECK(terminator.terminator && terminator.tag_offset == 245U && terminator.tag_size == 8U);
-    CHECK(stream.terminator_offset == 245U && stream.consumed_size == 253U);
+    CHECK(terminator.terminator && terminator.tag_offset == kF4TerminatorOffset &&
+          terminator.tag_size == kTerminatorTagSize);
+    CHECK(stream.terminator_offset == kF4TerminatorOffset &&
+          stream.consumed_size == kF4StreamSize);
     CHECK(stream.raw == f4);
 
     // The nested struct value (spec offset 49..85) is itself a struct tagged
     // stream. The top-level parser keeps it opaque; parse that prefix directly.
-    const std::vector<std::uint8_t> nested(f4.begin() + 49, f4.begin() + 86);
-    CHECK(nested.size() == 37U);
+    const std::vector<std::uint8_t> nested(f4.begin() + kF4NestedStructOffset,
+                                           f4.begin() + kF4NestedStructOffset +
+                                               kF4NestedStructSize);
+    CHECK(nested.size() == kF4NestedStructSize);
     libuasset::ValueResult<libuasset::TaggedPropertyStream> nested_parsed =
         parse_simple(nested, false, versions, names, limits);
     CHECK(nested_parsed.has_value());
