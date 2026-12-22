@@ -9,6 +9,7 @@
 
 #include "binary_io.h"
 #include "package_tables.h"
+#include "schema_registry.h"
 
 namespace libuasset {
 namespace {
@@ -96,8 +97,9 @@ class SchemaParser {
     /**
      * Constructs a parser over caller-provided bytes using package byte order.
      */
-    SchemaParser(const Package& package, std::span<const std::uint8_t> data)
-        : reader_(data, package.byte_swapped), package_(package), limits_() {}
+    SchemaParser(const Package& package, std::span<const std::uint8_t> data,
+                 const SchemaRegistry* registry)
+        : reader_(data, package.byte_swapped), package_(package), limits_(), registry_(registry) {}
 
     /**
      * Parses the whole schema property list and returns its node array.
@@ -256,7 +258,7 @@ class SchemaParser {
         info.first_child = LU_SCHEMA_NO_INDEX;
         info.next_sibling = LU_SCHEMA_NO_INDEX;
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
-        nodes_.push_back(SchemaNodeRecord{info, std::string()});
+        nodes_.push_back(SchemaNodeRecord{info, std::string(), {}});
         last_child_.push_back(LU_SCHEMA_NO_INDEX);
         if (parent != LU_SCHEMA_NO_INDEX) {
             if (nodes_[parent].info.child_count == 0U) {
@@ -307,8 +309,17 @@ class SchemaParser {
             nodes_[out_index].info.byte_size = reader_.position() - entry_start;
             return {};
         }
-        const lu_schema_property_kind kind = classify_type(type_reference);
-        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN) {
+        lu_schema_property_kind kind = classify_type(type_reference);
+        const ExternalFieldSpec* external = nullptr;
+        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN && registry_ != nullptr &&
+            type_reference.number == 0) {
+            const NameEntry* entry = package_.names.get(type_reference.index);
+            if (entry != nullptr) {
+                const std::string text = entry->name.to_utf8();
+                external = registry_->find(text);
+            }
+        }
+        if (kind == LU_SCHEMA_PROPERTY_UNKNOWN && external == nullptr) {
             return std::unexpected(malformed_error("Unknown schema field type name", entry_start));
         }
         lu_schema_node_info info{};
@@ -321,7 +332,7 @@ class SchemaParser {
         if (!add_status) {
             return add_status;
         }
-        const Status body_status = parse_field_body(out_index, kind, depth);
+        const Status body_status = parse_field_body(out_index, kind, depth, external);
         if (!body_status) {
             return body_status;
         }
@@ -331,7 +342,7 @@ class SchemaParser {
 
     /** Parses FField base, metadata map, FProperty base and type extras. */
     Status parse_field_body(std::uint32_t field_index, lu_schema_property_kind kind,
-                            std::size_t depth) {
+                            std::size_t depth, const ExternalFieldSpec* external) {
         const std::uint64_t name_offset = reader_.position();
         NameRef field_name;
         Status status = read_name_ref(field_name, "field NamePrivate");
@@ -417,7 +428,31 @@ class SchemaParser {
             return status;
         }
         nodes_[field_index].info.blueprint_replication_condition = replication_condition;
+        if (external != nullptr) {
+            return parse_registered_extras(field_index, *external, depth);
+        }
         return parse_extras(field_index, kind, depth);
+    }
+
+    /** Parses declarative extras for a registry-provided external field type. */
+    Status parse_registered_extras(std::uint32_t field_index, const ExternalFieldSpec& spec,
+                                   std::size_t depth) {
+        // Nested field parsing appends nodes and may reallocate nodes_; keep
+        // local copies and commit by index only after the sequence completes.
+        lu_schema_node_info info = nodes_[field_index].info;
+        std::vector<lu_schema_extra_info> extras;
+        const auto nest = [this, field_index, depth](std::uint32_t role,
+                                                     std::uint32_t& child_index) -> Status {
+            return parse_field(field_index, role, depth + 1U, true, child_index);
+        };
+        const Status status =
+            parse_external_field_extras(reader_, package_, limits_, spec, info, extras, nest);
+        if (!status) {
+            return status;
+        }
+        nodes_[field_index].info = info;
+        nodes_[field_index].external_extras = std::move(extras);
+        return {};
     }
 
     /** Parses metadata map pair count and ordered FName/FString pairs. */
@@ -702,15 +737,26 @@ class SchemaParser {
     BinaryReader reader_;
     const Package& package_;
     ParseLimits limits_;
+    const SchemaRegistry* registry_ = nullptr;
     std::vector<SchemaNodeRecord> nodes_;
     std::vector<std::uint32_t> last_child_;
 };
 
 } // namespace
 
+bool is_builtin_schema_property_type(std::string_view name) noexcept {
+    for (const PropertyTypeEntry& type : kPropertyTypes) {
+        if (type.name == name) {
+            return true;
+        }
+    }
+    return false;
+}
+
 ValueResult<ParsedSchemaList> decode_schema_list(const Package& package,
                                                  std::span<const std::uint8_t> data,
-                                                 bool editor_metadata) {
+                                                 bool editor_metadata,
+                                                 const SchemaRegistry* registry) {
     if (!editor_metadata) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Schema list decoding requires the editor metadata block",
@@ -721,7 +767,7 @@ ValueResult<ParsedSchemaList> decode_schema_list(const Package& package,
             make_error(ErrorCategory::unsupported_operation,
                        "Filtered packages do not contain the schema metadata block", GSection));
     }
-    SchemaParser parser(package, data);
+    SchemaParser parser(package, data, registry);
     return parser.parse();
 }
 

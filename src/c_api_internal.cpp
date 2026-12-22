@@ -87,6 +87,9 @@ lu_status set_error(lu_error* error, const Error& source) {
     copy_c_string(error->section, sizeof(error->section), source.section);
     error->offset = source.offset;
     error->has_offset = source.has_offset ? 1U : 0U;
+    error->no_output = source.no_output ? 1U : 0U;
+    copy_c_string(error->path, sizeof(error->path), source.path);
+    copy_c_string(error->limit, sizeof(error->limit), source.limit);
     return error->code;
 }
 

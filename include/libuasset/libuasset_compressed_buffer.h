@@ -99,6 +99,44 @@ LU_API lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* p
                                                              lu_compressed_buffer_info* out,
                                                              lu_error* error);
 
+/**
+ * Locates one validated block inside an FCompressedBuffer.
+ *
+ * For method None exactly one implicit block is exposed at index 0 with offset
+ * 64 and size total_raw_size. For Oodle/LZ4 the big-endian block-size table is
+ * validated and index must be below block_count; out_offset is relative to the
+ * buffer start and out_size is the stored compressed block length. No
+ * decompression is performed. Outputs are unchanged on error.
+ *
+ * @param data Input bytes containing the complete buffer.
+ * @param size Input byte count.
+ * @param index Block index.
+ * @param out_offset Optional destination receiving block offset.
+ * @param out_size Optional destination receiving block size.
+ * @param error Optional structured error output.
+ */
+LU_API lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
+                                                uint64_t* out_offset, uint64_t* out_size,
+                                                lu_error* error);
+
+/**
+ * Verifies the stored BLAKE3 raw-content hash for an uncompressed buffer.
+ *
+ * Only method None exposes raw payload bytes without decompression; the raw
+ * block is hashed with BLAKE3 (32 bytes) and compared with header RawHash.
+ * Oodle/LZ4 buffers return LU_ERROR_UNSUPPORTED_OPERATION because decompression
+ * is out of scope. Outputs are unchanged on error.
+ *
+ * @param data Input bytes containing the complete buffer.
+ * @param size Input byte count.
+ * @param out_consumed Optional destination receiving TotalCompressedSize.
+ * @param out_matches Required destination receiving 1 on hash match, 0 mismatch.
+ * @param error Optional structured error output.
+ */
+LU_API lu_status lu_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
+                                                      size_t* out_consumed, uint8_t* out_matches,
+                                                      lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

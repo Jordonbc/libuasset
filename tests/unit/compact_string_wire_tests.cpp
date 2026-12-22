@@ -100,17 +100,11 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     uint8_t* bytes = nullptr;
     const lu_status read = lu_package_get_compact_string_property(pkg.get(), &range, 0, &found,
                                                                   &bytes, &count, nullptr);
-    if (modern) {
-        CHECK(read == LU_OK && found == encoding && bytes && count == GLength &&
-              std::equal(from, from + GLength, bytes));
-        CHECK(lu_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
-                                                     nullptr) == LU_OK);
-        std::copy(to, to + GLength, wire.begin() + static_cast<ptrdiff_t>(edit));
-    } else {
-        CHECK(read == LU_ERROR_UNSUPPORTED_OPERATION && !bytes);
-        CHECK(lu_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
-                                                     nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
-    }
+    CHECK(read == LU_OK && found == encoding && bytes && count == GLength &&
+          std::equal(from, from + GLength, bytes));
+    CHECK(lu_package_set_compact_string_property(pkg.get(), &range, 0, encoding, to, GLength,
+                                                 nullptr) == LU_OK);
+    std::copy(to, to + GLength, wire.begin() + static_cast<ptrdiff_t>(edit));
     lu_buffer_release(bytes);
     bytes = nullptr;
     CHECK(lu_package_write_memory(pkg.get(), nullptr, &bytes, &count, nullptr) == LU_OK);
@@ -122,14 +116,12 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     const uint8_t* actual = nullptr;
     CHECK(lu_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) == LU_OK &&
           actual && count == wire.size() && std::equal(wire.begin(), wire.end(), actual));
-    if (modern) {
-        bytes = nullptr;
-        CHECK(lu_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes,
-                                                     &count, nullptr) == LU_OK &&
-              found == encoding && bytes && count == GLength &&
-              std::equal(to, to + GLength, bytes));
-        lu_buffer_release(bytes);
-    }
+    bytes = nullptr;
+    CHECK(lu_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes,
+                                                 &count, nullptr) == LU_OK &&
+          found == encoding && bytes && count == GLength &&
+          std::equal(to, to + GLength, bytes));
+    lu_buffer_release(bytes);
 }
 } // namespace
 

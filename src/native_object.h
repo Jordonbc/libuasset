@@ -11,6 +11,8 @@
 
 namespace libuasset {
 
+struct SchemaRegistry;
+
 /** Owned decoded native object snapshot backing the public C ABI. */
 struct NativeObjectSnapshot {
     /** Public summary fields. */
@@ -32,9 +34,11 @@ struct NativeObjectSnapshot {
  *
  * @param package Loaded package supplying tables, versions and payload bytes.
  * @param export_index Export table index.
+ * @param registry Optional external field registry for schema list decoding.
  * @return Parsed snapshot or unsupported/malformed error.
  */
 ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
-                                                       std::uint32_t export_index);
+                                                       std::uint32_t export_index,
+                                                       const SchemaRegistry* registry = nullptr);
 
 } // namespace libuasset

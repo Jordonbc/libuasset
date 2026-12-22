@@ -8,6 +8,8 @@
 #include "package.h"
 #include "property_values.h"
 
+struct lu_value_type_desc;
+
 namespace libuasset::c_api_detail {
 class StrictTaggedStructProof;
 }
@@ -116,12 +118,36 @@ struct DecodeState {
     Error unsupported(const char* message, std::uint64_t offset) const;
 };
 
+/**
+ * Parses a caller-supplied public type descriptor into an internal type tree.
+ *
+ * Bounds depth, node count, child count and type-name length; invalid
+ * descriptors return invalid_argument.
+ */
+ValueResult<PropertyTypeSpec> parse_value_type_descriptor(
+    const ::lu_value_type_desc* descriptor);
+
+/** Extracts the struct name from a StructProperty type descriptor. */
+bool struct_type_name(const PropertyTypeSpec& type, std::string& out);
+
 /** Builds the unified value type descriptor for a parsed property tag. */
 ValueResult<PropertyTypeSpec> build_property_type_spec(const Package& package,
                                                        const TaggedPropertyTag& tag);
 
 /** Renders a type descriptor as its parenthesized type expression. */
 std::string render_property_type(const PropertyTypeSpec& type);
+
+/** Decodes one plain or enum-backed ByteProperty value; defined in enum unit. */
+ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,
+                                             std::uint64_t base_offset,
+                                             const PropertyTypeSpec& type,
+                                             std::uint32_t parent, std::uint32_t role);
+
+/** Decodes one EnumProperty FName value; defined in enum unit. */
+ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& reader,
+                                             std::uint64_t base_offset,
+                                             const PropertyTypeSpec& type,
+                                             std::uint32_t parent, std::uint32_t role);
 
 /** Decodes one bare value of a type descriptor from the current reader position. */
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
@@ -130,6 +156,13 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
                                               std::uint32_t parent, std::uint32_t role,
                                               std::size_t depth, bool bare,
                                               const TaggedPropertyTag* source_tag);
+
+/**
+ * Emits non-fatal semantic diagnostics for duplicate map keys, duplicate set
+ * elements and duplicate tagged-struct field identities in a decoded tree.
+ * Arrays legitimately allow duplicate elements and are not flagged.
+ */
+void validate_decoded_value(DecodeState& state, std::uint32_t root_index);
 
 /**
  * Decodes one tagged property field (or the root property) into a tree node.
@@ -167,6 +200,22 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
                                                   std::uint32_t parent, std::uint32_t role,
                                                   std::size_t depth,
                                                   const TaggedPropertyTag* source_tag);
+
+/**
+ * Converts an already decoded value tree from its stored type to a destination
+ * type descriptor using documented load-time conversions.
+ *
+ * Conversion updates node kinds/values and appends owned text; exact wire bytes
+ * are never changed. Lossy or normalized conversions append warning
+ * diagnostics. Nodes whose stored type differs from the destination type are
+ * marked with LU_VALUE_FLAG_CONVERTED. Unsupported conversions return
+ * schema_unresolved/unsupported_operation without modifying the output snapshot
+ * contract handled by the caller.
+ */
+Status convert_decoded_value(const Package& package, DecodedPropertyValue& document,
+                             const PropertyTypeSpec& stored_type,
+                             const PropertyTypeSpec& destination_type,
+                             Diagnostics& diagnostics);
 
 /** The ordinary canonical decoder with a private same-extent provenance observer. */
 ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_proof(

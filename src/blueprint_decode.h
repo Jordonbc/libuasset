@@ -268,6 +268,20 @@ ValueResult<DecodedBlueprintPin> decode_blueprint_pin(const Package& package,
                                                       std::size_t& out_consumed);
 
 /**
+ * Materializes semantic UTF-8 text from a validated pin FText span.
+ *
+ * @param package Package supplying custom versions used by FText decoding.
+ * @param body Complete pin body bytes referenced by span offsets.
+ * @param span Validated pin text span; present must be true.
+ * @param format Validated Blueprint format (byte order).
+ * @return UTF-8 display text or unsupported/malformed Error.
+ */
+ValueResult<std::string> materialize_blueprint_pin_text(const Package& package,
+                                                        std::span<const std::uint8_t> body,
+                                                        const DecodedBlueprintTextSpan& span,
+                                                        const BlueprintFormat& format);
+
+/**
  * Decodes an owning-node optimized Pins array.
  *
  * @param package Package supplying name and import/export tables.

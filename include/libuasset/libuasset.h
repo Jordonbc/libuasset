@@ -113,8 +113,14 @@ typedef struct lu_error {
     uint64_t offset;
     /** Nonzero when offset is meaningful. */
     uint8_t has_offset;
+    /** Nonzero when the failure produced no output or partial modification. */
+    uint8_t no_output;
     /** Reserved padding; must be zero. */
-    uint8_t reserved[7];
+    uint8_t reserved[6];
+    /** Logical section/object/property path when known; NUL-terminated. */
+    char path[256];
+    /** Offending value/limit description when known; NUL-terminated. */
+    char limit[128];
 } lu_error;
 
 /**
@@ -376,6 +382,18 @@ LU_API void lu_write_options_init(lu_write_options* options);
  * - Functions taking lu_package* do not transfer ownership.
  * - Error outputs may be NULL; when non-NULL they are cleared on success and
  *   filled with a bounded diagnostic on failure.
+ *
+ * Thread-safety contract (ABI-022):
+ * - Operations on independent lu_package handles are safe to run concurrently,
+ *   including open/create/write/query/validate/release of separate handles.
+ * - Read-only queries on the same handle are safe to run concurrently provided
+ *   no other thread mutates or releases that handle.
+ * - The same handle is NOT safe for concurrent mutation, or concurrent
+ *   mutation and any other operation. Callers must serialize such access.
+ * - Process-global custom-version registration is internally synchronized;
+ *   callers do not need an external lock for that registration API.
+ * - Error structs, output strings/buffers and callback contexts must not be
+ *   shared between concurrent calls.
  */
 /**
  * Opens and parses a package from a file path encoded as UTF-8.
@@ -537,6 +555,26 @@ LU_API lu_status lu_package_classify_reference(lu_package* package, int32_t pack
  */
 LU_API lu_status lu_package_resolve_reference(lu_package* package, int32_t package_index,
                                               lu_string* out_path, lu_error* error);
+/*
+ * Path equality and redirect policy:
+ * - lu_package_resolve_reference returns the stored canonical path; core
+ *   redirects, redirector fix-ups and external package loading are never
+ *   applied implicitly, and stored reference bytes are preserved.
+ * - Identity comparison is case-insensitive for package/name path segments
+ *   while stored case is retained for rewrite. Use lu_object_paths_equal for
+ *   that comparison.
+ */
+/**
+ * Compares two canonical object/package paths case-insensitively (ASCII).
+ *
+ * @param left Non-NULL UTF-8 path.
+ * @param right Non-NULL UTF-8 path.
+ * @param out_equal Non-NULL output receiving 1 when equal, 0 otherwise.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for NULL arguments.
+ */
+LU_API lu_status lu_object_paths_equal(const char* left, const char* right, uint8_t* out_equal,
+                                       lu_error* error);
 /**
  * Returns the number of exports with dependency lists, or 0 for NULL package.
  */

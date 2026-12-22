@@ -58,5 +58,21 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size);
  */
 Status load_preload_dependencies(Package& package, BinaryReader& reader,
                                  std::uint64_t header_limit, const ParseLimits& limits);
+/**
+ * Runs bounded semantic validation over serialized export property streams.
+ *
+ * Reports duplicate map keys, duplicate set elements, duplicate property-tag
+ * GUIDs and duplicate non-zero lazy-object GUID annotations as warning
+ * diagnostics without modifying or rejecting the package. Unsupported or
+ * unparsable script streams are skipped; malformed known property values are
+ * reported as warnings while raw bytes remain preserved. Validation is bounded
+ * (scripts over 256 KiB and per-stream value decoding over 256 tags / 64 KiB
+ * are skipped for value checks) so package open remains fast on hostile or
+ * very large property streams.
+ *
+ * @param package Package whose export script streams are inspected.
+ * @return Empty Status; findings are recorded in package.diagnostics.
+ */
+Status validate_semantic_property_constraints(Package& package);
 
 } // namespace libuasset

@@ -164,4 +164,42 @@ ValueResult<CompressedBufferHeader> decode_compressed_buffer(
     return header;
 }
 
+ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
+    std::span<const std::uint8_t> bytes, std::uint32_t index, std::size_t& out_consumed) {
+    std::size_t consumed = 0U;
+    ValueResult<CompressedBufferHeader> header = decode_compressed_buffer(bytes, consumed);
+    if (!header) {
+        return std::unexpected(header.error());
+    }
+    CompressedBufferBlock block;
+    if (header->method == GMethodNone) {
+        if (index != 0U) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Uncompressed buffer has one implicit block", GSection));
+        }
+        block.offset = kCompressedBufferHeaderBytes;
+        block.size = header->total_raw_size;
+        out_consumed = consumed;
+        return block;
+    }
+    if (index >= header->block_count) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Compressed block index is out of range", GSection));
+    }
+    const std::uint64_t table_bytes =
+        static_cast<std::uint64_t>(header->block_count) * GBlockTableEntryBytes;
+    std::uint64_t offset = kCompressedBufferHeaderBytes + table_bytes;
+    for (std::uint32_t current = 0U; current < index; ++current) {
+        const std::size_t entry_offset = static_cast<std::size_t>(
+            kCompressedBufferHeaderBytes + current * GBlockTableEntryBytes);
+        offset += read_be32(bytes, entry_offset);
+    }
+    const std::size_t entry_offset = static_cast<std::size_t>(
+        kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
+    block.offset = offset;
+    block.size = read_be32(bytes, entry_offset);
+    out_consumed = consumed;
+    return block;
+}
+
 } // namespace libuasset

@@ -1,0 +1,208 @@
+#ifndef LIBUASSET_LIBUASSET_OBJECT_GRAPH_H
+#define LIBUASSET_LIBUASSET_OBJECT_GRAPH_H
+
+#include "libuasset.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Owned, immutable object-reference and ownership graph snapshot of a package.
+ *
+ * The graph contains one node per import and export plus outer/class/CDO
+ * relationships and serialized reference-valued tagged properties found in
+ * supported script streams. References are stored as signed package indices;
+ * null (0), import and export indices are preserved rather than resolved
+ * away. Cycles in outer chains are detected without recursion.
+ */
+typedef struct lu_object_graph lu_object_graph;
+
+/** Kind of object reference edge extracted from a serialized property value. */
+typedef enum lu_object_graph_ref_kind {
+    /** Unknown or unclassified reference node. */
+    LU_OBJECT_GRAPH_REF_UNKNOWN = 0,
+    /** ObjectProperty or generic object reference. */
+    LU_OBJECT_GRAPH_REF_OBJECT = 1,
+    /** ClassProperty/SoftClassProperty class reference. */
+    LU_OBJECT_GRAPH_REF_CLASS = 2,
+    /** InterfaceProperty reference. */
+    LU_OBJECT_GRAPH_REF_INTERFACE = 3,
+    /** WeakObjectProperty reference. */
+    LU_OBJECT_GRAPH_REF_WEAK_OBJECT = 4,
+    /** LazyObjectProperty reference. */
+    LU_OBJECT_GRAPH_REF_LAZY_OBJECT = 5,
+    /** Delegate bound-object reference. */
+    LU_OBJECT_GRAPH_REF_DELEGATE = 6,
+    /** FieldPathProperty serialized owner reference. */
+    LU_OBJECT_GRAPH_REF_FIELD_PATH_OWNER = 7
+} lu_object_graph_ref_kind;
+
+/** One import or export node in the object graph. */
+typedef struct lu_object_graph_node_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero for an export node, zero for an import node. */
+    uint32_t is_export;
+    /** Zero-based table index within the export or import table. */
+    uint32_t table_index;
+    /** Signed package index: positive exports, negative imports, 0 null. */
+    int32_t package_index;
+    /** Export ClassIndex (zero for imports). */
+    int32_t class_ref;
+    /** Export SuperIndex (zero for imports). */
+    int32_t super_ref;
+    /** Export TemplateIndex (zero for imports). */
+    int32_t template_ref;
+    /** Export OuterIndex or import OuterIndex. */
+    int32_t outer_ref;
+    /** Raw stored object flags for exports; zero for imports. */
+    uint32_t object_flags;
+    /** Reserved, zero. */
+    uint32_t reserved0;
+    /** Payload byte size for exports; zero for imports. */
+    uint64_t payload_size;
+    /** Object name reference in the source name table. */
+    lu_name_ref object_name;
+    /** Import class package name reference; zero for exports. */
+    lu_name_ref import_class_package;
+    /** Import class name reference; zero for exports. */
+    lu_name_ref import_class_name;
+    /** Nonzero when outer_ref is nonzero. */
+    uint8_t has_outer;
+    /** Nonzero when this export is owned by a nonzero outer (subobject). */
+    uint8_t is_subobject;
+    /** Nonzero when walking this node's outer chain hits a cycle or bad ref. */
+    uint8_t outer_chain_cycle;
+    /** Nonzero when the export carries the documented CDO object flag. */
+    uint8_t is_class_default_object;
+    /** Nonzero when the export's script property references were scanned. */
+    uint8_t script_scanned;
+    /** Reserved, zero. */
+    uint8_t reserved[3];
+} lu_object_graph_node_info;
+
+/** One serialized reference edge from an export property value to a target. */
+typedef struct lu_object_graph_edge_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Source export table index. */
+    uint32_t source_export_index;
+    /** Zero-based property tag ordinal within the decoded script stream. */
+    uint32_t property_ordinal;
+    /** Node index within the decoded property value tree. */
+    uint32_t value_node_index;
+    /** lu_object_graph_ref_kind. */
+    uint32_t kind;
+    /** Stored signed package index; zero for an explicit null reference. */
+    int32_t target_package_index;
+    /** Top-level property name reference. */
+    lu_name_ref property_name;
+    /** Property GUID bytes when has_property_guid is nonzero. */
+    uint8_t property_guid[16];
+    /** Nonzero when the target package index is within table bounds. */
+    uint8_t target_is_valid;
+    /** Nonzero when the source tag carried a PropertyGuid. */
+    uint8_t has_property_guid;
+    /** Reserved, zero. */
+    uint8_t reserved[2];
+} lu_object_graph_edge_info;
+
+/**
+ * Builds an immutable object graph snapshot from a package's tables and
+ * supported script property streams.
+ *
+ * Malformed table references or cycles do not fail construction; they are
+ * reported on the corresponding node flags and by query functions. Unsupported
+ * script framing simply leaves script_scanned zero for that export. On failure
+ * *out_graph is unchanged. Release success with lu_object_graph_release.
+ */
+LU_API lu_status lu_package_build_object_graph(const lu_package* package,
+                                               lu_object_graph** out_graph, lu_error* error);
+
+/** Returns the number of export nodes; zero for NULL. */
+LU_API uint32_t lu_object_graph_export_count(const lu_object_graph* graph);
+
+/** Returns the number of import nodes; zero for NULL. */
+LU_API uint32_t lu_object_graph_import_count(const lu_object_graph* graph);
+
+/** Copies one export node record. out is unchanged on error. */
+LU_API lu_status lu_object_graph_get_export_node(const lu_object_graph* graph,
+                                                 uint32_t export_index,
+                                                 lu_object_graph_node_info* out,
+                                                 lu_error* error);
+
+/** Copies one import node record. out is unchanged on error. */
+LU_API lu_status lu_object_graph_get_import_node(const lu_object_graph* graph,
+                                                 uint32_t import_index,
+                                                 lu_object_graph_node_info* out,
+                                                 lu_error* error);
+
+/**
+ * Writes the circular-safe outer chain starting at package_index itself.
+ *
+ * out_links receives package_index followed by successive outer indices until
+ * a terminal zero is reached. If out_links is NULL, out_count receives the
+ * required length without writing. If capacity is smaller than the chain
+ * length, LU_ERROR_INVALID_ARGUMENT is returned and out_count is set to the
+ * required length. Cycles or invalid chain references return
+ * LU_ERROR_MALFORMED_STRUCTURE.
+ */
+LU_API lu_status lu_object_graph_get_outer_chain(const lu_object_graph* graph,
+                                                 int32_t package_index, int32_t* out_links,
+                                                 uint32_t capacity, uint32_t* out_count,
+                                                 lu_error* error);
+
+/** Returns the number of exports whose stored outer_ref equals outer_package_index. */
+LU_API lu_status lu_object_graph_child_export_count(const lu_object_graph* graph,
+                                                    int32_t outer_package_index,
+                                                    uint32_t* out_count, lu_error* error);
+
+/** Copies the ordinal-th export index owned by outer_package_index. */
+LU_API lu_status lu_object_graph_get_child_export(const lu_object_graph* graph,
+                                                  int32_t outer_package_index, uint32_t ordinal,
+                                                  uint32_t* out_export_index, lu_error* error);
+
+/**
+ * Finds the first local class default object export for a class reference.
+ *
+ * Uses an explicit UClass ClassDefaultObject reference when decoded and falls
+ * back to exports carrying the class-default-object flag with matching class.
+ */
+LU_API lu_status lu_object_graph_find_class_default_object(
+    const lu_object_graph* graph, int32_t class_package_index, uint32_t* out_export_index,
+    uint8_t* out_found, lu_error* error);
+
+/** Returns the class reference of an export flagged as a class default object. */
+LU_API lu_status lu_object_graph_get_default_object_class(
+    const lu_object_graph* graph, uint32_t cdo_export_index, int32_t* out_class_package_index,
+    uint8_t* out_found, lu_error* error);
+
+/** Resolves the canonical object path of any node reference (circular-safe). */
+LU_API lu_status lu_object_graph_get_object_path(const lu_object_graph* graph,
+                                                 int32_t package_index, lu_string* out,
+                                                 lu_error* error);
+
+/** Returns the total number of serialized reference edges; zero for NULL. */
+LU_API uint32_t lu_object_graph_edge_count(const lu_object_graph* graph);
+
+/** Copies one edge record by global edge ordinal. */
+LU_API lu_status lu_object_graph_get_edge(const lu_object_graph* graph, uint32_t edge_index,
+                                          lu_object_graph_edge_info* out, lu_error* error);
+
+/** Returns the number of serialized reference edges for one source export. */
+LU_API uint32_t lu_object_graph_export_edge_count(const lu_object_graph* graph,
+                                                  uint32_t export_index);
+
+/** Copies one source-export edge by per-export ordinal. */
+LU_API lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph,
+                                                 uint32_t export_index, uint32_t ordinal,
+                                                 lu_object_graph_edge_info* out, lu_error* error);
+
+/** Releases an object graph snapshot. NULL is accepted. */
+LU_API void lu_object_graph_release(lu_object_graph* graph);
+
+#ifdef __cplusplus
+}
+#endif
+#endif /* LIBUASSET_LIBUASSET_OBJECT_GRAPH_H */

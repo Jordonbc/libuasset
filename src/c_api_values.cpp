@@ -7,13 +7,9 @@
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "c_api_values_internal.h"
 #include "libuasset/libuasset_object_properties.h"
 #include "property_values.h"
-
-/** Owned immutable decoded property value snapshot. */
-struct lu_property_value {
-    libuasset::DecodedPropertyValue document;
-};
 
 namespace {
 
@@ -326,6 +322,99 @@ lu_status lu_property_value_get_sub_path(const lu_property_value* value, uint32_
         GSection, "Unexpected text copy failure");
 }
 
+lu_status lu_property_value_get_string(const lu_property_value* value, uint32_t node_index,
+                                        lu_string* out, lu_error* error) {
+    if (out == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
+                            GSection);
+    }
+    const DecodedValueNode* node = nullptr;
+    const lu_status status = lookup_node(value, node_index, node, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    if (node->kind != LU_VALUE_FSTRING && node->kind != LU_VALUE_UTF8_STRING &&
+        node->kind != LU_VALUE_ANSI_STRING) {
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Value node is not a string node", GSection);
+    }
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return copy_text(value->document, node->string_text, out, error);
+        },
+        GSection, "Unexpected string copy failure");
+}
+
+lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
+                                                 uint32_t node_index,
+                                                 lu_value_struct_identity* out,
+                                                 lu_error* error) {
+    if (out == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Struct identity output is required", GSection);
+    }
+    const DecodedValueNode* node = nullptr;
+    const lu_status status = lookup_node(value, node_index, node, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    if (node->kind != LU_VALUE_STRUCT && node->kind != LU_VALUE_TEXT) {
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Value node is not a struct node", GSection);
+    }
+    lu_value_struct_identity info{};
+    info.struct_size = sizeof(info);
+    info.has_legacy_struct_guid = node->has_legacy_struct_guid ? 1U : 0U;
+    std::memcpy(info.legacy_struct_guid, node->legacy_struct_guid,
+                sizeof(info.legacy_struct_guid));
+    info.has_type_tree_guid = node->has_type_tree_struct_guid ? 1U : 0U;
+    *out = info;
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    return LU_OK;
+}
+
+uint32_t lu_property_value_diagnostic_count(const lu_property_value* value) {
+    if (value == nullptr || value->document.diagnostics.size() > UINT32_MAX) {
+        return 0U;
+    }
+    return static_cast<uint32_t>(value->document.diagnostics.size());
+}
+
+lu_status lu_property_value_get_diagnostic(const lu_property_value* value, uint32_t index,
+                                            lu_severity* out_severity, lu_string* out_message,
+                                            lu_error* error) {
+    if (out_severity == nullptr || out_message == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Diagnostic severity and message outputs are required", GSection);
+    }
+    if (value == nullptr || index >= value->document.diagnostics.size()) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Diagnostic index is invalid",
+                            GSection);
+    }
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const libuasset::Diagnostic& diagnostic = value->document.diagnostics[index];
+            switch (diagnostic.severity) {
+            case libuasset::Severity::info:
+                *out_severity = LU_SEVERITY_INFO;
+                break;
+            case libuasset::Severity::warning:
+                *out_severity = LU_SEVERITY_WARNING;
+                break;
+            case libuasset::Severity::error:
+                *out_severity = LU_SEVERITY_ERROR;
+                break;
+            }
+            return libuasset::c_api_detail::make_lu_string(diagnostic.message, out_message,
+                                                           error);
+        },
+        GSection, "Unexpected diagnostic copy failure");
+}
+
 lu_status lu_property_value_get_fstring(const lu_property_value* value, uint32_t node_index,
                                         lu_fstring_value** out, lu_error* error) {
     if (out == nullptr) {
@@ -337,9 +426,9 @@ lu_status lu_property_value_get_fstring(const lu_property_value* value, uint32_t
     if (status != LU_OK) {
         return status;
     }
-    if (node->kind != LU_VALUE_FSTRING) {
+    if (node->kind != LU_VALUE_FSTRING || (node->flags & LU_VALUE_FLAG_CONVERTED) != 0U) {
         return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                            "Value node is not an FString", GSection);
+                            "Value node is not an unconverted FString", GSection);
     }
     return guard_tagged_operation(
         error,

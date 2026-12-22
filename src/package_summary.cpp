@@ -38,6 +38,8 @@ constexpr std::uint64_t kLegacyVersionFieldOffset = 4U;
 constexpr std::uint64_t kUE4VersionFieldOffset = 12U;
 /** Offset of the UE5 version field in the summary. */
 constexpr std::uint64_t kUE5VersionFieldOffset = 16U;
+/** Offset of the licensee version field in the summary. */
+constexpr std::uint64_t kLicenseeVersionFieldOffset = 20U;
 /** Sentinel stored for absent offsets and counts in the summary. */
 constexpr std::int32_t kAbsentOffsetSentinel = -1;
 /** Legacy file version value whose summary omits the UE3 version field. */
@@ -62,6 +64,15 @@ constexpr int kHexU32DigitCount = 8;
 constexpr unsigned kHexNibbleBits = 4U;
 /** Mask extracting one hexadecimal digit. */
 constexpr std::uint32_t kHexNibbleMask = 0xFU;
+
+/** Builds a version error with structured path/limit fields. */
+Error make_version_error(ErrorCategory category, std::string message, std::uint64_t offset,
+                         std::string path, std::string limit) {
+    Error error = make_error(category, std::move(message), "summary", offset);
+    error.path = std::move(path);
+    error.limit = std::move(limit);
+    return error;
+}
 
 /**
  * Reads a bounded array count and verifies its minimum byte span fits.
@@ -201,18 +212,18 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     summary.legacy_unpacked = *unpacked;
     summary.versions.legacy_file_version = summary.legacy_unpacked.legacy_file_version;
     if (summary.versions.legacy_file_version >= 0) {
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_version,
-                       "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
-                           " is a legacy pre-UE4 package format and is unsupported",
-                       "summary", kLegacyVersionFieldOffset));
+        return std::unexpected(make_version_error(
+            ErrorCategory::unsupported_version,
+            "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
+                " is a legacy pre-UE4 package format and is unsupported",
+            kLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
     if (summary.versions.legacy_file_version < kOldestSupportedLegacyFileVersion) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                          "LegacyFileVersion " +
-                                              std::to_string(summary.versions.legacy_file_version) +
-                                              " is newer than supported format generation -9",
-                                          "summary", kLegacyVersionFieldOffset));
+        return std::unexpected(make_version_error(
+            ErrorCategory::unsupported_version,
+            "LegacyFileVersion " + std::to_string(summary.versions.legacy_file_version) +
+                " is newer than supported format generation -9",
+            kLegacyVersionFieldOffset, "summary.LegacyFileVersion", "supported=-9..-1"));
     }
 
     summary.versions.legacy_ue3_field_present =
@@ -254,37 +265,42 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             "summary", kUE4VersionFieldOffset));
     }
     if (summary.versions.ue4 < ue4_version::kOldestLoadable) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_version_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
                 " is below oldest loadable version " +
                 std::to_string(ue4_version::kOldestLoadable),
-            "summary", kUE4VersionFieldOffset));
+            kUE4VersionFieldOffset, "summary.FileVersionUE4",
+            "minimum=" + std::to_string(ue4_version::kOldestLoadable)));
     }
     if (summary.versions.ue4 > kMaxSupportedUE4Version) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_version_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
                 " is newer than supported " + std::to_string(kMaxSupportedUE4Version),
-            "summary", kUE4VersionFieldOffset));
+            kUE4VersionFieldOffset, "summary.FileVersionUE4",
+            "maximum=" + std::to_string(kMaxSupportedUE4Version)));
     }
     if (summary.versions.ue5_field_present &&
         ((summary.versions.ue5 != 0 && summary.versions.ue5 < kFirstUE5Version) ||
          summary.versions.ue5 > kMaxSupportedUE5Version)) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_version_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE5 " + std::to_string(summary.versions.ue5) +
                 " is outside supported range " + std::to_string(kFirstUE5Version) + ".." +
                 std::to_string(kMaxSupportedUE5Version),
-            "summary", kUE5VersionFieldOffset));
+            kUE5VersionFieldOffset, "summary.FileVersionUE5",
+            "range=" + std::to_string(kFirstUE5Version) + ".." +
+                std::to_string(kMaxSupportedUE5Version)));
     }
     if (summary.versions.licensee > kMaxSupportedLicenseeVersion) {
-        return std::unexpected(make_error(
+        return std::unexpected(make_version_error(
             ErrorCategory::unsupported_version,
             "FileVersionLicenseeUE " + std::to_string(summary.versions.licensee) +
                 " is newer than supported stock version " +
                 std::to_string(kMaxSupportedLicenseeVersion),
-            "summary"));
+            kLicenseeVersionFieldOffset, "summary.FileVersionLicenseeUE",
+            "maximum=" + std::to_string(kMaxSupportedLicenseeVersion)));
     }
 
     const bool saved_hash_gate = summary.versions.ue5 >= ue5_version::kPackageSavedHash;

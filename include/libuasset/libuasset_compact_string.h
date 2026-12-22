@@ -10,7 +10,7 @@ extern "C" {
 /** Compact string property encodings. The ABI stores these as uint32_t. */
 enum { LU_COMPACT_STRING_UTF8 = 1, LU_COMPACT_STRING_ANSI = 2 };
 
-/** Copy the counted bytes from a plain modern Utf8StrProperty or
+/** Copy the counted bytes from a plain modern or legacy Utf8StrProperty or
  * AnsiStrProperty in a verified tagged stream. UTF-8 is validated; ANSI is kept
  * as raw bytes. No C-string terminator is appended. Release *out_bytes with
  * lu_buffer_release; it is NULL for a zero-length value. All outputs are

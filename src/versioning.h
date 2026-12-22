@@ -355,9 +355,38 @@ struct RegisteredCustomVersion {
 };
 
 /**
- * Returns the static table of registered custom versions.
+ * Returns the static built-in table of registered custom versions.
  */
 const std::vector<RegisteredCustomVersion>& registered_custom_versions();
+/**
+ * Finds one built-in or caller-registered custom version by GUID key.
+ *
+ * @param key GUID key to look up.
+ * @return Matching descriptor or std::nullopt when unknown. The name pointer
+ *         remains valid for the process lifetime.
+ */
+std::optional<RegisteredCustomVersion> find_registered_custom_version(const Guid& key);
+/**
+ * Returns all built-in and caller-registered custom version descriptors.
+ *
+ * @return Snapshot copy of the registration table.
+ */
+std::vector<RegisteredCustomVersion> all_registered_custom_versions();
+/**
+ * Registers a custom version descriptor for subsequent package validation.
+ *
+ * Registration is process-global and thread-safe. A repeated identical
+ * registration is idempotent; a conflicting descriptor for an existing key is
+ * rejected without changing the existing entry.
+ *
+ * @param key Custom version GUID key.
+ * @param name Non-empty registered display name.
+ * @param latest_supported Highest supported revision when bounded.
+ * @param has_latest_supported True to enforce nonnegative bounded revisions.
+ * @return Empty Status on success, or invalid_argument Error.
+ */
+Status register_custom_version(const Guid& key, std::string name,
+                               std::int32_t latest_supported, bool has_latest_supported);
 /** Checks a single declaration. Unknown keys are allowed and optionally diagnosed. */
 Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics);
 /**
@@ -372,6 +401,25 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
  */
 Status validate_custom_version_container(const CustomVersionContainer& container,
                                          Diagnostics& diagnostics);
+
+/**
+ * Evaluates the package engine-version compatibility predicate.
+ *
+ * Specifications/04-Versioning.md section 5: CompatibleWithEngineVersion is
+ * the baseline with which strict compatibility is claimed; compatible builds
+ * zero the patch component. The predicate requires matching major and minor,
+ * matching patch unless the compatible patch is zero, and compatible
+ * changelist <= engine changelist using the full 32-bit value (the high
+ * licensee bit is not truncated). An empty compatible version compares equal
+ * only to an empty engine version and otherwise fails (matching the spec note
+ * that an empty compatible version may compare as incompatible).
+ *
+ * @param compatible Package CompatibleWithEngineVersion metadata.
+ * @param engine Target/current engine version metadata.
+ * @return True when the package is compatible with the target engine version.
+ */
+bool engine_version_is_compatible(const EngineVersion& compatible,
+                                  const EngineVersion& engine) noexcept;
 
 /**
  * View over package file and custom versions used by version-gated code.

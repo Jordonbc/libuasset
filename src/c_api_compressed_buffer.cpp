@@ -3,6 +3,7 @@
 #include <array>
 #include <span>
 
+#include "blake3.h"
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "compressed_buffer.h"
@@ -157,4 +158,63 @@ lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected trailer compressed buffer failure");
+}
+
+lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size, uint32_t index,
+                                         uint64_t* out_offset, uint64_t* out_size,
+                                         lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out_offset == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Input and outputs are required", GSection);
+            }
+            std::size_t consumed = 0U;
+            ValueResult<libuasset::CompressedBufferBlock> block =
+                libuasset::decode_compressed_buffer_block(
+                    std::span<const std::uint8_t>(data, size), index, consumed);
+            if (!block) {
+                return set_error(error, block.error());
+            }
+            *out_offset = block->offset;
+            *out_size = block->size;
+            return LU_OK;
+        },
+        GSection, "Unexpected compressed buffer block lookup failure");
+}
+
+lu_status lu_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,
+                                               size_t* out_consumed, uint8_t* out_matches,
+                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out_matches == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Input and match output are required", GSection);
+            }
+            const std::span<const std::uint8_t> bytes(data, size);
+            std::size_t consumed = 0U;
+            ValueResult<CompressedBufferHeader> decoded =
+                libuasset::decode_compressed_buffer(bytes, consumed);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            if (decoded->method != GMethodNone) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Raw hash verification requires the uncompressed None method",
+                                    GSection);
+            }
+            const std::span<const std::uint8_t> raw =
+                bytes.subspan(libuasset::kCompressedBufferHeaderBytes,
+                              static_cast<std::size_t>(decoded->total_raw_size));
+            const std::array<std::uint8_t, 32> digest = libuasset::blake3_32(raw);
+            *out_matches = digest == decoded->raw_hash ? 1U : 0U;
+            if (out_consumed != nullptr) {
+                *out_consumed = consumed;
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected compressed buffer raw hash verification failure");
 }

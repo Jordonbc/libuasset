@@ -35,6 +35,22 @@ LU_API lu_status lu_package_find_custom_version(const lu_package* package, lu_cu
 LU_API lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_version_key key,
                                                    int32_t version, lu_error* error);
 
+/**
+ * Registers a caller-defined custom version descriptor for subsequent load and
+ * validation checks. Registration is process-global and thread-safe.
+ *
+ * A repeated identical registration is idempotent. A conflicting descriptor for
+ * an already-registered key (including built-in keys) is rejected with
+ * LU_ERROR_INVALID_ARGUMENT without changing the existing entry. When
+ * has_latest_supported is nonzero, negative stored values are malformed and
+ * values above latest_supported are unsupported; otherwise the revision is
+ * unbounded (preserved signed int32). The name must be non-empty and is copied.
+ * This does not alter any already-open package.
+ */
+LU_API lu_status lu_custom_version_register(lu_custom_version_key key, const char* name,
+                                            int32_t latest_supported,
+                                            uint8_t has_latest_supported, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

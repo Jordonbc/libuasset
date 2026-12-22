@@ -79,6 +79,24 @@ LU_API lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list
 /** Release a list created by the library. NULL is accepted. */
 LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
 
+/**
+ * Number of non-fatal semantic diagnostics recorded for a property list, such
+ * as duplicate property identities (same Name FName and effective ArrayIndex),
+ * duplicate stored PropertyGuid values, or unknown tag flag bits. Zero for NULL.
+ */
+LU_API uint32_t lu_tagged_property_list_diagnostic_count(
+    const lu_tagged_property_list* list);
+
+/**
+ * Copy one property-list diagnostic, mirroring the package diagnostic
+ * accessor. The output message is released with lu_string_release on success.
+ * out_severity and out_message are required; out is unchanged on error.
+ * error may be NULL.
+ */
+LU_API lu_status lu_tagged_property_list_get_diagnostic(
+    const lu_tagged_property_list* list, uint32_t index, lu_severity* out_severity,
+    lu_string* out_message, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

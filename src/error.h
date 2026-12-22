@@ -75,6 +75,12 @@ struct Error {
     std::uint64_t offset = 0;
     /** True when offset is meaningful. */
     bool has_offset = false;
+    /** Logical object/property/section path when known. */
+    std::string path;
+    /** Offending value limit or bound when known. */
+    std::string limit;
+    /** True when the failure guarantees no output or partial modification. */
+    bool no_output = true;
 
     /** Returns true when no failure is recorded. */
     bool empty() const noexcept { return category == ErrorCategory::none && message.empty(); }
@@ -177,6 +183,12 @@ struct Diagnostic {
     std::uint64_t offset = 0;
     /** True when offset is meaningful. */
     bool has_offset = false;
+    /** Logical object/property/section path when known. */
+    std::string path;
+    /** Offending value limit or bound when known. */
+    std::string limit;
+    /** True when the diagnostic corresponds to a no-output failure. */
+    bool no_output = false;
 };
 
 /**
@@ -198,7 +210,8 @@ public:
      * @param offset Byte offset when has_offset is true.
      */
     void add(Severity severity, ErrorCategory category, std::string message,
-             std::string section = {}, bool has_offset = false, std::uint64_t offset = 0) {
+             std::string section = {}, bool has_offset = false, std::uint64_t offset = 0,
+             std::string path = {}, std::string limit = {}, bool no_output = false) {
         Diagnostic diagnostic;
         diagnostic.severity = severity;
         diagnostic.category = category;
@@ -206,6 +219,9 @@ public:
         diagnostic.section = std::move(section);
         diagnostic.offset = offset;
         diagnostic.has_offset = has_offset;
+        diagnostic.path = std::move(path);
+        diagnostic.limit = std::move(limit);
+        diagnostic.no_output = no_output;
         items_.push_back(std::move(diagnostic));
     }
 

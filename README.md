@@ -654,6 +654,15 @@ the pinned RapidCheck FetchContent. Point `CMAKE_PREFIX_PATH` at local installs
 when needed. Disable the CLI with `-DLIBUASSET_BUILD_CLI=OFF` (CLI-dependent
 integration/regression script tests are then not registered).
 
+The Base64, CityHash and MD5 helpers use pinned third-party implementations
+instead of custom algorithms: simdutf (`v9.6.0`), official Google CityHash
+(v1.1-compatible commit, required for Unreal Engine output compatibility) and
+mackron/md5. They are fetched with `FetchContent` under `third_party/` and
+embedded as private objects behind the internal `src/base64.*`,
+`src/cityhash64.*` and `src/md5.*` wrappers; their headers/types are not part
+of the public C ABI. See `third_party/README.md` for pinned commits, licences
+and known-answer verification.
+
 Install and consume the CMake package:
 
 ```sh
@@ -757,8 +766,11 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
 - **Robustness/security:** validation bounds are implemented and property/
   mutation fuzzing exists at the RapidCheck level, but no full adversarial or
   fuzz campaign has been run. `SavedHash` is an integrity check, not an
-  authenticity signature. The library is not thread-safe; performance is not
-  specified.
+  authenticity signature. Thread-safety contract: independent package handles
+  may be used concurrently, concurrent read-only access to the same handle is
+  safe, and mutation of a shared handle must be serialized by the caller; the
+  extensible custom-version registry is internally synchronized. Performance is
+  not specified.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
   were exercised during development. Selected Windows x64 MinGW builds and
   header checks were cross-compiled; Windows runtime and MSVC are unverified.
@@ -766,17 +778,19 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
   environment because `libasan.so.8.0.0` was missing, so sanitizer runtime
   execution is unverified.
 - **Testing dependencies** are confined to `tests/` and never linked by
-  production targets; see `third_party/README.md` for BLAKE3 and RapidCheck
-  pins and acquisition policy.
+  production targets; see `third_party/README.md` for BLAKE3, simdutf,
+  CityHash, MD5 and RapidCheck pins and acquisition policy.
 
 ## Layout
 
 - `include/libuasset/` - public C ABI header and generated `version.h`
 - `src/` - library implementation (binary I/O, versioning, summary, tables,
-  sections, properties, validation, writer, C ABI modules, BLAKE3 wrapper)
+  sections, properties, validation, writer, C ABI modules, BLAKE3/simdutf/
+  CityHash/MD5 wrappers)
 - `tools/cli/` - `libuasset-cli`
 - `cmake/` - version/config templates
-- `third_party/` - dependency integration and policy (`blake3`, `rapidcheck`)
+- `third_party/` - dependency integration and policy (`blake3`, `simdutf`,
+  `cityhash`, `md5`, `rapidcheck`)
 - `tests/` - unit, ABI (C/C++), integration/regression scripts, property,
   model, extended tests and synthetic support fixtures
 - `UnrealPackageFormat/` - read-only format specifications (not modified by

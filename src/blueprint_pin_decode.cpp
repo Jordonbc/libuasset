@@ -13,6 +13,8 @@ namespace {
 
 /** Pre-EDGRAPHPINTYPE_SERIALIZATION layouts are not specified. */
 constexpr std::int32_t kMinSupportedUe4Version = 324;
+/** FBlueprintsObjectVersion where the optimized owning-node Pins array gate applies. */
+constexpr std::int32_t kEdGraphPinOptimizedBlueprintsVersion = 4;
 /** FFrameworkObjectVersion where pin names became FName. */
 constexpr std::int32_t kPinsStoreFNameFrameworkVersion = 31;
 /** FUE5MainStreamObjectVersion where EdGraphPinSourceIndex is serialized. */
@@ -282,6 +284,11 @@ ValueResult<DecodedBlueprintPinList> decode_blueprint_pin_array(const Package& p
                                                                 const BlueprintFormat& format,
                                                                 std::size_t& out_consumed) {
     using namespace blueprint_wire;
+    if (format.blueprints_object_version < kEdGraphPinOptimizedBlueprintsVersion) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "UEdGraphNode Pins array before EdGraphPinOptimized is unsupported", GBlueprintSection));
+    }
     BinaryReader reader(data, format.swapped);
     std::int32_t count = 0;
     const Status count_status = read_i32_field(reader, "PinCount", count);

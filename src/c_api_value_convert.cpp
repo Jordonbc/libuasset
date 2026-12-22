@@ -1,0 +1,111 @@
+#include "libuasset/libuasset_value_convert.h"
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+
+#include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
+#include "c_api_values_internal.h"
+#include "property_values.h"
+#include "property_values_detail.h"
+
+namespace {
+
+using libuasset::DecodedPropertyValue;
+using libuasset::Error;
+using libuasset::ErrorCategory;
+using libuasset::NameRef;
+using libuasset::Package;
+using libuasset::ParseLimits;
+using libuasset::PropertyTypeSpec;
+using libuasset::Status;
+using libuasset::TaggedPropertyTag;
+using libuasset::ValueResult;
+using libuasset::c_api_detail::ParsedTaggedExport;
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
+
+constexpr const char* GSection = "property-convert";
+constexpr std::uint64_t GMaxStreamBytes = 16U << 20;
+
+} // namespace
+
+lu_status lu_package_decode_property_value_as(const lu_package* package,
+                                               const lu_tagged_stream_range* range,
+                                               uint32_t property_ordinal,
+                                               const lu_value_type_desc* destination_type,
+                                               lu_property_value** out_value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || range == nullptr || destination_type == nullptr ||
+                out_value == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, tagged range, destination type and output are required",
+                                    GSection);
+            }
+            if (range->length > GMaxStreamBytes) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Tagged stream exceeds the bounded decode stream size",
+                                    GSection);
+            }
+            const ValueResult<PropertyTypeSpec> parsed_descriptor =
+                libuasset::value_detail::parse_value_type_descriptor(destination_type);
+            if (!parsed_descriptor) {
+                return set_error(error, parsed_descriptor.error());
+            }
+            const PropertyTypeSpec& destination = *parsed_descriptor;
+            const ValueResult<ParsedTaggedExport> parsed =
+                parse_tagged_export(package->package, *range);
+            if (!parsed) {
+                return set_error(error, parsed.error());
+            }
+            const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
+            if (property_ordinal >= tags.size() || tags[property_ordinal].terminator) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Property ordinal is outside the tagged stream", GSection);
+            }
+            const TaggedPropertyTag& tag = tags[property_ordinal];
+            std::span<const std::uint8_t> value_bytes;
+            if (tag.has_value_bytes) {
+                const std::uint64_t value_offset =
+                    static_cast<std::uint64_t>(range->offset) + tag.value_offset;
+                if (value_offset > parsed->payload.size() ||
+                    tag.value_size > parsed->payload.size() - value_offset) {
+                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                        "Selected property value exceeds its export payload",
+                                        GSection);
+                }
+                value_bytes = parsed->payload.subspan(static_cast<std::size_t>(value_offset),
+                                                       static_cast<std::size_t>(tag.value_size));
+            }
+            const ValueResult<PropertyTypeSpec> stored =
+                libuasset::value_detail::build_property_type_spec(package->package, tag);
+            if (!stored) {
+                return set_error(error, stored.error());
+            }
+            ValueResult<DecodedPropertyValue> decoded =
+                libuasset::decode_tagged_property_value(package->package, tag, value_bytes,
+                                                        ParseLimits{});
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            libuasset::Diagnostics diagnostics;
+            const Status converted = libuasset::value_detail::convert_decoded_value(
+                package->package, *decoded, *stored, destination, diagnostics);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            const std::vector<libuasset::Diagnostic>& items = diagnostics.items();
+            decoded->diagnostics.insert(decoded->diagnostics.end(), items.begin(), items.end());
+            std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
+            result->document = std::move(*decoded);
+            *out_value = result.release();
+            return LU_OK;
+        },
+        GSection, "Unexpected property value conversion failure");
+}

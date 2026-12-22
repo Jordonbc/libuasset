@@ -1,0 +1,301 @@
+#include "libuasset/libuasset_delegates.h"
+
+#include <cstdint>
+#include <memory>
+#include <span>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "binary_io.h"
+#include "c_api_tagged_internal.h"
+#include "package_tables.h"
+
+struct lu_delegate_list_value {
+    std::vector<lu_script_delegate_value> entries;
+};
+
+namespace {
+using namespace libuasset;
+using namespace libuasset::c_api_detail;
+
+constexpr const char* GSection = "script-delegate";
+constexpr std::int32_t GPayloadMarkerVersion = 262;
+constexpr std::int32_t GCompactPayloadVersion = 263;
+constexpr std::size_t GMinDelegateBytes = 12U;
+constexpr std::size_t GPayloadMarkerBytes = 4U;
+constexpr std::string_view GPayloadSuffix = "[bHasPayload]";
+constexpr std::size_t GEmptyCountBytes = 4U;
+
+lu_status malformed(lu_error* error, const char* message) noexcept {
+    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, message, GSection);
+}
+
+lu_status unsupported(lu_error* error, const char* message) noexcept {
+    return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION, message, GSection);
+}
+
+/** Read one FScriptDelegate record using the package's stored version. */
+    lu_status decode_record(const Package& package, BinaryReader& reader,
+                        lu_script_delegate_value& out, lu_error* error) {
+    std::int32_t object_index = 0;
+    if (!reader.read_i32(object_index))
+        return malformed(error, "Truncated FScriptDelegate object package index");
+    const PackageIndexClassification classified = classify_package_index(
+        object_index, static_cast<std::int32_t>(package.exports.entries().size()),
+        static_cast<std::int32_t>(package.imports.entries().size()));
+    if (!classified.valid)
+        return malformed(error, "Delegate object package index is outside the package tables");
+    NameRef function{};
+    if (!reader.read_name_ref(function))
+        return malformed(error, "Truncated FScriptDelegate function FName");
+    if (!package.names.validate_reference(function, ParseLimits{}))
+        return malformed(error, "Delegate function FName is outside the name table");
+
+    lu_script_delegate_value result{};
+    result.struct_size = sizeof(result);
+    result.package_index = object_index;
+    result.table_index =
+        classified.resolved_index >= 0 ? static_cast<std::int32_t>(classified.resolved_index) : -1;
+    switch (classified.kind) {
+    case PackageIndexKind::null_reference:
+        result.reference_kind = LU_REFERENCE_NULL;
+        break;
+    case PackageIndexKind::local_export:
+        result.reference_kind = LU_REFERENCE_EXPORT;
+        break;
+    case PackageIndexKind::imported_reference:
+        result.reference_kind = LU_REFERENCE_IMPORT;
+        break;
+    default:
+        result.reference_kind = LU_REFERENCE_INVALID;
+        result.table_index = -1;
+        break;
+    }
+    result.function_name = {function.index, function.number};
+    result.is_unbound =
+        (object_index == 0 && package.names.is_none(function)) ? 1U : 0U;
+
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    const std::int32_t payload_version = versions.delegate_payload_version();
+    if (payload_version == GPayloadMarkerVersion) {
+        bool has_payload = false;
+        if (!reader.read_bool32(has_payload))
+            return malformed(error, "Missing or invalid v262 delegate payload marker");
+        result.has_payload_marker = 1U;
+        result.payload_marker = 0U;
+        if (has_payload) {
+            return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                "Delegate payload bytes require the delegate signature schema",
+                                GSection);
+        }
+    } else if (payload_version >= GCompactPayloadVersion) {
+        const NameEntry* entry = package.names.get(function.index);
+        if (entry == nullptr)
+            return malformed(error, "Delegate function FName entry is missing");
+        const std::string base = entry->name.to_utf8();
+        if (base.size() >= GPayloadSuffix.size() &&
+            base.compare(base.size() - GPayloadSuffix.size(), GPayloadSuffix.size(),
+                         GPayloadSuffix) == 0) {
+            result.compact_payload_suffix = 1U;
+            return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                "Delegate payload bytes require the delegate signature schema",
+                                GSection);
+        }
+    }
+    out = result;
+    return LU_OK;
+}
+
+lu_status decode_single(const lu_package* package, std::span<const std::uint8_t> bytes,
+                        lu_script_delegate_value& out, lu_error* error) {
+    BinaryReader reader(bytes, package->package.byte_swapped);
+    const lu_status status = decode_record(package->package, reader, out, error);
+    if (status != LU_OK)
+        return status;
+    if (!reader.at_end())
+        return malformed(error, "Trailing bytes after FScriptDelegate record");
+    return LU_OK;
+}
+
+lu_status decode_multicast(const lu_package* package, std::span<const std::uint8_t> bytes,
+                           lu_delegate_list_value& out, lu_error* error) {
+    const Package& source = package->package;
+    BinaryReader reader(bytes, source.byte_swapped);
+    std::int32_t count = 0;
+    if (!reader.read_i32(count))
+        return malformed(error, "Truncated multicast delegate invocation count");
+    if (count < 0)
+        return malformed(error, "Multicast delegate invocation count is negative");
+    const VersionView versions(source.summary.versions, source.summary.custom_versions);
+    const std::size_t minimum_record =
+        versions.delegate_payload_version() == GPayloadMarkerVersion
+            ? GMinDelegateBytes + GPayloadMarkerBytes
+            : GMinDelegateBytes;
+    if (static_cast<std::uint64_t>(count) > ParseLimits{}.max_container_elements ||
+        static_cast<std::uint64_t>(count) > reader.remaining() / minimum_record)
+        return malformed(error, "Multicast delegate count exceeds remaining wire bounds");
+    out.entries.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t index = 0; index < count; ++index) {
+        lu_script_delegate_value record{};
+        const lu_status status = decode_record(source, reader, record, error);
+        if (status != LU_OK)
+            return status;
+        out.entries.push_back(record);
+    }
+    if (!reader.at_end())
+        return malformed(error, "Trailing bytes after multicast delegate records");
+    return LU_OK;
+}
+
+/** Match one plain delegate tag in either tag generation. */
+lu_status locate_delegate(const Package& package, const lu_tagged_stream_range& range,
+                          std::uint32_t ordinal, bool multicast,
+                          std::span<const std::uint8_t>& value_out, lu_error* error) {
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
+    if (!parsed)
+        return set_error(error, parsed.error());
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
+    if (ordinal >= tags.size() || tags[ordinal].terminator)
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Delegate property ordinal is out of range",
+                            GSection);
+    const TaggedPropertyTag& tag = tags[ordinal];
+    if (tag.has_unknown_flags || tag.has_binary_or_native_serialize || tag.skipped_serialize ||
+        tag.bool_true || !tag.has_value_bytes)
+        return unsupported(error, "Delegate tag has unsupported flags or no value bytes");
+    if (tag.array_index < 0)
+        return malformed(error, "Delegate tag array index is negative");
+    if (tag.modern) {
+        if (tag.type_tree.size() != 1U)
+            return unsupported(error, "Modern delegate tag lacks an exact root type");
+        const TypeNameNode& root = tag.type_tree.front();
+        if (root.name.number != 0 || !root.children.empty())
+            return unsupported(error, "Modern delegate tag has unsupported type parameters");
+    }
+    bool type_ok = false;
+    if (multicast) {
+        type_ok = tag.root_type_name == "MulticastInlineDelegateProperty" ||
+                  tag.root_type_name == "MulticastSparseDelegateProperty" ||
+                  tag.root_type_name == "MulticastDelegateProperty";
+    } else {
+        type_ok = tag.root_type_name == "DelegateProperty";
+    }
+    if (!type_ok)
+        return unsupported(error, "Tag type does not match the requested delegate property");
+    const std::uint64_t absolute = range.offset + tag.value_offset;
+    if (absolute > parsed->payload.size() ||
+        tag.value_size > parsed->payload.size() - absolute)
+        return malformed(error, "Delegate value exceeds the parsed payload");
+    value_out = parsed->payload.subspan(static_cast<std::size_t>(absolute),
+                                        static_cast<std::size_t>(tag.value_size));
+    return LU_OK;
+}
+} // namespace
+
+lu_status lu_package_decode_script_delegate(lu_package* package, const uint8_t* data, size_t size,
+                                              lu_script_delegate_value* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || data == nullptr || out == nullptr)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, input and output are required", GSection);
+            lu_script_delegate_value result{};
+            const lu_status status =
+                decode_single(package, std::span<const std::uint8_t>(data, size), result, error);
+            if (status == LU_OK)
+                *out = result;
+            return status;
+        },
+        GSection, "Unexpected delegate decode error");
+}
+
+lu_status lu_package_get_delegate_property(lu_package* package, const lu_tagged_stream_range* range,
+                                           uint32_t ordinal, lu_script_delegate_value* out,
+                                           lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || range == nullptr || out == nullptr)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, range and output are required", GSection);
+            std::span<const std::uint8_t> value;
+            const lu_status located =
+                locate_delegate(package->package, *range, ordinal, false, value, error);
+            if (located != LU_OK)
+                return located;
+            lu_script_delegate_value result{};
+            const lu_status status = decode_single(package, value, result, error);
+            if (status == LU_OK)
+                *out = result;
+            return status;
+        },
+        GSection, "Unexpected delegate property error");
+}
+
+lu_status lu_package_decode_multicast_delegate(lu_package* package, const uint8_t* data,
+                                               size_t size, lu_delegate_list_value** out_list,
+                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || data == nullptr || out_list == nullptr)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, input and output are required", GSection);
+            std::unique_ptr<lu_delegate_list_value> list =
+                std::make_unique<lu_delegate_list_value>();
+            const lu_status status = decode_multicast(
+                package, std::span<const std::uint8_t>(data, size), *list, error);
+            if (status != LU_OK)
+                return status;
+            *out_list = list.release();
+            return LU_OK;
+        },
+        GSection, "Unexpected multicast delegate error");
+}
+
+lu_status lu_package_get_multicast_delegate_property(lu_package* package,
+                                                     const lu_tagged_stream_range* range,
+                                                     uint32_t ordinal,
+                                                     lu_delegate_list_value** out_list,
+                                                     lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || range == nullptr || out_list == nullptr)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, range and output are required", GSection);
+            std::span<const std::uint8_t> value;
+            const lu_status located =
+                locate_delegate(package->package, *range, ordinal, true, value, error);
+            if (located != LU_OK)
+                return located;
+            std::unique_ptr<lu_delegate_list_value> list =
+                std::make_unique<lu_delegate_list_value>();
+            const lu_status status = decode_multicast(package, value, *list, error);
+            if (status != LU_OK)
+                return status;
+            *out_list = list.release();
+            return LU_OK;
+        },
+        GSection, "Unexpected multicast delegate property error");
+}
+
+uint32_t lu_delegate_list_count(const lu_delegate_list_value* list) {
+    return list == nullptr ? 0U : static_cast<uint32_t>(list->entries.size());
+}
+
+lu_status lu_delegate_list_get(const lu_delegate_list_value* list, uint32_t index,
+                               lu_script_delegate_value* out, lu_error* error) {
+    if (list == nullptr || out == nullptr || index >= list->entries.size())
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Invalid delegate list index or output", GSection);
+    if (error != nullptr)
+        lu_error_clear(error);
+    *out = list->entries[index];
+    return LU_OK;
+}
+
+void lu_delegate_list_release(lu_delegate_list_value* list) {
+    delete list;
+}

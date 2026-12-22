@@ -1,0 +1,549 @@
+#include <libuasset/libuasset_level_fields.h>
+
+#include <cstring>
+#include <new>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
+#include "libuasset/libuasset_object_properties.h"
+#include "libuasset/libuasset_values.h"
+#include "libuasset/libuasset_world_levels.h"
+#include "package.h"
+#include "package_tables.h"
+#include "versioning.h"
+
+struct lu_world_data_layers_fields {
+    lu_world_data_layers_info info{};
+    std::vector<int32_t> data_layer_refs;
+};
+
+struct lu_level_streaming_fields {
+    lu_level_streaming_info info{};
+    std::vector<libuasset::NameRef> lod_names;
+    std::string world_asset_subpath;
+    std::vector<std::uint8_t> transform_raw;
+};
+
+#include "level_property_access.h"
+
+lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint32_t export_index,
+                                                lu_data_layer_instance_info* out_info,
+                                                lu_string* out_state_name_text,
+                                                lu_string* out_override_cvar_text,
+                                                lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr || out_state_name_text == nullptr ||
+                out_override_cvar_text == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and outputs are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (export_index >= source.exports.entries().size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index is out of range", GSection);
+            }
+            PropertyAccessor accessor(source, export_index);
+            lu_status status = accessor.open(package, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            lu_data_layer_instance_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            std::string state_text;
+            std::string cvar_text;
+            lu_property_value* value = nullptr;
+            bool found = false;
+            status = accessor.decode("InitialRuntimeState", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                result.has_initial_runtime_state = 1U;
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (!node_status) {
+                    lu_property_value_release(value);
+                    return set_error(error, node_status.error());
+                }
+                libuasset::NameRef name;
+                if (node_name_ref(info, name)) {
+                    result.initial_runtime_state_name.index = name.index;
+                    result.initial_runtime_state_name.number = name.number;
+                    state_text = resolved_name_text(source, name);
+                } else {
+                    lu_string text = {0};
+                    if (lu_property_value_get_name_text(value, 0U, &text, nullptr) == LU_OK) {
+                        state_text = text.data != nullptr ? text.data : "";
+                        lu_string_release(&text);
+                    }
+                    std::int64_t number = 0;
+                    node_status = node_int(value, info, number);
+                    if (node_status) {
+                        result.has_state_numeric = 1U;
+                        result.state_numeric = number;
+                    }
+                }
+                lu_property_value_release(value);
+            }
+            value = nullptr;
+            found = false;
+            status = accessor.decode("InitialRuntimeStateOverrideCVarName", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                result.has_override_cvar_name = 1U;
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (!node_status) {
+                    lu_property_value_release(value);
+                    return set_error(error, node_status.error());
+                }
+                libuasset::NameRef name;
+                if (node_name_ref(info, name)) {
+                    result.override_cvar_name.index = name.index;
+                    result.override_cvar_name.number = name.number;
+                    cvar_text = resolved_name_text(source, name);
+                }
+                lu_property_value_release(value);
+            }
+            status = make_lu_string(state_text, out_state_name_text, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            status = make_lu_string(cvar_text, out_override_cvar_text, error);
+            if (status != LU_OK) {
+                lu_string_release(out_state_name_text);
+                return status;
+            }
+            *out_info = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected data layer instance decode failure");
+}
+
+lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_t export_index,
+                                              lu_world_data_layers_fields** out_fields,
+                                              lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_fields == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (export_index >= source.exports.entries().size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index is out of range", GSection);
+            }
+            PropertyAccessor accessor(source, export_index);
+            lu_status status = accessor.open(package, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            lu_world_data_layers_fields decoded;
+            std::memset(&decoded.info, 0, sizeof(decoded.info));
+            decoded.info.struct_size = sizeof(decoded.info);
+            const char* bool_fields[2] = {"bUseExternalPackageDataLayerInstances",
+                                          "bAllowRuntimeDataLayerEditing"};
+            for (const char* field : bool_fields) {
+                lu_property_value* value = nullptr;
+                bool found = false;
+                status = accessor.decode(field, &value, found, error);
+                if (status != LU_OK) {
+                    return status;
+                }
+                if (!found) {
+                    continue;
+                }
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                bool decoded_bool = false;
+                node_status = node_status ? node_bool(value, info, decoded_bool) : node_status;
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                if (std::string(field) == "bUseExternalPackageDataLayerInstances") {
+                    decoded.info.has_use_external_package = 1U;
+                    decoded.info.use_external_package = decoded_bool ? 1U : 0U;
+                } else {
+                    decoded.info.has_allow_runtime_editing = 1U;
+                    decoded.info.allow_runtime_editing = decoded_bool ? 1U : 0U;
+                }
+            }
+            lu_property_value* value = nullptr;
+            bool found = false;
+            status = accessor.decode("DataLayerInstances", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                decoded.info.has_data_layer_instances = 1U;
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (!node_status) {
+                    lu_property_value_release(value);
+                    return set_error(error, node_status.error());
+                }
+                node_status = for_each_child(value, info, [&](std::uint32_t,
+                                                              const lu_value_node_info& child) {
+                    std::int32_t pkg = 0;
+                    libuasset::Status ref = node_object_ref(child, pkg);
+                    if (!ref) {
+                        return ref;
+                    }
+                    decoded.data_layer_refs.push_back(pkg);
+                    return libuasset::Status{};
+                });
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                decoded.info.data_layer_instance_count =
+                    static_cast<uint32_t>(decoded.data_layer_refs.size());
+            }
+            value = nullptr;
+            found = false;
+            status = accessor.decode("RootExternalDataLayerInstance", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                std::int32_t pkg = 0;
+                node_status = node_status ? node_object_ref(info, pkg) : node_status;
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                decoded.info.has_root_external_data_layer = 1U;
+                decoded.info.root_external_data_layer_ref = pkg;
+            }
+            *out_fields = new lu_world_data_layers_fields(std::move(decoded));
+            return LU_OK;
+        },
+        GSection, "Unexpected world data layers decode failure");
+}
+
+lu_status lu_world_data_layers_get_info(const lu_world_data_layers_fields* fields,
+                                        lu_world_data_layers_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle and output are required", GSection);
+            }
+            *out = fields->info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
+        },
+        GSection, "Unexpected world data layers info read failure");
+}
+
+lu_status lu_world_data_layers_get_data_layer_instance(const lu_world_data_layers_fields* fields,
+                                                       uint32_t index, int32_t* out_package_index,
+                                                       lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out_package_index == nullptr ||
+                index >= fields->data_layer_refs.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle, index and output are required", GSection);
+            }
+            *out_package_index = fields->data_layer_refs[index];
+            return LU_OK;
+        },
+        GSection, "Unexpected world data layers entry read failure");
+}
+
+void lu_world_data_layers_release(lu_world_data_layers_fields* fields) {
+    delete fields;
+}
+
+lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t export_index,
+                                            lu_level_streaming_fields** out_fields,
+                                            lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_fields == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (export_index >= source.exports.entries().size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index is out of range", GSection);
+            }
+            PropertyAccessor accessor(source, export_index);
+            lu_status status = accessor.open(package, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            lu_level_streaming_fields decoded;
+            std::memset(&decoded.info, 0, sizeof(decoded.info));
+            decoded.info.struct_size = sizeof(decoded.info);
+            auto decode_name_field = [&](const char* field, std::uint8_t& has,
+                                         lu_name_ref& out_name) -> lu_status {
+                lu_property_value* value = nullptr;
+                bool found = false;
+                const lu_status local = accessor.decode(field, &value, found, error);
+                if (local != LU_OK) {
+                    return local;
+                }
+                if (!found) {
+                    return LU_OK;
+                }
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::NameRef name;
+                if (node_status && node_name_ref(info, name)) {
+                    out_name.index = name.index;
+                    out_name.number = name.number;
+                    has = 1U;
+                } else if (node_status) {
+                    node_status = std::unexpected(libuasset::make_error(
+                        libuasset::ErrorCategory::malformed_property,
+                        "Expected FName property value", GSection));
+                }
+                lu_property_value_release(value);
+                return node_status ? LU_OK : set_error(error, node_status.error());
+            };
+            status = decode_name_field("PackageName_DEPRECATED",
+                                       decoded.info.has_package_name_deprecated,
+                                       decoded.info.package_name_deprecated);
+            if (status != LU_OK) {
+                return status;
+            }
+            status = decode_name_field("PackageNameToLoad",
+                                       decoded.info.has_package_name_to_load,
+                                       decoded.info.package_name_to_load);
+            if (status != LU_OK) {
+                return status;
+            }
+            lu_property_value* value = nullptr;
+            bool found = false;
+            status = accessor.decode("WorldAsset", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (node_status) {
+                    decoded.info.has_world_asset = 1U;
+                    decoded.info.world_asset_package_name.index = info.soft_package_name.index;
+                    decoded.info.world_asset_package_name.number = info.soft_package_name.number;
+                    decoded.info.world_asset_asset_name.index = info.soft_asset_name.index;
+                    decoded.info.world_asset_asset_name.number = info.soft_asset_name.number;
+                    lu_string sub = {0};
+                    if (lu_property_value_get_sub_path(value, 0U, &sub, nullptr) == LU_OK) {
+                        decoded.world_asset_subpath = sub.data != nullptr ? sub.data : "";
+                        lu_string_release(&sub);
+                    }
+                }
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+            }
+            value = nullptr;
+            found = false;
+            status = accessor.decode("StreamingPriority", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                std::int64_t number = 0;
+                node_status = node_status ? node_int(value, info, number) : node_status;
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                decoded.info.has_streaming_priority = 1U;
+                decoded.info.streaming_priority = static_cast<std::int32_t>(number);
+            }
+            value = nullptr;
+            found = false;
+            status = accessor.decode("LODPackageNames", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                decoded.info.has_lod_package_names = 1U;
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (!node_status) {
+                    lu_property_value_release(value);
+                    return set_error(error, node_status.error());
+                }
+                node_status = for_each_child(value, info, [&](std::uint32_t,
+                                                              const lu_value_node_info& child) {
+                    libuasset::NameRef name;
+                    if (!node_name_ref(child, name)) {
+                        return libuasset::Status{std::unexpected(libuasset::make_error(
+                            libuasset::ErrorCategory::malformed_property,
+                            "LOD package name is not an FName", GSection))};
+                    }
+                    decoded.lod_names.push_back(name);
+                    return libuasset::Status{};
+                });
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                decoded.info.lod_package_count =
+                    static_cast<uint32_t>(decoded.lod_names.size());
+            }
+            value = nullptr;
+            found = false;
+            status = accessor.decode("LevelTransform", &value, found, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (found) {
+                decoded.info.has_level_transform = 1U;
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                if (!node_status) {
+                    lu_property_value_release(value);
+                    return set_error(error, node_status.error());
+                }
+                bool decoded_ok = decode_component_wire(package, value, "Rotation",
+                                                        decoded.info.level_rotation, 4U);
+                decoded_ok = decoded_ok && decode_component_wire(
+                                               package, value, "Translation",
+                                               decoded.info.level_translation, 3U);
+                decoded_ok = decoded_ok && decode_component_wire(package, value, "Scale3D",
+                                                                 decoded.info.level_scale, 3U);
+                decoded.info.level_transform_decoded = decoded_ok ? 1U : 0U;
+                lu_value_wire_view wire;
+                std::memset(&wire, 0, sizeof(wire));
+                if (lu_property_value_get_wire(value, 0U, &wire, nullptr) == LU_OK &&
+                    wire.data != nullptr) {
+                    decoded.transform_raw.assign(wire.data, wire.data + wire.size);
+                }
+                lu_property_value_release(value);
+            }
+            const char* bool_fields[4] = {"bClientOnlyVisible", "bShouldBeVisibleInEditor",
+                                          "bShouldBeVisible", "bShouldBeLoaded"};
+            for (const char* field : bool_fields) {
+                value = nullptr;
+                found = false;
+                status = accessor.decode(field, &value, found, error);
+                if (status != LU_OK) {
+                    return status;
+                }
+                if (!found) {
+                    continue;
+                }
+                lu_value_node_info info;
+                libuasset::Status node_status = node_info(value, 0U, info);
+                bool decoded_bool = false;
+                node_status = node_status ? node_bool(value, info, decoded_bool) : node_status;
+                lu_property_value_release(value);
+                if (!node_status) {
+                    return set_error(error, node_status.error());
+                }
+                const std::string field_name(field);
+                if (field_name == "bClientOnlyVisible") {
+                    decoded.info.has_client_only_visible = 1U;
+                    decoded.info.client_only_visible = decoded_bool ? 1U : 0U;
+                } else if (field_name == "bShouldBeVisibleInEditor") {
+                    decoded.info.has_should_be_visible_in_editor = 1U;
+                    decoded.info.should_be_visible_in_editor = decoded_bool ? 1U : 0U;
+                } else if (field_name == "bShouldBeVisible") {
+                    decoded.info.has_should_be_visible = 1U;
+                    decoded.info.should_be_visible = decoded_bool ? 1U : 0U;
+                } else {
+                    decoded.info.has_should_be_loaded = 1U;
+                    decoded.info.should_be_loaded = decoded_bool ? 1U : 0U;
+                }
+            }
+            *out_fields = new lu_level_streaming_fields(std::move(decoded));
+            return LU_OK;
+        },
+        GSection, "Unexpected level streaming decode failure");
+}
+
+lu_status lu_level_streaming_get_info(const lu_level_streaming_fields* fields,
+                                      lu_level_streaming_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle and output are required", GSection);
+            }
+            *out = fields->info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
+        },
+        GSection, "Unexpected level streaming info read failure");
+}
+
+lu_status lu_level_streaming_get_lod_name(const lu_level_streaming_fields* fields, uint32_t index,
+                                          lu_name_ref* out_name, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out_name == nullptr || index >= fields->lod_names.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle, index and output are required", GSection);
+            }
+            out_name->index = fields->lod_names[index].index;
+            out_name->number = fields->lod_names[index].number;
+            return LU_OK;
+        },
+        GSection, "Unexpected LOD package name read failure");
+}
+
+lu_status lu_level_streaming_get_world_asset_subpath(const lu_level_streaming_fields* fields,
+                                                    lu_string* out_subpath, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out_subpath == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle and output are required", GSection);
+            }
+            return make_lu_string(fields->world_asset_subpath, out_subpath, error);
+        },
+        GSection, "Unexpected world asset subpath read failure");
+}
+
+lu_status lu_level_streaming_get_transform_raw(const lu_level_streaming_fields* fields,
+                                               const uint8_t** out_data, size_t* out_size,
+                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (fields == nullptr || out_data == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handle and outputs are required", GSection);
+            }
+            *out_data = fields->transform_raw.empty() ? nullptr : fields->transform_raw.data();
+            *out_size = fields->transform_raw.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected level transform raw read failure");
+}
+
+void lu_level_streaming_release(lu_level_streaming_fields* fields) {
+    delete fields;
+}
+

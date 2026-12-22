@@ -1,0 +1,312 @@
+#include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata.h>
+#include <libuasset/libuasset_metadata_sections.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+
+#include "package.h"
+#include "package_validation.h"
+
+namespace {
+
+int GFailures = 0;
+
+void check(bool condition, const char* expression, int line) {
+    if (!condition) {
+        std::fprintf(stderr, "FAIL line %d: %s\n", line, expression);
+        ++GFailures;
+    }
+}
+
+#define CHECK(expression) check((expression), #expression, __LINE__)
+
+void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    for (std::uint32_t index = 0; index < 4U; ++index) {
+        out.push_back(static_cast<std::uint8_t>((value >> (8U * index)) & 0xFFU));
+    }
+}
+
+void put_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
+    put_u32(out, static_cast<std::uint32_t>(value));
+}
+
+void put_name(std::vector<std::uint8_t>& out, std::uint32_t index) {
+    put_u32(out, index);
+    put_u32(out, 0U);
+}
+
+void put_type(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t child_count) {
+    put_name(out, name);
+    put_u32(out, child_count);
+}
+
+void put_guid(std::vector<std::uint8_t>& out, std::uint32_t seed) {
+    for (std::uint32_t word = 0; word < 4U; ++word) {
+        put_u32(out, seed + word);
+    }
+}
+
+libuasset::Package make_package(std::vector<std::uint8_t> payload,
+                                std::uint32_t name_count = 9U,
+                                bool set_script = true) {
+    libuasset::Package package;
+    package.programmatic = false;
+    package.summary.versions.legacy_file_version = -9;
+    package.summary.versions.ue4 = 522;
+    package.summary.versions.ue5 = 1018;
+    const char* const fixed_names[9] = {
+        "None", "MapProperty", "IntProperty", "Map", "Set",
+        "Asset", "Prop6", "Prop7", "SetProperty"};
+    for (std::uint32_t index = 0U; index < name_count; ++index) {
+        libuasset::NameEntry entry;
+        entry.name = libuasset::FString::from_ascii(
+            index < 9U ? fixed_names[index] : ("N" + std::to_string(index)).c_str());
+        package.names.entries().push_back(std::move(entry));
+    }
+    libuasset::ExportEntry export_entry;
+    export_entry.class_index = 0;
+    export_entry.object_name = libuasset::NameRef{5, 0};
+    export_entry.first_export_dependency = -1;
+    export_entry.has_script_offsets = set_script;
+    export_entry.script_serialization_start_offset = 0;
+    export_entry.script_serialization_end_offset =
+        set_script ? static_cast<std::int64_t>(payload.size()) : 0;
+    package.exports.entries().push_back(export_entry);
+    package.export_payload_overrides.resize(1U);
+    package.export_payload_overrides[0] = std::move(payload);
+    return package;
+}
+
+void add_duplicate_map_stream(std::vector<std::uint8_t>& out) {
+    out.push_back(0U);                    // root control
+    put_name(out, 3U);                    // property Map
+    put_type(out, 1U, 2U);               // MapProperty, two children
+    put_type(out, 2U, 0U);               // IntProperty
+    put_type(out, 2U, 0U);               // IntProperty
+    put_i32(out, 24);                     // value size
+    out.push_back(0U);                    // flags
+    put_i32(out, 0);                      // removals 0
+    put_i32(out, 2);                      // entries 2
+    put_i32(out, 1);                      // key 1
+    put_i32(out, 2);                      // value 2
+    put_i32(out, 1);                      // duplicate key 1
+    put_i32(out, 3);                      // value 3
+    put_name(out, 0U);                    // terminator
+}
+
+void add_duplicate_set_stream(std::vector<std::uint8_t>& out) {
+    out.push_back(0U);
+    put_name(out, 4U);                    // property Set
+    put_type(out, 8U, 1U);               // SetProperty, one child
+    put_type(out, 2U, 0U);               // IntProperty
+    put_i32(out, 16);                     // value size (4 + 4 + 8)
+    out.push_back(0U);
+    put_i32(out, 0);                      // removals 0
+    put_i32(out, 2);                      // elements 2
+    put_i32(out, 7);
+    put_i32(out, 7);
+    put_name(out, 0U);
+}
+
+void test_duplicate_container_diagnostics() {
+    {
+        std::vector<std::uint8_t> stream;
+        add_duplicate_map_stream(stream);
+        libuasset::Package package = make_package(stream);
+        CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+        bool found = false;
+        for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (diagnostic.severity == libuasset::Severity::warning &&
+                diagnostic.message.find("Duplicate map key preserved") != std::string::npos) {
+                found = true;
+                CHECK(diagnostic.section == "property-values");
+                CHECK(diagnostic.path == "export[0].Map");
+                CHECK(diagnostic.has_offset);
+                CHECK(diagnostic.offset == 50U);
+            }
+        }
+        CHECK(found);
+    }
+    {
+        std::vector<std::uint8_t> stream;
+        add_duplicate_set_stream(stream);
+        libuasset::Package package = make_package(stream);
+        CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+        bool found = false;
+        for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (diagnostic.severity == libuasset::Severity::warning &&
+                diagnostic.message.find("Duplicate set element preserved") !=
+                    std::string::npos) {
+                found = true;
+                CHECK(diagnostic.path == "export[0].Set");
+            }
+        }
+        CHECK(found);
+    }
+}
+
+void test_duplicate_guid_and_schema_failure_diagnostics() {
+    {
+        std::vector<std::uint8_t> stream;
+        stream.push_back(0U);
+        for (int tag_index = 0; tag_index < 2; ++tag_index) {
+            put_name(stream, 6U + static_cast<std::uint32_t>(tag_index));
+            put_type(stream, 2U, 0U); // IntProperty
+            put_i32(stream, 4);
+            stream.push_back(0x02U); // HasPropertyGuid
+            put_guid(stream, 0x100U);
+            put_i32(stream, tag_index + 1);
+        }
+        put_name(stream, 0U);
+        libuasset::Package package = make_package(stream);
+        CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+        bool found = false;
+        for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (diagnostic.message.find("Duplicate property GUID preserved") != std::string::npos) {
+                found = true;
+                CHECK(diagnostic.severity == libuasset::Severity::warning);
+            }
+        }
+        CHECK(found);
+    }
+    {
+        // Malformed known value (IntProperty Size 2 with only 2 value bytes).
+        std::vector<std::uint8_t> stream;
+        stream.push_back(0U);
+        put_name(stream, 6U);
+        put_type(stream, 2U, 0U);
+        put_i32(stream, 2);
+        stream.push_back(0U);
+        stream.push_back(0xFEU);
+        stream.push_back(0xFFU);
+        put_name(stream, 0U);
+        libuasset::Package package = make_package(stream);
+        CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+        bool found = false;
+        for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (diagnostic.message.find("Property value semantic decode failed") !=
+                std::string::npos) {
+                found = true;
+                CHECK(diagnostic.message.find("raw bytes preserved") != std::string::npos);
+            }
+        }
+        CHECK(found);
+    }
+}
+
+void test_duplicate_lazy_guid_annotations() {
+    libuasset::Package package;
+    package.summary.versions.legacy_file_version = -9;
+    package.summary.versions.ue4 = 522;
+    package.summary.versions.ue5 = 1018;
+    for (std::uint32_t index = 0U; index < 4U; ++index) {
+        libuasset::NameEntry entry;
+        entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
+        package.names.entries().push_back(std::move(entry));
+    }
+    std::vector<std::uint8_t> payload;
+    payload.push_back(0U);
+    put_name(payload, 0U); // Terminator; script ends at 9.
+    const std::size_t script_end = payload.size();
+    put_i32(payload, 1); // bHasGuid true
+    put_guid(payload, 0x500U);
+    for (int export_index = 0; export_index < 2; ++export_index) {
+        libuasset::ExportEntry entry;
+        entry.class_index = 0;
+        entry.object_name = libuasset::NameRef{1, 0};
+        entry.first_export_dependency = -1;
+        entry.has_script_offsets = true;
+        entry.script_serialization_start_offset = 0;
+        entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
+        package.exports.entries().push_back(entry);
+        package.export_payload_overrides.emplace_back(payload);
+    }
+    CHECK(libuasset::validate_semantic_property_constraints(package).has_value());
+    bool found = false;
+    for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+        if (diagnostic.message.find("Duplicate lazy-object GUID annotation preserved") !=
+            std::string::npos) {
+            found = true;
+            CHECK(diagnostic.severity == libuasset::Severity::warning);
+        }
+    }
+    CHECK(found);
+}
+
+void test_public_round_trip_duplicate_map_diagnostic() {
+    std::vector<std::uint8_t> stream;
+    add_duplicate_map_stream(stream);
+    lu_error error{};
+    lu_package* package = lu_package_create(&error);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    const char* names[] = {"MapProperty", "IntProperty", "Map"};
+    std::uint32_t index = 0U;
+    for (const char* name : names) {
+        CHECK(lu_package_add_name(package, name, &index, &error) == LU_OK);
+    }
+    lu_export_info export_info{};
+    export_info.class_index = 0;
+    export_info.object_name.index = 0;
+    export_info.first_export_dependency = -1;
+    export_info.script_serialization_start_offset = 0;
+    export_info.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
+    CHECK(lu_package_add_export(package, &export_info, stream.data(), stream.size(), &index,
+                                &error) == LU_OK);
+    uint8_t* bytes = nullptr;
+    std::size_t size = 0U;
+    CHECK(lu_package_write_memory(package, nullptr, &bytes, &size, &error) == LU_OK);
+    lu_package_release(package);
+    if (bytes == nullptr) {
+        return;
+    }
+    lu_package* reopened = lu_package_open_memory(bytes, size, nullptr, &error);
+    CHECK(reopened != nullptr);
+    if (reopened != nullptr) {
+        bool found = false;
+        for (std::uint32_t diagnostic_index = 0U;
+             diagnostic_index < lu_package_diagnostic_count(reopened); ++diagnostic_index) {
+            lu_diagnostic_info info{};
+            lu_string category{};
+            lu_string section{};
+            lu_string message{};
+            if (lu_package_get_diagnostic_detail(reopened, diagnostic_index, &info, &category,
+                                                 &section, &message, &error) == LU_OK &&
+                message.data != nullptr &&
+                std::string(message.data, message.length).find("Duplicate map key") !=
+                    std::string::npos) {
+                found = true;
+                CHECK(info.severity == LU_SEVERITY_WARNING);
+                CHECK(info.no_output == 0U);
+                CHECK(std::string(info.path) == "export[0].Map");
+            }
+            lu_string_release(&category);
+            lu_string_release(&section);
+            lu_string_release(&message);
+        }
+        CHECK(found);
+        lu_package_release(reopened);
+    }
+    lu_buffer_release(bytes);
+}
+
+} // namespace
+
+int main() {
+    test_duplicate_container_diagnostics();
+    test_duplicate_guid_and_schema_failure_diagnostics();
+    test_duplicate_lazy_guid_annotations();
+    test_public_round_trip_duplicate_map_diagnostic();
+    if (GFailures == 0) {
+        std::printf("[PASS] unit.agent1_semantic_validation\n");
+        return 0;
+    }
+    std::fprintf(stderr, "%d agent1 semantic validation check(s) failed\n", GFailures);
+    return 1;
+}

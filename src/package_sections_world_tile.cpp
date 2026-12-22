@@ -32,8 +32,12 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
             "World tile info is present for UE4 version " + std::to_string(versions.ue4) +
-                ", but the sub-gates for world tile field presence are not enumerated in the "
-                "specification (only current UE4=522 layout is specified)",
+                ", but older sub-gates (VER_UE4_WORLD_LEVEL_INFO_UPDATED, "
+                "VER_UE4_WORLD_LAYER_ENABLE_DISTANCE_STREAMING, "
+                "VER_UE4_WORLD_LEVEL_INFO_LOD_LIST, VER_UE4_WORLD_LEVEL_INFO_ZORDER) and the "
+                "legacy FIntPoint/WorldCompositionTile3DOffset path have no enumerated numeric "
+                "ordinals in the specification; only the current UE4=522 layout is specified. "
+                "PIE AbsolutePosition is not persisted in normal package files",
             "world-tile-info", offset));
     }
     BinaryReader section_reader;

@@ -294,9 +294,62 @@ ValueResult<std::string> resolve_name_ref(const Package& package, const NameRef&
  * @param package_index Raw package index.
  * @param package_path_hint Optional package path prefix.
  * @return Resolved object path or malformed_structure Error on invalid/cyclic
- *         outer chains.
+ *         outer chains. This resolves the stored path only; core redirects and
+ *         redirector fix-ups are not applied implicitly.
  */
 ValueResult<std::string> resolve_object_path(const Package& package, std::int32_t package_index,
                                              std::string_view package_path_hint = {});
+
+/**
+ * One ordered preload dependency edge derived from export fields and the
+ * summary preload array.
+ */
+struct PackagePreloadDependencyEdge {
+    /** Export index owning the dependency range. */
+    std::int32_t source_export_index = -1;
+    /** Ordering category 1..4 from Specifications/09-Dependencies.md section 5. */
+    std::int32_t category = 0;
+    /** Raw package index stored in the preload array. */
+    std::int32_t target_package_index = 0;
+    /** Resolved containing package name for imports, or empty when local/unresolved. */
+    std::string target_package_name;
+};
+
+/**
+ * Package-level dependency sets aggregated from parsed sections only.
+ *
+ * Classes are kept distinct as required by Specifications/09-Dependencies.md
+ * section 7; no project-wide indexing or external package loading is done.
+ */
+struct PackageDependencySet {
+    /** Hard dependencies from imports, class packages, and DependsMap imports. */
+    std::vector<std::string> hard_packages;
+    /** Soft package declarations from the soft package reference list. */
+    std::vector<std::string> soft_package_declarations;
+    /** Soft path package parts from the soft object path table. */
+    std::vector<std::string> soft_object_path_packages;
+    /** Registry-derived used-in-game import packages. */
+    std::vector<std::string> registry_used_import_packages;
+    /** Registry-derived used-in-game soft package declarations. */
+    std::vector<std::string> registry_used_soft_packages;
+    /** Registry-derived extra package dependency names. */
+    std::vector<std::string> registry_extra_packages;
+    /** Ordered preload dependency edges when present. */
+    std::vector<PackagePreloadDependencyEdge> preload_edges;
+};
+
+/**
+ * Aggregates package-level dependency sets from the parsed package sections.
+ *
+ * Self-references are excluded from the reported external package name sets;
+ * underlying sections are unchanged. The function performs no external file
+ * access and does not resolve imported objects beyond their containing package
+ * name. Unresolvable entries are skipped or represented by an empty name.
+ *
+ * @param package Parsed package to inspect.
+ * @return Aggregated dependency sets or malformed_structure Error for an
+ *         invalid outer chain encountered during resolution.
+ */
+ValueResult<PackageDependencySet> collect_package_dependencies(const Package& package);
 
 } // namespace libuasset

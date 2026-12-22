@@ -25,7 +25,7 @@ uint32_t lu_abi_version(void) {
 }
 
 const char* lu_abi_version_string(void) {
-    return "1";
+    return "2";
 }
 
 lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
@@ -65,7 +65,16 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PACKAGE_PRIMARY_SPOT_AUTHORING | LU_CAP_PACKAGE_CUSTOM_VERSION_DECLARE |
                 LU_CAP_PACKAGE_RAW_EXPORT_REPLACE | LU_CAP_PACKAGE_CONFIGURABLE_LIMITS |
                 LU_CAP_PACKAGE_ORIGINAL_BYTES_VIEW | LU_CAP_PACKAGE_TAGGED_STRUCT_AUTHORING |
-                LU_CAP_PACKAGE_PROVED_EXPORT_DISPLACEMENT;
+                LU_CAP_PACKAGE_PROVED_EXPORT_DISPLACEMENT |
+                LU_CAP_PACKAGE_DEPENDENCY_AGGREGATION | LU_CAP_PACKAGE_CUSTOM_VERSION_REGISTER |
+                LU_CAP_PACKAGE_ENGINE_VERSION_COMPATIBILITY | LU_CAP_PACKAGE_PATH_EQUALITY |
+                LU_CAP_PACKAGE_TRAILER_PAYLOAD_CLASSIFICATION |
+                LU_CAP_PACKAGE_BULK_RECORD_VALIDATION |
+                LU_CAP_PACKAGE_EDITOR_BULK_CLASSIFICATION |
+                LU_CAP_PACKAGE_WORLD_NATIVE_DECODE | LU_CAP_PACKAGE_WORLD_PARTITION_DECODE |
+                LU_CAP_PACKAGE_WORLD_COMPOSITION_DECODE | LU_CAP_PACKAGE_ASSET_TYPE_DECODE |
+                LU_CAP_PACKAGE_OBJECT_PAYLOAD_DECODE | LU_CAP_PACKAGE_OBJECT_GRAPH |
+                LU_CAP_PACKAGE_SCHEMA_REGISTRY | LU_CAP_PACKAGE_SCHEMA_PROPERTY_MATCH;
             result.section_features =
                 LU_CAP_SECTION_NAMES | LU_CAP_SECTION_IMPORTS | LU_CAP_SECTION_EXPORTS |
                 LU_CAP_SECTION_SOFT_OBJECT_PATHS | LU_CAP_SECTION_GATHERABLE_TEXT |
@@ -76,7 +85,10 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_SECTION_PRELOAD_DEPENDENCIES | LU_CAP_SECTION_OFFSET_TABLE |
                 LU_CAP_SECTION_TRAILER_V1 | LU_CAP_SECTION_TRAILER_V2 |
                 LU_CAP_SECTION_THUMBNAIL_PAYLOAD_VIEW | LU_CAP_SECTION_TRAILER_PAYLOAD_VIEW |
-                LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION;
+                LU_CAP_SECTION_TRAILER_COMPRESSED_VALIDATION |
+                LU_CAP_SECTION_TRAILER_PAYLOAD_ENTRY |
+                LU_CAP_SECTION_TRAILER_PAYLOAD_VALIDATION |
+                LU_CAP_SECTION_COMPRESSED_BLOCK_VALIDATION;
             result.property_type_features =
                 LU_CAP_PROPERTY_SCALARS | LU_CAP_PROPERTY_BOOL | LU_CAP_PROPERTY_BYTE_ENUM |
                 LU_CAP_PROPERTY_NAME | LU_CAP_PROPERTY_FSTRING | LU_CAP_PROPERTY_COMPACT_STRINGS |
@@ -85,13 +97,29 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PROPERTY_DELEGATES | LU_CAP_PROPERTY_FIELD_PATH | LU_CAP_PROPERTY_STRUCTS |
                 LU_CAP_PROPERTY_ARRAY | LU_CAP_PROPERTY_SET | LU_CAP_PROPERTY_MAP |
                 LU_CAP_PROPERTY_OPTIONAL | LU_CAP_PROPERTY_LEGACY_TAGS |
-                LU_CAP_PROPERTY_OVERRIDE_RECORDS | LU_CAP_PROPERTY_UNKNOWN_PRESERVATION;
+                LU_CAP_PROPERTY_OVERRIDE_RECORDS | LU_CAP_PROPERTY_UNKNOWN_PRESERVATION |
+                LU_CAP_PROPERTY_TEXT_FORMATTING_OPTIONS | LU_CAP_PROPERTY_DELEGATE_FORMATS |
+                LU_CAP_PROPERTY_FIELD_PATH_OWNER_GATE |
+                LU_CAP_PROPERTY_HISTORICAL_REFERENCE_TAGS | LU_CAP_PROPERTY_VALUE_CONVERSION |
+                LU_CAP_PROPERTY_ENUM_TYPE_TREE_VALIDATION |
+                LU_CAP_PROPERTY_STRUCT_IDENTITY | LU_CAP_PROPERTY_SNAPSHOT_DIAGNOSTICS;
             result.struct_features = LU_CAP_STRUCT_NATIVE_MATH | LU_CAP_STRUCT_NATIVE_GEOMETRY |
                                      LU_CAP_STRUCT_NATIVE_CORE | LU_CAP_STRUCT_TAGGED_STREAM |
                                      LU_CAP_STRUCT_LWC_VARIANTS | LU_CAP_STRUCT_SCHEMA_LIST |
                                      LU_CAP_STRUCT_NATIVE_OBJECT_FIELDS |
                                      LU_CAP_STRUCT_BLUEPRINT_PIN_TYPE |
-                                     LU_CAP_STRUCT_COMPRESSED_BUFFER | LU_CAP_STRUCT_BULK_RECORD;
+                                     LU_CAP_STRUCT_COMPRESSED_BUFFER | LU_CAP_STRUCT_BULK_RECORD |
+                                     LU_CAP_STRUCT_NATIVE_EXTRA | LU_CAP_STRUCT_FTEXT_RECORDS |
+                                     LU_CAP_STRUCT_REFERENCE_VALUES |
+                                     LU_CAP_STRUCT_DELEGATE_RECORDS |
+                                     LU_CAP_STRUCT_FIELD_PATH_RECORDS |
+                                     LU_CAP_STRUCT_WORLD_LEVELS | LU_CAP_STRUCT_WORLD_PARTITION |
+                                     LU_CAP_STRUCT_WORLD_COMPOSITION |
+                                     LU_CAP_STRUCT_ASSET_TYPES | LU_CAP_STRUCT_BULK_EDITOR |
+                                     LU_CAP_STRUCT_OBJECT_PAYLOAD | LU_CAP_STRUCT_OBJECT_GRAPH |
+                                     LU_CAP_STRUCT_SCHEMA_REGISTRY |
+                                     LU_CAP_STRUCT_COMPRESSED_BLOCK_TABLE |
+                                     LU_CAP_STRUCT_IMMUTABLE_SCHEMA_DECODE;
             *out = result;
             if (error != nullptr) {
                 lu_error_clear(error);

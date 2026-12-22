@@ -17,6 +17,7 @@
 
 #include "blake3.h"
 #include "package.h"
+#include "package_util.h"
 #include "package_writer.h"
 #include <libuasset/version.h>
 
@@ -58,6 +59,20 @@ lu_status lu_package_classify_reference(lu_package* package, int32_t package_ind
         *out_kind = LU_REFERENCE_INVALID;
         break;
     }
+    return LU_OK;
+}
+
+lu_status lu_object_paths_equal(const char* left, const char* right, uint8_t* out_equal,
+                                lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (left == nullptr || right == nullptr || out_equal == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Both paths and output pointer must be non-NULL");
+    }
+    *out_equal = libuasset::object_paths_equal(left, right) ? 1U : 0U;
     return LU_OK;
 }
 

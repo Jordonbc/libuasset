@@ -7,6 +7,7 @@
 
 #include "binary_io.h"
 #include "properties.h"
+#include "schema_registry.h"
 
 namespace libuasset {
 namespace {
@@ -189,7 +190,8 @@ Status read_children(const Package& package, BinaryReader& reader, const ParseLi
 /** Reads UStruct base fields shared by structs, classes and functions. */
 Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
                                 const ParseLimits& limits, const VersionView& versions,
-                                NativeObjectSnapshot& out, std::span<const std::uint8_t> payload) {
+                                NativeObjectSnapshot& out, std::span<const std::uint8_t> payload,
+                                const SchemaRegistry* registry) {
     if (!versions.ue5_at_least(ue5_version::kInitial)) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
@@ -221,7 +223,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
     const std::span<const std::uint8_t> remaining =
         payload.subspan(static_cast<std::size_t>(reader.position()));
     ValueResult<ParsedSchemaList> schema =
-        decode_schema_list(package, remaining, true);
+        decode_schema_list(package, remaining, true, registry);
     if (!schema) {
         return std::unexpected(schema.error());
     }
@@ -429,7 +431,8 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
 } // namespace
 
 ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
-                                                       std::uint32_t export_index) {
+                                                       std::uint32_t export_index,
+                                                       const SchemaRegistry* registry) {
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
@@ -521,7 +524,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                           "Native field offset is beyond payload", GSection));
     }
     Status status = read_uobject_struct_base(package, reader, ParseLimits{}, versions, result,
-                                             payload);
+                                             payload, registry);
     if (!status) {
         return std::unexpected(status.error());
     }

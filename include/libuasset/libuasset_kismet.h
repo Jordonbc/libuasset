@@ -1,0 +1,108 @@
+#ifndef LIBUASSET_LIBUASSET_KISMET_H
+#define LIBUASSET_LIBUASSET_KISMET_H
+
+#include "libuasset.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/** Opaque decoded UStruct-family bytecode framing snapshot. */
+typedef struct lu_kismet_bytecode lu_kismet_bytecode;
+
+/** Summary of documented Blueprint/Kismet bytecode framing fields. */
+typedef struct lu_kismet_bytecode_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Export table index. */
+    uint32_t export_index;
+    /** Native object kind (lu_native_object_kind values). */
+    uint32_t native_kind;
+    /** Stored ScriptBytecodeSize (bytecode buffer size). */
+    uint32_t script_bytecode_size;
+    /** Stored SerializedScriptSize (stored bytecode byte count). */
+    uint32_t serialized_script_size;
+    /** Actual stored bytecode byte count copied from the native decoder. */
+    uint64_t stored_bytecode_size;
+    /** Nonzero when a script bytecode section was present. */
+    uint8_t has_script_bytecode;
+    /** Nonzero when the stored blob length equals SerializedScriptSize. */
+    uint8_t serialized_size_matches_blob;
+    /** Nonzero when ScriptBytecodeSize equals SerializedScriptSize. */
+    uint8_t size_fields_equal;
+    /** Nonzero when ScriptBytecodeSize >= SerializedScriptSize. */
+    uint8_t size_fields_consistent;
+    /**
+     * Nonzero when exact opcode/operand decoding is supported. Always zero:
+     * U-010 opcode stream semantics and compiler regeneration are open, so
+     * bytes are preserved and extracted without interpretation.
+     */
+    uint8_t opcode_decode_supported;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+} lu_kismet_bytecode_info;
+
+/** Independent framing validation result for one bytecode section. */
+typedef struct lu_kismet_framing_validation {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored ScriptBytecodeSize. */
+    uint32_t script_bytecode_size;
+    /** Stored SerializedScriptSize. */
+    uint32_t serialized_script_size;
+    /** Provided stored blob length. */
+    uint64_t stored_bytecode_size;
+    /** Nonzero when the stored blob length equals SerializedScriptSize. */
+    uint8_t serialized_size_matches_blob;
+    /** Nonzero when ScriptBytecodeSize equals SerializedScriptSize. */
+    uint8_t size_fields_equal;
+    /** Nonzero when ScriptBytecodeSize >= SerializedScriptSize. */
+    uint8_t size_fields_consistent;
+    /** Reserved padding; zero. */
+    uint8_t reserved[1];
+} lu_kismet_framing_validation;
+
+/**
+ * Decodes and extracts the framed script bytecode of a UStruct-family export.
+ *
+ * Uses the public native-object decoder for UStruct/UClass/UFunction and
+ * BlueprintGeneratedClass class objects, then validates the two stored int32
+ * sizes against the stored blob length. It does not decode opcode semantics:
+ * U-010 is open, so opcode_decode_supported is always zero and bytes remain
+ * available exactly for preservation/validation. On failure *out is unchanged.
+ */
+LU_API lu_status lu_kismet_decode_bytecode(lu_package* package, uint32_t export_index,
+                                           lu_kismet_bytecode** out, lu_error* error);
+
+/** Copies bytecode framing information. */
+LU_API lu_status lu_kismet_bytecode_get_info(const lu_kismet_bytecode* bytecode,
+                                             lu_kismet_bytecode_info* out, lu_error* error);
+
+/** Borrows exact stored bytecode bytes until the snapshot is released. */
+LU_API lu_status lu_kismet_bytecode_get_bytes(const lu_kismet_bytecode* bytecode,
+                                              const uint8_t** out_data, size_t* out_size,
+                                              lu_error* error);
+
+/**
+ * Validates bytecode size fields against an independently supplied blob.
+ *
+ * A consistent framing has non-negative sizes (represented as uint32), a
+ * SerializedScriptSize equal to size, and ScriptBytecodeSize greater than or
+ * equal to SerializedScriptSize (the buffer may be larger than the serialized
+ * content). Returns LU_ERROR_MALFORMED_PROPERTY when inconsistent; on that
+ * failure out still receives the computed flags and sizes.
+ */
+LU_API lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
+                                                     uint32_t script_bytecode_size,
+                                                     uint32_t serialized_script_size,
+                                                     lu_kismet_framing_validation* out,
+                                                     lu_error* error);
+
+/** Releases a Kismet bytecode snapshot. NULL is accepted. */
+LU_API void lu_kismet_bytecode_release(lu_kismet_bytecode* bytecode);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LIBUASSET_LIBUASSET_KISMET_H */

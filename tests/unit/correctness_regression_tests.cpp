@@ -225,17 +225,36 @@ void test_terminal_offset_table_and_extended_entry_size() {
         CHECK(table.end_offset == data.size());
     }
 
-    std::vector<std::uint8_t> extended(kOffsetTableBufferSize, 0U);
+    // Specifications/02-Package-Layout.md section 5.2 requires entry size >= 16;
+    // wider entries keep the documented 16-byte prefix and add trailing bytes.
+    std::vector<std::uint8_t> extended(kOffsetTableHeaderSize + 2U * kOffsetTableExtendedEntrySize, 0U);
     write_table_header(extended, table_offset, kOffsetTableExtendedEntrySize,
                        static_cast<std::uint32_t>(2U * kOffsetTableExtendedEntrySize));
+    write_table_row(extended, table_offset + kOffsetTableExtendedEntrySize, "nmap", 0x08U, 0x10U);
     libuasset::BinaryReader extended_reader(extended);
     libuasset::OffsetTable extended_table;
     const libuasset::Status extended_status =
         extended_table.read(extended_reader, table_offset, extended.size(), limits, diagnostics);
-    CHECK(!extended_status.has_value());
-    if (!extended_status) {
-        CHECK(extended_status.error().category == libuasset::ErrorCategory::unsupported_version);
+    CHECK(extended_status.has_value());
+    if (extended_status) {
+        CHECK(extended_table.present);
+        CHECK(extended_table.entry_size == kOffsetTableExtendedEntrySize);
+        CHECK(extended_table.rows.size() == 1U);
+        CHECK(extended_table.end_offset == extended.size());
+        if (extended_table.rows.size() == 1U) {
+            CHECK(extended_table.rows[0].offset == 0x08U);
+            CHECK(extended_table.rows[0].size == 0x10U);
+        }
     }
+    // Extended entries whose table span is not a multiple of the entry size are rejected.
+    std::vector<std::uint8_t> bad_extended(kOffsetTableHeaderSize + kOffsetTableExtendedEntrySize, 0U);
+    write_table_header(bad_extended, table_offset, kOffsetTableExtendedEntrySize,
+                       static_cast<std::uint32_t>(kOffsetTableHeaderSize + 4U));
+    libuasset::BinaryReader bad_extended_reader(bad_extended);
+    libuasset::OffsetTable bad_extended_table;
+    CHECK(!bad_extended_table
+               .read(bad_extended_reader, table_offset, bad_extended.size(), limits, diagnostics)
+               .has_value());
 }
 
 void test_offset_table_primary_and_overflow_bounds() {

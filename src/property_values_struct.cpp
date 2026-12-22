@@ -14,6 +14,10 @@ namespace {
 constexpr const char* GStructSection = "property-struct";
 constexpr std::string_view GCoreOwner = "/Script/CoreUObject";
 constexpr std::size_t GMaxStructNameBytes = 128U;
+constexpr std::string_view GTextStructName = "Text";
+constexpr std::string_view GFTextStructName = "FText";
+constexpr std::size_t GGuidWordCount = 4U;
+constexpr std::size_t GGuidWordBytes = 4U;
 
 /** Native core structure layouts with reliable field-order evidence. */
 enum class NativeKind {
@@ -415,6 +419,7 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
 struct StructIdentity {
     std::string name;
     bool core_stock = false;
+    bool has_type_tree_guid = false;
 };
 
 ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type) {
@@ -445,11 +450,38 @@ ValueResult<StructIdentity> extract_struct_identity(const PropertyTypeSpec& type
         identity.core_stock = true;
         return identity;
     }
+    if (type.children.size() == 2U) {
+        if (type.children[1].name.empty()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "StructProperty GUID child name is empty",
+                                              GStructSection));
+        }
+        identity.has_type_tree_guid = true;
+    }
     if (struct_node.children.size() == 1U) {
         const PropertyTypeSpec& owner = struct_node.children[0];
         identity.core_stock = owner.name == GCoreOwner && owner.children.empty();
     }
     return identity;
+}
+
+/** Records struct tag GUID metadata on the decoded struct node. */
+void apply_struct_identity(DecodeState& state, std::uint32_t node_index,
+                           const PropertyTypeSpec& type, const StructIdentity& identity) noexcept {
+    DecodedValueNode& node = state.doc.nodes[node_index];
+    node.has_type_tree_struct_guid = identity.has_type_tree_guid;
+    if (!type.has_legacy_struct_guid) {
+        return;
+    }
+    node.has_legacy_struct_guid = true;
+    const Guid& guid = type.legacy_struct_guid;
+    const std::uint32_t words[GGuidWordCount] = {guid.a, guid.b, guid.c, guid.d};
+    for (std::size_t word = 0; word < GGuidWordCount; ++word) {
+        for (std::size_t byte = 0; byte < GGuidWordBytes; ++byte) {
+            node.legacy_struct_guid[word * GGuidWordBytes + byte] =
+                static_cast<std::uint8_t>(words[word] >> (8U * byte));
+        }
+    }
 }
 
 /** Parses a nested tagged struct stream and decodes its fields. */
@@ -480,6 +512,7 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
                                           "Unrecognized struct value is not a tagged stream",
                                           GStructSection, base_offset + stream_position));
     }
+    state.diagnostics.merge(diagnostics);
     if (parsed->consumed_size > reader.remaining()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Nested tagged struct exceeds its value region",
@@ -555,6 +588,10 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     if (!identity) {
         return std::unexpected(identity.error());
     }
+    auto finish = [&](std::uint32_t node) noexcept -> std::uint32_t {
+        apply_struct_identity(state, node, type, *identity);
+        return node;
+    };
     if (state.strict_struct_proof) {
         if (!source_tag || bare || identity->core_stock) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -565,8 +602,13 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         if (!gated) {
             return std::unexpected(gated.error());
         }
-        return decode_tagged_struct_stream(state, reader, base_offset, *identity, true, parent, role,
-                                           depth);
+        const ValueResult<std::uint32_t> decoded =
+            decode_tagged_struct_stream(state, reader, base_offset, *identity, true, parent, role,
+                                        depth);
+        if (!decoded) {
+            return std::unexpected(decoded.error());
+        }
+        return finish(*decoded);
     }
     const NativeKind kind = native_kind(identity->name);
     const bool modern =
@@ -589,13 +631,29 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
             if (!named) {
                 return std::unexpected(named.error());
             }
-            return *decoded;
+            return finish(*decoded);
         }
+    }
+    if (identity->core_stock &&
+        (identity->name == GTextStructName || identity->name == GFTextStructName) &&
+        (binary_flag || !modern || bare_element)) {
+        const ValueResult<std::uint32_t> decoded =
+            decode_text_value(state, reader, base_offset, type, parent, role, depth);
+        if (!decoded) {
+            return std::unexpected(decoded.error());
+        }
+        state.doc.nodes[*decoded].flags |= LU_VALUE_FLAG_BINARY_OR_NATIVE;
+        return finish(*decoded);
     }
     if (identity->core_stock && kind != NativeKind::none) {
         if (!modern || binary_flag || bare_element) {
-            return decode_native_structure(state, reader, base_offset, kind, identity->name,
-                                           parent, role, depth);
+            const ValueResult<std::uint32_t> decoded =
+                decode_native_structure(state, reader, base_offset, kind, identity->name,
+                                        parent, role, depth);
+            if (!decoded) {
+                return std::unexpected(decoded.error());
+            }
+            return finish(*decoded);
         }
     }
     if (binary_flag) {
@@ -605,8 +663,13 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     }
     const bool known = identity->core_stock &&
                        (kind != NativeKind::none || known_tagged_struct(identity->name));
-    return decode_tagged_struct_stream(state, reader, base_offset, *identity, known, parent, role,
-                                       depth);
+    const ValueResult<std::uint32_t> decoded =
+        decode_tagged_struct_stream(state, reader, base_offset, *identity, known, parent, role,
+                                    depth);
+    if (!decoded) {
+        return std::unexpected(decoded.error());
+    }
+    return finish(*decoded);
 }
 
 } // namespace libuasset::value_detail

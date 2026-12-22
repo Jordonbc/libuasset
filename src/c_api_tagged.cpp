@@ -1,13 +1,18 @@
 #include "c_api_tagged_internal.h"
 
+#include <cstdint>
 #include <limits>
 #include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
 struct lu_tagged_property_list {
     std::vector<lu_tagged_property_info> entries;
+    std::vector<libuasset::Diagnostic> diagnostics;
 };
 
 ValueResult<ParsedTaggedExport>
@@ -90,6 +95,67 @@ lu_status libuasset::c_api_detail::snapshot_tagged_properties(
     for (std::size_t index = 0; index < count; ++index) {
         list->entries.push_back(metadata(tags[index], base));
     }
+    auto warning = [&](std::uint64_t tag_offset, std::string message) {
+        libuasset::Diagnostic diagnostic;
+        diagnostic.severity = libuasset::Severity::warning;
+        diagnostic.category = ErrorCategory::malformed_property;
+        diagnostic.message = std::move(message);
+        diagnostic.section = "property-tag";
+        diagnostic.offset = base + tag_offset;
+        diagnostic.has_offset = true;
+        list->diagnostics.push_back(std::move(diagnostic));
+    };
+    auto mix = [](std::uint64_t hash, std::uint64_t value) {
+        hash ^= value + 0x9e3779b97f4a7c15ULL + (hash << 6U) + (hash >> 2U);
+        return hash;
+    };
+    std::unordered_map<std::uint64_t, std::vector<std::size_t>> identity_buckets;
+    std::unordered_map<std::uint64_t, std::vector<std::size_t>> guid_buckets;
+    for (std::size_t index = 0; index < count; ++index) {
+        const TaggedPropertyTag& tag = tags[index];
+        if (tag.has_unknown_flags) {
+            warning(tag.tag_offset, "Property tag has unknown flag bits");
+        }
+        const std::int32_t array_index = tag.has_array_index ? tag.array_index : 0;
+        const std::uint64_t identity_hash =
+            mix(mix(mix(0U, static_cast<std::uint64_t>(tag.name.index)),
+                    static_cast<std::uint64_t>(tag.name.number)),
+                static_cast<std::uint64_t>(array_index));
+        std::vector<std::size_t>& identity_bucket = identity_buckets[identity_hash];
+        for (const std::size_t previous : identity_bucket) {
+            const TaggedPropertyTag& other = tags[previous];
+            const std::int32_t other_array = other.has_array_index ? other.array_index : 0;
+            if (tag.name.index == other.name.index && tag.name.number == other.name.number &&
+                array_index == other_array) {
+                warning(tag.tag_offset,
+                        "Duplicate property tag identity at ordinal " + std::to_string(index) +
+                            " (matches ordinal " + std::to_string(previous) + ")");
+                break;
+            }
+        }
+        identity_bucket.push_back(index);
+        if (tag.has_property_guid) {
+            const std::uint64_t guid_hash =
+                mix(mix(mix(mix(0U, tag.property_guid.a), tag.property_guid.b),
+                        tag.property_guid.c),
+                    tag.property_guid.d);
+            std::vector<std::size_t>& guid_bucket = guid_buckets[guid_hash];
+            for (const std::size_t previous : guid_bucket) {
+                const TaggedPropertyTag& other = tags[previous];
+                if (other.has_property_guid && tag.property_guid.a == other.property_guid.a &&
+                    tag.property_guid.b == other.property_guid.b &&
+                    tag.property_guid.c == other.property_guid.c &&
+                    tag.property_guid.d == other.property_guid.d) {
+                    warning(tag.tag_offset,
+                            "Duplicate PropertyGuid value at ordinal " +
+                                std::to_string(index) + " (matches ordinal " +
+                                std::to_string(previous) + ")");
+                    break;
+                }
+            }
+            guid_bucket.push_back(index);
+        }
+    }
     *out_list = list.release();
     return LU_OK;
 }
@@ -120,6 +186,45 @@ lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list, uint3
         lu_error_clear(error);
     *out = list->entries[ordinal];
     return LU_OK;
+}
+
+uint32_t lu_tagged_property_list_diagnostic_count(
+    const lu_tagged_property_list* list) {
+    if (list == nullptr || list->diagnostics.size() > UINT32_MAX) {
+        return 0U;
+    }
+    return static_cast<uint32_t>(list->diagnostics.size());
+}
+
+lu_status lu_tagged_property_list_get_diagnostic(
+    const lu_tagged_property_list* list, uint32_t index, lu_severity* out_severity,
+    lu_string* out_message, lu_error* error) {
+    if (list == nullptr || out_severity == nullptr || out_message == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Invalid property list diagnostic arguments");
+    }
+    if (index >= list->diagnostics.size()) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Property list diagnostic index is out of range");
+    }
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const libuasset::Diagnostic& diagnostic = list->diagnostics[index];
+            switch (diagnostic.severity) {
+            case libuasset::Severity::info:
+                *out_severity = LU_SEVERITY_INFO;
+                break;
+            case libuasset::Severity::warning:
+                *out_severity = LU_SEVERITY_WARNING;
+                break;
+            case libuasset::Severity::error:
+                *out_severity = LU_SEVERITY_ERROR;
+                break;
+            }
+            return make_lu_string(diagnostic.message, out_message, error);
+        },
+        "property-tag", "Unexpected property-list diagnostic copy failure");
 }
 
 void lu_tagged_property_list_release(lu_tagged_property_list* list) {

@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_custom_versions.h>
 
 #include <new>
+#include <string>
 
 #include "c_api_internal.h"
 
@@ -35,6 +36,32 @@ lu_status lu_package_find_custom_version(const lu_package* package, lu_custom_ve
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
+}
+
+lu_status lu_custom_version_register(lu_custom_version_key key, const char* name,
+                                     int32_t latest_supported, uint8_t has_latest_supported,
+                                     lu_error* error) try {
+    lu_error_clear(error);
+    if (name == nullptr || name[0] == '\0') {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Custom version registration requires a non-empty name",
+                                 "custom-versions");
+    }
+    std::string descriptor_name(name);
+    const Status status = register_custom_version(guid(key), std::move(descriptor_name),
+                                                  latest_supported,
+                                                  has_latest_supported != 0U);
+    if (!status) {
+        return set_error(error, status.error());
+    }
+    return LU_OK;
+} catch (const std::bad_alloc&) {
+    return allocation_error(error);
+} catch (...) {
+    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+                             "Unexpected failure registering custom version",
+                             "custom-versions");
 }
 
 lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_version_key key,

@@ -61,7 +61,7 @@ static int writer_write(void* user, const uint8_t* data, size_t size) {
 
 static void test_capabilities(void) {
     CHECK(lu_abi_version() == LU_ABI_VERSION);
-    CHECK(strcmp(lu_abi_version_string(), "1") == 0);
+    CHECK(strcmp(lu_abi_version_string(), "2") == 0);
     lu_capabilities caps;
     memset(&caps, 0x5A, sizeof(caps));
     CHECK(lu_library_get_capabilities(&caps, NULL) == LU_OK);

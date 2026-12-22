@@ -3,6 +3,7 @@
 
 #include "libuasset.h"
 #include "libuasset_schema.h"
+#include "libuasset_schema_registry.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -146,6 +147,16 @@ LU_API lu_status lu_package_decode_native_object(lu_package* package, uint32_t e
                                                  lu_native_object** out_object,
                                                  lu_error* error);
 
+/**
+ * Same as lu_package_decode_native_object, additionally using caller-declared
+ * external field descriptor layouts from registry while decoding the embedded
+ * schema property list and its nested fields. Unknown field types absent from
+ * both built-ins and registry remain fatal. registry may be NULL.
+ */
+LU_API lu_status lu_package_decode_native_object_with_registry(
+    const lu_package* package, uint32_t export_index, const lu_schema_registry* registry,
+    lu_native_object** out_object, lu_error* error);
+
 /** Copies the snapshot's native object information. */
 LU_API lu_status lu_native_object_get_info(const lu_native_object* object,
                                            lu_native_object_info* out_info, lu_error* error);
@@ -166,9 +177,18 @@ LU_API lu_status lu_native_object_get_schema_metadata_value(const lu_native_obje
                                                             uint32_t node_index,
                                                             lu_string* out, lu_error* error);
 
-/** Copies one UStruct Children package-index reference. */
+/** Copies one decoded UStruct Children package-index reference. */
 LU_API lu_status lu_native_object_get_child(const lu_native_object* object, uint32_t index,
                                             int32_t* out_package_index, lu_error* error);
+
+/** Returns the number of external extras decoded for one schema node. */
+LU_API uint32_t lu_native_object_schema_node_extra_count(const lu_native_object* object,
+                                                        uint32_t node_index);
+
+/** Copies one decoded external schema extra for a native object schema node. */
+LU_API lu_status lu_native_object_get_schema_node_extra(
+    const lu_native_object* object, uint32_t node_index, uint32_t extra_index,
+    lu_schema_extra_info* out, lu_error* error);
 
 /** Borrows the stored script bytecode bytes until the snapshot is released. */
 LU_API lu_status lu_native_object_get_bytecode(const lu_native_object* object,

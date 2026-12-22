@@ -120,12 +120,17 @@ typedef enum lu_asset_registry_bitset {
 LU_API uint32_t lu_package_metadata_object_count(lu_package* package);
 /**
  * Copies an object metadata key path and tag count.
+ *
+ * Stored legacy metadata key strings are returned exactly as serialized; no
+ * implicit metadata key-remigration table is applied on read.
  */
 LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
                                                 lu_string* out_object_path, uint32_t* out_tag_count,
                                                 lu_error* error);
 /**
  * Copies one key/value tag for a package metadata object.
+ *
+ * Stored key and value strings are preserved unchanged (no remigration).
  */
 LU_API lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_t object_index,
                                                     uint32_t tag_index, lu_string* out_key,
@@ -136,6 +141,8 @@ LU_API lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_
 LU_API uint32_t lu_package_metadata_root_count(lu_package* package);
 /**
  * Copies a package metadata root key/value entry.
+ *
+ * Stored key and value strings are preserved unchanged (no remigration).
  */
 LU_API lu_status lu_package_get_metadata_root(lu_package* package, uint32_t index,
                                               lu_string* out_key, lu_string* out_value,

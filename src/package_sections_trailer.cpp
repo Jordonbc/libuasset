@@ -40,10 +40,14 @@ constexpr std::uint64_t kTrailerEntrySizeV1 = 45U;
 constexpr std::uint64_t kTrailerEntrySizeV2 = 49U;
 /** Serialized size of the trailer payload identifier. */
 constexpr std::uint64_t kTrailerIdentifierSize = 20U;
+/** Access mode value for a referenced payload stored in an external file. */
+constexpr std::uint8_t kTrailerAccessModeReferenced = 1U;
 /** Access mode value for a virtualized payload. */
 constexpr std::uint8_t kTrailerAccessModeVirtualized = 2U;
 /** Highest valid trailer payload access mode value. */
 constexpr std::uint8_t kTrailerAccessModeMax = 2U;
+/** Known EPayloadFilterReason bits from Specifications/16-Package-Trailers.md. */
+constexpr std::uint16_t kTrailerKnownFilterFlagsMask = 0x001FU;
 /** Sentinel offset used for virtualized trailer entries. */
 constexpr std::int64_t kTrailerVirtualizedOffsetSentinel = -1;
 /** Fixed header size of a serialized FCompressedBuffer. */
@@ -217,7 +221,11 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     }
     entries.resize(static_cast<std::size_t>(num_payloads));
     std::vector<std::pair<std::uint64_t, std::uint64_t>> local_ranges;
-    for (TrailerLookupEntry& entry : entries) {
+    for (std::size_t entry_index = 0; entry_index < entries.size(); ++entry_index) {
+        TrailerLookupEntry& entry = entries[entry_index];
+        const std::uint64_t entry_wire_offset = trailer_offset + header_reader.position();
+        const std::string entry_path =
+            "trailer.entries[" + std::to_string(entry_index) + "]";
         const ValueResult<std::span<const std::uint8_t>> identifier =
             header_reader.read_span(kTrailerIdentifierSize);
         if (!identifier) {
@@ -320,13 +328,36 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                     "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
                     "trailer-payload", payload_file_offset));
             }
-        } else if (entry.access_mode == kTrailerAccessModeVirtualized) {
+        }
+        if (entry.access_mode == kTrailerAccessModeReferenced) {
+            diagnostics.add(Severity::warning, ErrorCategory::none,
+                            "Referenced trailer payload requires an external source; "
+                            "unresolvable from this package (not a structural error)",
+                            "trailer-entry", true, entry_wire_offset, entry_path);
+        }
+        if (entry.access_mode == kTrailerAccessModeVirtualized) {
+            diagnostics.add(Severity::info, ErrorCategory::none,
+                            "Virtualized trailer payload has no local bytes; unresolvable without "
+                            "external storage (not a structural error)",
+                            "trailer-entry", false, 0U, entry_path);
             if (entry.offset_in_file != kTrailerVirtualizedOffsetSentinel ||
                 entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
                 diagnostics.warning(ErrorCategory::none,
                                     "Virtualized trailer entry does not use INDEX_NONE sentinels",
-                                    "trailer-entry");
+                                    "trailer-entry", true, entry_wire_offset);
             }
+        }
+        if (entry.flags != 0U) {
+            diagnostics.add(Severity::warning, ErrorCategory::none,
+                            "Trailer entry has nonzero EPayloadFlags 0x" +
+                                std::to_string(entry.flags) + " (preserved raw)",
+                            "trailer-entry", true, entry_wire_offset, entry_path);
+        }
+        if ((entry.filter_flags & static_cast<std::uint16_t>(
+                                      ~kTrailerKnownFilterFlagsMask)) != 0U) {
+            diagnostics.add(Severity::warning, ErrorCategory::none,
+                            "Trailer entry has unknown filter flag bits (preserved raw)",
+                            "trailer-entry", true, entry_wire_offset, entry_path);
         }
     }
     if (header_reader.position() > header_length) {

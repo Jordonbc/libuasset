@@ -51,7 +51,18 @@ typedef enum lu_engine_version_kind {
     /** Engine version that saved the package. */
     LU_ENGINE_VERSION_SAVED = 0,
     /** Engine version the package is compatible with. */
-    LU_ENGINE_VERSION_COMPATIBLE = 1
+    LU_ENGINE_VERSION_COMPATIBLE = 1,
+    /**
+     * Stored saved-by engine version before historical 4.26 licensee-bit
+     * correction; present only when that field was captured from source.
+     */
+    LU_ENGINE_VERSION_RAW_SAVED = 2,
+    /**
+     * Stored compatible engine version before historical 4.26 licensee-bit
+     * correction; absent when the field was within the 16-byte field or derived
+     * on load (pre-336 or pre-444 packages).
+     */
+    LU_ENGINE_VERSION_RAW_COMPATIBLE = 3
 } lu_engine_version_kind;
 
 /**
@@ -476,10 +487,16 @@ struct lu_diagnostic_info {
     lu_severity severity;
     /** Nonzero when offset is meaningful. */
     uint8_t has_offset;
+    /** Nonzero when the diagnostic corresponds to a no-output failure. */
+    uint8_t no_output;
     /** Reserved padding. */
-    uint8_t reserved[3];
+    uint8_t reserved[2];
     /** Byte offset associated with the diagnostic. */
     uint64_t offset;
+    /** Logical section/object/property path when known; NUL-terminated. */
+    char path[256];
+    /** Offending value/limit description when known; NUL-terminated. */
+    char limit[128];
 };
 
 /* Extended summary and section queries. */
@@ -536,6 +553,25 @@ LU_API lu_status lu_package_describe_flags(lu_package* package, uint32_t flags,
 LU_API lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
                                                lu_engine_version_info* out_info,
                                                lu_string* out_branch, lu_error* error);
+/**
+ * Evaluates engine version compatibility between package metadata and a target
+ * engine version (Specifications/04-Versioning.md section 5).
+ *
+ * Requires matching major/minor, matching patch unless the compatible patch is
+ * zero, and compatible full 32-bit changelist <= target changelist (licensee
+ * high bit preserved). Empty versions compare equal only to empty versions.
+ * The compatibility flag is written only on success.
+ *
+ * @param compatible Non-NULL package compatible engine version info.
+ * @param engine Non-NULL target engine version info.
+ * @param out_compatible Non-NULL output receiving 1 when compatible, else 0.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for NULL pointers.
+ */
+LU_API lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatible,
+                                                 const lu_engine_version_info* engine,
+                                                 uint8_t* out_compatible, lu_error* error);
+
 /**
  * Queries a package GUID field and its formatted representation.
  */
@@ -601,6 +637,72 @@ LU_API lu_status lu_package_get_additional_package(lu_package* package, uint32_t
 LU_API lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
                                                                    lu_string* out_flags,
                                                                    lu_error* error);
+
+/**
+ * Dependency classes reported by package-level aggregation.
+ *
+ * Classes remain distinct as required by Specifications/09-Dependencies.md
+ * section 7; values are derived from parsed package sections only.
+ */
+typedef enum lu_dependency_class {
+    /** Hard dependencies from imports, class packages, and DependsMap imports. */
+    LU_DEPENDENCY_HARD = 0,
+    /** Soft package declarations from the soft package reference list. */
+    LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION = 1,
+    /** Package parts of soft object path table entries. */
+    LU_DEPENDENCY_SOFT_OBJECT_PATH = 2,
+    /** Registry-derived used-in-game import packages. */
+    LU_DEPENDENCY_REGISTRY_USED_IMPORT = 3,
+    /** Registry-derived used-in-game soft package declarations. */
+    LU_DEPENDENCY_REGISTRY_USED_SOFT_PACKAGE = 4,
+    /** Registry-derived extra package dependency names. */
+    LU_DEPENDENCY_REGISTRY_EXTRA = 5
+} lu_dependency_class;
+
+/**
+ * Derived preload dependency edge metadata.
+ */
+typedef struct lu_dependency_edge_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Export index owning the dependency range. */
+    int32_t source_export_index;
+    /** Ordering category 1..4 (serialization/creation ordering). */
+    int32_t category;
+    /** Raw package index stored in the preload dependency array. */
+    int32_t target_package_index;
+    /** Reserved padding. */
+    uint32_t reserved;
+} lu_dependency_edge_info;
+
+/**
+ * Returns the number of aggregated dependency names for a class, or 0.
+ */
+LU_API uint32_t lu_package_dependency_count(const lu_package* package,
+                                            lu_dependency_class kind);
+/**
+ * Copies one aggregated dependency package name for a class.
+ *
+ * Self-references are excluded from these reported sets; underlying sections
+ * are unchanged. Names are sorted in deterministic discovery order.
+ */
+LU_API lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_class kind,
+                                           uint32_t index, lu_string* out_package_name,
+                                           lu_error* error);
+/**
+ * Returns the number of derived preload dependency edges, or 0.
+ */
+LU_API uint32_t lu_package_dependency_edge_count(const lu_package* package);
+/**
+ * Copies one preload dependency edge and its resolved target package name.
+ *
+ * The target package name is empty for local/unresolved targets; the raw
+ * target package index is always recorded.
+ */
+LU_API lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t index,
+                                                lu_dependency_edge_info* out_info,
+                                                lu_string* out_target_package_name,
+                                                lu_error* error);
 
 /**
  * Returns the number of asset registry objects, or 0 for a NULL package.

@@ -145,12 +145,14 @@ public:
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal observations.
      * @param end_offset Receives the table end offset.
+     * @param filter_editor_only True when editor-only data filtering is active,
+     *        enabling defensive filtered-save PackageName normalization.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
                 const PackageFileVersion& versions, const NameTable& names,
                 std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics,
-                std::uint64_t& end_offset);
+                std::uint64_t& end_offset, bool filter_editor_only = false);
     /** Serializes the import table using version-dependent fields. */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 

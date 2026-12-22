@@ -10,6 +10,53 @@ constexpr const char* GContainerSection = "property-container";
 constexpr std::int32_t GReplaceMapSentinel = -1;
 constexpr std::uint64_t GMinElementWire = 1U;
 
+/** Rejects malformed container/struct/enum child shapes before fallback. */
+Status validate_type_shape(const PropertyTypeSpec& type, std::uint64_t offset,
+                           std::size_t depth) {
+    if (depth > GValueMaxDepth) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Container type tree nesting exceeds the depth limit",
+                                          GContainerSection, offset));
+    }
+    if (type.name == "ArrayProperty" || type.name == "SetProperty" ||
+        type.name == "OptionalProperty") {
+        if (type.children.size() != 1U && !(type.legacy && type.children.empty())) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Container type tree must have one child type",
+                                              GContainerSection, offset));
+        }
+    } else if (type.name == "MapProperty") {
+        if (type.children.size() != 2U && !(type.legacy && type.children.empty())) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Map type tree must have two child types",
+                                              GContainerSection, offset));
+        }
+    } else if (type.name == "ByteProperty") {
+        if (type.children.size() > 1U) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "ByteProperty type tree has too many children",
+                                              GContainerSection, offset));
+        }
+    } else if (type.name == "EnumProperty") {
+        if (!type.legacy && type.children.size() != 2U) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "EnumProperty type tree does not have two children",
+                                              GContainerSection, offset));
+        }
+    } else if (type.name == "StructProperty" && type.children.size() > 2U) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "StructProperty type tree has too many children",
+                                          GContainerSection, offset));
+    }
+    for (const PropertyTypeSpec& child : type.children) {
+        const Status validated = validate_type_shape(child, offset, depth + 1U);
+        if (!validated) {
+            return validated;
+        }
+    }
+    return {};
+}
+
 /** True when a container schema can be decoded without schema guessing. */
 bool type_supported(const PropertyTypeSpec& type) {
     if (type.name == "ArrayProperty" || type.name == "SetProperty" ||
@@ -385,6 +432,7 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
         if (!inner_tag) {
             return std::unexpected(normalize_value_error(inner_tag.error()));
         }
+        state.diagnostics.merge(diagnostics);
         const ValueResult<PropertyTypeSpec> inner_type =
             build_property_type_spec(state.package, *inner_tag);
         if (!inner_type) {
@@ -613,6 +661,7 @@ ValueResult<std::uint32_t> decode_optional(DecodeState& state, BinaryReader& rea
     if (!inner_tag) {
         return std::unexpected(normalize_value_error(inner_tag.error()));
     }
+    state.diagnostics.merge(diagnostics);
     if (inner_tag->root_type_name == "BoolProperty") {
         const std::uint64_t offset = base_offset + reader.position();
         const ValueResult<std::uint32_t> child =
@@ -641,12 +690,44 @@ ValueResult<std::uint32_t> decode_optional(DecodeState& state, BinaryReader& rea
                                           "Legacy optional inner tag exceeds value region",
                                           GContainerSection, base_offset + reader.position()));
     }
+    const std::uint64_t value_offset = base_offset + reader.position();
+    const std::size_t node_mark = state.doc.nodes.size();
+    const std::size_t text_mark = state.doc.text_pool.size();
+    auto preserve_unset = [&]() -> ValueResult<std::uint32_t> {
+        state.rollback(node_mark, text_mark);
+        const ValueResult<std::uint32_t> unknown =
+            state.create_node(*created, LU_VALUE_UNKNOWN, LU_VALUE_ROLE_OPTIONAL_VALUE, 0);
+        if (!unknown) {
+            return std::unexpected(unknown.error());
+        }
+        state.finish_value(*unknown, value_offset, inner_tag->value_size);
+        state.attach_child(*created, *unknown);
+        const std::uint64_t relative_start = value_offset - base_offset;
+        const std::uint64_t target = relative_start + inner_tag->value_size;
+        if (reader.position() < target) {
+            const Status skipped = reader.skip(target - reader.position());
+            if (!skipped) {
+                return std::unexpected(normalize_value_error(skipped.error()));
+            }
+        }
+        state.doc.nodes[*created].flags &= ~static_cast<std::uint32_t>(
+            LU_VALUE_FLAG_OPTIONAL_PRESENT);
+        state.doc.nodes[*created].flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
+        state.diagnostics.warning(
+            ErrorCategory::schema_unresolved,
+            "Legacy optional inner value type is unsupported; preserved bytes and treated as unset",
+            GContainerSection, true, value_offset);
+        state.finish_value(*created, start, base_offset + reader.position() - start);
+        return *created;
+    };
     const ValueResult<PropertyTypeSpec> inner_type =
         build_property_type_spec(state.package, *inner_tag);
     if (!inner_type) {
+        if (inner_type.error().category == ErrorCategory::schema_unresolved) {
+            return preserve_unset();
+        }
         return std::unexpected(inner_type.error());
     }
-    const std::uint64_t value_offset = base_offset + reader.position();
     ValueResult<BinaryReader> inner_reader = reader.subreader(inner_tag->value_size);
     if (!inner_reader) {
         return std::unexpected(normalize_value_error(inner_reader.error()));
@@ -655,6 +736,9 @@ ValueResult<std::uint32_t> decode_optional(DecodeState& state, BinaryReader& rea
         decode_typed_value(state, *inner_reader, value_offset, *inner_type, *created,
                            LU_VALUE_ROLE_OPTIONAL_VALUE, depth + 1U, true, nullptr);
     if (!child) {
+        if (child.error().category == ErrorCategory::schema_unresolved) {
+            return preserve_unset();
+        }
         return std::unexpected(child.error());
     }
     if (!inner_reader->at_end()) {
@@ -685,6 +769,11 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
                                                   std::uint32_t parent, std::uint32_t role,
                                                   std::size_t depth,
                                                   const TaggedPropertyTag* source_tag) {
+    const Status shape =
+        validate_type_shape(type, base_offset + reader.position(), 0U);
+    if (!shape) {
+        return std::unexpected(shape.error());
+    }
     if (!type_supported(type)) {
         return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                           "Container type tree contains an unsupported type",

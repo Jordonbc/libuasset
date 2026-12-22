@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cctype>
 #include <limits>
+#include <map>
 
 #include "package_table_util.h"
 
@@ -138,6 +139,7 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
     }
     const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
     entries_.reserve(static_cast<std::size_t>(name_count));
+    std::map<std::string, std::int32_t> seen_names;
     for (std::int32_t index = 0; index < name_count; ++index) {
         NameEntry entry;
         ValueResult<FString> name =
@@ -146,6 +148,19 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
             return std::unexpected(name.error());
         }
         entry.name = std::move(*name);
+        // Specifications/05-Name-Table.md section 6: duplicates are accepted
+        // and resolve to distinct indices; report a non-fatal diagnostic.
+        const std::string text = entry.name.to_utf8();
+        if (seen_names.find(text) != seen_names.end()) {
+            diagnostics.warning(
+                ErrorCategory::none,
+                "Duplicate name table entry '" + text + "' at index " +
+                    std::to_string(index) + " (first at index " +
+                    std::to_string(seen_names[text]) + ")",
+                "name-table");
+        } else {
+            seen_names.emplace(text, index);
+        }
         if (has_hashes) {
             entry.has_hashes = true;
             Status status = table_reader.read_u16(entry.non_case_preserving_hash);
@@ -188,7 +203,8 @@ Status NameTable::write(BinaryWriter& writer, const PackageFileVersion& versions
 Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t offset,
                          const PackageFileVersion& versions, const NameTable& names,
                          std::uint64_t header_limit, const ParseLimits& limits,
-                         Diagnostics& diagnostics, std::uint64_t& end_offset) {
+                         Diagnostics& diagnostics, std::uint64_t& end_offset,
+                         bool filter_editor_only) {
     entries_.clear();
     if (count < 0) {
         return std::unexpected(
@@ -271,10 +287,17 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
             if (!status) {
                 return std::unexpected(status.error());
             }
-            if (names.is_none(entry.package_name) && names.is_none(entry.object_name) &&
-                entry.package_name == entry.object_name) {
-                diagnostics.info("Import package name equals object name (filtered-save workaround)",
-                                 "import-table");
+            if (entry.package_name == entry.object_name) {
+                // Specifications/06-Import-Table.md section 3.2: a filtered save
+                // may substitute ObjectName for a None PackageName; normalize
+                // defensively when filtering is active.
+                diagnostics.info(
+                    "Import PackageName equals ObjectName (filtered-save workaround); "
+                    "PackageName normalized to None when filtering is active",
+                    "import-table");
+                if (filter_editor_only) {
+                    entry.package_name = NameRef{};
+                }
             }
         }
         entries_.push_back(entry);
@@ -323,8 +346,14 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "export-table"));
     }
     std::uint64_t min_entry_size = kInt32FieldSize + kInt32FieldSize + kInt32FieldSize +
-                                   kNameRefFieldSize + kInt32FieldSize + kInt64FieldSize +
-                                   kInt64FieldSize + kBool32FieldSize + kBool32FieldSize +
+                                   kNameRefFieldSize + kInt32FieldSize +
+                                   (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)
+                                        ? kInt64FieldSize
+                                        : kInt32FieldSize) +
+                                   (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)
+                                        ? kInt64FieldSize
+                                        : kInt32FieldSize) +
+                                   kBool32FieldSize + kBool32FieldSize +
                                    kBool32FieldSize;
     if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
         min_entry_size += kInt32FieldSize;

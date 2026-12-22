@@ -8,8 +8,8 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "c_api_schema_internal.h"
 #include "c_api_tagged_internal.h"
-#include "schema_list.h"
 
 using libuasset::ParsedSchemaList;
 using libuasset::SchemaNodeRecord;
@@ -18,14 +18,6 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
-
-/**
- * Opaque C handle owning decoded schema nodes and metadata strings.
- */
-struct lu_schema_list {
-    /** Node records in depth-first order, starting with the root. */
-    std::vector<SchemaNodeRecord> nodes;
-};
 
 namespace {
 

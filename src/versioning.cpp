@@ -2,10 +2,42 @@
 
 #include <algorithm>
 #include <limits>
+#include <memory>
+#include <mutex>
+#include <unordered_map>
 
 namespace libuasset {
 
 namespace {
+
+/** Maximum number of caller-registered custom version descriptors. */
+constexpr std::size_t kMaxDynamicCustomVersionRegistrations = 4096U;
+
+/** Caller-registered custom version entry with stable string storage. */
+struct DynamicCustomVersionEntry {
+    Guid key;
+    std::string name;
+    std::int32_t latest_supported = 0;
+    bool has_latest_supported = false;
+};
+
+/** Protects the process-global dynamic custom version registration table. */
+std::mutex& custom_version_registry_mutex() {
+    static std::mutex mutex;
+    return mutex;
+}
+
+/** Returns the process-global caller registration table. */
+std::vector<std::unique_ptr<DynamicCustomVersionEntry>>& dynamic_custom_versions() {
+    static std::vector<std::unique_ptr<DynamicCustomVersionEntry>> entries;
+    return entries;
+}
+
+bool same_descriptor(const RegisteredCustomVersion& left, const RegisteredCustomVersion& right) {
+    return left.key == right.key && left.latest_supported == right.latest_supported &&
+           left.has_latest_supported == right.has_latest_supported &&
+           std::string(left.name) == std::string(right.name);
+}
 
 /** Historical raw legacy version value repaired to the signed form. */
 constexpr std::uint32_t kHistoricalZeroOffsetRaw = 0x000000F7U;
@@ -306,25 +338,91 @@ const std::vector<RegisteredCustomVersion>& registered_custom_versions() {
     return registered;
 }
 
+std::optional<RegisteredCustomVersion> find_registered_custom_version(const Guid& key) {
+    for (const RegisteredCustomVersion& registered : registered_custom_versions()) {
+        if (registered.key == key) {
+            return registered;
+        }
+    }
+    const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
+    for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
+        if (entry->key == key) {
+            return RegisteredCustomVersion{entry->key, entry->name.c_str(),
+                                           entry->latest_supported, entry->has_latest_supported};
+        }
+    }
+    return std::nullopt;
+}
+
+std::vector<RegisteredCustomVersion> all_registered_custom_versions() {
+    std::vector<RegisteredCustomVersion> result = registered_custom_versions();
+    const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
+    result.reserve(result.size() + dynamic_custom_versions().size());
+    for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
+        result.push_back(RegisteredCustomVersion{entry->key, entry->name.c_str(),
+                                                 entry->latest_supported,
+                                                 entry->has_latest_supported});
+    }
+    return result;
+}
+
+Status register_custom_version(const Guid& key, std::string name,
+                               std::int32_t latest_supported, bool has_latest_supported) {
+    if (name.empty()) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument,
+                       "Registered custom version name must be non-empty", "custom-versions"));
+    }
+    const RegisteredCustomVersion requested{key, name.c_str(), latest_supported,
+                                            has_latest_supported};
+    if (const std::optional<RegisteredCustomVersion> existing =
+            find_registered_custom_version(key)) {
+        if (same_descriptor(*existing, requested)) {
+            return {};
+        }
+        return std::unexpected(make_error(
+            ErrorCategory::invalid_argument,
+            "Custom version GUID " + key.to_string() + " is already registered as '" +
+                existing->name + "'",
+            "custom-versions"));
+    }
+    const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
+    if (dynamic_custom_versions().size() >= kMaxDynamicCustomVersionRegistrations) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Custom version registration table is full",
+                                          "custom-versions"));
+    }
+    auto entry = std::make_unique<DynamicCustomVersionEntry>();
+    entry->key = key;
+    entry->name = std::move(name);
+    entry->latest_supported = latest_supported;
+    entry->has_latest_supported = has_latest_supported;
+    dynamic_custom_versions().push_back(std::move(entry));
+    return {};
+}
+
 Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics) {
-    for (const auto& registered : registered_custom_versions()) {
-        if (registered.key != key) {
-            continue;
+    if (const std::optional<RegisteredCustomVersion> registered =
+            find_registered_custom_version(key)) {
+        if (registered->has_latest_supported && version < 0) {
+            Error error = make_error(ErrorCategory::malformed_structure,
+                                     std::string("Custom version ") + registered->name +
+                                         " has negative value " + std::to_string(version),
+                                     "custom-versions");
+            error.path = std::string("custom-versions/") + registered->name;
+            error.limit = "minimum=0";
+            return std::unexpected(error);
         }
-        if (registered.has_latest_supported && version < 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                std::string("Custom version ") + registered.name + " has negative value " +
-                    std::to_string(version),
-                "custom-versions"));
-        }
-        if (registered.has_latest_supported && version > registered.latest_supported) {
-            return std::unexpected(make_error(
+        if (registered->has_latest_supported && version > registered->latest_supported) {
+            Error error = make_error(
                 ErrorCategory::unsupported_version,
-                std::string("Custom version ") + registered.name + " is " +
+                std::string("Custom version ") + registered->name + " is " +
                     std::to_string(version) + ", newer than supported " +
-                    std::to_string(registered.latest_supported),
-                "custom-versions"));
+                    std::to_string(registered->latest_supported),
+                "custom-versions");
+            error.path = std::string("custom-versions/") + registered->name;
+            error.limit = "latest_supported=" + std::to_string(registered->latest_supported);
+            return std::unexpected(error);
         }
         return {};
     }
@@ -345,6 +443,20 @@ Status validate_custom_version_container(const CustomVersionContainer& container
         }
     }
     return {};
+}
+
+bool engine_version_is_compatible(const EngineVersion& compatible,
+                                  const EngineVersion& engine) noexcept {
+    if (compatible.is_empty() || engine.is_empty()) {
+        return compatible.is_empty() && engine.is_empty();
+    }
+    if (compatible.major != engine.major || compatible.minor != engine.minor) {
+        return false;
+    }
+    if (compatible.patch != 0U && compatible.patch != engine.patch) {
+        return false;
+    }
+    return compatible.changelist <= engine.changelist;
 }
 
 bool VersionView::custom_at_least(const Guid& key, std::int32_t threshold) const noexcept {

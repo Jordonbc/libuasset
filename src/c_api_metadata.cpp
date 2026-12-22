@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <new>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -436,11 +437,39 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
-    if (kind != LU_ENGINE_VERSION_SAVED && kind != LU_ENGINE_VERSION_COMPATIBLE) {
+    if (kind != LU_ENGINE_VERSION_SAVED && kind != LU_ENGINE_VERSION_COMPATIBLE &&
+        kind != LU_ENGINE_VERSION_RAW_SAVED && kind != LU_ENGINE_VERSION_RAW_COMPATIBLE) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Engine version kind is invalid");
     }
     const libuasset::PackageSummary& summary = package->package.summary;
+    if (kind == LU_ENGINE_VERSION_RAW_SAVED || kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+        try {
+            const bool raw_saved = kind == LU_ENGINE_VERSION_RAW_SAVED;
+            const bool raw_present = raw_saved ? summary.has_raw_saved_by_engine_version
+                                               : summary.has_raw_compatible_with_engine_version;
+            const libuasset::EngineVersion& raw =
+                raw_saved ? summary.raw_saved_by_engine_version
+                          : summary.raw_compatible_with_engine_version;
+            std::memset(out_info, 0, sizeof(*out_info));
+            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
+            out_info->present = raw_present ? 1U : 0U;
+            if (raw_present) {
+                out_info->major = raw.major;
+                out_info->minor = raw.minor;
+                out_info->patch = raw.patch;
+                out_info->is_licensee_build = raw.is_licensee_build() ? 1U : 0U;
+                out_info->changelist = raw.changelist;
+                out_info->changelist_number = raw.changelist_number();
+            }
+            const std::string raw_branch = raw_present ? raw.branch.to_utf8() : std::string();
+            return make_lu_string(raw_branch, out_branch, error);
+        } catch (const std::bad_alloc&) {
+            return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+                                     "Failed to allocate raw engine version result",
+                                     "engine-version");
+        }
+    }
     const bool saved = kind == LU_ENGINE_VERSION_SAVED;
     const bool derived = summary.has_legacy_engine_changelist && summary.engine_changelist != 0;
     const bool present = derived || (saved ? summary.has_saved_by_engine_version
@@ -470,6 +499,42 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
     }
     const std::string branch = present ? version.branch.to_utf8() : std::string();
     return make_lu_string(branch, out_branch, error);
+}
+
+lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatible,
+                                          const lu_engine_version_info* engine,
+                                          uint8_t* out_compatible, lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (compatible == nullptr || engine == nullptr || out_compatible == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Compatible version, engine version and output must be non-NULL");
+    }
+    if (compatible->struct_size != 0U && compatible->struct_size < sizeof(lu_engine_version_info)) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Compatible engine version struct_size is too small");
+    }
+    if (engine->struct_size != 0U && engine->struct_size < sizeof(lu_engine_version_info)) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                 ErrorCategory::invalid_argument,
+                                 "Engine version struct_size is too small");
+    }
+    libuasset::EngineVersion compatible_version;
+    compatible_version.major = compatible->major;
+    compatible_version.minor = compatible->minor;
+    compatible_version.patch = compatible->patch;
+    compatible_version.changelist = compatible->changelist;
+    libuasset::EngineVersion engine_version;
+    engine_version.major = engine->major;
+    engine_version.minor = engine->minor;
+    engine_version.patch = engine->patch;
+    engine_version.changelist = engine->changelist;
+    *out_compatible =
+        libuasset::engine_version_is_compatible(compatible_version, engine_version) ? 1U : 0U;
+    return LU_OK;
 }
 
 lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_info* out_info,
@@ -571,13 +636,10 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
     out_info->version = entry.version;
     out_info->has_friendly_name = entry.has_friendly_name ? 1U : 0U;
     std::string registered_name;
-    for (const libuasset::RegisteredCustomVersion& registered :
-         libuasset::registered_custom_versions()) {
-        if (registered.key == entry.key) {
-            out_info->is_registered = 1U;
-            registered_name = registered.name;
-            break;
-        }
+    if (const std::optional<libuasset::RegisteredCustomVersion> registered =
+            libuasset::find_registered_custom_version(entry.key)) {
+        out_info->is_registered = 1U;
+        registered_name = registered->name;
     }
     const std::string formatted_key = entry.key.to_string();
     const std::string friendly_name =

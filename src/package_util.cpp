@@ -1,8 +1,30 @@
 #include "package_util.h"
 
+#include <string_view>
 #include <utility>
 
 namespace libuasset {
+
+namespace {
+
+/** Folds an ASCII letter to lowercase without locale dependence. */
+char fold_ascii(char value) noexcept {
+    return (value >= 'A' && value <= 'Z') ? static_cast<char>(value + ('a' - 'A')) : value;
+}
+
+} // namespace
+
+bool object_paths_equal(std::string_view left, std::string_view right) noexcept {
+    if (left.size() != right.size()) {
+        return false;
+    }
+    for (std::size_t index = 0; index < left.size(); ++index) {
+        if (fold_ascii(left[index]) != fold_ascii(right[index])) {
+            return false;
+        }
+    }
+    return true;
+}
 
 Error add_source_context(Error error, const std::string& source_name) {
     if (!source_name.empty()) {

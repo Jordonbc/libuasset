@@ -1,0 +1,207 @@
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "c_api_internal.h"
+#include "package.h"
+
+namespace {
+
+int GFailures = 0;
+
+void check(bool condition, const char* expression, int line) {
+    if (!condition) {
+        std::cerr << "FAIL line " << line << ": " << expression << "\n";
+        ++GFailures;
+    }
+}
+
+#define CHECK(expression) check((expression), #expression, __LINE__)
+
+void add_name(libuasset::Package& package, const char* text) {
+    libuasset::NameEntry entry;
+    entry.name = libuasset::FString::from_ascii(text);
+    package.names.entries().push_back(std::move(entry));
+}
+
+libuasset::NameRef ref(std::int32_t index) { return libuasset::NameRef{index, 0}; }
+
+bool contains(const std::vector<std::string>& values, const std::string& expected) {
+    for (const std::string& value : values) {
+        if (value == expected) {
+            return true;
+        }
+    }
+    return false;
+}
+
+libuasset::Package build_package() {
+    libuasset::Package package;
+    package.programmatic = true;
+    package.summary.package_name = libuasset::FString::from_ascii("/Game/Self");
+    const char* names[] = {
+        "None",                 // 0
+        "/Script/CoreUObject",  // 1
+        "Package",              // 2
+        "/Game/External",       // 3
+        "Asset",                // 4
+        "/Game/SoftDecl",       // 5
+        "/Game/SoftPath",       // 6
+        "/Game/UsedImport",     // 7
+        "/Game/UsedSoft",       // 8
+        "/Game/Extra",          // 9
+        "/Game/Legacy",         // 10
+        "/Game/Self",           // 11
+    };
+    for (const char* text : names) {
+        add_name(package, text);
+    }
+
+    libuasset::ImportEntry import0;
+    import0.class_package = ref(1);
+    import0.class_name = ref(2);
+    import0.outer_index = 0;
+    import0.object_name = ref(3);
+    package.imports.entries().push_back(import0);
+
+    libuasset::ImportEntry import1;
+    import1.class_package = ref(1);
+    import1.class_name = ref(4);
+    import1.outer_index = -1; // Import 0.
+    import1.object_name = ref(4);
+    package.imports.entries().push_back(import1);
+
+    libuasset::ImportEntry import2;
+    import2.class_package = ref(1);
+    import2.class_name = ref(4);
+    import2.outer_index = 0;
+    import2.object_name = ref(4);
+    import2.has_package_name = true;
+    import2.package_name = ref(7);
+    package.imports.entries().push_back(import2);
+
+    libuasset::ImportEntry import3;
+    import3.class_package = ref(1);
+    import3.class_name = ref(4);
+    import3.outer_index = 0;
+    import3.object_name = ref(4);
+    import3.has_package_name = true;
+    import3.package_name = ref(11); // Self reference, must be excluded.
+    package.imports.entries().push_back(import3);
+
+    libuasset::ExportEntry export0;
+    export0.first_export_dependency = 0;
+    export0.serialization_before_serialization_dependencies = 1;
+    export0.create_before_serialization_dependencies = 1;
+    libuasset::ExportEntry export1;
+    export1.first_export_dependency = -1;
+    package.exports.entries().push_back(export0);
+    package.exports.entries().push_back(export1);
+    package.depends_map.present = true;
+    package.depends_map.export_dependencies = {
+        {1, -2}, // Local export 0 plus import 1.
+        {},
+    };
+    package.preload_dependencies = {-2, -3};
+
+    package.soft_package_references.present = true;
+    package.soft_package_references.references = {ref(5), ref(8)};
+
+    libuasset::SoftObjectPath direct;
+    direct.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+    direct.package_name = ref(6);
+    direct.asset_name = ref(4);
+    package.soft_object_paths.entries.push_back(direct);
+    libuasset::SoftObjectPath null_path;
+    null_path.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+    package.soft_object_paths.entries.push_back(null_path);
+    libuasset::SoftObjectPath legacy;
+    legacy.variant = libuasset::SoftObjectPath::Variant::legacy_fstring_only;
+    legacy.legacy_full_path = libuasset::FString::from_ascii("/Game/Legacy.Asset:Sub");
+    package.soft_object_paths.entries.push_back(legacy);
+    libuasset::SoftObjectPath self_path;
+    self_path.variant = libuasset::SoftObjectPath::Variant::legacy_fstring_only;
+    self_path.legacy_full_path = libuasset::FString::from_ascii("/Game/Self.Asset");
+    package.soft_object_paths.entries.push_back(self_path);
+
+    package.asset_registry.dependency.present = true;
+    package.asset_registry.dependency.import_used_in_game.num_bits = 4;
+    package.asset_registry.dependency.import_used_in_game.words = {1U << 2U};
+    package.asset_registry.dependency.soft_package_used_in_game.num_bits = 2;
+    package.asset_registry.dependency.soft_package_used_in_game.words = {1U << 1U};
+    libuasset::ExtraPackageDependency extra;
+    extra.name = ref(9);
+    extra.flags = 3U;
+    package.asset_registry.dependency.extra_package_dependencies.push_back(extra);
+    return package;
+}
+
+void test_dependency_aggregation() {
+    libuasset::Package package = build_package();
+    libuasset::ValueResult<libuasset::PackageDependencySet> set =
+        libuasset::collect_package_dependencies(package);
+    CHECK(set.has_value());
+    if (!set) {
+        return;
+    }
+    CHECK(contains(set->hard_packages, "/Game/External"));
+    CHECK(contains(set->hard_packages, "/Script/CoreUObject"));
+    CHECK(contains(set->hard_packages, "/Game/UsedImport"));
+    CHECK(!contains(set->hard_packages, "/Game/Self"));
+    CHECK(contains(set->soft_package_declarations, "/Game/SoftDecl"));
+    CHECK(contains(set->soft_package_declarations, "/Game/UsedSoft"));
+    CHECK(contains(set->soft_object_path_packages, "/Game/SoftPath"));
+    CHECK(contains(set->soft_object_path_packages, "/Game/Legacy"));
+    CHECK(!contains(set->soft_object_path_packages, "/Game/Self"));
+    CHECK(contains(set->registry_used_import_packages, "/Game/UsedImport"));
+    CHECK(contains(set->registry_used_soft_packages, "/Game/UsedSoft"));
+    CHECK(contains(set->registry_extra_packages, "/Game/Extra"));
+    CHECK(set->preload_edges.size() == 2U);
+    if (set->preload_edges.size() == 2U) {
+        CHECK(set->preload_edges[0].source_export_index == 0);
+        CHECK(set->preload_edges[0].category == 1);
+        CHECK(set->preload_edges[0].target_package_index == -2);
+        CHECK(set->preload_edges[0].target_package_name == "/Game/External");
+        CHECK(set->preload_edges[1].category == 2);
+        CHECK(set->preload_edges[1].target_package_index == -3);
+        CHECK(set->preload_edges[1].target_package_name == "/Game/UsedImport");
+    }
+
+    lu_package handle{};
+    handle.package = std::move(package);
+    lu_error error{};
+    CHECK(lu_package_dependency_count(&handle, LU_DEPENDENCY_HARD) ==
+          static_cast<uint32_t>(set->hard_packages.size()));
+    lu_string name{};
+    CHECK(lu_package_get_dependency(&handle, LU_DEPENDENCY_HARD, 0, &name, &error) == LU_OK);
+    CHECK(name.data != nullptr && std::string(name.data, name.length) == "/Game/External");
+    lu_string_release(&name);
+    CHECK(lu_package_dependency_count(&handle, static_cast<lu_dependency_class>(99)) == 0U);
+    CHECK(lu_package_get_dependency(&handle, static_cast<lu_dependency_class>(99), 0, &name,
+                                    &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_dependency_edge_count(&handle) == 2U);
+    lu_dependency_edge_info edge{};
+    lu_string target{};
+    CHECK(lu_package_get_dependency_edge(&handle, 1, &edge, &target, &error) == LU_OK);
+    CHECK(edge.struct_size == sizeof(lu_dependency_edge_info));
+    CHECK(edge.source_export_index == 0);
+    CHECK(edge.category == 2);
+    CHECK(edge.target_package_index == -3);
+    CHECK(target.data != nullptr && std::string(target.data, target.length) == "/Game/UsedImport");
+    lu_string_release(&target);
+    CHECK(lu_package_get_dependency_edge(&handle, 2, &edge, &target, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
+}
+
+} // namespace
+
+int main() {
+    test_dependency_aggregation();
+    if (GFailures == 0) {
+        std::cout << "[PASS] unit.agent1_dependency_aggregation\n";
+        return 0;
+    }
+    std::cerr << GFailures << " agent1 dependency check(s) failed\n";
+    return 1;
+}

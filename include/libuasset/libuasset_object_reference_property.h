@@ -29,7 +29,9 @@ typedef struct lu_object_ref_property_value {
  * LazyObjectProperty from a caller-verified tagged range in a stock-version
  * UE5.9 editor package (legacy -9, UE4 522, UE5 1018, licensee 0). The
  * package index must be null or exist in the export/import table. A lazy
- * value is a package index, not a GUID. Out remains unchanged on error. */
+ * value is a package index, not a GUID. Out remains unchanged on error.
+ * InterfaceProperty and historical tag generations are exposed through
+ * lu_package_get_reference_property_value in libuasset_reference_values.h. */
 LU_API lu_status lu_package_get_object_ref_property(lu_package* package,
                                                     const lu_tagged_stream_range* range,
                                                     uint32_t ordinal,

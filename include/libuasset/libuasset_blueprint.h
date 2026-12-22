@@ -386,6 +386,39 @@ LU_API const lu_blueprint_pin* lu_blueprint_pin_list_get(const lu_blueprint_pin_
 /** Releases an owned pin list and all nested pin outputs. NULL is ignored. */
 LU_API void lu_blueprint_pin_list_release(lu_blueprint_pin_list* list);
 
+/**
+ * Materializes semantic UTF-8 text from a validated pin FText field span.
+ *
+ * body and body_size identify the complete pin body bytes that produced the
+ * span (standalone lu_blueprint_decode_pin input, or one pin body inside a pin
+ * list). format supplies byte order and validation rules. None histories with
+ * a culture-invariant string and Base histories yield their source text;
+ * formatting/table histories return LU_ERROR_UNSUPPORTED_OPERATION because
+ * their display text depends on data outside the stored record. out receives
+ * an owned lu_string released with lu_string_release. On failure out is
+ * unchanged. error may be NULL.
+ */
+LU_API lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uint8_t* body,
+                                                   size_t body_size,
+                                                   const lu_blueprint_format* format,
+                                                   const lu_blueprint_text_span* span,
+                                                   lu_string* out, lu_error* error);
+
+/**
+ * Decodes an owning-node optimized Pins array from an explicit export offset.
+ *
+ * offset is a caller-verified export-payload offset, normally the native
+ * Pins block start. The Blueprint format must satisfy the EdGraphPinOptimized
+ * gate (FBlueprintsObjectVersion >= 4); older optimization layouts return
+ * LU_ERROR_UNSUPPORTED_OPERATION. The array must fit inside the export payload;
+ * out_consumed receives the number of payload bytes consumed from offset.
+ */
+LU_API lu_status lu_blueprint_decode_node_pins_explicit(const lu_package* package,
+                                                        uint32_t export_index, uint64_t offset,
+                                                        const lu_blueprint_format* format,
+                                                        lu_blueprint_pin_list** out,
+                                                        size_t* out_consumed, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

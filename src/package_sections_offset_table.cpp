@@ -135,13 +135,11 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                               "Offset table entry size is below 16", "offset-table",
                                               current));
         }
-        if (entry_size != kOffsetTableMinEntrySize) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_version,
-                "Offset table entry size " + std::to_string(entry_size) +
-                    " is unsupported; only 16-byte entries are specified",
-                "offset-table", current));
-        }
+        // Specifications/02-Package-Layout.md section 5.2 requires a reader to
+        // validate entry size >= 16. Newer layouts may widen entries; the first
+        // 16 bytes keep the documented fields and trailing bytes are skipped.
+        const std::uint64_t entry_extension =
+            static_cast<std::uint64_t>(entry_size) - kOffsetTableMinEntrySize;
         if (primary) {
             table_version = version;
             table_entry_size = entry_size;
@@ -171,6 +169,15 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Overflow offset table extends into package end tag",
                                               "offset-table", current));
+        }
+        if (entry_extension > table_reader.remaining()) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Offset table header extension exceeds table size",
+                                              "offset-table", current));
+        }
+        read_status = table_reader.skip(entry_extension);
+        if (!read_status) {
+            return read_status;
         }
         table_offsets.push_back(current);
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {
@@ -204,6 +211,15 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                 return read_status;
             }
             read_status = table_reader.read_u32(row_size_low);
+            if (!read_status) {
+                return read_status;
+            }
+            if (entry_extension > table_reader.remaining()) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Offset table row extension exceeds table size", "offset-table", current));
+            }
+            read_status = table_reader.skip(entry_extension);
             if (!read_status) {
                 return read_status;
             }

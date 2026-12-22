@@ -4,6 +4,7 @@
 #include <memory>
 
 #include "c_api_internal.h"
+#include "c_api_schema_registry_internal.h"
 #include "c_api_tagged_internal.h"
 #include "native_object.h"
 
@@ -47,6 +48,30 @@ lu_status lu_package_decode_native_object(lu_package* package, uint32_t export_i
             }
             ValueResult<NativeObjectSnapshot> decoded =
                 libuasset::decode_native_object(package->package, export_index);
+            if (!decoded) {
+                return set_error(error, decoded.error());
+            }
+            std::unique_ptr<lu_native_object> result = std::make_unique<lu_native_object>();
+            result->snapshot = std::move(*decoded);
+            *out_object = result.release();
+            return LU_OK;
+        },
+        GSection, "Unexpected native object decode failure");
+}
+
+lu_status lu_package_decode_native_object_with_registry(
+    const lu_package* package, uint32_t export_index, const lu_schema_registry* registry,
+    lu_native_object** out_object, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_object == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GSection);
+            }
+            ValueResult<NativeObjectSnapshot> decoded = libuasset::decode_native_object(
+                package->package, export_index,
+                registry != nullptr ? &registry->registry : nullptr);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -141,6 +166,36 @@ lu_status lu_native_object_get_child(const lu_native_object* object, uint32_t in
                             "Invalid child index or output", GSection);
     }
     *out_package_index = object->snapshot.children[index];
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    return LU_OK;
+}
+
+uint32_t lu_native_object_schema_node_extra_count(const lu_native_object* object,
+                                                   uint32_t node_index) {
+    if (object == nullptr || node_index >= object->snapshot.schema.nodes.size()) {
+        return 0U;
+    }
+    const std::size_t count =
+        object->snapshot.schema.nodes[node_index].external_extras.size();
+    return count > UINT32_MAX ? 0U : static_cast<uint32_t>(count);
+}
+
+lu_status lu_native_object_get_schema_node_extra(const lu_native_object* object,
+                                                 uint32_t node_index, uint32_t extra_index,
+                                                 lu_schema_extra_info* out, lu_error* error) {
+    const lu_status required = require_object(object, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    if (out == nullptr || node_index >= object->snapshot.schema.nodes.size() ||
+        extra_index >= object->snapshot.schema.nodes[node_index].external_extras.size()) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Invalid native schema extra index or output", GSection);
+    }
+    *out = object->snapshot.schema.nodes[node_index].external_extras[extra_index];
+    out->struct_size = sizeof(*out);
     if (error != nullptr) {
         lu_error_clear(error);
     }

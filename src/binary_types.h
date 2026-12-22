@@ -14,7 +14,9 @@ namespace libuasset {
  * FString binary representation from Specifications/01-Binary-Encoding.md
  * section 4.1. The representation distinguishes ANSI and UTF-16 forms and the
  * legacy single-NUL empty form so an unmodified string can be re-emitted
- * byte-for-byte.
+ * byte-for-byte. UTF-16 storage preserves every on-wire unit (including units
+ * after a legacy U+FFFF terminator), while to_utf8() stops decoding at U+FFFF
+ * per the legacy Windows formatting workaround.
  */
 struct FString {
     /**

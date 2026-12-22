@@ -149,52 +149,6 @@ ValueResult<std::uint32_t> decode_scalar_value(DecodeState& state, BinaryReader&
     return *created;
 }
 
-/** Decodes one plain or enum-backed ByteProperty value. */
-ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,
-                                             std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role) {
-    if (type.children.size() > 1U) {
-        return std::unexpected(state.malformed("ByteProperty type tree has too many children",
-                                                base_offset + reader.position()));
-    }
-    if (type.children.empty()) {
-        const std::uint64_t start = base_offset + reader.position();
-        std::uint8_t byte = 0U;
-        const Status read = reader.read_u8(byte);
-        if (!read) {
-            return std::unexpected(value_error(read.error()));
-        }
-        const ValueResult<std::uint32_t> created =
-            state.create_node(parent, LU_VALUE_UINT8, role, 0);
-        if (!created) {
-            return std::unexpected(created.error());
-        }
-        state.doc.nodes[*created].byte_value = byte;
-        (void)start;
-        return *created;
-    }
-    const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<NameRef> reference = read_name_ref_checked(state, reader);
-    if (!reference) {
-        return std::unexpected(reference.error());
-    }
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_ENUM, role, 0);
-    if (!created) {
-        return std::unexpected(created.error());
-    }
-    DecodedValueNode& node = state.doc.nodes[*created];
-    node.has_name_ref = true;
-    node.name_ref = *reference;
-    const Status text = assign_name_text(state, node.name_text, *reference);
-    if (!text) {
-        return std::unexpected(text.error());
-    }
-    (void)start;
-    return *created;
-}
-
 /** Decodes a NameProperty value (eight-byte FName reference). */
 ValueResult<std::uint32_t> decode_name_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset, std::uint32_t parent,
@@ -205,35 +159,6 @@ ValueResult<std::uint32_t> decode_name_value(DecodeState& state, BinaryReader& r
         return std::unexpected(reference.error());
     }
     const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_NAME, role, 0);
-    if (!created) {
-        return std::unexpected(created.error());
-    }
-    DecodedValueNode& node = state.doc.nodes[*created];
-    node.has_name_ref = true;
-    node.name_ref = *reference;
-    const Status text = assign_name_text(state, node.name_text, *reference);
-    if (!text) {
-        return std::unexpected(text.error());
-    }
-    (void)start;
-    return *created;
-}
-
-/** Decodes an EnumProperty value (always an eight-byte FName reference). */
-ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& reader,
-                                             std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role) {
-    if (!type.legacy && type.children.size() != 2U) {
-        return std::unexpected(state.malformed("EnumProperty type tree does not have two children",
-                                                base_offset + reader.position()));
-    }
-    const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<NameRef> reference = read_name_ref_checked(state, reader);
-    if (!reference) {
-        return std::unexpected(reference.error());
-    }
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_ENUM, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -284,6 +209,10 @@ ValueResult<std::uint32_t> decode_fstring_value(DecodeState& state, BinaryReader
     if (state.string_bytes > GValueMaxStringBytes) {
         return std::unexpected(state.malformed("Decoded string byte budget exceeded", start));
     }
+    const Status string_text = state.set_text(node.string_text, parsed->to_utf8());
+    if (!string_text) {
+        return std::unexpected(string_text.error());
+    }
     return *created;
 }
 
@@ -322,6 +251,12 @@ ValueResult<std::uint32_t> decode_compact_string_value(DecodeState& state, Binar
     node.payload_offset = start + GCountWireBytes;
     node.payload_size = length;
     state.string_bytes += static_cast<std::size_t>(length);
+    const std::string_view raw(reinterpret_cast<const char*>(bytes->data()),
+                               static_cast<std::size_t>(bytes->size()));
+    const Status string_text = state.set_text(node.string_text, raw);
+    if (!string_text) {
+        return std::unexpected(string_text.error());
+    }
     return *created;
 }
 
@@ -1218,6 +1153,11 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(decoded.error());
         }
         state.rollback(node_mark, text_mark);
+        state.diagnostics.warning(
+            ErrorCategory::schema_unresolved,
+            "Property value preserved as opaque bytes because type " + tag.root_type_name +
+                " is not supported",
+            GValueSection, true, field_offset);
         const ValueResult<std::uint32_t> fallback =
             state.create_node(parent, LU_VALUE_UNKNOWN, role, 0);
         if (!fallback) {
@@ -1283,6 +1223,8 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
     if (!root) {
         return std::unexpected(root.error());
     }
+    value_detail::validate_decoded_value(state, *root);
+    state.doc.diagnostics = state.diagnostics.items();
     return std::move(state.doc);
 }
 

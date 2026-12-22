@@ -64,4 +64,26 @@ std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
 ValueResult<CompressedBufferHeader> decode_compressed_buffer(
     std::span<const std::uint8_t> bytes, std::size_t& out_consumed);
 
+/** One validated stored block span within an FCompressedBuffer. */
+struct CompressedBufferBlock {
+    /** Block byte offset relative to the buffer start. */
+    std::uint64_t offset = 0;
+    /** Stored block byte length. */
+    std::uint64_t size = 0;
+};
+
+/**
+ * Locates one validated block inside an FCompressedBuffer.
+ *
+ * Method None exposes exactly one implicit block at index 0 offset 64 with
+ * size TotalRawSize. Other methods index the big-endian block-size table.
+ *
+ * @param bytes Input buffer.
+ * @param index Block index.
+ * @param out_consumed Receives TotalCompressedSize on success.
+ * @return Block span or structural/argument error.
+ */
+ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
+    std::span<const std::uint8_t> bytes, std::uint32_t index, std::size_t& out_consumed);
+
 } // namespace libuasset

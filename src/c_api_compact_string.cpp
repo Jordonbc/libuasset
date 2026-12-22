@@ -33,7 +33,7 @@ Status validate_encoding(uint32_t encoding, std::string_view bytes) {
     return {};
 }
 
-/** Read a bounded compact string using the explicit modern stored type. */
+/** Read a bounded compact string using the explicit stored tag type. */
 ValueResult<CompactField> read_field(const Package& package, const lu_tagged_stream_range& range,
                                      uint32_t ordinal) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
@@ -44,13 +44,20 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Invalid compact string property ordinal", GSection));
     const TaggedPropertyTag& tag = parsed->stream.properties[ordinal];
-    if (!tag.modern || !tag.has_value_bytes || tag.has_unknown_flags ||
+    const bool shape_ok = tag.modern
+                              ? (!tag.type_tree.empty() &&
+                                 tag.type_tree.front().children.empty() &&
+                                 tag.type_tree.front().name.number == 0)
+                              : (tag.legacy_type.number == 0 && !tag.has_legacy_inner_type &&
+                                 !tag.has_legacy_value_type && !tag.has_legacy_struct_name &&
+                                 !tag.has_legacy_enum_name);
+    if (!shape_ok || !tag.has_value_bytes || tag.has_unknown_flags ||
         tag.has_binary_or_native_serialize || tag.bool_true ||
         (tag.has_overridable_information && tag.experimental_overridable_logic) ||
-        (tag.has_external_objects && tag.experimental_external_objects) ||
-        !tag.type_tree.front().children.empty() || tag.type_tree.front().name.number != 0)
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Expected a plain modern compact string tag", GSection));
+        (tag.has_external_objects && tag.experimental_external_objects))
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Expected a plain Utf8StrProperty or AnsiStrProperty tag", GSection));
 
     uint32_t encoding = 0;
     if (tag.root_type_name == "Utf8StrProperty")

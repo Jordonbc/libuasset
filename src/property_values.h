@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "error.h"
 #include "libuasset/libuasset_numeric.h"
 #include "package.h"
 #include "properties.h"
@@ -68,6 +69,12 @@ struct DecodedValueNode {
     bool has_package_index = false;
     bool has_text_history = false;
     bool has_soft_path_names = false;
+    /** True when legacy_struct_guid holds a tag struct GUID. */
+    bool has_legacy_struct_guid = false;
+    /** Legacy struct GUID bytes in native A, B, C, D word order. */
+    std::uint8_t legacy_struct_guid[16] = {};
+    /** True when the modern struct type tree carried a GUID child. */
+    bool has_type_tree_struct_guid = false;
     std::uint8_t modern_tag = 0;
     std::uint8_t raw_tag_flags = 0;
     std::uint8_t has_tag_extensions = 0;
@@ -82,6 +89,8 @@ struct DecodedValueNode {
     ValueTextSpan property_name_text{};
     ValueTextSpan type_text{};
     ValueTextSpan name_text{};
+    /** Decoded string bytes for string nodes (raw ANSI or UTF-8). */
+    ValueTextSpan string_text{};
     ValueTextSpan reference_path{};
     ValueTextSpan sub_path{};
 };
@@ -96,6 +105,8 @@ struct DecodedPropertyValue {
     std::vector<char> text_pool;
     /** Exact copy of the selected property's value region. */
     std::vector<std::uint8_t> value_bytes;
+    /** Non-fatal decoding and conversion diagnostics in discovery order. */
+    std::vector<Diagnostic> diagnostics;
 };
 
 /** Recursive type descriptor built from a modern or legacy tag. */

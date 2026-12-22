@@ -698,7 +698,10 @@ lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
         out_info->severity = LU_SEVERITY_ERROR;
     }
     out_info->has_offset = diagnostic.has_offset ? 1U : 0U;
+    out_info->no_output = diagnostic.no_output ? 1U : 0U;
     out_info->offset = diagnostic.offset;
+    copy_c_string(out_info->path, sizeof(out_info->path), diagnostic.path);
+    copy_c_string(out_info->limit, sizeof(out_info->limit), diagnostic.limit);
     const std::string category(libuasset::error_category_name(diagnostic.category));
     const std::string message = diagnostic.message;
     return make_lu_strings({{&category, out_category},

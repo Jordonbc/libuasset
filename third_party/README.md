@@ -73,11 +73,107 @@ dependencies are configured only when `BUILD_TESTING` is enabled; see
   `third_party/rapidcheck/CMakeLists.txt` to a new immutable upstream commit,
   verify the licence, and run the normal and extended test suites.
 
+## MD5
+
+- **Name:** mackron/md5 (single-header portable C implementation)
+- **Purpose:** MD5 digest for Unreal Engine format compatibility (World Partition
+  actor package naming derivation and future format helpers); the internal
+  wrapper is `src/md5.h` / `src/md5.cpp`, and dependency integration lives in
+  `third_party/md5/CMakeLists.txt`.
+- **Official upstream repository:** <https://github.com/mackron/md5>
+- **Licence:** public domain (Unlicense) or MIT No Attribution (MIT-0), at the
+  recipient's option. No upstream licence text is vendored into this repository.
+- **Pinned version or revision:** commit
+  `ad235f907f1c3e6d29e98c6051778432e4da9b2d` (`LIBUASSET_MD5_TAG` in
+  `third_party/md5/CMakeLists.txt`).
+- **Required or optional:** required for the library's MD5 helpers.
+- **Production or testing dependency:** production dependency.
+- **Acquisition method:** no standard CMake package is assumed; CMake
+  `FetchContent` fetches the pinned official repository with
+  `SOURCE_SUBDIR "no-cmake-subdirectory"`. Only `md5.c` is compiled as a
+  private C11 object library whose objects are embedded into `libuasset`.
+- **Build configuration:** C11, C extensions off, POSITION_INDEPENDENT_CODE ON.
+  No upstream build system, install rules or global compiler options are used;
+  include directories are propagated privately to `libuasset`.
+- **Verification:** RFC 1321 known-answer vectors (empty, short, multi-block)
+  are tested in `tests/unit/algorithm_wrappers_tests.cpp`.
+- **Updating:** update `LIBUASSET_MD5_TAG` to a new immutable upstream commit,
+  verify the licence and RFC 1321 vectors, and run the normal and extended tests.
+
+## CityHash
+
+- **Name:** Google CityHash (official C++ reference implementation)
+- **Purpose:** CityHash64/CityHash64WithSeed for Unreal Engine World Partition
+  content-bundle, container and cell identity algorithms; the internal wrapper
+  is `src/cityhash64.h` / `src/cityhash64.cpp`, and dependency integration lives
+  in `third_party/cityhash/CMakeLists.txt`.
+- **Official upstream repository:** <https://github.com/google/cityhash>
+- **Licence:** MIT (Copyright (c) 2011 Google, Inc.). No upstream licence text
+  is vendored into this repository.
+- **Pinned version or revision:** commit
+  `f5dc54147fcce12cefd16548c8e760d68ac04226` (`LIBUASSET_CITYHASH_TAG` in
+  `third_party/cityhash/CMakeLists.txt`), the post-v1.1 master revision whose
+  CityHash64 output matches Unreal Engine's v1.1 backend. Earlier revisions such
+  as v1.0.3 produce different 8–16-byte hashes and are incompatible.
+- **Required or optional:** required for the library's CityHash helpers.
+- **Production or testing dependency:** production dependency.
+- **Acquisition method:** pinned `FetchContent` only (with
+  `SOURCE_SUBDIR "no-cmake-subdirectory"`); system CityHash packages are not
+  accepted because their algorithm revision is not guaranteed compatible. Only
+  `src/city.cc` is compiled as a private object library whose objects are
+  embedded into `libuasset`; a minimal generated `config.h` supplies
+  `HAVE_BUILTIN_EXPECT`/`WORDS_BIGENDIAN` without autotools.
+- **Build configuration:** C++17-or-newer (project C++23 standard),
+  POSITION_INDEPENDENT_CODE ON. No upstream build system, install rules or
+  global compiler options are used; include directories are propagated
+  privately to `libuasset`.
+- **Verification:** official Google CityHash v1.1 known-answer vectors
+  (including the distinguishing 16-byte case) are tested in
+  `tests/unit/algorithm_wrappers_tests.cpp`.
+- **Updating:** update `LIBUASSET_CITYHASH_TAG` only after verifying output
+  compatibility with Unreal Engine vectors, verify the licence, and run the
+  normal and extended tests.
+
+## simdutf
+
+- **Name:** simdutf (SIMD-accelerated Unicode/Base64 library)
+- **Purpose:** SIMD-accelerated standard Base64 encoding/decoding with strict
+  Unreal-facing validation in the internal wrapper `src/base64.h` /
+  `src/base64.cpp`; dependency integration lives in
+  `third_party/simdutf/CMakeLists.txt`.
+- **Official upstream repository:** <https://github.com/simdutf/simdutf>
+- **Licence:** MIT or Apache License 2.0, at the recipient's option. No
+  upstream licence text is vendored into this repository.
+- **Pinned version or revision:** tag `v9.6.0`, commit
+  `63c6779587cefaf043442fb248c594b71557336c`
+  (`LIBUASSET_SIMDUTF_TAG` in `third_party/simdutf/CMakeLists.txt`).
+- **Required or optional:** required for the library's Base64 helpers.
+- **Production or testing dependency:** production dependency.
+- **Acquisition method:** pinned `FetchContent` with
+  `SOURCE_SUBDIR "no-cmake-subdirectory"` so upstream tests, benchmarks, tools,
+  examples and install rules are never added. Only `src/simdutf.cpp` is
+  compiled as a private object library whose objects are embedded into
+  `libuasset`; include directories are private to `libuasset`.
+- **Build configuration:** project C++ standard (C++23), POSITION_INDEPENDENT_CODE
+  ON, no global compiler flags and no third-party types/headers in the public
+  C ABI.
+- **Verification:** RFC 4648 known-answer vectors, all-byte round-trip and
+  invalid-input/padding/whitespace cases are tested in
+  `tests/unit/algorithm_wrappers_tests.cpp`.
+- **Updating:** update `LIBUASSET_SIMDUTF_TAG` to a new immutable upstream
+  release commit, verify the licence and Base64 vectors, and run the normal and
+  extended tests.
+
 ## Adding a dependency
 
 Create `third_party/<name>/CMakeLists.txt`, add it from
 `third_party/CMakeLists.txt` (guarded by `BUILD_TESTING` if it is
 testing-only), and document the metadata required above in this file. Prefer
 official upstream implementations and `find_package` before a pinned
-`FetchContent` fallback, avoid global include directories and compiler flags,
-and keep dependency headers out of the public `include/` API.
+`FetchContent` fallback when compatible system packages are available; for
+revision-sensitive algorithms that change output across versions (such as
+CityHash) use the verified pinned commit only and document why. Avoid global
+include directories and compiler flags, disable unnecessary upstream tests,
+benchmarks, examples and tools, and keep dependency headers out of the public
+`include/` API. Never implement custom hashing, encoding or compression codecs
+when a suitable dependency exists.

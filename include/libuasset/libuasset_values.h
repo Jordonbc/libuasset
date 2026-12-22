@@ -111,7 +111,9 @@ typedef enum lu_value_node_flag {
     /** A field path serialized its owner package index. */
     LU_VALUE_FLAG_OWNER_SERIALIZED = 1U << 7,
     /** A null/None value was normalized to empty as specified. */
-    LU_VALUE_FLAG_NORMALIZED_EMPTY = 1U << 8
+    LU_VALUE_FLAG_NORMALIZED_EMPTY = 1U << 8,
+    /** The node was produced by an explicit load-time type conversion. */
+    LU_VALUE_FLAG_CONVERTED = 1U << 9
 } lu_value_node_flag;
 
 /** String wire-form identifiers stored in lu_value_node_info.string_form. */
@@ -237,6 +239,20 @@ typedef struct lu_value_node_info {
     uint8_t reserved[2];
 } lu_value_node_info;
 
+/** Struct tag identity metadata captured during decoding. */
+typedef struct lu_value_struct_identity {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Nonzero when legacy_struct_guid holds a legacy tag StructGuid. */
+    uint32_t has_legacy_struct_guid;
+    /** Legacy StructGuid bytes in native A, B, C, D word order. */
+    uint8_t legacy_struct_guid[16];
+    /** Nonzero when the modern struct type tree carried a GUID child. */
+    uint32_t has_type_tree_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} lu_value_struct_identity;
+
 /** Borrowed view of exact serialized value bytes inside a decoded snapshot. */
 typedef struct lu_value_wire_view {
     /** Wire bytes; valid until the snapshot is released. */
@@ -322,6 +338,44 @@ LU_API lu_status lu_property_value_get_reference_path(const lu_property_value* v
 LU_API lu_status lu_property_value_get_sub_path(const lu_property_value* value,
                                                  uint32_t node_index, lu_string* out,
                                                  lu_error* error);
+
+/**
+ * Copy the decoded string bytes of a string node as a NUL-terminated buffer.
+ *
+ * Supported kinds are LU_VALUE_FSTRING (UTF-8 converted from UTF-16 or raw ANSI
+ * bytes as stored), LU_VALUE_UTF8_STRING (raw UTF-8 bytes) and
+ * LU_VALUE_ANSI_STRING (raw ANSI bytes, not guaranteed to be UTF-8). The
+ * returned length excludes the added NUL. Other kinds return
+ * UNSUPPORTED_OPERATION. The output is unchanged on error; release success
+ * with lu_string_release.
+ */
+LU_API lu_status lu_property_value_get_string(const lu_property_value* value,
+                                               uint32_t node_index, lu_string* out,
+                                               lu_error* error);
+
+/**
+ * Copy struct tag identity metadata (legacy StructGuid and modern GUID-child
+ * presence) for a decoded struct or native FText node. Nodes decoded from a
+ * modern struct type tree without a GUID child still return LU_OK with zero
+ * flags; non-struct/Text nodes return UNSUPPORTED_OPERATION. Output is
+ * unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
+                                                        uint32_t node_index,
+                                                        lu_value_struct_identity* out,
+                                                        lu_error* error);
+
+/** Number of non-fatal diagnostics recorded while decoding this value. */
+LU_API uint32_t lu_property_value_diagnostic_count(const lu_property_value* value);
+
+/**
+ * Copy one non-fatal decoding/conversion diagnostic, mirroring the package
+ * diagnostic accessor. out_severity and out_message are required; release
+ * out_message with lu_string_release on success. error may be NULL.
+ */
+LU_API lu_status lu_property_value_get_diagnostic(const lu_property_value* value,
+                                                   uint32_t index, lu_severity* out_severity,
+                                                   lu_string* out_message, lu_error* error);
 
 /**
  * Decode an FString node into the existing lossless FString ABI. Use

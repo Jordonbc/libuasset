@@ -1,6 +1,8 @@
 # RapidCheck is configured centrally by third_party/rapidcheck when
 # BUILD_TESTING is enabled (see third_party/CMakeLists.txt).
 
+find_package(Threads REQUIRED)
+
 set(LIBUASSET_TEST_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/test-output")
 file(MAKE_DIRECTORY "${LIBUASSET_TEST_OUTPUT_DIR}")
 
@@ -94,7 +96,7 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_SOURCE_DIR}/src
         )
-        target_link_libraries(${target_name} PRIVATE libuasset libuasset_test_support)
+        target_link_libraries(${target_name} PRIVATE libuasset libuasset_test_support Threads::Threads)
         if(link_rapidcheck)
             target_link_libraries(${target_name} PRIVATE rapidcheck)
         endif()

@@ -1,14 +1,19 @@
 #include "package_validation.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <map>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "package_script_span.h"
+#include "properties.h"
+#include "property_values.h"
 #include "section_util.h"
+#include "libuasset/libuasset_values.h"
 
 namespace libuasset {
 
@@ -458,6 +463,207 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
         }
     }
     package.preload_range = SectionRange{offset, offset + byte_count, true};
+    return {};
+}
+
+namespace {
+
+/** Conservative bounds keeping load-time semantic validation cheap. */
+constexpr std::uint64_t kMaxSemanticScriptBytes = 256U * 1024U;
+constexpr std::size_t kMaxSemanticValueTagsPerStream = 256U;
+constexpr std::uint64_t kMaxSemanticDecodedValueBytes = 64U * 1024U;
+
+/** Serialized canonical bytes of a GUID used as a duplicate-detection key. */
+std::array<std::uint8_t, 16U> guid_bytes(const Guid& guid) noexcept {
+    std::array<std::uint8_t, 16U> out{};
+    const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
+    for (std::size_t word = 0; word < 4U; ++word) {
+        for (std::size_t byte = 0; byte < 4U; ++byte) {
+            out[word * 4U + byte] =
+                static_cast<std::uint8_t>((words[word] >> (byte * 8U)) & 0xFFU);
+        }
+    }
+    return out;
+}
+
+/** Builds a conservative equality key for one decoded value node. */
+std::string value_node_key(const DecodedPropertyValue& decoded, const DecodedValueNode& node) {
+    std::string key;
+    key.resize(8U);
+    for (std::size_t byte = 0; byte < 4U; ++byte) {
+        key[byte] = static_cast<char>((node.kind >> (byte * 8U)) & 0xFFU);
+    }
+    if (node.kind == LU_VALUE_BOOL) {
+        key.push_back(static_cast<char>(node.boolean));
+        return key;
+    }
+    if (node.value_offset <= decoded.value_bytes.size() &&
+        node.value_size <= decoded.value_bytes.size() - node.value_offset) {
+        key.append(reinterpret_cast<const char*>(decoded.value_bytes.data() + node.value_offset),
+                   static_cast<std::size_t>(node.value_size));
+    }
+    return key;
+}
+
+/** Finds and reports duplicate keys/elements inside decoded map/set nodes. */
+void check_container_duplicates(Package& package, const DecodedPropertyValue& decoded,
+                                std::uint32_t export_index, const TaggedPropertyTag& tag,
+                                std::uint64_t script_start) {
+    const std::string path = "export[" + std::to_string(export_index) + "]." + tag.name_text;
+    const std::uint64_t wire_offset = script_start + tag.value_offset;
+    for (std::uint32_t node_index = 0U; node_index < decoded.nodes.size(); ++node_index) {
+        const DecodedValueNode& node = decoded.nodes[node_index];
+        if (node.kind == LU_VALUE_SET) {
+            std::set<std::string> seen_set;
+            for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
+                const DecodedValueNode& element = decoded.nodes[child];
+                if (element.role == LU_VALUE_ROLE_SET_ELEMENT) {
+                    const std::string key = value_node_key(decoded, element);
+                    if (!seen_set.insert(key).second) {
+                        package.diagnostics.add(Severity::warning,
+                                                ErrorCategory::malformed_property,
+                                                "Duplicate set element preserved in property '" +
+                                                    tag.name_text + "'",
+                                                "property-values", true, wire_offset, path);
+                    }
+                }
+                child = element.next_sibling;
+            }
+        } else if (node.kind == LU_VALUE_MAP) {
+            std::set<std::string> seen_keys;
+            for (std::uint32_t child = node.first_child; child != UINT32_MAX;) {
+                const DecodedValueNode& pair = decoded.nodes[child];
+                if (pair.kind == LU_VALUE_MAP_PAIR && pair.role == LU_VALUE_ROLE_MAP_ENTRY &&
+                    pair.first_child != UINT32_MAX) {
+                    const DecodedValueNode& key_node = decoded.nodes[pair.first_child];
+                    const std::string key = value_node_key(decoded, key_node);
+                    if (!seen_keys.insert(key).second) {
+                        package.diagnostics.add(Severity::warning,
+                                                ErrorCategory::malformed_property,
+                                                "Duplicate map key preserved in property '" +
+                                                    tag.name_text + "'",
+                                                "property-values", true, wire_offset, path);
+                    }
+                }
+                child = pair.next_sibling;
+            }
+        }
+    }
+}
+
+} // namespace
+
+Status validate_semantic_property_constraints(Package& package) {
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    const ParseLimits limits;
+    std::map<std::array<std::uint8_t, 16U>, std::string> seen_property_guids;
+    std::map<std::array<std::uint8_t, 16U>, std::string> seen_lazy_guids;
+    const std::vector<ExportEntry>& exports = package.exports.entries();
+    for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
+        const ExportEntry& entry = exports[export_index];
+        if (!entry.has_script_offsets || entry.script_serialization_start_offset < 0 ||
+            entry.script_serialization_end_offset <= entry.script_serialization_start_offset) {
+            continue;
+        }
+        const std::uint64_t start = static_cast<std::uint64_t>(
+            entry.script_serialization_start_offset);
+        const std::uint64_t end = static_cast<std::uint64_t>(
+            entry.script_serialization_end_offset);
+        std::span<const std::uint8_t> payload;
+        if (!package.get_export_payload(static_cast<std::uint32_t>(export_index), payload) ||
+            end > payload.size()) {
+            continue;
+        }
+        const std::span<const std::uint8_t> script = payload.subspan(
+            static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+        if (script.size() <= kMaxSemanticScriptBytes) {
+            Diagnostics parse_diagnostics;
+            ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
+                script, true, versions, package.names, limits, parse_diagnostics,
+                package.byte_swapped, false);
+            if (parsed && parsed->consumed_size == script.size()) {
+                std::size_t decoded_tags = 0U;
+                std::uint64_t decoded_bytes = 0U;
+                for (const TaggedPropertyTag& tag : parsed->properties) {
+                    if (tag.terminator) {
+                        continue;
+                    }
+                    if (tag.has_property_guid && !tag.property_guid.is_zero()) {
+                        const std::array<std::uint8_t, 16U> key = guid_bytes(tag.property_guid);
+                        const std::string path =
+                            "export[" + std::to_string(export_index) + "]." + tag.name_text;
+                        if (seen_property_guids.find(key) != seen_property_guids.end()) {
+                            package.diagnostics.add(
+                                Severity::warning, ErrorCategory::malformed_property,
+                                "Duplicate property GUID preserved for property '" + tag.name_text +
+                                    "' (also used at " + seen_property_guids[key] + ")",
+                                "property-values", true, start + tag.tag_offset, path);
+                        } else {
+                            seen_property_guids.emplace(key, path);
+                        }
+                    }
+                    if (!tag.has_value_bytes || tag.value_offset > script.size() ||
+                        tag.value_size > script.size() - tag.value_offset) {
+                        continue;
+                    }
+                    // Bound per-open semantic value decoding so hostile or huge
+                    // streams cannot make package opening quadratic/slow.
+                    if (decoded_tags >= kMaxSemanticValueTagsPerStream ||
+                        decoded_bytes > kMaxSemanticDecodedValueBytes ||
+                        tag.value_size > kMaxSemanticDecodedValueBytes - decoded_bytes) {
+                        continue;
+                    }
+                    ++decoded_tags;
+                    decoded_bytes += tag.value_size;
+                    const std::span<const std::uint8_t> value = script.subspan(
+                        static_cast<std::size_t>(tag.value_offset),
+                        static_cast<std::size_t>(tag.value_size));
+                    ValueResult<DecodedPropertyValue> decoded =
+                        decode_tagged_property_value(package, tag, value, limits);
+                    if (!decoded) {
+                        if (decoded.error().category == ErrorCategory::malformed_property ||
+                            decoded.error().category == ErrorCategory::schema_unresolved) {
+                            const std::string path = "export[" +
+                                                     std::to_string(export_index) + "]." +
+                                                     tag.name_text;
+                            package.diagnostics.add(
+                                Severity::warning, ErrorCategory::malformed_property,
+                                "Property value semantic decode failed (" +
+                                    decoded.error().message + "); raw bytes preserved",
+                                "property-values", true, start + tag.value_offset, path);
+                        }
+                        continue;
+                    }
+                    check_container_duplicates(package, *decoded,
+                                               static_cast<std::uint32_t>(export_index), tag,
+                                               start);
+                }
+            }
+        }
+        // Lazy-object GUID annotation follows the script range when present.
+        if (end + 4U <= payload.size()) {
+            BinaryReader marker_reader(payload.subspan(static_cast<std::size_t>(end)),
+                                       package.byte_swapped);
+            bool has_guid = false;
+            if (marker_reader.read_bool32(has_guid) && has_guid) {
+                Guid guid;
+                if (marker_reader.read_guid(guid) && !guid.is_zero()) {
+                    const std::array<std::uint8_t, 16U> key = guid_bytes(guid);
+                    const std::string path =
+                        "export[" + std::to_string(export_index) + "].lazy-guid";
+                    if (seen_lazy_guids.find(key) != seen_lazy_guids.end()) {
+                        package.diagnostics.add(
+                            Severity::warning, ErrorCategory::malformed_property,
+                            "Duplicate lazy-object GUID annotation preserved (also used at " +
+                                seen_lazy_guids[key] + ")",
+                            "object-graph", true, end, path);
+                    } else {
+                        seen_lazy_guids.emplace(key, path);
+                    }
+                }
+            }
+        }
+    }
     return {};
 }
 

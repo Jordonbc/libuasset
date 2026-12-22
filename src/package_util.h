@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "error.h"
 
@@ -21,5 +22,18 @@ Error add_source_context(Error error, const std::string& source_name);
  * Returns true when every byte in the span is zero (also true for empty spans).
  */
 bool is_all_zero(std::span<const std::uint8_t> bytes) noexcept;
+/**
+ * Compares two canonical object or package paths case-insensitively.
+ *
+ * Specifications/08-Object-References.md section 3.1 requires path/name
+ * identity comparison to be case-insensitive while preserving stored case on
+ * rewrite. This helper compares ASCII path characters without locale
+ * dependence.
+ *
+ * @param left First path.
+ * @param right Second path.
+ * @return True when the paths are equal ignoring ASCII case.
+ */
+bool object_paths_equal(std::string_view left, std::string_view right) noexcept;
 
 } // namespace libuasset

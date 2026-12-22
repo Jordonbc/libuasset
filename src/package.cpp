@@ -438,7 +438,8 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
     status = package.imports.read(reader, package.summary.import_count,
                                   package.summary.import_offset, package.summary.versions,
                                   package.names, header_limit, effective.limits,
-                                  package.diagnostics, import_end);
+                                  package.diagnostics, import_end,
+                                  package.summary.is_filter_editor_only());
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
@@ -575,6 +576,10 @@ ValueResult<Package> load_package_from_memory(std::span<const std::uint8_t> byte
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
     status = validate_object_graph(package);
+    if (!status) {
+        return std::unexpected(add_source_context(status.error(), effective.source_name));
+    }
+    status = validate_semantic_property_constraints(package);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }

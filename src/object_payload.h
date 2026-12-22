@@ -1,0 +1,30 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+#include "error.h"
+#include "libuasset/libuasset_object_payload.h"
+#include "package.h"
+
+namespace libuasset {
+
+/** Owned object payload framing snapshot backing the public C ABI. */
+struct ObjectPayloadSnapshot {
+    /** Public framing record. */
+    lu_object_payload_info info{};
+    /** Resolved class path text; empty when class_index is the exact UClass sentinel. */
+    std::string class_path;
+};
+
+/**
+ * Decodes the documented UObject payload framing of one export.
+ *
+ * @param package Loaded package supplying export entries and versions.
+ * @param export_index Export table index.
+ * @return Snapshot or malformed/unsupported Error.
+ */
+ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
+                                                         std::uint32_t export_index);
+
+} // namespace libuasset
