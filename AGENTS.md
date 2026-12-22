@@ -141,6 +141,8 @@ All agents must obey these principles.
   production asset code and must stay separate from production targets.
 
 ## Verified commands
+- All compiles/builds must be done using the `just` command recipes
+  (for example `just build`); do not invoke compiler or build tools directly.
 - Configure and build (Ninja, Debug, tests enabled): `just build` or
   `cmake --preset default && cmake --build --preset default`.
 - Configure and build (Ninja, Release, tests enabled): `just build -r` or
