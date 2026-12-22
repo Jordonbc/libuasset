@@ -33,6 +33,26 @@ LU_API lu_status lu_package_get_trailer_local_payload(const lu_package* package,
                                                       const uint8_t** out_data, size_t* out_size,
                                                       lu_error* error);
 
+/**
+ * Checks the stored size envelope of one local method-None FCompressedBuffer.
+ *
+ * Opt-in check: package opening, opaque borrowing and serialization do not
+ * call this function. It checks the fixed 64-byte header, exact stored size
+ * and agreement of the raw size in the header, lookup row and remaining
+ * bytes. This is not a CRC, raw hash, decompression or content check.
+ *
+ * @param package Open package containing a local trailer entry.
+ * @param index Zero-based trailer lookup entry index.
+ * @param error Optional structured error output.
+ * @return LU_OK for a consistent method-None envelope;
+ *         LU_ERROR_UNSUPPORTED_OPERATION for any compressed/unknown method
+ *         or a nonlocal entry; LU_ERROR_MALFORMED_STRUCTURE for inconsistent
+ *         sizes; LU_ERROR_INVALID_ARGUMENT for a missing package/trailer or
+ *         invalid index. No data is changed or emitted.
+ */
+LU_API lu_status lu_package_validate_trailer_local_uncompressed_header(
+    const lu_package* package, uint32_t index, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif
