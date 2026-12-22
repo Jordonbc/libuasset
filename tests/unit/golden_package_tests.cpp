@@ -1,6 +1,8 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <span>
 #include <string>
@@ -203,12 +205,42 @@ void test_f6_mod_b() {
 
 } // namespace
 
-int main() {
+bool write_fixture_file(const std::filesystem::path& path,
+                        const std::vector<std::uint8_t>& bytes) {
+    std::ofstream stream(path, std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        return false;
+    }
+    if (!bytes.empty()) {
+        stream.write(reinterpret_cast<const char*>(bytes.data()),
+                     static_cast<std::streamsize>(bytes.size()));
+    }
+    return static_cast<bool>(stream);
+}
+
+int main(int argc, char** argv) {
     test_f1();
     test_f5();
     test_f6_base();
     test_f6_mod_a();
     test_f6_mod_b();
+    if (argc > 1) {
+        const std::filesystem::path directory(argv[1]);
+        std::error_code error;
+        std::filesystem::create_directories(directory, error);
+        const std::vector<std::uint8_t> f1 = test_fixtures::build_f1_package();
+        const std::vector<std::uint8_t> f5 = test_fixtures::build_f5_package();
+        const std::vector<std::uint8_t> f6 = test_fixtures::build_f6_base_package();
+        const std::vector<std::uint8_t> f6b =
+            test_fixtures::build_f6_mod_b_package(f6);
+        if (!write_fixture_file(directory / "f1.uasset", f1) ||
+            !write_fixture_file(directory / "f5.uasset", f5) ||
+            !write_fixture_file(directory / "f6.uasset", f6) ||
+            !write_fixture_file(directory / "f6_mod_b.uasset", f6b)) {
+            std::cerr << "Failed to write golden fixture files\n";
+            return 1;
+        }
+    }
     if (g_failures == 0) {
         std::cout << "[PASS] unit.golden_packages\n";
         return 0;

@@ -58,7 +58,14 @@ set(LIBUASSET_SOURCES
     src/error.cpp
     src/package.cpp
     src/package_sections.cpp
+    src/package_sections_layout.cpp
+    src/package_sections_registry.cpp
+    src/package_references.cpp
+    src/package_table_util.cpp
+    src/section_parse_util.cpp
     src/package_summary.cpp
+    src/package_summary_validate.cpp
+    src/package_summary_write.cpp
     src/package_tables.cpp
     src/package_writer.cpp
     src/properties.cpp
