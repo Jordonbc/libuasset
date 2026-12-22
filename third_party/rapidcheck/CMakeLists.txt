@@ -7,6 +7,12 @@ if(NOT BUILD_TESTING)
     return()
 endif()
 
+# FetchContent_Populate is used to pass EXCLUDE_FROM_ALL to add_subdirectory so
+# RapidCheck's upstream install rules stay out of libuasset installs.
+if(POLICY CMP0169)
+    cmake_policy(SET CMP0169 OLD)
+endif()
+
 include(FetchContent)
 
 if(NOT TARGET rapidcheck)
