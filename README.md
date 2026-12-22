@@ -122,6 +122,16 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   Use `lu_package_get_fstring_property` and `lu_package_set_fstring_property`
   for a tagged `StrProperty`. An edit requires the same encoded byte length
   and preserves the enclosing tag and neighboring bytes.
+- `<libuasset/libuasset_ftext_none.h>` reads only explicit stored `None`
+  history from a bounded tagged `TextProperty` (UE4 file version 368 or
+  newer). With stored Dev-Editor custom version 32 or newer it reads a
+  four-byte presence marker and, when present, a lossless invariant
+  FString. Older or missing versions have no marker. Pass the verified
+  range and ordinal to `lu_package_get_ftext_none`; inspect fields with
+  `lu_ftext_none_get_view` and release with `lu_ftext_none_release`.
+  `lu_package_set_ftext_none_string` changes only an already-present
+  string of the same encoded width. This does not resolve localization,
+  synthesize missing strings, or interpret other FText histories.
 - `<libuasset/libuasset_array.h>` reads and writes standard arrays of the
   nine supported numeric scalar types. For a standalone value, the caller
   supplies the element kind and byte order. For a tagged export the library
