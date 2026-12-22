@@ -278,6 +278,34 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
 
+#### Reconstruct an existing tagged value
+
+Discover the authoritative ordinary UObject export with
+`lu_package_read_export_properties` and identify the target's zero-based
+ordinal. Include `<libuasset/libuasset_tagged_edit.h>` and call
+`lu_package_prepare_tagged_value_edit` to capture its exact original tag and
+value in an owned snapshot. The optional
+`lu_tagged_value_edit_get_original_value` accessor returns the old value
+without its tag. Pass complete replacement value bytes in the package's byte
+order to `lu_package_apply_tagged_value_edit` on the originating live package,
+then release the snapshot with `lu_tagged_value_edit_release` and rediscover.
+Use the normal writer to save.
+
+The library verifies the actual type and old bytes, updates the tag Size and
+export script end, and preserves sibling, None and lazy GUID bytes. Current
+targets are plain FString, numeric and FName values in UE5 >= 1010, plus modern
+bare Array/Optional trees with FString, numeric, Bool or FName leaves. This
+does not add or retype tags, author Set/Map/Struct values, infer unresolved
+schemas, or edit opaque prefixes, native tails and unknown siblings. A changed
+snapshot or unsafe writer plan is refused without changing the package; an
+edit never writes a file itself. Safe placements depend on existing writer
+preservation rules, not permission to shift opaque exports.
+
+The C11 file regression and opposite-byte-order wire regression use synthetic
+fixtures. They cover growth/shrink, stale-value and type guards, exact
+siblings/annotation, hash-checked reopen and refusal to move a later opaque
+export. Unreal Editor interoperability is not established by these tests.
+
 #### Opt in to a primary SPOT on a fresh package
 
 To emit the optional offset index on a new stock UE5.9 editor package, include
