@@ -65,12 +65,16 @@
 - Update the existing CLI testing utility, automated tests and documentation to
   accommodate API changes as necessary. Do not expand the CLI's functionality or
   let its implementation dictate library architecture.
-- Maintain an accurate ABI version identifier and coordinate ABI changes
-  centrally: the orchestrator owns `LU_ABI_VERSION`,
-  `LU_PACKAGE_INFO_VERSION` and the capability bits in
-  `include/libuasset/libuasset_capabilities.h`; individual agents must NOT
-  independently increment or alter ABI version identifiers, and must report
-  ABI-affecting changes to the orchestrator.
+- Keep `LU_ABI_VERSION` and `LU_PACKAGE_INFO_VERSION` at 1. Breaking API and
+  ABI changes require no version increment. Only the maintainer controls
+  library version identifiers, including the semantic version. Never change
+  any of them without explicit maintainer authorisation. Do not add version
+  identifiers for compatibility or preserve prior development interfaces.
+  Update the internal CLI and tests directly when interfaces change.
+- Coordinate capability flags centrally and maintain them independently of
+  version numbers. Report interface and capability changes to the orchestrator.
+  These restrictions do not apply to Unreal Engine binary format versions,
+  custom versions, serialization gates or historical package compatibility.
 - The public interface must remain C11-compatible, with modern C++23 internally,
   supporting Linux and Windows and both static and shared builds.
 - This permission applies exclusively to `libuasset`'s own API, ABI and internal
