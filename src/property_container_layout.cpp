@@ -15,6 +15,8 @@ namespace {
 constexpr const char* GContainerSection = "container-value";
 constexpr std::size_t GContainerMaxDepth = 32U;
 constexpr std::uint32_t GContainerMaxNodes = 1U << 16;
+constexpr std::size_t GContainerMaxStrings = 8192U;
+constexpr std::uint64_t GContainerMaxStringWire = 4U << 20;
 constexpr std::size_t GCountWidth = sizeof(std::int32_t);
 constexpr std::size_t GPairArity = 2U;
 constexpr std::int32_t GReplaceMap = -1;
@@ -24,7 +26,7 @@ using c_api_detail::NumericType;
 
 /** One previously verified schema node and minimum possible wire size. */
 struct SchemaNode {
-    lu_fixed_container_node_kind kind;
+    std::uint32_t kind;
     const NumericType* scalar;
     std::array<std::uint32_t, GPairArity> children;
     std::size_t minimum_bytes;
@@ -38,7 +40,7 @@ struct ParentLink {
 
 /** Converts a known type-tree node into a bounded, width-checked schema. */
 Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
-                      std::size_t depth,
+                      bool allow_strings, std::size_t depth,
                       std::vector<SchemaNode>& schema) {
     if (depth > GContainerMaxDepth) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -48,7 +50,7 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
 
     const std::string_view name = type.name_text;
     const NumericType* scalar = nullptr;
-    lu_fixed_container_node_kind kind = LU_FIXED_CONTAINER_NUMERIC;
+    std::uint32_t kind = LU_FIXED_CONTAINER_NUMERIC;
     std::size_t arity = 0U;
     std::size_t minimum_bytes = GCountWidth;
     if (name == "ArrayProperty") {
@@ -66,7 +68,9 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
         kind = LU_FIXED_CONTAINER_OPTIONAL;
         arity = 1U;
     } else if (!is_root) {
-        if (fixed_leaves && name == "BoolProperty") {
+        if (allow_strings && name == "StrProperty") {
+            kind = LU_STRING_CONTAINER_FSTRING;
+        } else if (fixed_leaves && name == "BoolProperty") {
             kind = LU_FIXED_CONTAINER_BOOL;
             minimum_bytes = sizeof(std::uint8_t);
         } else if (fixed_leaves && name == "NameProperty") {
@@ -94,7 +98,7 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
     schema.push_back({kind, scalar, {}, minimum_bytes});
     for (std::size_t i = 0; i < arity; ++i) {
         schema[index].children[i] = static_cast<std::uint32_t>(schema.size());
-        const Status status = compile_schema(type.children[i], false, fixed_leaves, depth + 1U, schema);
+        const Status status = compile_schema(type.children[i], false, fixed_leaves, allow_strings, depth + 1U, schema);
         if (!status) {
             return status;
         }
@@ -111,7 +115,7 @@ public:
         : reader_(bytes, swapped), schema_(schema), fixed_package_(fixed_package) {}
 
     /** Returns exactly one complete layout, rejecting even one trailing byte. */
-    ValueResult<std::vector<lu_fixed_container_node_info>> read() {
+    ValueResult<ContainerLayout> read() {
         ParentLink root;
         const Status status = read_value(GRootSchemaIndex, LU_CONTAINER_ROOT, true, root);
         if (!status) {
@@ -120,7 +124,7 @@ public:
         if (!reader_.at_end()) {
             return std::unexpected(malformed("Unexpected bytes after the container value"));
         }
-        return std::move(nodes_);
+        return ContainerLayout{std::move(nodes_), std::move(strings_), string_wire_bytes_};
     }
 
 private:
@@ -131,7 +135,7 @@ private:
     }
 
     /** Creates a node after reserving its slot in the cumulative budget. */
-    ValueResult<std::uint32_t> add_node(lu_fixed_container_node_kind kind, lu_container_node_role role,
+    ValueResult<std::uint32_t> add_node(std::uint32_t kind, lu_container_node_role role,
                                        ParentLink& parent) {
         if (nodes_.size() >= GContainerMaxNodes) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -292,6 +296,40 @@ private:
         return {};
     }
 
+    /** Validates one bounded raw FString and retains only its form and unit count. */
+    Status read_string(bool editable, std::uint32_t index) {
+        if (strings_.size() >= GContainerMaxStrings) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Container FString count exceeds the entry budget",
+                                              GContainerSection, reader_.position()));
+        }
+
+        const std::uint64_t start = reader_.position();
+        // The existing primitive independently bounds each transient decoded value
+        // and checks its final terminator. Only a complete validated value is counted.
+        const ValueResult<FString> parsed = reader_.read_fstring(ParseLimits{});
+        if (!parsed) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              parsed.error().message, GContainerSection, start));
+        }
+        const std::uint64_t encoded_size = reader_.position() - start;
+        if (encoded_size > GContainerMaxStringWire - string_wire_bytes_) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Aggregate container FString bytes exceed the budget",
+                                              GContainerSection, start));
+        }
+        string_wire_bytes_ += encoded_size;
+        const std::uint32_t form = parsed->encoded_as_zero_length ? LU_FSTRING_EMPTY
+                                   : parsed->is_wide()           ? LU_FSTRING_UTF16
+                                                                 : LU_FSTRING_ANSI;
+        const std::size_t units = parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
+        strings_.push_back({index, form, units});
+        if (editable) {
+            nodes_[index].flags |= LU_FIXED_CONTAINER_LEAF_EDITABLE;
+        }
+        return {};
+    }
+
     /** Dispatches only grammar-validated types; inherited identity restrictions never relax. */
     Status read_value(std::uint32_t schema_index, lu_container_node_role role, bool editable,
                       ParentLink& parent) {
@@ -307,6 +345,9 @@ private:
         case LU_FIXED_CONTAINER_BOOL:
         case LU_FIXED_CONTAINER_NAME:
             result = read_leaf(schema, editable, *index);
+            break;
+        case LU_STRING_CONTAINER_FSTRING:
+            result = read_string(editable, *index);
             break;
         case LU_FIXED_CONTAINER_ARRAY:
             result = read_sequence(schema.children[0], LU_CONTAINER_ARRAY_ELEMENT, editable, children);
@@ -336,20 +377,22 @@ private:
     const std::vector<SchemaNode>& schema_;
     const Package* fixed_package_;
     std::vector<lu_fixed_container_node_info> nodes_;
+    std::vector<ContainerStringSlot> strings_;
+    std::uint64_t string_wire_bytes_ = 0U;
 };
 
 } // namespace
 
-ValueResult<std::vector<lu_fixed_container_node_info>>
+ValueResult<ContainerLayout>
 read_container_layout(const TypeNameNode& root, std::span<const std::uint8_t> value,
-                      bool byte_swapped, const Package* fixed_package) {
+                      bool byte_swapped, const Package* fixed_package, bool allow_strings) {
     if (value.size() > GMaxNumericContainerValueBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container value exceeds the supported byte budget",
                                           GContainerSection));
     }
     std::vector<SchemaNode> schema;
-    const Status status = compile_schema(root, true, fixed_package != nullptr, 0U, schema);
+    const Status status = compile_schema(root, true, fixed_package != nullptr, allow_strings, 0U, schema);
     if (!status) {
         return std::unexpected(status.error());
     }

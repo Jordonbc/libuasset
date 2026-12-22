@@ -611,6 +611,8 @@ struct OffsetTableRow {
     std::uint64_t offset = 0;
     /** Row data size in bytes. */
     std::uint64_t size = 0;
+    /** File position of the row itself, distinct from the span it describes. */
+    std::uint64_t wire_offset = 0;
 };
 
 /**

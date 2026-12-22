@@ -1,4 +1,5 @@
 #include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata_sections.h>
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 #include "package.h"
 #include "package_sections.h"
 #include "package_writer.h"
+#include "package_writer_spot.h"
 #include "parse_limits.h"
 #include "support/golden_packages.h"
 #include "versioning.h"
@@ -514,6 +516,9 @@ void test_offset_table_tail_relocation_guard() {
 /** First/second row locations in the synthetic name/import-only SPOT fixture. */
 constexpr std::size_t kNameRow = test_fixtures::kF1SummarySize + kOffsetTableHeaderSize;
 constexpr std::size_t kImportRow = kNameRow + kOffsetTableRowSize;
+constexpr std::size_t kPayloadRow = kImportRow + kOffsetTableRowSize;
+constexpr std::size_t kOriginalPayload = test_fixtures::kF1PayloadOffset + kOffsetTableShift;
+constexpr std::uint32_t kPayloadRowIndex = 2U;
 constexpr std::size_t kRowReservedField = 4U;
 constexpr std::size_t kRowOffsetLowField = 8U;
 constexpr std::uint8_t kReplacementByte = 0xA6U;
@@ -523,9 +528,13 @@ using CPackage = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using CBuffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
 
 /** A checked, immutable SPOT fixture must have no flags/reserved data. */
-std::vector<std::uint8_t> build_header_only_spot_package() {
+std::vector<std::uint8_t> build_header_only_spot_package(bool with_payload_row = false) {
     std::vector<std::uint8_t> bytes = build_package_with_offset_table();
     write_u16(bytes, kNameRow + kRowReservedField, 0U);
+    if (with_payload_row) {
+        write_table_row(bytes, kPayloadRow, "uexp", 0U, kOriginalPayload,
+                        test_fixtures::kF1PayloadSize);
+    }
     update_saved_hash(bytes);
     return bytes;
 }
@@ -539,9 +548,9 @@ CPackage open_checked_c_package(std::span<const std::uint8_t> bytes, lu_error& e
                     lu_package_release);
 }
 
-/** Growth/shrink succeeds without changing the verified SPOT bytes or referenced sections. */
-void test_public_header_only_spot_resize(std::size_t replacement_size) {
-    const std::vector<std::uint8_t> input = build_header_only_spot_package();
+/** Verified header rows stay intact; an exact payload row follows the export size. */
+void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row = false) {
+    const std::vector<std::uint8_t> input = build_header_only_spot_package(with_payload_row);
     lu_error error;
     CPackage package = open_checked_c_package(input, error);
     CHECK(package != nullptr);
@@ -581,8 +590,22 @@ void test_public_header_only_spot_resize(std::size_t replacement_size) {
     const std::size_t spot_start = test_fixtures::kF1SummarySize;
     const std::size_t header_end = test_fixtures::kF1ExportOffset + kOffsetTableShift;
     const std::size_t stable_length = header_end - spot_start;
-    CHECK(std::ranges::equal(output.subspan(spot_start, stable_length),
-                             std::span(input).subspan(spot_start, stable_length)));
+    std::vector<std::uint8_t> expected(input.begin() + static_cast<std::ptrdiff_t>(spot_start),
+                                       input.begin() + static_cast<std::ptrdiff_t>(header_end));
+    if (with_payload_row) {
+        lu_offset_table_row_info row{};
+        CHECK(lu_package_get_offset_table_row(reopened.get(), kPayloadRowIndex, &row, &error) ==
+              LU_OK);
+        lu_export_info exported{};
+        CHECK(lu_package_get_export(reopened.get(), kFirstExport, &exported, &error) == LU_OK);
+        CHECK(row.offset == kOriginalPayload &&
+              row.offset == static_cast<std::uint64_t>(exported.serial_offset) &&
+              row.size == replacement_size &&
+              row.size == static_cast<std::uint64_t>(exported.serial_size));
+        write_u32(expected, kPayloadRow + kOffsetTableSizeLowFieldOffset - spot_start,
+                  static_cast<std::uint32_t>(replacement_size));
+    }
+    CHECK(std::ranges::equal(output.subspan(spot_start, stable_length), expected));
 }
 
 /** Valid, non-whitelisted SPOT rows remain readable, but cannot authorize a resize. */
@@ -618,7 +641,6 @@ void check_public_spot_resize_refusal(std::vector<std::uint8_t> bytes) {
 
 void test_public_spot_resize_refusals() {
     const std::vector<std::uint8_t> baseline = build_header_only_spot_package();
-
     std::vector<std::uint8_t> unknown = baseline;
     write_u8(unknown, kNameRow, static_cast<std::uint8_t>('u'));
     check_public_spot_resize_refusal(std::move(unknown));
@@ -640,6 +662,21 @@ void test_public_spot_resize_refusals() {
     write_table_row(tail_row, kImportRow, "imap", 0U, payload_offset, 1U);
     check_public_spot_resize_refusal(std::move(tail_row));
 
+    for (const std::size_t invalid_size : {std::size_t{0}, test_fixtures::kF1PayloadSize - 1U}) {
+        std::vector<std::uint8_t> invalid_payload_row = build_header_only_spot_package(true);
+        write_table_row(invalid_payload_row, kPayloadRow, "uexp", 0U, kOriginalPayload,
+                        invalid_size);
+        check_public_spot_resize_refusal(std::move(invalid_payload_row));
+    }
+    std::vector<std::uint8_t> ambiguous_payload_row = build_header_only_spot_package(true);
+    write_table_row(ambiguous_payload_row, kNameRow, "uexp", 0U, kOriginalPayload,
+                    test_fixtures::kF1PayloadSize);
+    check_public_spot_resize_refusal(std::move(ambiguous_payload_row));
+
+    std::vector<std::uint8_t> opaque_tail = build_header_only_spot_package(true);
+    opaque_tail.insert(opaque_tail.end() - static_cast<std::ptrdiff_t>(sizeof(std::uint32_t)),
+                       kReplacementByte);
+    check_public_spot_resize_refusal(std::move(opaque_tail));
     std::vector<std::uint8_t> overflow = baseline;
     const std::size_t overflow_offset = test_fixtures::kF1EndTagOffset + kOffsetTableShift;
     overflow.insert(overflow.begin() + static_cast<std::ptrdiff_t>(overflow_offset),
@@ -672,12 +709,22 @@ void test_spot_refuses_changed_header() {
     }
 }
 
+/** Reject unrepresentable offsets/sizes before changing any row byte. */
+void test_spot_span_width_limit() {
+    constexpr std::uint64_t kOutside40Bits = 1ULL << 40U;
+    std::vector<std::uint8_t> row(kOffsetTableRowSize, 0U);
+    write_table_row(row, 0U, "uexp", 0U, 12U, 7U);
+    const std::vector<std::uint8_t> original = row;
+    CHECK(!libuasset::patch_spot_payload_span(row, false, kOutside40Bits, 1U));
+    CHECK(!libuasset::patch_spot_payload_span(row, false, 1U, kOutside40Bits));
+    CHECK(row == original);
+}
+
 void test_package_offset_table_rejections() {
     const std::vector<std::uint8_t> valid = build_package_with_offset_table();
     {
         std::vector<std::uint8_t> bytes = valid;
-        libuasset::ValueResult<std::int32_t> packed =
-            libuasset::pack_legacy_file_version(-9, 100);
+        libuasset::ValueResult<std::int32_t> packed = libuasset::pack_legacy_file_version(-9, 100);
         CHECK(packed.has_value());
         if (packed) {
             write_u32(bytes, 4U, static_cast<std::uint32_t>(*packed));
@@ -686,8 +733,7 @@ void test_package_offset_table_rejections() {
     }
     {
         std::vector<std::uint8_t> bytes = valid;
-        libuasset::ValueResult<std::int32_t> packed =
-            libuasset::pack_legacy_file_version(-9, 712);
+        libuasset::ValueResult<std::int32_t> packed = libuasset::pack_legacy_file_version(-9, 712);
         CHECK(packed.has_value());
         if (packed) {
             write_u32(bytes, 4U, static_cast<std::uint32_t>(*packed));
@@ -736,10 +782,13 @@ int main() {
     test_direct_offset_table_rejections();
     test_package_offset_table_load_and_preservation();
     test_offset_table_tail_relocation_guard();
-    test_public_header_only_spot_resize(test_fixtures::kF1PayloadSize + 1U);
-    test_public_header_only_spot_resize(test_fixtures::kF1PayloadSize - 1U);
+    test_public_spot_resize(test_fixtures::kF1PayloadSize + 1U);
+    test_public_spot_resize(test_fixtures::kF1PayloadSize - 1U);
+    test_public_spot_resize(test_fixtures::kF1PayloadSize + 1U, true);
+    test_public_spot_resize(test_fixtures::kF1PayloadSize - 1U, true);
     test_public_spot_resize_refusals();
     test_spot_refuses_changed_header();
+    test_spot_span_width_limit();
     test_package_offset_table_rejections();
 
     if (GFailures == 0) {

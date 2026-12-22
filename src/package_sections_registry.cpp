@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "package_script_span.h"
 #include "package.h"
 #include "package_validation.h"
 #include "package_writer.h"
@@ -116,17 +117,16 @@ Status validate_programmatic_package(const Package& package) {
         if (!status) {
             return status;
         }
-        if (entry.has_script_offsets) {
-            const std::int64_t start = entry.script_serialization_start_offset;
-            const std::int64_t end = entry.script_serialization_end_offset;
-            const bool empty = start == 0 && end == 0;
-            if (start < 0 || end < 0 ||
-                (!empty && !(start <= end && end <= entry.serial_size))) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Export script offsets violate 0 <= Start <= End <= SerialSize",
-                    "write-validation"));
-            }
+        const auto payload_size = entry.serial_size < 0
+                                      ? 0U
+                                      : static_cast<std::uint64_t>(entry.serial_size);
+        if (const char* problem = export_script_span_error(
+                view.ue5_at_least(ue5_version::kScriptSerializationOffset),
+                entry.script_serialization_start_offset,
+                entry.script_serialization_end_offset, payload_size)) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Export " + std::to_string(index) + ": " + problem, "write-validation"));
         }
     }
     for (const ImportEntry& entry : package.imports.entries()) {

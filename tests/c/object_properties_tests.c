@@ -197,8 +197,8 @@ static void boundaries(void) {
     size_t end = modern_body(wire);
     expect_outcome(fixture(wire, end + 4, 0, 0, 0, -2, 3, 4, 0), 0,
                    LU_ERROR_UNSUPPORTED_OPERATION, "no authoritative", 0, 0, 0);
-    expect_outcome(fixture(wire, end + 4, PREFIX, PREFIX, 0, -2, 3, 4, 0), 0,
-                   LU_ERROR_MALFORMED_PROPERTY, "nonempty", 0, 0, 0);
+    /* A nonzero empty range is now rejected at authoring and opening, before
+     * discovery can run. See integration.c.export_script_span. */
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 0, 3, 4, 0), 0,
                    LU_ERROR_UNSUPPORTED_OPERATION, "Exact UClass", 0, 0, 0);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 3, 0), 0,
