@@ -145,147 +145,41 @@ void swap_u64_at(std::vector<std::uint8_t>& bytes, std::size_t offset) {
     }
 }
 
-struct CustomVersionSpec {
-    libuasset::Guid key;
-    std::int32_t version = 0;
-    std::string friendly_name;
-};
+std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& summary) {
+    libuasset::BinaryWriter writer;
+    const libuasset::Status status = libuasset::write_package_summary(writer, summary);
+    CHECK(status.has_value());
+    return writer.bytes();
+}
 
-struct SummarySpec {
-    std::int32_t raw_legacy = -9, legacy = -9, ue3 = 864, ue4 = 522, ue5 = 1018, licensee = 0;
-    std::uint32_t flags = 0;
-    std::int32_t total_header_size = 0;
-    std::array<std::uint8_t, 20> saved_hash{};
-    std::string package_name, localization_id;
-    std::vector<CustomVersionSpec> custom_versions;
-    std::int32_t name_count = 0, name_offset = 0, soft_path_count = 0, soft_path_offset = 0;
-    std::int32_t gatherable_count = 0, gatherable_offset = 0;
-    std::int32_t export_count = 0, export_offset = 0, import_count = 0, import_offset = 0;
-    std::int32_t cell_export_count = 0, cell_export_offset = 0, cell_import_count = 0;
-    std::int32_t cell_import_offset = 0, metadata_offset = 0, depends_offset = 0;
-    std::int32_t soft_ref_count = 0, soft_ref_offset = 0, searchable_offset = 0;
-    std::int32_t thumbnail_offset = 0, ith_count = 0, ith_offset = 0;
-    libuasset::Guid legacy_guid, persistent_guid;
-    std::vector<std::pair<std::int32_t, std::int32_t>> generations;
-    libuasset::EngineVersion saved_by, compatible;
-    std::int32_t engine_changelist = 0, num_texture_allocations = 0;
-    std::uint32_t compression_flags = 0, package_source = 0;
-    std::int32_t asset_registry_offset = 0, world_tile_offset = 0;
-    std::int64_t bulk_data_start = 0, payload_toc_offset = -1;
-    std::int32_t preload_count = -1, preload_offset = 0, names_referenced = 0;
-    std::int32_t data_resource_offset = -1;
-};
-
-std::vector<std::uint8_t> build_summary(const SummarySpec& spec) {
+std::vector<std::uint8_t> build_legacy_minus4_summary() {
     std::vector<std::uint8_t> out;
     append_u32(out, libuasset::kPackageFileTag);
-    append_i32(out, spec.raw_legacy);
-    if (spec.legacy != -4) { append_i32(out, spec.ue3); }
-    append_i32(out, spec.ue4);
-    if (spec.legacy <= -8) { append_i32(out, spec.ue5); }
-    append_i32(out, spec.licensee);
-    const std::int32_t effective_ue5 = spec.legacy <= -8 ? spec.ue5 : 0;
-    const bool saved_hash_gate = effective_ue5 >= libuasset::ue5_version::kPackageSavedHash;
-    if (saved_hash_gate) {
-        out.insert(out.end(), spec.saved_hash.begin(), spec.saved_hash.end());
-        append_i32(out, spec.total_header_size);
-    }
-    if (spec.legacy != -1) {
-        append_i32(out, static_cast<std::int32_t>(spec.custom_versions.size()));
-        for (const CustomVersionSpec& entry : spec.custom_versions) {
-            if (spec.legacy == -2) {
-                append_u32(out, entry.key.d);
-                append_i32(out, entry.version);
-            } else {
-                append_guid(out, entry.key);
-                append_i32(out, entry.version);
-                if (spec.legacy > -6) { append_fstring_ascii(out, entry.friendly_name); }
-            }
-        }
-    }
-    if (!saved_hash_gate) { append_i32(out, spec.total_header_size); }
-    append_fstring_ascii(out, spec.package_name);
-    append_u32(out, spec.flags);
-    append_i32(out, spec.name_count);
-    append_i32(out, spec.name_offset);
-    if (effective_ue5 >= libuasset::ue5_version::kAddSoftObjectPathList) {
-        append_i32(out, spec.soft_path_count); append_i32(out, spec.soft_path_offset);
-    }
-    const bool filtered = (spec.flags & libuasset::package_flags::kFilterEditorOnly) != 0U;
-    if (!filtered && spec.ue4 >= libuasset::ue4_version::kLocalizationId) {
-        append_fstring_ascii(out, spec.localization_id);
-    }
-    if (spec.ue4 >= libuasset::ue4_version::kSerializeTextInPackages) {
-        append_i32(out, spec.gatherable_count); append_i32(out, spec.gatherable_offset);
-    }
-    append_i32(out, spec.export_count);
-    append_i32(out, spec.export_offset);
-    append_i32(out, spec.import_count);
-    append_i32(out, spec.import_offset);
-    if (effective_ue5 >= libuasset::ue5_version::kVerseCells) {
-        append_i32(out, spec.cell_export_count); append_i32(out, spec.cell_export_offset);
-        append_i32(out, spec.cell_import_count); append_i32(out, spec.cell_import_offset);
-    }
-    if (effective_ue5 >= libuasset::ue5_version::kMetadataSerializationOffset) {
-        append_i32(out, spec.metadata_offset);
-    }
-    append_i32(out, spec.depends_offset);
-    if (spec.ue4 >= libuasset::ue4_version::kSoftPackageReferences) {
-        append_i32(out, spec.soft_ref_count); append_i32(out, spec.soft_ref_offset);
-    }
-    if (spec.ue4 >= libuasset::ue4_version::kSearchableNames) {
-        append_i32(out, spec.searchable_offset);
-    }
-    append_i32(out, spec.thumbnail_offset);
-    if (effective_ue5 >= libuasset::ue5_version::kImportTypeHierarchies) {
-        append_i32(out, spec.ith_count); append_i32(out, spec.ith_offset);
-    }
-    if (!saved_hash_gate) { append_guid(out, spec.legacy_guid); }
-    if (!filtered && spec.ue4 >= libuasset::ue4_version::kPackageOwner) {
-        append_guid(out, spec.persistent_guid);
-        if (spec.ue4 < libuasset::ue4_version::kNonOuterPackageImport) {
-            append_zeros(out, 16U);
-        }
-    }
-    append_i32(out, static_cast<std::int32_t>(spec.generations.size()));
-    for (const std::pair<std::int32_t, std::int32_t>& generation : spec.generations) {
-        append_i32(out, generation.first); append_i32(out, generation.second);
-    }
-    if (spec.ue4 >= libuasset::ue4_version::kEngineVersionObject) {
-        append_engine_version(out, spec.saved_by);
-        if (spec.ue4 >= libuasset::ue4_version::kCompatibleEngineVersion) {
-            append_engine_version(out, spec.compatible);
-        }
-    } else {
-        append_i32(out, spec.engine_changelist);
-    }
-    append_u32(out, spec.compression_flags);
-    append_i32(out, 0);
-    append_u32(out, spec.package_source);
-    append_i32(out, 0);
-    if (spec.legacy > -7) { append_i32(out, spec.num_texture_allocations); }
-    append_i32(out, spec.asset_registry_offset);
-    append_u64(out, static_cast<std::uint64_t>(spec.bulk_data_start));
-    if (spec.ue4 >= libuasset::ue4_version::kWorldLevelInfo) {
-        append_i32(out, spec.world_tile_offset);
-    }
-    if (spec.ue4 >= libuasset::ue4_version::kChunkIdsArray) {
-        append_i32(out, 0);
-    } else if (spec.ue4 >= libuasset::ue4_version::kAddedChunkId) {
-        append_i32(out, -1);
-    }
-    if (spec.ue4 >= libuasset::ue4_version::kPreloadDependencies) {
-        append_i32(out, spec.preload_count); append_i32(out, spec.preload_offset);
-    }
-    if (effective_ue5 >= libuasset::ue5_version::kNamesReferencedFromExportData) {
-        append_i32(out, spec.names_referenced);
-    }
-    if (effective_ue5 >= libuasset::ue5_version::kPayloadToc) {
-        append_u64(out, static_cast<std::uint64_t>(spec.payload_toc_offset));
-    }
-    if (effective_ue5 >= libuasset::ue5_version::kDataResources) {
-        append_i32(out, spec.data_resource_offset);
-    }
+    append_i32(out, -4); // No LegacyUE3Version field.
+    append_i32(out, 400); // FileVersionUE4.
+    append_i32(out, 0);   // FileVersionLicenseeUE; no UE5 field.
+    append_i32(out, 1);   // CustomVersions.Count.
+    append_guid(out, libuasset::kCoreObjectVersionKey);
+    append_i32(out, 4);
+    append_fstring_ascii(out, "Core");
+    append_i32(out, 0); // TotalHeaderSize.
+    append_fstring_ascii(out, "Legacy4");
+    append_u32(out, 0);   // PackageFlags.
+    append_zeros(out, 8); // NameCount, NameOffset.
+    append_zeros(out, 16); // ExportCount/Offset, ImportCount/Offset.
+    append_i32(out, 0);   // DependsOffset.
+    append_zeros(out, 8); // SoftPackageReferencesCount/Offset.
+    append_zeros(out, 4); // ThumbnailTableOffset.
+    append_zeros(out, 16); // Legacy Guid.
+    append_i32(out, 0);   // GenerationCount.
+    append_zeros(out, 14); // SavedByEngineVersion (empty, UE4 >= 336).
+    append_zeros(out, 8);  // CompressionFlags, CompressedChunks count.
+    append_u32(out, 0xDEADBEEFU); // PackageSource.
+    append_i32(out, 0);    // AdditionalPackagesToCook count.
+    append_i32(out, 0);    // NumTextureAllocations (Legacy > -7).
+    append_i32(out, 0x1234); // AssetRegistryDataOffset.
+    append_u64(out, 0x1122334455667788ULL); // BulkDataStartOffset.
+    append_zeros(out, 8); // WorldTileInfoDataOffset, ChunkIDs count.
     return out;
 }
 
@@ -445,13 +339,7 @@ void test_swapped_package() {
 
 void test_legacy_summary_variants() {
     {
-        SummarySpec spec;
-        spec.raw_legacy = -4; spec.legacy = -4; spec.ue4 = 400; spec.ue5 = 0;
-        spec.package_name = "Legacy4";
-        spec.custom_versions.push_back(CustomVersionSpec{libuasset::kCoreObjectVersionKey, 4, "Core"});
-        spec.asset_registry_offset = 0x1234; spec.bulk_data_start = 0x1122334455667788LL;
-        spec.package_source = 0xDEADBEEFU;
-        const std::vector<std::uint8_t> bytes = build_summary(spec);
+        const std::vector<std::uint8_t> bytes = build_legacy_minus4_summary();
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
         CHECK(parsed.has_value());
         if (parsed) {
@@ -470,13 +358,16 @@ void test_legacy_summary_variants() {
         }
     }
     for (const std::int32_t legacy : {-6, -7, -8}) {
-        SummarySpec spec;
-        spec.raw_legacy = legacy; spec.legacy = legacy; spec.ue4 = 400;
-        spec.ue5 = legacy == -8 ? 1000 : 0;
-        spec.asset_registry_offset = 0x2345; spec.bulk_data_start = 0x0102030405060708LL;
-        spec.num_texture_allocations = 0x55;
-        spec.custom_versions.push_back(CustomVersionSpec{libuasset::kEditorObjectVersionKey, 3, ""});
-        const std::vector<std::uint8_t> bytes = build_summary(spec);
+        libuasset::PackageSummary summary = libuasset::make_default_summary();
+        summary.versions.legacy_file_version = legacy;
+        summary.versions.ue4 = 400;
+        summary.versions.ue5 = legacy == -8 ? 1000 : 0;
+        summary.versions.licensee = 0;
+        summary.asset_registry_data_offset = 0x2345;
+        summary.bulk_data_start_offset = 0x0102030405060708LL;
+        summary.num_texture_allocations = 0x55;
+        summary.custom_versions.set(libuasset::kEditorObjectVersionKey, 3);
+        const std::vector<std::uint8_t> bytes = write_summary_bytes(summary);
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
         CHECK(parsed.has_value());
         if (parsed) {
@@ -500,9 +391,9 @@ void test_legacy_summary_variants() {
         libuasset::ValueResult<std::int32_t> packed = libuasset::pack_legacy_file_version(-9, 0x40);
         CHECK(packed.has_value());
         if (packed) {
-            SummarySpec spec;
-            spec.raw_legacy = *packed;
-            const std::vector<std::uint8_t> bytes = build_summary(spec);
+            libuasset::PackageSummary summary = libuasset::make_default_summary();
+            summary.legacy_unpacked.offset_table_offset = 0x40;
+            const std::vector<std::uint8_t> bytes = write_summary_bytes(summary);
             libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
             CHECK(parsed.has_value());
             if (parsed) {
