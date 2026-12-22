@@ -479,6 +479,26 @@ with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
 members are not treated as zero. This is read-only; no time scaling,
 defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
 
+#### Encode a detached modern tagged struct value
+
+Include `<libuasset/libuasset_tagged_struct_writer.h>`. Provide the package's
+exact None FName and the selected, ordered `lu_tagged_struct_field` records to
+`lu_package_encode_tagged_struct_value(package, none, fields, field_count, &bytes, &size, &error)`.
+Release the returned bytes with `lu_buffer_release`. This produces the value
+stream for UE5 1012+ versioned editor packages, with no outer property tag or
+root class-control byte. Nested fields include their explicit struct path,
+optional canonical type GUID FName, and correct recursive value sizes.
+
+The caller must already know the reflected tagged schema. The writer accepts
+verified fixed numeric, Bool, Name and non-native nested StructProperty
+values. It emits only the fields supplied, without guessing omitted defaults,
+the skipped state, legacy/immutable/native/unversioned layouts, or container
+and other property shapes. Duplicate field occurrences are checked by stored
+spelling (with ASCII case folding), FName number and array index. The caller
+must supply the exact reflected name identities without any other Unicode
+casing aliases. Invalid identity, detected duplicates, cycles and resource-limit
+failures do not change the package or either output.
+
 ### CLI
 
 `libuasset-cli` is a development and integration-testing utility exercising
