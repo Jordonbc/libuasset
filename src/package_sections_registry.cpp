@@ -1,9 +1,14 @@
 #include "package_sections.h"
 
 #include <limits>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
+#include "package.h"
+#include "package_validation.h"
+#include "package_writer.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -19,12 +24,206 @@ constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
 constexpr std::uint64_t kBitArrayHeaderSize = 8U;
 /** Serialized size of one extra package dependency entry: name ref and flags. */
 constexpr std::uint64_t kExtraDependencyEntrySize = 12U;
+/** Minimum serialized size of one registry object entry: two FString lengths and tag count. */
+constexpr std::uint64_t kMinimumRegistryObjectSize = 12U;
+/** Minimum serialized size of one registry tag: key and value FString lengths. */
+constexpr std::uint64_t kMinimumRegistryTagSize = 8U;
 /** Bit index shift used to address a 32-bit word. */
 constexpr unsigned kBitWordShift = 5U;
 /** Bit index mask selecting the bit within a 32-bit word. */
 constexpr unsigned kBitWordMask = 31U;
 
+Status validate_writer_name_ref(const NameTable& names, const NameRef& reference,
+                                const std::string& field) {
+    const Status status = names.validate_reference(reference, ParseLimits{});
+    if (!status) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          field + " references an out-of-range name index",
+                                          "write-validation"));
+    }
+    return {};
+}
+
+Status validate_writer_soft_path(const NameTable& names, const SoftObjectPath& path,
+                                 const VersionView& view) {
+    if (view.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
+        Status status = validate_writer_name_ref(names, path.package_name,
+                                                 "soft object path package name");
+        if (!status) {
+            return status;
+        }
+        return validate_writer_name_ref(names, path.asset_name, "soft object path asset name");
+    }
+    if (view.ue4_at_least(ue4_version::kSoftObjectPath)) {
+        return validate_writer_name_ref(names, path.legacy_asset_path,
+                                        "soft object path asset path");
+    }
+    return {};
+}
+
 } // namespace
+
+Status validate_programmatic_package(const Package& package) {
+    Package mutable_package = package;
+    Status status = validate_object_graph(mutable_package);
+    if (!status) {
+        return status;
+    }
+    status = validate_preload_dependencies(mutable_package);
+    if (!status) {
+        return status;
+    }
+    const std::uint64_t export_count_u64 = package.exports.entries().size();
+    const std::uint64_t import_count_u64 = package.imports.entries().size();
+    if (export_count_u64 >
+            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
+        import_count_u64 >
+            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Import/export table exceeds int32 count range",
+                                          "write-validation"));
+    }
+    const std::int32_t export_count = static_cast<std::int32_t>(export_count_u64);
+    const std::int32_t import_count = static_cast<std::int32_t>(import_count_u64);
+    const VersionView view(package.summary.versions, package.summary.custom_versions);
+    const NameTable& names = package.names;
+
+    for (const ExportEntry& entry : package.exports.entries()) {
+        status = validate_writer_name_ref(names, entry.object_name, "export object name");
+        if (!status) {
+            return status;
+        }
+        if (entry.has_script_offsets) {
+            const std::int64_t start = entry.script_serialization_start_offset;
+            const std::int64_t end = entry.script_serialization_end_offset;
+            const bool empty = start == 0 && end == 0;
+            if (start < 0 || end < 0 ||
+                (!empty && !(start <= end && end <= entry.serial_size))) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Export script offsets violate 0 <= Start <= End <= SerialSize",
+                    "write-validation"));
+            }
+        }
+    }
+    for (const ImportEntry& entry : package.imports.entries()) {
+        status = validate_writer_name_ref(names, entry.class_package, "import class package");
+        if (!status) {
+            return status;
+        }
+        status = validate_writer_name_ref(names, entry.class_name, "import class name");
+        if (!status) {
+            return status;
+        }
+        status = validate_writer_name_ref(names, entry.object_name, "import object name");
+        if (!status) {
+            return status;
+        }
+        if (entry.has_package_name) {
+            status = validate_writer_name_ref(names, entry.package_name, "import package name");
+            if (!status) {
+                return status;
+            }
+        }
+    }
+    for (const NameRef& reference : package.soft_package_references.references) {
+        status = validate_writer_name_ref(names, reference, "soft package reference");
+        if (!status) {
+            return status;
+        }
+    }
+    for (std::int32_t dependency : package.preload_dependencies) {
+        status = validate_package_index(dependency, export_count, import_count,
+                                        "preload dependency", 0);
+        if (!status) {
+            return status;
+        }
+    }
+    if (package.depends_map.present) {
+        if (package.depends_map.export_dependencies.size() != package.exports.entries().size()) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "DependsMap entry count does not match ExportCount", "write-validation"));
+        }
+        for (const std::vector<std::int32_t>& dependencies :
+             package.depends_map.export_dependencies) {
+            for (std::int32_t dependency : dependencies) {
+                status = validate_package_index(dependency, export_count, import_count,
+                                                "DependsMap entry", 0);
+                if (!status) {
+                    return status;
+                }
+            }
+        }
+    }
+    for (const SoftObjectPath& path : package.soft_object_paths.entries) {
+        status = validate_writer_soft_path(names, path, view);
+        if (!status) {
+            return status;
+        }
+    }
+    for (const MetadataObjectEntry& entry : package.metadata.object_entries) {
+        status = validate_writer_soft_path(names, entry.object_path, view);
+        if (!status) {
+            return status;
+        }
+        for (const MetadataTag& tag : entry.tags) {
+            status = validate_writer_name_ref(names, tag.key, "metadata tag key");
+            if (!status) {
+                return status;
+            }
+        }
+    }
+    for (const MetadataRootEntry& entry : package.metadata.root_entries) {
+        status = validate_writer_name_ref(names, entry.key, "metadata root key");
+        if (!status) {
+            return status;
+        }
+    }
+    for (const SearchableNameEntry& entry : package.searchable_names.entries) {
+        status = validate_package_index(entry.package_index, export_count, import_count,
+                                        "searchable names package index", 0);
+        if (!status) {
+            return status;
+        }
+        for (const NameRef& reference : entry.names) {
+            status = validate_writer_name_ref(names, reference, "searchable name");
+            if (!status) {
+                return status;
+            }
+        }
+    }
+    for (const ImportTypeHierarchyEntry& entry : package.import_type_hierarchies.entries) {
+        status = validate_package_index(entry.package_index, export_count, import_count,
+                                        "import type hierarchy package index", 0);
+        if (!status) {
+            return status;
+        }
+        for (const TypeResource& resource : entry.super_types) {
+            status = validate_writer_name_ref(names, resource.type_name,
+                                              "import type hierarchy type name");
+            if (!status) {
+                return status;
+            }
+            status = validate_writer_name_ref(names, resource.package_name,
+                                              "import type hierarchy package name");
+            if (!status) {
+                return status;
+            }
+            status = validate_writer_name_ref(names, resource.class_name,
+                                              "import type hierarchy class name");
+            if (!status) {
+                return status;
+            }
+            status = validate_writer_name_ref(names, resource.class_package_name,
+                                              "import type hierarchy class package name");
+            if (!status) {
+                return status;
+            }
+        }
+    }
+    return {};
+}
 
 Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                               std::uint64_t header_limit, const ParseLimits& limits,
@@ -235,6 +434,12 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     if (!status) {
         return status;
     }
+    if (static_cast<std::uint64_t>(object_count) >
+        section_reader.remaining() / kMinimumRegistryObjectSize) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Asset registry object count exceeds remaining input",
+                                          "asset-registry", section_reader.position()));
+    }
     objects.reserve(static_cast<std::size_t>(object_count));
     for (std::int32_t index = 0; index < object_count; ++index) {
         RegistryObjectEntry entry;
@@ -252,6 +457,12 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         status = read_limited_count(section_reader, tag_count, "asset-registry", limits);
         if (!status) {
             return status;
+        }
+        if (static_cast<std::uint64_t>(tag_count) >
+            section_reader.remaining() / kMinimumRegistryTagSize) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Asset registry tag count exceeds remaining input",
+                                              "asset-registry", section_reader.position()));
         }
         entry.tags.reserve(static_cast<std::size_t>(tag_count));
         for (std::int32_t tag_index = 0; tag_index < tag_count; ++tag_index) {

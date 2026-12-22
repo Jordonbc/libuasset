@@ -1,18 +1,26 @@
 #include "libuasset/libuasset.h"
 
+#include <algorithm>
 #include <array>
+#include <atomic>
+#include <cerrno>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
 #include <new>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #if defined(_WIN32)
 #include <windows.h>
+#else
+#include <fcntl.h>
+#include <sys/types.h>
+#include <unistd.h>
 #endif
 
 #include "blake3.h"
@@ -29,6 +37,176 @@ namespace {
 
 constexpr std::size_t kSavedHashSize = 20;
 constexpr std::size_t kMinimumAllocationSize = 1;
+constexpr const char* kTempFileSuffix = ".libuasset-tmp-";
+constexpr std::size_t kMaxTempFileAttempts = 1024;
+
+#if defined(_WIN32)
+constexpr DWORD kWindowsMaxWriteChunk = 0x7FFFFFFFul;
+#else
+constexpr mode_t kTempFileMode = 0600;
+constexpr std::size_t kPosixMaxWriteChunk = 0x7FFFF000U;
+#endif
+
+std::atomic<std::uint64_t> GTempFileSequence{0};
+
+/**
+ * Builds a unique sibling temporary path next to the destination.
+ *
+ * The name combines a suffix, process identifier, sequence number and retry
+ * index so concurrent writers and pre-existing files never collide.
+ *
+ * @param target Destination file path.
+ * @param attempt Collision retry index.
+ * @return Unique sibling path in the destination directory.
+ */
+std::filesystem::path build_temp_path(const std::filesystem::path& target,
+                                      std::size_t attempt) {
+    std::filesystem::path temp_path = target;
+    temp_path += kTempFileSuffix;
+#if defined(_WIN32)
+    temp_path += std::to_wstring(GetCurrentProcessId());
+#else
+    temp_path += std::to_string(static_cast<long long>(::getpid()));
+#endif
+    temp_path += "-";
+    temp_path += std::to_string(GTempFileSequence.fetch_add(1));
+    temp_path += "-";
+    temp_path += std::to_string(attempt);
+    return temp_path;
+}
+
+void remove_own_temp_file(const std::filesystem::path& temp_path) {
+#if defined(_WIN32)
+    DeleteFileW(temp_path.c_str());
+#else
+    ::unlink(temp_path.c_str());
+#endif
+}
+
+/**
+ * Writes bytes to an exclusively-created sibling temporary file and replaces
+ * the destination atomically.
+ *
+ * @param target Destination file path.
+ * @param bytes Serialized package bytes.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_IO.
+ */
+lu_status write_staged_file(const std::filesystem::path& target,
+                            const std::vector<std::uint8_t>& bytes, lu_error* error) {
+#if defined(_WIN32)
+    HANDLE handle = INVALID_HANDLE_VALUE;
+    std::filesystem::path temp_path;
+    bool created = false;
+    for (std::size_t attempt = 0; attempt < kMaxTempFileAttempts; ++attempt) {
+        temp_path = build_temp_path(target, attempt);
+        handle = CreateFileW(temp_path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle != INVALID_HANDLE_VALUE) {
+            created = true;
+            break;
+        }
+        if (GetLastError() != ERROR_FILE_EXISTS) {
+            break;
+        }
+    }
+    if (!created) {
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Unable to create temporary output file");
+    }
+    bool write_ok = true;
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t remaining = std::min<std::size_t>(
+            bytes.size() - offset, static_cast<std::size_t>(kWindowsMaxWriteChunk));
+        DWORD written = 0;
+        if (WriteFile(handle, bytes.data() + offset, static_cast<DWORD>(remaining), &written,
+                      nullptr) == 0 ||
+            written == 0) {
+            write_ok = false;
+            break;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (write_ok && CloseHandle(handle) == 0) {
+        handle = INVALID_HANDLE_VALUE;
+        write_ok = false;
+    } else if (write_ok) {
+        handle = INVALID_HANDLE_VALUE;
+    }
+    if (!write_ok) {
+        if (handle != INVALID_HANDLE_VALUE) {
+            CloseHandle(handle);
+        }
+        remove_own_temp_file(temp_path);
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Failed while writing temporary output file");
+    }
+    if (MoveFileExW(temp_path.c_str(), target.c_str(),
+                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
+        remove_own_temp_file(temp_path);
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Failed to atomically replace destination file");
+    }
+    return LU_OK;
+#else
+    int fd = -1;
+    std::filesystem::path temp_path;
+    for (std::size_t attempt = 0; attempt < kMaxTempFileAttempts; ++attempt) {
+        temp_path = build_temp_path(target, attempt);
+        fd = ::open(temp_path.c_str(), O_WRONLY | O_CREAT | O_EXCL, kTempFileMode);
+        if (fd >= 0) {
+            break;
+        }
+        if (errno != EEXIST) {
+            break;
+        }
+    }
+    if (fd < 0) {
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Unable to create temporary output file");
+    }
+    bool write_ok = true;
+    std::size_t offset = 0;
+    while (offset < bytes.size()) {
+        const std::size_t remaining = std::min<std::size_t>(
+            bytes.size() - offset, kPosixMaxWriteChunk);
+        const ssize_t written = ::write(fd, bytes.data() + offset, remaining);
+        if (written < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            write_ok = false;
+            break;
+        }
+        if (written == 0) {
+            write_ok = false;
+            break;
+        }
+        offset += static_cast<std::size_t>(written);
+    }
+    if (!write_ok) {
+        ::close(fd);
+        remove_own_temp_file(temp_path);
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Failed while writing temporary output file");
+    }
+    if (::close(fd) != 0) {
+        remove_own_temp_file(temp_path);
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Failed while writing temporary output file");
+    }
+    std::error_code rename_error;
+    std::filesystem::rename(temp_path, target, rename_error);
+    if (rename_error) {
+        remove_own_temp_file(temp_path);
+        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
+                                 "Failed to atomically replace destination file: " +
+                                     rename_error.message());
+    }
+    return LU_OK;
+#endif
+}
 
 } // namespace
 
@@ -295,47 +473,7 @@ lu_status lu_package_write_file(lu_package* package, const char* path_utf8,
         set_error(error, result.error());
         return status_from_category(result.error().category);
     }
-    std::filesystem::path temp_path = *target_path;
-    temp_path += ".libuasset-tmp";
-    {
-        std::ofstream stream(temp_path, std::ios::binary | std::ios::trunc);
-        if (!stream) {
-            return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
-                                     "Unable to create temporary output file");
-        }
-        if (!result->bytes.empty()) {
-            stream.write(reinterpret_cast<const char*>(result->bytes.data()),
-                         static_cast<std::streamsize>(result->bytes.size()));
-        }
-        stream.flush();
-        if (!stream) {
-            stream.close();
-            std::error_code remove_error;
-            std::filesystem::remove(temp_path, remove_error);
-            return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
-                                     "Failed while writing temporary output file");
-        }
-    }
-#if defined(_WIN32)
-    if (MoveFileExW(temp_path.c_str(), target_path->c_str(),
-                    MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) == 0) {
-        std::error_code remove_error;
-        std::filesystem::remove(temp_path, remove_error);
-        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
-                                 "Failed to atomically replace destination file");
-    }
-#else
-    std::error_code rename_error;
-    std::filesystem::rename(temp_path, *target_path, rename_error);
-    if (rename_error) {
-        std::error_code remove_error;
-        std::filesystem::remove(temp_path, remove_error);
-        return make_error_status(error, LU_ERROR_IO, ErrorCategory::io_error,
-                                 "Failed to atomically replace destination file: " +
-                                     rename_error.message());
-    }
-#endif
-    return LU_OK;
+    return write_staged_file(*target_path, result->bytes, error);
 }
 
 } // extern "C"

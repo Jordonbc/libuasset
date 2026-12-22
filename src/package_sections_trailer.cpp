@@ -1,0 +1,319 @@
+#include "package_sections.h"
+
+#include <cstdint>
+#include <limits>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "section_parse_util.h"
+#include "section_util.h"
+
+namespace libuasset {
+
+namespace {
+
+/** Size of the trailer footer: two uint64 tags and one uint32 package tag. */
+constexpr std::uint64_t kTrailerFooterSize = 20U;
+/** Fixed trailer header size through the NumPayloads field. */
+constexpr std::uint64_t kTrailerHeaderSize = 28U;
+/** Minimum total trailer size: fixed header plus footer. */
+constexpr std::uint64_t kTrailerMinSize = kTrailerHeaderSize + kTrailerFooterSize;
+/** Magic value at the start of the package trailer footer. */
+constexpr std::uint64_t kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
+/** Magic value at the start of the package trailer header. */
+constexpr std::uint64_t kTrailerHeaderMagic = 0xD1C43B2E80A5F697ULL;
+/** Trailer layout version identifying the unverified legacy layout. */
+constexpr std::int32_t kTrailerVersionZero = 0;
+/** Supported trailer layout versions. */
+constexpr std::int32_t kTrailerVersionOne = 1;
+constexpr std::int32_t kTrailerVersionTwo = 2;
+/** Footer field offsets relative to the start of the trailer footer. */
+constexpr std::uint64_t kTrailerFooterPackageTagOffset = 16U;
+constexpr std::uint64_t kTrailerFooterTrailerLengthOffset = 8U;
+/** Trailer header field offsets relative to the start of the trailer. */
+constexpr std::uint64_t kTrailerHeaderLengthOffset = 12U;
+constexpr std::uint64_t kTrailerNumPayloadsOffset = 24U;
+/** Serialized size of one trailer lookup entry for version 1 and version 2. */
+constexpr std::uint64_t kTrailerEntrySizeV1 = 45U;
+constexpr std::uint64_t kTrailerEntrySizeV2 = 49U;
+/** Serialized size of the trailer payload identifier. */
+constexpr std::uint64_t kTrailerIdentifierSize = 20U;
+/** Access mode value for an inline local payload. */
+constexpr std::uint8_t kTrailerAccessModeInline = 0U;
+/** Access mode value for a virtualized payload. */
+constexpr std::uint8_t kTrailerAccessModeVirtualized = 2U;
+/** Highest valid trailer payload access mode value. */
+constexpr std::uint8_t kTrailerAccessModeMax = 2U;
+/** Sentinel offset used for virtualized trailer entries. */
+constexpr std::int64_t kTrailerVirtualizedOffsetSentinel = -1;
+/** Fixed header size of a serialized FCompressedBuffer. */
+constexpr std::uint64_t kCompressedBufferHeaderSize = 64U;
+/** Big-endian magic value at the start of an FCompressedBuffer header. */
+constexpr std::uint32_t kCompressedBufferMagic = 0xB7756362U;
+/** Offset of the magic field in an FCompressedBuffer header. */
+constexpr std::size_t kCompressedBufferMagicOffset = 0U;
+/** Offset of TotalCompressedSize in an FCompressedBuffer header. */
+constexpr std::size_t kCompressedBufferTotalCompressedOffset = 24U;
+/** Shift defining the maximum plausible FCompressedBuffer payload size (2^48). */
+constexpr unsigned kCompressedBufferMaxSizeShift = 48U;
+/** Maximum plausible TotalCompressedSize value. */
+constexpr std::uint64_t kCompressedBufferMaxSize = 1ULL << kCompressedBufferMaxSizeShift;
+
+} // namespace
+
+Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offset,
+                                std::uint64_t file_size, const ParseLimits& limits,
+                                Diagnostics& diagnostics) {
+    entries.clear();
+    present = true;
+    offset = trailer_offset;
+    if (trailer_offset >= file_size || file_size - trailer_offset < kTrailerMinSize) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer is too short or outside file bounds",
+                                          "trailer", trailer_offset));
+    }
+    const std::uint64_t footer_start = file_size - kTrailerFooterSize;
+    BinaryReader footer_reader;
+    const Status footer_status =
+        make_reader_at(reader, footer_start, kTrailerFooterSize, "trailer-footer", footer_reader);
+    if (!footer_status) {
+        return footer_status;
+    }
+    std::uint64_t footer_tag = 0;
+    std::uint64_t footer_trailer_length = 0;
+    std::uint32_t footer_package_tag = 0;
+    Status status = footer_reader.read_u64(footer_tag);
+    if (!status) {
+        return status;
+    }
+    status = footer_reader.read_u64(footer_trailer_length);
+    if (!status) {
+        return status;
+    }
+    status = footer_reader.read_u32(footer_package_tag);
+    if (!status) {
+        return status;
+    }
+    if (footer_tag != kTrailerFooterMagic) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer footer magic mismatch", "trailer-footer",
+                                          footer_start));
+    }
+    if (footer_package_tag != kPackageFileTag) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure, "Package trailer footer package tag mismatch",
+            "trailer-footer", footer_start + kTrailerFooterPackageTagOffset));
+    }
+    if (footer_trailer_length != file_size - trailer_offset) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Package trailer footer TrailerLength " + std::to_string(footer_trailer_length) +
+                " does not match file size minus PayloadTocOffset " +
+                std::to_string(file_size - trailer_offset),
+            "trailer-footer", footer_start + kTrailerFooterTrailerLengthOffset));
+    }
+    trailer_length = footer_trailer_length;
+
+    BinaryReader header_reader;
+    const Status header_status =
+        make_reader_at(reader, trailer_offset, file_size - trailer_offset - kTrailerFooterSize,
+                       "trailer-header", header_reader);
+    if (!header_status) {
+        return header_status;
+    }
+    std::uint64_t header_tag = 0;
+    status = header_reader.read_u64(header_tag);
+    if (!status) {
+        return status;
+    }
+    if (header_tag != kTrailerHeaderMagic) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer header magic mismatch", "trailer-header",
+                                          trailer_offset));
+    }
+    status = header_reader.read_i32(version);
+    if (!status) {
+        return status;
+    }
+    status = header_reader.read_u32(header_length);
+    if (!status) {
+        return status;
+    }
+    status = header_reader.read_u64(payloads_data_length);
+    if (!status) {
+        return status;
+    }
+    status = header_reader.read_i32(num_payloads);
+    if (!status) {
+        return status;
+    }
+    if (version == kTrailerVersionZero) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Package trailer version 0 layout is not fully verified in the specification; "
+            "declining to parse rather than applying version 2 layout",
+            "trailer-header", trailer_offset));
+    }
+    if (version != kTrailerVersionOne && version != kTrailerVersionTwo) {
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_version,
+                       "Package trailer version " + std::to_string(version) + " is unsupported",
+                       "trailer-header", trailer_offset));
+    }
+    if (num_payloads < 0) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure, "Package trailer NumPayloads is negative",
+            "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
+    }
+    if (static_cast<std::uint64_t>(num_payloads) > limits.max_section_entries) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure, "Package trailer NumPayloads exceeds limit",
+            "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
+    }
+    const std::uint64_t entry_width =
+        version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
+    if (header_length < kTrailerHeaderSize ||
+        static_cast<std::uint64_t>(num_payloads) >
+            (header_length - kTrailerHeaderSize) / entry_width) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer HeaderLength cannot contain entries",
+                                          "trailer-header",
+                                          trailer_offset + kTrailerHeaderLengthOffset));
+    }
+    if (trailer_length < kTrailerFooterSize ||
+        static_cast<std::uint64_t>(header_length) > trailer_length - kTrailerFooterSize ||
+        payloads_data_length !=
+            trailer_length - kTrailerFooterSize - static_cast<std::uint64_t>(header_length)) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Package trailer HeaderLength + PayloadsDataLength + footer does not equal "
+            "TrailerLength",
+            "trailer-header", trailer_offset + kTrailerHeaderLengthOffset));
+    }
+    entries.resize(static_cast<std::size_t>(num_payloads));
+    std::vector<std::pair<std::uint64_t, std::uint64_t>> local_ranges;
+    for (TrailerLookupEntry& entry : entries) {
+        const ValueResult<std::span<const std::uint8_t>> identifier =
+            header_reader.read_span(kTrailerIdentifierSize);
+        if (!identifier) {
+            return std::unexpected(identifier.error());
+        }
+        for (std::size_t index = 0; index < kTrailerIdentifierSize; ++index) {
+            entry.identifier[index] = (*identifier)[index];
+        }
+        status = header_reader.read_i64(entry.offset_in_file);
+        if (!status) {
+            return status;
+        }
+        status = header_reader.read_u64(entry.compressed_size);
+        if (!status) {
+            return status;
+        }
+        status = header_reader.read_u64(entry.raw_size);
+        if (!status) {
+            return status;
+        }
+        if (version == kTrailerVersionTwo) {
+            status = header_reader.read_u16(entry.flags);
+            if (!status) {
+                return status;
+            }
+            status = header_reader.read_u16(entry.filter_flags);
+            if (!status) {
+                return status;
+            }
+        }
+        status = header_reader.read_u8(entry.access_mode);
+        if (!status) {
+            return status;
+        }
+        if (entry.access_mode > kTrailerAccessModeMax) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Package trailer entry has invalid AccessMode " +
+                                                  std::to_string(entry.access_mode),
+                                              "trailer-entry", trailer_offset));
+        }
+        if (entry.access_mode != kTrailerAccessModeVirtualized && entry.offset_in_file < 0) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Package trailer non-virtualized entry has negative OffsetInFile", "trailer-entry",
+                trailer_offset));
+        }
+        if (entry.access_mode == kTrailerAccessModeInline) {
+            if (static_cast<std::uint64_t>(entry.offset_in_file) > payloads_data_length ||
+                entry.compressed_size >
+                    payloads_data_length - static_cast<std::uint64_t>(entry.offset_in_file)) {
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Package trailer local payload range exceeds PayloadsDataLength",
+                               "trailer-entry", trailer_offset));
+            }
+            if (entry.compressed_size < kCompressedBufferHeaderSize) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Package trailer local CompressedSize is below the FCompressedBuffer header",
+                    "trailer-entry", trailer_offset));
+            }
+            const std::uint64_t local_start = static_cast<std::uint64_t>(entry.offset_in_file);
+            const std::uint64_t local_end = local_start + entry.compressed_size;
+            for (const std::pair<std::uint64_t, std::uint64_t>& range : local_ranges) {
+                if (local_start < range.second && range.first < local_end) {
+                    return std::unexpected(
+                        make_error(ErrorCategory::malformed_structure,
+                                   "Package trailer local payload ranges overlap", "trailer-entry",
+                                   trailer_offset));
+                }
+            }
+            local_ranges.emplace_back(local_start, local_end);
+            const std::uint64_t header_length_u64 = static_cast<std::uint64_t>(header_length);
+            const std::uint64_t payload_file_offset =
+                trailer_offset + header_length_u64 + local_start;
+            BinaryReader buffer_reader;
+            const Status buffer_status =
+                make_reader_at(reader, payload_file_offset, kCompressedBufferHeaderSize,
+                               "compressed-buffer", buffer_reader);
+            if (!buffer_status) {
+                return buffer_status;
+            }
+            const ValueResult<std::span<const std::uint8_t>> header_bytes =
+                buffer_reader.read_span(kCompressedBufferHeaderSize);
+            if (!header_bytes) {
+                return std::unexpected(header_bytes.error());
+            }
+            const std::uint32_t magic = read_big_u32(*header_bytes, kCompressedBufferMagicOffset);
+            if (magic != kCompressedBufferMagic) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Trailer local payload FCompressedBuffer magic mismatch", "trailer-payload",
+                    payload_file_offset));
+            }
+            const std::uint64_t total_compressed =
+                read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
+            if (total_compressed != entry.compressed_size ||
+                total_compressed < kCompressedBufferHeaderSize ||
+                total_compressed > kCompressedBufferMaxSize) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Trailer local payload TotalCompressedSize inconsistent with lookup entry",
+                    "trailer-payload", payload_file_offset));
+            }
+        } else if (entry.access_mode == kTrailerAccessModeVirtualized) {
+            if (entry.offset_in_file != kTrailerVirtualizedOffsetSentinel ||
+                entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
+                diagnostics.warning(ErrorCategory::none,
+                                    "Virtualized trailer entry does not use INDEX_NONE sentinels",
+                                    "trailer-entry");
+            }
+        }
+    }
+    if (header_reader.position() > header_length) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Package trailer entries exceed HeaderLength",
+                                          "trailer-header", trailer_offset));
+    }
+    return {};
+}
+
+} // namespace libuasset

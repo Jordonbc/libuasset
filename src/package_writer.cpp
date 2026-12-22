@@ -12,6 +12,7 @@
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_tables.h"
+#include "package_validation.h"
 #include "versioning.h"
 
 #include "package_writer_layout.h"
@@ -31,6 +32,23 @@ constexpr std::size_t kOutputReserveSlack = 1024U;
 
 /** Sentinel marking an absent optional offset. */
 constexpr std::int64_t kAbsentOffset = -1;
+
+/** Fixed header size of one serialized thumbnail payload. */
+constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+
+std::uint64_t thumbnail_payload_serialized_size(const ThumbnailSection& section) {
+    std::uint64_t total = 0;
+    for (const ThumbnailTableEntry& entry : section.entries) {
+        const std::uint64_t size =
+            kThumbnailPayloadHeaderSize +
+            static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
+        if (total > std::numeric_limits<std::uint64_t>::max() - size) {
+            return std::numeric_limits<std::uint64_t>::max();
+        }
+        total += size;
+    }
+    return total;
+}
 
 } // namespace
 
@@ -68,6 +86,10 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             return std::unexpected(make_error(
                 ErrorCategory::unsupported_compression,
                 "Cannot serialize programmatic package with compressed chunks/flags"));
+        }
+        const Status validation = validate_programmatic_package(package);
+        if (!validation) {
+            return std::unexpected(validation.error());
         }
     }
     if (summary.compression_flags != 0U || !summary.compressed_chunks.empty()) {
@@ -272,6 +294,15 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             bulk_region.assign(
                 package.original_bytes.begin() + static_cast<std::ptrdiff_t>(bulk_begin),
                 package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_end_tag));
+            if (!options.allow_opaque_export_relocation &&
+                (!pre_bulk_gap.empty() || !bulk_region.empty())) {
+                return std::unexpected(make_error(
+                    ErrorCategory::preservation,
+                    "Relocating nonempty opaque bytes between exports and the end tag is unsafe "
+                    "without decoding their absolute offset references; preserving tail positions "
+                    "or explicitly allowing opaque relocation is required",
+                    "package-writer", old_export_end));
+            }
         }
         new_bulk_start = exports_end + pre_bulk_gap.size();
         new_end_tag_offset = new_bulk_start + bulk_region.size();
@@ -324,7 +355,21 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     if (summary.versions.ue4_at_least(ue4_version::kSearchableNames)) {
         summary.searchable_names_offset = static_cast<std::int32_t>(offsets.searchable_offset);
     }
-    summary.thumbnail_table_offset = static_cast<std::int32_t>(offsets.thumbnail_offset);
+    if (blobs.has_thumbnail && !using_original_layout) {
+        const std::uint64_t payload_bytes = thumbnail_payload_serialized_size(blobs.thumbnails);
+        if (offsets.thumbnail_offset >
+                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
+            payload_bytes >
+                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) -
+                    offsets.thumbnail_offset) {
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "Thumbnail table offset exceeds int32"));
+        }
+        summary.thumbnail_table_offset =
+            static_cast<std::int32_t>(offsets.thumbnail_offset + payload_bytes);
+    } else {
+        summary.thumbnail_table_offset = static_cast<std::int32_t>(offsets.thumbnail_offset);
+    }
     if (summary.versions.ue5_at_least(ue5_version::kImportTypeHierarchies)) {
         summary.import_type_hierarchies_count =
             static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());

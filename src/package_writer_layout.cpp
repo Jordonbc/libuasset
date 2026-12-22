@@ -35,6 +35,9 @@ constexpr std::int32_t kInitialGenerationCount = 1;
 /** Sentinel marking an absent optional offset or count. */
 constexpr std::int32_t kAbsentOffset = -1;
 
+/** Fixed header size of one serialized thumbnail payload. */
+constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
+
 } // namespace
 
 Status build_names_blob(const Package& package, bool swapped, std::vector<std::uint8_t>& out) {
@@ -440,12 +443,63 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
         offsets.ith_offset =
             static_cast<std::uint64_t>(summary.import_type_hierarchies_offset);
     }
+    std::uint64_t thumbnail_table_end = 0;
+    std::uint64_t thumbnail_payload_end = 0;
     if (blobs.has_thumbnail) {
         if (!package.thumbnail_table_range.present) {
             return std::unexpected(
                 make_error(ErrorCategory::preservation, "Thumbnail section presence changed"));
         }
-        offsets.thumbnail_offset = static_cast<std::uint64_t>(summary.thumbnail_table_offset);
+        std::uint64_t payload_total = 0;
+        for (const ThumbnailTableEntry& entry : blobs.thumbnails.entries) {
+            const std::uint64_t payload_size =
+                kThumbnailPayloadHeaderSize +
+                static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
+            if (payload_total > std::numeric_limits<std::uint64_t>::max() - payload_size) {
+                return std::unexpected(make_error(ErrorCategory::preservation,
+                                                  "Thumbnail payload sizes overflow"));
+            }
+            payload_total += payload_size;
+        }
+        if (payload_total > blobs.thumbnail_placeholder.size()) {
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Thumbnail section blob is inconsistent"));
+        }
+        const std::uint64_t table_size = blobs.thumbnail_placeholder.size() - payload_total;
+        if (package.thumbnail_table_range.offset !=
+                static_cast<std::uint64_t>(summary.thumbnail_table_offset) ||
+            package.thumbnail_table_range.size() != table_size) {
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "Thumbnail table layout changed"));
+        }
+        offsets.thumbnail_offset = package.thumbnail_table_range.offset;
+        if (offsets.thumbnail_offset > header_size ||
+            table_size > header_size - offsets.thumbnail_offset) {
+            return std::unexpected(make_error(
+                ErrorCategory::preservation, "Thumbnail table extends beyond TotalHeaderSize"));
+        }
+        thumbnail_table_end = offsets.thumbnail_offset + table_size;
+        if (package.thumbnail_payload_ranges.size() != blobs.thumbnails.entries.size()) {
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "Thumbnail payload range count changed"));
+        }
+        for (std::size_t index = 0; index < blobs.thumbnails.entries.size(); ++index) {
+            const ThumbnailTableEntry& entry = blobs.thumbnails.entries[index];
+            const SectionRange& range = package.thumbnail_payload_ranges[index];
+            const std::uint64_t expected_size =
+                kThumbnailPayloadHeaderSize +
+                static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
+            if (!range.present || range.end < range.offset ||
+                range.offset != entry.original_payload_offset ||
+                range.size() != entry.original_payload_size || range.size() != expected_size ||
+                range.end > header_size) {
+                return std::unexpected(
+                    make_error(ErrorCategory::preservation, "Thumbnail payload layout changed"));
+            }
+            if (range.end > thumbnail_payload_end) {
+                thumbnail_payload_end = range.end;
+            }
+        }
     } else {
         offsets.thumbnail_offset = static_cast<std::uint64_t>(summary.thumbnail_table_offset);
     }
@@ -501,7 +555,8 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
                   offsets.soft_ref_offset + blobs.soft_refs.size(),
                   offsets.searchable_offset + blobs.searchable.size(),
                   offsets.ith_offset + blobs.ith.size(),
-                  offsets.thumbnail_offset + blobs.thumbnail_placeholder.size(),
+                  thumbnail_table_end,
+                  thumbnail_payload_end,
                   offsets.registry_offset + blobs.registry_placeholder.size(),
                   offsets.world_tile_offset + blobs.world_tile.size(),
                   offsets.preload_offset + blobs.preload.size()});

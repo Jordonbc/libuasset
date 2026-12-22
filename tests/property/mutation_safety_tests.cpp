@@ -101,7 +101,10 @@ void verify_mutated_roundtrip(const Package& loaded) {
     RC_ASSERT(reopened->name_count() == loaded.name_count());
     RC_ASSERT(reopened->import_count() == loaded.import_count());
     RC_ASSERT(reopened->export_count() == loaded.export_count());
-    RC_ASSERT(reopened->summary.package_flags == loaded.summary.package_flags);
+    // Writers clear transient flag bits per Specification 03 section 6, so
+    // compare the effective (non-transient) flags across the round-trip.
+    RC_ASSERT(reopened->summary.effective_package_flags() ==
+              loaded.summary.effective_package_flags());
 
     for (std::size_t index = 0; index < loaded.export_count(); ++index) {
         std::span<const std::uint8_t> before_payload;

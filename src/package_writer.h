@@ -17,7 +17,11 @@ struct WriteOptions {
     bool verify_after_write = true;
     /** True to also verify the stored SavedHash during self-validation. */
     bool verify_saved_hash = true;
-    /** True to permit relocating unmodified opaque export payloads. */
+    /**
+     * True to permit relocating unmodified opaque export payloads and opaque
+     * tail regions (pre-bulk gap and bulk data) whose absolute offset
+     * references cannot be rewritten. Relocation is performed at caller risk.
+     */
     bool allow_opaque_export_relocation = false;
 };
 
@@ -32,13 +36,27 @@ struct WriteResult {
 };
 
 /**
+ * Validates write-time invariants for a programmatic package before serialization.
+ *
+ * Checks the object graph, preload dependencies, DependsMap indexes/count,
+ * name references, and soft-path references so invalid programmatic packages
+ * cannot serialize even when re-parse verification is disabled.
+ *
+ * @param package Programmatic package to validate.
+ * @return Empty Status when valid, or malformed_structure Error.
+ */
+Status validate_programmatic_package(const Package& package);
+
+/**
  * Serializes a package to bytes.
  *
  * Rejects packages with unversioned/cooked flags, zero global versions,
  * legacy compression fields, or an offset table whose tail offsets would
  * become stale. Preserves original layout/tail when possible and otherwise
- * computes a canonical layout; unmodified opaque export relocation is rejected
- * unless options.allow_opaque_export_relocation is true. When
+ * computes a canonical layout; unmodified opaque export relocation and
+ * relocation of opaque pre-bulk/bulk tail regions are rejected unless
+ * options.allow_opaque_export_relocation is true (at caller risk). Programmatic
+ * packages are always validated before bytes are produced. When
  * options.verify_after_write is true the result is re-parsed and validated.
  *
  * @param package Package to serialize.
