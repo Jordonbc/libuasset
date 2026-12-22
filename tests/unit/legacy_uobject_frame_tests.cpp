@@ -112,13 +112,14 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
                                  nullptr) == LU_OK && save(source.get(), serialized);
 }
 
+/** Distinguish two live lifetimes of a handle occupying the same storage. */
 bool refuses_reused_package_address(const lu_package& model) {
     std::optional<lu_package> storage;
     lu_package& first = storage.emplace();
     first.package = model.package;
-    const auto address = reinterpret_cast<std::uintptr_t>(&first);
+    const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(&first);
     lu_scalar_property_snapshot* old_handle = nullptr;
-    const auto old_status = lu_package_read_export_scalar(&first, 0, 0, &old_handle, nullptr);
+    const lu_status old_status = lu_package_read_export_scalar(&first, 0, 0, &old_handle, nullptr);
     const ScalarSnapshot old(old_handle, lu_scalar_property_snapshot_release);
     lu_scalar_property_info info{};
     if (old_status != LU_OK || lu_scalar_property_snapshot_get_info(old.get(), &info, nullptr) != LU_OK) {
@@ -128,7 +129,8 @@ bool refuses_reused_package_address(const lu_package& model) {
     lu_package& replacement_owner = storage.emplace();
     replacement_owner.package = model.package;
     lu_scalar_property_snapshot* new_handle = nullptr;
-    const auto new_status = lu_package_read_export_scalar(&replacement_owner, 0, 0, &new_handle, nullptr);
+    const lu_status new_status =
+        lu_package_read_export_scalar(&replacement_owner, 0, 0, &new_handle, nullptr);
     const ScalarSnapshot current(new_handle, lu_scalar_property_snapshot_release);
     if (new_status != LU_OK || reinterpret_cast<std::uintptr_t>(&replacement_owner) != address) {
         return false;
@@ -184,7 +186,8 @@ bool inspect(std::string_view label, const Bytes& serialized, const Bytes& wire_
         return false;
     }
     lu_scalar_property_snapshot* raw_scalar = nullptr;
-    const auto scalar_status = lu_package_read_export_scalar(loaded.get(), 0, 0, &raw_scalar, &error);
+    const lu_status scalar_status =
+        lu_package_read_export_scalar(loaded.get(), 0, 0, &raw_scalar, &error);
     const ScalarSnapshot scalar(raw_scalar, lu_scalar_property_snapshot_release);
     lu_scalar_property_info resolved{};
     if (scalar_status != LU_OK ||

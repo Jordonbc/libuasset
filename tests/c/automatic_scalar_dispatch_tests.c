@@ -18,16 +18,16 @@ enum {
     TRUE_BOOL = 16, IS_SKIPPED = 32,
 };
 
-static const char* const names[] = {
+static const char* const GNames[] = {
     "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "IntProperty",
     "BoolProperty", "NameProperty", "FloatProperty", "UnresolvedProperty", "Before", "After",
     "Health", "Alive", "Label", "Speed", "Unknown", "Skipped", "Native", "Malformed",
     "Parameterized", "Numbered", "BadName",
 };
 
-static unsigned failures;
+static unsigned GFailures;
 #define CHECK(expr) do { if (!(expr)) { \
-    fprintf(stderr, "line %d failed: %s\n", __LINE__, #expr); ++failures; \
+    fprintf(stderr, "line %d failed: %s\n", __LINE__, #expr); ++GFailures; \
 } } while (0)
 
 struct fixture {
@@ -127,9 +127,9 @@ static lu_package* open_fixture(const struct fixture* f) {
     if (!source) {
         return NULL;
     }
-    for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); ++i) {
+    for (size_t i = 0; i < sizeof(GNames) / sizeof(GNames[0]); ++i) {
         uint32_t name = UINT32_MAX;
-        if (lu_package_add_name(source, names[i], &name, NULL) != LU_OK || name != i) {
+        if (lu_package_add_name(source, GNames[i], &name, NULL) != LU_OK || name != i) {
             goto done;
         }
     }
@@ -343,5 +343,5 @@ int main(void) {
     lu_scalar_property_snapshot_release(alive_snapshot);
     lu_scalar_property_snapshot_release(label_snapshot);
     lu_scalar_property_snapshot_release(speed_snapshot);
-    return failures ? EXIT_FAILURE : EXIT_SUCCESS;
+    return GFailures ? EXIT_FAILURE : EXIT_SUCCESS;
 }
