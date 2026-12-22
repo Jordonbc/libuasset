@@ -214,11 +214,12 @@ libuasset::ValueResult<libuasset::Package> load_package(
 }
 
 void test_direct_offset_table_parse() {
-    std::vector<std::uint8_t> data(256U, 0U);
-    const std::size_t table_offset = 16U;
-    write_table_header(data, table_offset, 1U, 16U, 0U, 64U);
-    write_table_row(data, table_offset + 16U, "nmap", 7U, 0x80U, 0x20U);
-    write_table_row(data, table_offset + 32U, "emap", 0U, 0xC0U, 0x40U);
+    std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+    const std::size_t table_offset = kOffsetTableHeaderSize;
+    write_table_header(data, table_offset, 1U, kOffsetTableHeaderSize, 0U, kOffsetTableBlockSize);
+    write_table_row(data, table_offset + kOffsetTableHeaderSize, "nmap", 7U, 0x80U, 0x20U);
+    write_table_row(data, table_offset + kOffsetTableHeaderSize + kOffsetTableRowSize, "emap", 0U,
+                    0xC0U, 0x40U);
     libuasset::BinaryReader reader(data);
     libuasset::OffsetTable table;
     libuasset::ParseLimits limits;
@@ -229,9 +230,9 @@ void test_direct_offset_table_parse() {
     CHECK(table.present);
     CHECK(table.offset == table_offset);
     CHECK(table.version == 1U);
-    CHECK(table.entry_size == 16U);
+    CHECK(table.entry_size == kOffsetTableHeaderSize);
     CHECK(table.overflow_offset == 0U);
-    CHECK(table.end_offset == table_offset + 64U);
+    CHECK(table.end_offset == table_offset + kOffsetTableBlockSize);
     CHECK(table.table_offsets.size() == 1U);
     if (table.table_offsets.size() == 1U) {
         CHECK(table.table_offsets[0] == table_offset);
@@ -256,24 +257,29 @@ void test_direct_offset_table_parse() {
 }
 
 void test_direct_offset_table_overflow_chain() {
-    std::vector<std::uint8_t> data(256U, 0U);
-    write_table_header(data, 16U, 1U, 16U, 160U, 32U);
-    write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-    write_table_header(data, 160U, 1U, 16U, 0U, 32U);
-    write_table_row(data, 176U, "text", 0U, 0x40U, 0x18U);
+    std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+    constexpr std::size_t kOverflowHeaderOffset = 160U;
+    constexpr std::size_t kOverflowHeaderSize = 32U;
+    write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, kOverflowHeaderOffset,
+                       kOverflowHeaderSize);
+    write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U, 0x10U);
+    write_table_header(data, kOverflowHeaderOffset, 1U, kOffsetTableHeaderSize, 0U,
+                       kOverflowHeaderSize);
+    write_table_row(data, kOverflowHeaderOffset + kOffsetTableHeaderSize, "text", 0U, 0x40U, 0x18U);
     libuasset::BinaryReader reader(data);
     libuasset::OffsetTable table;
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
-    const libuasset::Status status = table.read(reader, 16U, data.size(), limits, diagnostics);
+    const libuasset::Status status =
+        table.read(reader, kOffsetTableHeaderSize, data.size(), limits, diagnostics);
     CHECK(status.has_value());
     CHECK(table.present);
-    CHECK(table.overflow_offset == 160U);
-    CHECK(table.end_offset == 48U);
+    CHECK(table.overflow_offset == kOverflowHeaderOffset);
+    CHECK(table.end_offset == kOffsetTableHeaderSize + kOverflowHeaderSize);
     CHECK(table.table_offsets.size() == 2U);
     if (table.table_offsets.size() == 2U) {
-        CHECK(table.table_offsets[0] == 16U);
-        CHECK(table.table_offsets[1] == 160U);
+        CHECK(table.table_offsets[0] == kOffsetTableHeaderSize);
+        CHECK(table.table_offsets[1] == kOverflowHeaderOffset);
     }
     CHECK(table.rows.size() == 2U);
     if (table.rows.size() == 2U) {
@@ -302,77 +308,105 @@ void expect_offset_table_read_failure(std::vector<std::uint8_t> data,
 void test_direct_offset_table_rejections() {
     const libuasset::ParseLimits limits;
     {
-        std::vector<std::uint8_t> data(64U, 0U);
-        expect_offset_table_read_failure(data, 64U, limits, "table offset outside file");
+        std::vector<std::uint8_t> data(kSmallTableBufferSize, 0U);
+        expect_offset_table_read_failure(data, kSmallTableBufferSize, limits,
+                                         "table offset outside file");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 17U, 1U, 16U, 0U, 16U);
-        expect_offset_table_read_failure(data, 17U, limits, "unaligned table offset");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        constexpr std::size_t kUnalignedOffset = 17U;
+        write_table_header(data, kUnalignedOffset, 1U, kOffsetTableHeaderSize, 0U, 16U);
+        expect_offset_table_read_failure(data, kUnalignedOffset, limits,
+                                         "unaligned table offset");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        data[16] = static_cast<std::uint8_t>('X');
-        expect_offset_table_read_failure(data, 16U, limits, "bad FourCC");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        data[kOffsetTableHeaderSize] = static_cast<std::uint8_t>('X');
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits, "bad FourCC");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 2U, 16U, 0U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        expect_offset_table_read_failure(data, 16U, limits, "unsupported table version");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        constexpr std::uint8_t kUnsupportedVersion = 2U;
+        write_table_header(data, kOffsetTableHeaderSize, kUnsupportedVersion,
+                           kOffsetTableHeaderSize, 0U, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "unsupported table version");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 15U, 0U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        expect_offset_table_read_failure(data, 16U, limits, "entry size below 16");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        constexpr std::uint8_t kUndersizedEntry = 15U;
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kUndersizedEntry, 0U, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "entry size below 16");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 17U);
-        expect_offset_table_read_failure(data, 16U, limits, "invalid header size");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 17U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "invalid header size");
     }
     {
-        std::vector<std::uint8_t> data(64U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 64U);
-        expect_offset_table_read_failure(data, 16U, limits, "table extends beyond file");
+        std::vector<std::uint8_t> data(kSmallTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U,
+                           kSmallTableBufferSize);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "table extends beyond file");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 48U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        write_table_row(data, 48U, "imap", 0U, 0x40U, 0x10U);
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 48U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize + kOffsetTableRowSize,
+                        "imap", 0U, 0x40U, 0x10U);
         libuasset::ParseLimits tight;
         tight.max_section_entries = 1U;
-        expect_offset_table_read_failure(data, 16U, tight, "row count exceeds limit");
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, tight,
+                                         "row count exceeds limit");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x100U, 1U);
-        expect_offset_table_read_failure(data, 16U, limits, "row span past file end");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x100U,
+                        1U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "row span past file end");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 0U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0U, 1U);
-        data[32U + 6U] = 1U; // OffsetHigh bit 32 set: overflowing offset.
-        expect_offset_table_read_failure(data, 16U, limits, "row offset high byte overflow");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize, 0U, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0U, 1U);
+        constexpr std::size_t kRowOffsetHighByteField = 6U;
+        data[kOffsetTableHeaderSize + kOffsetTableHeaderSize + kRowOffsetHighByteField] = 1U;
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "row offset high byte overflow");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 16U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        expect_offset_table_read_failure(data, 16U, limits, "overflow chain cycle");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize,
+                           kOffsetTableHeaderSize, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "overflow chain cycle");
     }
     {
-        std::vector<std::uint8_t> data(256U, 0U);
-        write_table_header(data, 16U, 1U, 16U, 161U, 32U);
-        write_table_row(data, 32U, "nmap", 0U, 0x20U, 0x10U);
-        write_table_header(data, 161U, 1U, 16U, 0U, 16U);
-        expect_offset_table_read_failure(data, 16U, limits, "unaligned overflow offset");
+        std::vector<std::uint8_t> data(kDirectTableBufferSize, 0U);
+        constexpr std::size_t kUnalignedOverflow = 161U;
+        write_table_header(data, kOffsetTableHeaderSize, 1U, kOffsetTableHeaderSize,
+                           kUnalignedOverflow, 32U);
+        write_table_row(data, kOffsetTableHeaderSize + kOffsetTableHeaderSize, "nmap", 0U, 0x20U,
+                        0x10U);
+        write_table_header(data, kUnalignedOverflow, 1U, kOffsetTableHeaderSize, 0U, 16U);
+        expect_offset_table_read_failure(data, kOffsetTableHeaderSize, limits,
+                                         "unaligned overflow offset");
     }
 }
 
@@ -386,21 +420,29 @@ void test_package_offset_table_load_and_preservation() {
     }
     CHECK(loaded->summary.raw_legacy_file_version < 0);
     CHECK(loaded->summary.legacy_unpacked.legacy_file_version == -9);
-    CHECK(loaded->summary.legacy_unpacked.offset_table_offset == 308);
+    CHECK(loaded->summary.legacy_unpacked.offset_table_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1SummarySize));
     CHECK(loaded->summary.legacy_unpacked.had_packed_offset);
-    CHECK(loaded->summary.total_header_size == 711);
-    CHECK(loaded->summary.name_offset == 372);
-    CHECK(loaded->summary.import_offset == 479);
-    CHECK(loaded->summary.export_offset == 559);
-    CHECK(loaded->summary.asset_registry_data_offset == 683);
-    CHECK(loaded->summary.bulk_data_start_offset == 724);
-    CHECK(loaded->end_tag_offset == 724U);
+    CHECK(loaded->summary.total_header_size ==
+          static_cast<std::int64_t>(test_fixtures::kF1PayloadOffset + kOffsetTableShift));
+    CHECK(loaded->summary.name_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1NameTableOffset + kOffsetTableShift));
+    CHECK(loaded->summary.import_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1ImportOffset + kOffsetTableShift));
+    CHECK(loaded->summary.export_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1ExportOffset + kOffsetTableShift));
+    CHECK(loaded->summary.asset_registry_data_offset ==
+          static_cast<std::int64_t>(kBaseRegistryOffset + kOffsetTableShift));
+    CHECK(loaded->summary.bulk_data_start_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1BulkDataStartOffset + kOffsetTableShift));
+    CHECK(loaded->end_tag_offset ==
+          static_cast<std::int64_t>(test_fixtures::kF1BulkDataStartOffset + kOffsetTableShift));
     CHECK(loaded->offset_table.present);
-    CHECK(loaded->offset_table.offset == 308U);
+    CHECK(loaded->offset_table.offset == test_fixtures::kF1SummarySize);
     CHECK(loaded->offset_table.version == 1U);
-    CHECK(loaded->offset_table.entry_size == 16U);
+    CHECK(loaded->offset_table.entry_size == kOffsetTableHeaderSize);
     CHECK(loaded->offset_table.overflow_offset == 0U);
-    CHECK(loaded->offset_table.end_offset == 372U);
+    CHECK(loaded->offset_table.end_offset == test_fixtures::kF1NameTableOffset);
     CHECK(loaded->offset_table.table_offsets.size() == 1U);
     CHECK(loaded->offset_table.rows.size() == 2U);
     if (loaded->offset_table.rows.size() == 2U) {
@@ -415,11 +457,14 @@ void test_package_offset_table_load_and_preservation() {
     CHECK(loaded->names.entries().size() == 6U);
     CHECK(loaded->exports.entries().size() == 1U);
     if (loaded->exports.entries().size() == 1U) {
-        CHECK(loaded->exports.entries()[0].serial_offset == 711);
-        CHECK(loaded->exports.entries()[0].serial_size == 13);
+        CHECK(loaded->exports.entries()[0].serial_offset ==
+              static_cast<std::int64_t>(test_fixtures::kF1PayloadOffset + kOffsetTableShift));
+        CHECK(loaded->exports.entries()[0].serial_size ==
+              static_cast<std::int64_t>(test_fixtures::kF1PayloadSize));
     }
     CHECK(loaded->asset_registry.dependency.present);
-    CHECK(loaded->asset_registry.dependency.offset == 695U);
+    CHECK(loaded->asset_registry.dependency.offset ==
+          static_cast<std::int64_t>(kBaseRegistryDependencyOffset + kOffsetTableShift));
     CHECK(loaded->saved_hash_verified);
 
     libuasset::WriteOptions options;
