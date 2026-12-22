@@ -15,6 +15,20 @@ libuasset_enable_warnings(libuasset_unit_tests)
 add_test(NAME unit.version COMMAND $<TARGET_FILE:libuasset_unit_tests>)
 set_tests_properties(unit.version PROPERTIES LABELS "unit")
 
+add_executable(libuasset_golden_package_tests
+    unit/golden_package_tests.cpp
+    support/golden_packages.cpp
+)
+target_link_libraries(libuasset_golden_package_tests PRIVATE libuasset)
+target_include_directories(libuasset_golden_package_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/src
+)
+libuasset_enable_warnings(libuasset_golden_package_tests)
+
+add_test(NAME unit.golden_packages COMMAND $<TARGET_FILE:libuasset_golden_package_tests>)
+set_tests_properties(unit.golden_packages PROPERTIES LABELS "unit")
+
 # --- Integration and regression tests for the CLI ---------------------------
 
 add_test(NAME integration.cli_version COMMAND $<TARGET_FILE:libuasset_cli> --version)

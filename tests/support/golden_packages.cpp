@@ -270,6 +270,8 @@ std::vector<std::uint8_t> build_f1_package() {
     append_name_entry(out, "Package");
     append_name_entry(out, "TV01");
 
+    append_zeros(out, 8); // Package metadata (object map 0, root map 0)
+
     append_import(out, 1u, 4u, 0, 1u, 0u);
     append_import(out, 1u, 2u, -1, 3u, 0u);
 
@@ -302,6 +304,8 @@ std::vector<std::uint8_t> build_f5_package() {
     append_name_entry(out, "Root");
     append_name_entry(out, "SubA");
     append_name_entry(out, "SubB");
+
+    append_zeros(out, 8); // Package metadata (object map 0, root map 0)
 
     append_import(out, 1u, 4u, 0, 1u, 0u);
     append_import(out, 1u, 2u, -1, 3u, 0u);
@@ -343,6 +347,8 @@ std::vector<std::uint8_t> build_f6_base_package() {
     append_name_entry(out, "Object");
     append_name_entry(out, "Package");
     append_name_entry(out, "TV01");
+
+    append_zeros(out, 8); // Package metadata (object map 0, root map 0)
 
     append_import(out, 3u, 6u, 0, 3u, 0u);
     append_import(out, 3u, 4u, -1, 5u, 0u);
