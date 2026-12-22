@@ -40,8 +40,6 @@ constexpr std::uint64_t kTrailerEntrySizeV1 = 45U;
 constexpr std::uint64_t kTrailerEntrySizeV2 = 49U;
 /** Serialized size of the trailer payload identifier. */
 constexpr std::uint64_t kTrailerIdentifierSize = 20U;
-/** Access mode value for an inline local payload. */
-constexpr std::uint8_t kTrailerAccessModeInline = 0U;
 /** Access mode value for a virtualized payload. */
 constexpr std::uint8_t kTrailerAccessModeVirtualized = 2U;
 /** Highest valid trailer payload access mode value. */
@@ -61,7 +59,32 @@ constexpr unsigned kCompressedBufferMaxSizeShift = 48U;
 /** Maximum plausible TotalCompressedSize value. */
 constexpr std::uint64_t kCompressedBufferMaxSize = 1ULL << kCompressedBufferMaxSizeShift;
 
+/** A local payload must fit in the declared payload-data region. */
+bool local_payload_fits(const TrailerLookupEntry& entry, std::uint64_t region_size) noexcept {
+    if (entry.offset_in_file < 0) {
+        return false;
+    }
+    const std::uint64_t start = static_cast<std::uint64_t>(entry.offset_in_file);
+    return start <= region_size && entry.compressed_size <= region_size - start;
+}
+
 } // namespace
+
+std::span<const std::uint8_t>
+PackageTrailerInfo::local_payload_view(std::span<const std::uint8_t> original,
+                                       const TrailerLookupEntry& entry) const noexcept {
+    if (!present || !entry.is_local() || entry.compressed_size < kCompressedBufferHeaderSize ||
+        !local_payload_fits(entry, payloads_data_length) || offset > original.size() ||
+        header_length > original.size() - offset) {
+        return {};
+    }
+    const std::size_t data_start = static_cast<std::size_t>(offset) + header_length;
+    if (payloads_data_length > original.size() - data_start) {
+        return {};
+    }
+    const std::size_t start = data_start + static_cast<std::size_t>(entry.offset_in_file);
+    return original.subspan(start, static_cast<std::size_t>(entry.compressed_size));
+}
 
 Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offset,
                                 std::uint64_t file_size, const ParseLimits& limits,
@@ -241,10 +264,8 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 "Package trailer non-virtualized entry has negative OffsetInFile", "trailer-entry",
                 trailer_offset));
         }
-        if (entry.access_mode == kTrailerAccessModeInline) {
-            if (static_cast<std::uint64_t>(entry.offset_in_file) > payloads_data_length ||
-                entry.compressed_size >
-                    payloads_data_length - static_cast<std::uint64_t>(entry.offset_in_file)) {
+        if (entry.is_local()) {
+            if (!local_payload_fits(entry, payloads_data_length)) {
                 return std::unexpected(
                     make_error(ErrorCategory::malformed_structure,
                                "Package trailer local payload range exceeds PayloadsDataLength",

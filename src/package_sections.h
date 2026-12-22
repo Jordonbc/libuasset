@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -653,7 +654,7 @@ struct OffsetTable {
 struct TrailerLookupEntry {
     /** 20-byte payload identifier (FIoHash). */
     std::array<std::uint8_t, 20> identifier{};
-    /** Payload offset in the file, or -1 when absent. */
+    /** Payload-data-relative for local, external-file-relative for referenced, or -1. */
     std::int64_t offset_in_file = -1;
     /** Compressed payload size. */
     std::uint64_t compressed_size = 0;
@@ -665,6 +666,12 @@ struct TrailerLookupEntry {
     std::uint16_t filter_flags = 0;
     /** Access mode byte. */
     std::uint8_t access_mode = 0;
+
+    /** True only when this entry's encoded payload is stored inside this package. */
+    [[nodiscard]] bool is_local() const noexcept {
+        constexpr std::uint8_t kLocalAccessMode = 0U;
+        return access_mode == kLocalAccessMode;
+    }
 };
 
 /**
@@ -687,6 +694,17 @@ struct PackageTrailerInfo {
     std::uint64_t trailer_length = 0;
     /** Parsed payload lookup entries. */
     std::vector<TrailerLookupEntry> entries;
+
+    /**
+     * Borrows one validated local FCompressedBuffer from the original package bytes.
+     *
+     * @param original Original buffer the trailer was parsed from.
+     * @param entry Parsed lookup entry from this trailer.
+     * @return Full encoded buffer, or an empty span for an unavailable/invalid range.
+     */
+    [[nodiscard]] std::span<const std::uint8_t>
+    local_payload_view(std::span<const std::uint8_t> original,
+                       const TrailerLookupEntry& entry) const noexcept;
 
     /**
      * Parses the package trailer.
