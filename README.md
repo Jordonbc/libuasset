@@ -80,12 +80,18 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
 - Tagged property streams internally (`src/properties.{h,cpp}`): modern and
   legacy property tags, type-name trees, flags, extensions/root class control,
   value regions, skipped/bool cases, unknown-tag preservation and a
-  value-replacement helper. This parser is internal and covered by unit tests;
-  it is not exposed through the public C ABI or CLI, and semantic property
-  value decoding/serialization for arbitrary types is not implemented.
+  value-replacement helper. The public C header `<libuasset/libuasset_numeric.h>`
+  exposes signed 8/16/32/64-bit integers, unsigned 16/32/64-bit integers and
+  IEEE-754 float/double properties. Read/write direct values with
+  `lu_numeric_decode` / `lu_numeric_encode`, or edit an existing numeric tag
+  in an export with `lu_package_get_numeric_property` /
+  `lu_package_set_numeric_property`. Supply the exact tagged-stream range and
+  zero-based ordinal; do not guess offsets inside native object data. Writes
+  preserve the tag and all unrelated bytes. This is not general property
+  enumeration, type conversion, container traversal or object layout discovery.
 
 Structurally, export payloads are treated as opaque bytes unless the caller
-explicitly replaces them. Object/struct-specific native blocks and Blueprint
+explicitly replaces them or selects a numeric property edit. Object/struct-specific native blocks and Blueprint
 bytecode are not decoded.
 
 ### Writing and preservation rules

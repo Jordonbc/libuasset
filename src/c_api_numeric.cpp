@@ -117,7 +117,7 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
     Diagnostics diagnostics;
     const ValueResult<TaggedPropertyStream> parsed =
         parse_tagged_property_stream(bytes, range.class_stream != 0, versions, package.names,
-                                     ParseLimits{}, diagnostics, package.byte_swapped);
+                                     ParseLimits{}, diagnostics, package.byte_swapped, false);
     if (!parsed)
         return std::unexpected(parsed.error());
     if (parsed->consumed_size != range.length) {
@@ -137,6 +137,7 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
         }
     }
     if (!type || !tag.has_value_bytes || tag.has_binary_or_native_serialize ||
+        tag.has_unknown_flags ||
         (tag.modern &&
          (!tag.type_tree.front().children.empty() || tag.type_tree.front().name.number != 0)) ||
         (!tag.modern && tag.legacy_type.number != 0)) {

@@ -45,10 +45,10 @@ All agents must obey these principles.
   dashboard, `--verbose` comprehensive text, `--json` complete structured
   metadata). Metadata inspection is read-only; presentation stays in the CLI
   and all parsing/validation stays in the library.
-- Internal tagged-property stream parsing/value replacement exists under
-  `src/properties.{h,cpp}` and is unit-tested, but semantic property decoding
-  and arbitrary asset/object serialization are not implemented or exposed in
-  the C ABI/CLI. Loaded packages cannot add/remove/reindex names, imports or
+- Tagged-property framing is internal. The public numeric-property C API
+  supports exact-width integer/IEEE scalar values and same-size tagged edits;
+  general property enumeration and arbitrary asset/object serialization remain
+  unimplemented. Loaded packages cannot add/remove/reindex names, imports or
   exports; opaque export relocation is refused by default. Do not overclaim
   compatibility with real Unreal assets: repository tests use synthetic
   fixtures and the format specs are static-analysis-only, though development
