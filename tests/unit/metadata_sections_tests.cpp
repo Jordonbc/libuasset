@@ -143,6 +143,44 @@ std::vector<std::uint8_t> build_names() {
     return out;
 }
 
+enum class SoftPathFixture {
+    none,
+    indexed_utf8,
+    legacy_ansi_nul,
+    legacy_wide_nul,
+};
+
+std::vector<std::uint8_t> build_soft_object_paths(SoftPathFixture mode) {
+    std::vector<std::uint8_t> out;
+    switch (mode) {
+    case SoftPathFixture::none:
+        return out;
+    case SoftPathFixture::indexed_utf8:
+        append_name_ref(out, kNamePackage);
+        append_name_ref(out, kNameAsset);
+        append_utf8_string(out, "Sub/Meta");
+        return out;
+    case SoftPathFixture::legacy_ansi_nul:
+        append_name_ref(out, kNamePackage);
+        append_name_ref(out, kNameAsset);
+        append_i32(out, 4);
+        out.insert(out.end(), {'A', 'b', 0U, 0U});
+        return out;
+    case SoftPathFixture::legacy_wide_nul: {
+        append_name_ref(out, kNamePackage);
+        append_name_ref(out, kNameAsset);
+        append_i32(out, -5);
+        const std::array<std::uint16_t, 5> units = {'W', 'i', 'd', 'e', 0U};
+        for (std::uint16_t unit : units) {
+            out.push_back(static_cast<std::uint8_t>(unit & 0xFFU));
+            out.push_back(static_cast<std::uint8_t>((unit >> 8U) & 0xFFU));
+        }
+        return out;
+    }
+    }
+    return out;
+}
+
 std::vector<std::uint8_t> build_empty_metadata() {
     std::vector<std::uint8_t> out;
     append_i32(out, 0);
@@ -150,14 +188,18 @@ std::vector<std::uint8_t> build_empty_metadata() {
     return out;
 }
 
-std::vector<std::uint8_t> build_metadata_blob() {
+std::vector<std::uint8_t> build_metadata_blob(bool indexed_soft_path) {
     std::vector<std::uint8_t> out;
     append_i32(out, 1); // NumObjectMetaDataMap
     append_i32(out, 1); // NumRootMetaDataMap
-    // Object entry: modern direct soft object path plus two string tags.
-    append_name_ref(out, kNamePackage);
-    append_name_ref(out, kNameAsset);
-    append_utf8_string(out, "Sub/Meta");
+    if (indexed_soft_path) {
+        append_i32(out, 0); // Indexed soft object path table entry.
+    } else {
+        // Object entry: modern direct soft object path plus two string tags.
+        append_name_ref(out, kNamePackage);
+        append_name_ref(out, kNameAsset);
+        append_utf8_string(out, "Sub/Meta");
+    }
     append_i32(out, 2);
     append_name_ref(out, kNameTagKey);
     append_fstring(out, "TagValue");
@@ -291,6 +333,7 @@ struct SummaryInputs {
     std::int32_t ue4 = kUe4Version;
     std::int32_t total_header_size = 0;
     std::int32_t name_offset = 0;
+    std::int32_t soft_paths_count = 0;
     std::int32_t soft_paths_offset = 0;
     std::int32_t gatherable_offset = 0;
     std::int32_t export_offset = 0;
@@ -303,6 +346,8 @@ struct SummaryInputs {
     std::uint64_t bulk_start = 0;
     std::int32_t world_tile_offset = 0;
     std::int32_t preload_offset = 0;
+    std::int32_t fortnite_version = libuasset::custom_version::kFortniteMainSoftObjectPathUtf8SubPaths;
+    std::int32_t data_resource_offset = -1;
 };
 
 std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
@@ -319,14 +364,14 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_guid(out, libuasset::kCoreObjectVersionKey);
     append_i32(out, libuasset::custom_version::kCoreFProperties);
     append_guid(out, libuasset::kFortniteMainBranchObjectVersionKey);
-    append_i32(out, libuasset::custom_version::kFortniteMainSoftObjectPathUtf8SubPaths);
+    append_i32(out, fields.fortnite_version);
     append_guid(out, libuasset::kEditorObjectVersionKey);
     append_i32(out, 3);
     append_fstring(out, ""); // PackageName
     append_u32(out, 0U);     // PackageFlags
     append_i32(out, static_cast<std::int32_t>(kNameCount));
     append_i32(out, fields.name_offset);
-    append_i32(out, 0); // SoftObjectPathsCount
+    append_i32(out, fields.soft_paths_count);
     append_i32(out, fields.soft_paths_offset);
     append_fstring(out, ""); // LocalizationId
     append_i32(out, 0); // GatherableTextDataCount
@@ -365,11 +410,13 @@ std::vector<std::uint8_t> build_summary(const SummaryInputs& fields) {
     append_i32(out, fields.preload_offset);
     append_i32(out, static_cast<std::int32_t>(kNameCount));
     append_i64(out, -1); // PayloadTocOffset
-    append_i32(out, -1); // DataResourceOffset
+    append_i32(out, fields.data_resource_offset);
     return out;
 }
 
 struct FixtureLayout {
+    std::size_t soft_path_offset = 0;
+    std::size_t soft_path_size = 0;
     std::size_t metadata_offset = 0;
     std::size_t metadata_size = 0;
     std::size_t registry_offset = 0;
@@ -386,6 +433,8 @@ struct FixtureOptions {
     std::int32_t ue4 = kUe4Version;
     bool include_metadata = false;
     bool include_world_tile = false;
+    SoftPathFixture soft_path = SoftPathFixture::none;
+    std::int32_t data_resource_offset = -1;
 };
 
 struct BuiltFixture {
@@ -395,8 +444,10 @@ struct BuiltFixture {
 
 BuiltFixture build_fixture(const FixtureOptions& options) {
     const std::vector<std::uint8_t> names = build_names();
+    const std::vector<std::uint8_t> soft_paths = build_soft_object_paths(options.soft_path);
+    const bool indexed_soft_path = !soft_paths.empty();
     const std::vector<std::uint8_t> metadata =
-        options.include_metadata ? build_metadata_blob() : build_empty_metadata();
+        options.include_metadata ? build_metadata_blob(indexed_soft_path) : build_empty_metadata();
     const std::vector<std::uint8_t> imports = build_imports();
     const std::vector<std::uint8_t> depends = build_depends_map();
     const std::vector<std::uint8_t> soft_refs = build_soft_references();
@@ -412,13 +463,22 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     FixtureLayout layout;
     SummaryInputs inputs;
     inputs.ue4 = options.ue4;
+    inputs.data_resource_offset = options.data_resource_offset;
     std::size_t cursor = summary_size;
     inputs.name_offset = static_cast<std::int32_t>(cursor);
     cursor += names.size();
+    layout.soft_path_offset = cursor;
+    layout.soft_path_size = soft_paths.size();
+    inputs.soft_paths_count = indexed_soft_path ? 1 : 0;
+    inputs.soft_paths_offset = static_cast<std::int32_t>(cursor);
+    cursor += soft_paths.size();
+    if (options.soft_path == SoftPathFixture::legacy_ansi_nul ||
+        options.soft_path == SoftPathFixture::legacy_wide_nul) {
+        inputs.fortnite_version = libuasset::custom_version::kFortniteMainSoftObjectPathUtf8SubPaths - 1;
+    }
     layout.metadata_offset = cursor;
     layout.metadata_size = metadata.size();
     inputs.metadata_offset = static_cast<std::int32_t>(cursor);
-    inputs.soft_paths_offset = inputs.metadata_offset;
     inputs.gatherable_offset = inputs.metadata_offset;
     inputs.cell_offset = inputs.metadata_offset;
     cursor += metadata.size();
@@ -461,6 +521,7 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     };
     append(summary);
     append(names);
+    append(soft_paths);
     append(metadata);
     append(imports);
     append(exports);

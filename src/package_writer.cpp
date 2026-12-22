@@ -97,7 +97,9 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
             ErrorCategory::unsupported_compression,
             "Cannot serialize package with legacy compression fields set"));
     }
-    summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
+    if (!source) {
+        summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
+    }
     summary.compression_flags = 0;
     summary.compressed_chunks.clear();
 
@@ -388,9 +390,6 @@ ValueResult<WriteResult> serialize_package(const Package& package, const WriteOp
     summary.total_header_size = static_cast<std::int32_t>(offsets.total_header_size);
     if (summary.versions.ue5_at_least(ue5_version::kPayloadToc)) {
         summary.payload_toc_offset = new_payload_toc_offset;
-    }
-    if (summary.versions.ue5_at_least(ue5_version::kDataResources)) {
-        summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
     }
 
     // Build final summary blob.

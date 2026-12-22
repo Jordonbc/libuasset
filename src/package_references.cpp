@@ -34,19 +34,26 @@ constexpr std::uint64_t kUtf16UnitSize = 2U;
  * @param limits Parsing limits.
  * @return Parsed subpath or a structural Error.
  */
-ValueResult<FUtf8String> read_legacy_modern_subpath(BinaryReader& reader,
-                                                    const VersionView& versions,
-                                                    const ParseLimits& limits) {
+struct CompatibleSubPath {
+    FUtf8String logical;
+    std::vector<std::uint8_t> raw_wire;
+};
+
+ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
+                                                          const VersionView& versions,
+                                                          const ParseLimits& limits) {
+    const std::uint64_t start = reader.position();
     std::int32_t length = 0;
     Status status = reader.read_i32(length);
     if (!status) {
         return std::unexpected(status.error());
     }
-    FUtf8String result;
+    CompatibleSubPath result;
     const bool trim_trailing_nuls =
         !versions.custom_at_least(kFortniteMainBranchObjectVersionKey,
                                   custom_version::kFortniteMainSoftObjectPathTrailingNulsMaintained);
     if (length == 0) {
+        result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
         return result;
     }
     if (length > 0) {
@@ -62,10 +69,11 @@ ValueResult<FUtf8String> read_legacy_modern_subpath(BinaryReader& reader,
         if (!bytes) {
             return std::unexpected(bytes.error());
         }
-        result.bytes.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+        result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
+        result.logical.bytes.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
         if (trim_trailing_nuls) {
-            while (!result.bytes.empty() && result.bytes.back() == '\0') {
-                result.bytes.pop_back();
+            while (!result.logical.bytes.empty() && result.logical.bytes.back() == '\0') {
+                result.logical.bytes.pop_back();
             }
         }
         return result;
@@ -93,12 +101,13 @@ ValueResult<FUtf8String> read_legacy_modern_subpath(BinaryReader& reader,
         }
         wide.push_back(static_cast<char16_t>(unit));
     }
+    result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
     if (trim_trailing_nuls) {
         while (!wide.empty() && wide.back() == u'\0') {
             wide.pop_back();
         }
     }
-    result.bytes = utf16_to_utf8(wide);
+    result.logical.bytes = utf16_to_utf8(wide);
     return result;
 }
 
@@ -202,14 +211,21 @@ ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const Ve
         if (!status) {
             return std::unexpected(status.error());
         }
-        ValueResult<FUtf8String> sub_path =
-            versions.soft_object_path_utf8_subpaths()
-                ? reader.read_utf8_string(limits)
-                : read_legacy_modern_subpath(reader, versions, limits);
-        if (!sub_path) {
-            return std::unexpected(sub_path.error());
+        if (versions.soft_object_path_utf8_subpaths()) {
+            ValueResult<FUtf8String> sub_path = reader.read_utf8_string(limits);
+            if (!sub_path) {
+                return std::unexpected(sub_path.error());
+            }
+            path.sub_path = std::move(*sub_path);
+        } else {
+            ValueResult<CompatibleSubPath> sub_path =
+                read_legacy_modern_subpath(reader, versions, limits);
+            if (!sub_path) {
+                return std::unexpected(sub_path.error());
+            }
+            path.sub_path = std::move(sub_path->logical);
+            path.legacy_raw_sub_path_wire = std::move(sub_path->raw_wire);
         }
-        path.sub_path = std::move(*sub_path);
         status = names.validate_reference(path.package_name, limits);
         if (!status) {
             return std::unexpected(status.error());
@@ -256,6 +272,12 @@ Status write_soft_object_path(BinaryWriter& writer, const SoftObjectPath& path,
     if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
         writer.write_name_ref(path.package_name);
         writer.write_name_ref(path.asset_name);
+        if (!versions.soft_object_path_utf8_subpaths() &&
+            !path.legacy_raw_sub_path_wire.empty()) {
+            writer.write_bytes(std::span<const std::uint8_t>(path.legacy_raw_sub_path_wire.data(),
+                                                             path.legacy_raw_sub_path_wire.size()));
+            return {};
+        }
         return writer.write_utf8_string(path.sub_path);
     }
     if (versions.ue4_at_least(ue4_version::kSoftObjectPath)) {

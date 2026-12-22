@@ -373,6 +373,11 @@ struct SoftObjectPath {
     NameRef asset_name;
     /** UTF-8 sub-path (modern variant). */
     FUtf8String sub_path;
+    /**
+     * Original serialized subpath field bytes for pre-Utf8SubPaths modern
+     * paths, including the length prefix; empty for current UTF-8 paths.
+     */
+    std::vector<std::uint8_t> legacy_raw_sub_path_wire;
     /** Legacy asset path FName (legacy_fname_fstring variant). */
     NameRef legacy_asset_path;
     /** Legacy sub-path string (legacy_fname_fstring variant). */
