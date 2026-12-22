@@ -167,8 +167,8 @@ ABI.
   (`Extend C ABI with streams, limits and pins`), 2026-12-22 17:23:55 +0000
   (tree `3b8aabec01fee07884f8f02ed6c275b8065159a4`).
 - **Audit date:** 2026-12-22.
-- **Latest documented main snapshot:** `9193d33b33558a2777930a752764155f8de8a2c1`
-  (tree `ac9140140d8dbf229af50252fbaa386b5e05aa77`), the latest documentation
+- **Latest documented main snapshot:** `1e4c1c2c492009a677b6bce4cfffded0e834009c`
+  (tree `e7fa86ff343f1363abd7ade7f267c0db6be4e77a`), the latest documentation
   commit after the audited source revision.
 - **Scope of this refresh:** merged PRs #45–#60/#62 plus follow-on
   property-value, schema, Blueprint/pin, compressed-buffer, strip-data-flags,
