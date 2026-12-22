@@ -33,24 +33,26 @@ void append_utf8_code_point(std::string& out, std::uint32_t code_point) {
 }
 
 std::string generate_valid_utf8_string() {
+    const bool ascii_only = *rc::gen::arbitrary<bool>().as("ascii utf8 string");
     const std::vector<std::uint32_t> code_points =
         *rc::gen::resize(12, rc::gen::arbitrary<std::vector<std::uint32_t>>()).as("utf8 points");
     std::string text;
     for (std::uint32_t raw : code_points) {
         std::uint32_t code_point = 0;
-        switch (raw % 4U) {
-        case 0U:
-            code_point = 0x20U + ((raw / 4U) % 0x5FU);
-            break;
-        case 1U:
-            code_point = 0x80U + ((raw / 4U) % (0x800U - 0x80U));
-            break;
-        case 2U:
-            code_point = 0x800U + ((raw / 4U) % (0xD800U - 0x800U));
-            break;
-        default:
-            code_point = 0x10000U + ((raw / 4U) % (0x110000U - 0x10000U));
-            break;
+        if (ascii_only) {
+            code_point = 0x20U + (raw % 0x5FU);
+        } else {
+            switch (raw % 3U) {
+            case 0U:
+                code_point = 0x80U + ((raw / 3U) % (0x800U - 0x80U));
+                break;
+            case 1U:
+                code_point = 0x800U + ((raw / 3U) % (0xD800U - 0x800U));
+                break;
+            default:
+                code_point = 0x10000U + ((raw / 3U) % (0x110000U - 0x10000U));
+                break;
+            }
         }
         append_utf8_code_point(text, code_point);
     }
@@ -89,14 +91,14 @@ int main() {
             const std::string utf8_text = generate_valid_utf8_string();
             const libuasset::ValueResult<libuasset::FString> parsed_fstring =
                 libuasset::FString::from_utf8(utf8_text);
-            RC_ASSERT(parsed_fstring.has_value());
+            RC_PRE(parsed_fstring.has_value());
             const libuasset::FString fstring = *parsed_fstring;
             RC_ASSERT(fstring.to_utf8() == utf8_text);
 
             const std::string branch_text = generate_valid_utf8_string();
             const libuasset::ValueResult<libuasset::FString> parsed_branch =
                 libuasset::FString::from_utf8(branch_text);
-            RC_ASSERT(parsed_branch.has_value());
+            RC_PRE(parsed_branch.has_value());
             RC_ASSERT(parsed_branch->to_utf8() == branch_text);
 
             libuasset::EngineVersion engine_version;

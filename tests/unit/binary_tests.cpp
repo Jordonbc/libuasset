@@ -11,6 +11,8 @@
 #include "error.h"
 #include "limits.h"
 namespace {
+using libuasset::BinaryReader;
+using libuasset::BinaryWriter;
 int g_failures = 0;
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
@@ -26,6 +28,25 @@ std::vector<std::uint8_t> make_bytes(std::initializer_list<unsigned int> values)
         out.push_back(static_cast<std::uint8_t>(value));
     }
     return out;
+}
+
+bool fstring_read_result(std::initializer_list<unsigned int> raw,
+                         std::size_t max_string_characters, std::size_t max_characters) {
+    const std::vector<std::uint8_t> bytes = make_bytes(raw);
+    BinaryReader reader(bytes);
+    libuasset::ParseLimits limits;
+    limits.max_string_characters = max_string_characters;
+    return reader.read_fstring(limits, max_characters).has_value();
+}
+
+bool fstring_read_default(std::initializer_list<unsigned int> raw) {
+    return fstring_read_result(raw, libuasset::ParseLimits{}.max_string_characters, 0);
+}
+
+bool fstring_read_override(std::initializer_list<unsigned int> raw,
+                           std::size_t max_characters) {
+    return fstring_read_result(raw, libuasset::ParseLimits{}.max_string_characters,
+                               max_characters);
 }
 void test_tv01_scalar_boolean_record() {
     BinaryWriter writer;
@@ -259,60 +280,25 @@ void test_tv03_guid() {
     CHECK(reader.at_end());
 }
 void test_fstring_rejections_and_limits() {
-    {
-        // ANSI non-NUL terminator.
-        BinaryReader reader(make_bytes({0x03, 0x00, 0x00, 0x00, 0x48, 0x69, 0x58}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // UTF-16 non-NUL terminator.
-        BinaryReader reader(
-            make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x01}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // INT32_MIN cannot be negated.
-        BinaryReader reader(make_bytes({0x00, 0x00, 0x00, 0x80}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // Truncated length prefix.
-        BinaryReader reader(make_bytes({0x03, 0x00}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // Truncated ANSI payload.
-        BinaryReader reader(make_bytes({0x05, 0x00, 0x00, 0x00, 0x48, 0x69}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // Truncated UTF-16 payload.
-        BinaryReader reader(make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00}));
-        CHECK(!reader.read_fstring(libuasset::ParseLimits{}).has_value());
-    }
-    {
-        // Configured ParseLimits bound.
-        libuasset::ParseLimits limits;
-        limits.max_string_characters = 3;
-        BinaryReader accepted(make_bytes({0x03, 0x00, 0x00, 0x00, 0x48, 0x69, 0x00}));
-        CHECK(accepted.read_fstring(limits).has_value());
-        BinaryReader rejected(
-            make_bytes({0x05, 0x00, 0x00, 0x00, 0x41, 0x42, 0x43, 0x44, 0x00}));
-        CHECK(!rejected.read_fstring(limits).has_value());
-    }
-    {
-        // Explicit max_characters override for ANSI and UTF-16.
-        BinaryReader ansi_ok(make_bytes({0x02, 0x00, 0x00, 0x00, 0x41, 0x00}));
-        CHECK(ansi_ok.read_fstring(libuasset::ParseLimits{}, 1).has_value());
-        BinaryReader ansi_too_long(
-            make_bytes({0x03, 0x00, 0x00, 0x00, 0x41, 0x42, 0x00}));
-        CHECK(!ansi_too_long.read_fstring(libuasset::ParseLimits{}, 1).has_value());
-        BinaryReader wide_ok(
-            make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
-        CHECK(wide_ok.read_fstring(libuasset::ParseLimits{}, 1).has_value());
-        BinaryReader wide_too_long(make_bytes({0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}));
-        CHECK(!wide_too_long.read_fstring(libuasset::ParseLimits{}, 1).has_value());
-    }
+    // ANSI/UTF-16 non-NUL terminators, INT32_MIN, and truncated payloads.
+    CHECK(!fstring_read_default({0x03, 0x00, 0x00, 0x00, 0x48, 0x69, 0x58}));
+    CHECK(!fstring_read_default({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x01}));
+    CHECK(!fstring_read_default({0x00, 0x00, 0x00, 0x80}));
+    CHECK(!fstring_read_default({0x03, 0x00}));
+    CHECK(!fstring_read_default({0x05, 0x00, 0x00, 0x00, 0x48, 0x69}));
+    CHECK(!fstring_read_default({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00}));
+
+    // Configured ParseLimits bound.
+    CHECK(fstring_read_result({0x03, 0x00, 0x00, 0x00, 0x48, 0x69, 0x00}, 3, 0));
+    CHECK(!fstring_read_result({0x05, 0x00, 0x00, 0x00, 0x41, 0x42, 0x43, 0x44, 0x00},
+                               3, 0));
+
+    // Explicit max_characters override for ANSI and UTF-16.
+    CHECK(fstring_read_override({0x02, 0x00, 0x00, 0x00, 0x41, 0x00}, 1));
+    CHECK(!fstring_read_override({0x03, 0x00, 0x00, 0x00, 0x41, 0x42, 0x00}, 1));
+    CHECK(fstring_read_override({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}, 1));
+    CHECK(!fstring_read_override(
+        {0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}, 1));
 }
 void test_utf8_conversion_roundtrip() {
     libuasset::ValueResult<libuasset::FString> ansi =
@@ -546,29 +532,33 @@ void test_bounds_seek_and_subreader() {
 }
 void test_booleans_packed_and_guid_order() {
     {
-        BinaryReader invalid_bool32(make_bytes({0x02, 0x00, 0x00, 0x00}));
+        const std::vector<std::uint8_t> bytes = make_bytes({0x02, 0x00, 0x00, 0x00});
+        BinaryReader invalid_bool32(bytes);
         bool value = false;
         CHECK(!invalid_bool32.read_bool32(value).has_value());
     }
     {
-        BinaryReader false_bool32(make_bytes({0x00, 0x00, 0x00, 0x00}));
+        const std::vector<std::uint8_t> bytes = make_bytes({0x00, 0x00, 0x00, 0x00});
+        BinaryReader false_bool32(bytes);
         bool value = true;
         CHECK(false_bool32.read_bool32(value).has_value());
         CHECK(!value);
     }
     {
-        BinaryReader invalid_bool8(make_bytes({0x02}));
+        const std::vector<std::uint8_t> bytes = make_bytes({0x02});
+        BinaryReader invalid_bool8(bytes);
         bool value = false;
         CHECK(!invalid_bool8.read_bool8(value).has_value());
     }
     {
-        BinaryReader true_bool8(make_bytes({0x01}));
+        const std::vector<std::uint8_t> bytes = make_bytes({0x01});
+        BinaryReader true_bool8(bytes);
         bool value = false;
         CHECK(true_bool8.read_bool8(value).has_value());
         CHECK(value);
         BinaryWriter writer;
         writer.write_bool8(true);
-        CHECK(writer.bytes() == make_bytes({0x01}));
+        CHECK(writer.bytes() == bytes);
     }
     // Packed integer overflow beyond 64 bits and overlong encodings.
     {

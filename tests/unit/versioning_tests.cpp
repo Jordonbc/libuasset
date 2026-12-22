@@ -534,10 +534,10 @@ void test_custom_version_containers() {
         CHECK(reader.at_end());
         CHECK(read_container.size() == 2U);
         if (read_container.size() == 2U) {
-            CHECK(read_container.entries()[0].key == libuasset::Guid{0, 0, 0, 1U});
+            CHECK((read_container.entries()[0].key == libuasset::Guid{0, 0, 0, 1U}));
             CHECK(read_container.entries()[0].version == 3);
-            CHECK(read_container.entries()[1].key ==
-                  libuasset::Guid{0, 0, 0, 0x1234U});
+            CHECK((read_container.entries()[1].key ==
+                   libuasset::Guid{0, 0, 0, 0x1234U}));
             CHECK(read_container.entries()[1].version == 7);
         }
 

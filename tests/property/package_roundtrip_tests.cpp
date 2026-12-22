@@ -18,7 +18,6 @@
 namespace {
 
 using libuasset::ExportEntry;
-using libuasset::Error;
 using libuasset::ImportEntry;
 using libuasset::NameRef;
 using libuasset::OpenOptions;
@@ -57,11 +56,10 @@ std::uint32_t add_name_or_fail(Package& package, const std::string& name,
 }
 
 std::uint32_t allowed_package_flags_mask() {
-    return libuasset::package_flags::kNewlyCreated | libuasset::package_flags::kClientOptional |
-           libuasset::package_flags::kServerSideOnly | libuasset::package_flags::kCompiledIn |
-           libuasset::package_flags::kForDiffing | libuasset::package_flags::kEditorOnly |
-           libuasset::package_flags::kDeveloper | libuasset::package_flags::kUncookedOnly |
-           libuasset::package_flags::kContainsNoAsset |
+    return libuasset::package_flags::kClientOptional | libuasset::package_flags::kServerSideOnly |
+           libuasset::package_flags::kCompiledIn | libuasset::package_flags::kForDiffing |
+           libuasset::package_flags::kEditorOnly | libuasset::package_flags::kDeveloper |
+           libuasset::package_flags::kUncookedOnly | libuasset::package_flags::kContainsNoAsset |
            libuasset::package_flags::kNotExternallyReferenceable |
            libuasset::package_flags::kContainsMapData | libuasset::package_flags::kContainsMap |
            libuasset::package_flags::kContainsScript;

@@ -10,46 +10,13 @@
 #include <utility>
 
 #include "blake3.h"
+#include "package_util.h"
+#include "package_validation.h"
 #include "section_util.h"
 
 namespace libuasset {
 
 namespace {
-
-std::string lowercase_ascii(std::string_view text) {
-    std::string result;
-    result.reserve(text.size());
-    for (char value : text) {
-        result.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(value))));
-    }
-    return result;
-}
-
-bool ends_with_ci(std::string_view text, std::string_view suffix) {
-    if (suffix.size() > text.size()) {
-        return false;
-    }
-    return lowercase_ascii(text.substr(text.size() - suffix.size())) ==
-           lowercase_ascii(suffix);
-}
-
-Error add_source_context(Error error, const std::string& source_name) {
-    if (!source_name.empty()) {
-        error.message = source_name + ": " + error.message;
-    }
-    if (error.category == ErrorCategory::unsupported_cooked ||
-        error.category == ErrorCategory::unsupported_segment ||
-        error.category == ErrorCategory::unsupported_unversioned ||
-        error.category == ErrorCategory::unsupported_container ||
-        error.category == ErrorCategory::unsupported_text_format ||
-        error.category == ErrorCategory::unsupported_version ||
-        error.category == ErrorCategory::unsupported_compression ||
-        error.category == ErrorCategory::hash_mismatch ||
-        error.category == ErrorCategory::preservation) {
-        error.message += " (no output or partial modification was produced)";
-    }
-    return error;
-}
 
 Status validate_outer_chains(const Package& package) {
     const std::size_t export_count = package.exports.entries().size();
