@@ -3,48 +3,57 @@
 #include <cstring>
 
 #include "c_api_tagged_internal.h"
+#include "name_property_codec.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
+namespace libuasset::c_api_detail {
+
+bool name_property_index_exists(const Package& package, std::int32_t index) noexcept {
+    return package.names.get(index) != nullptr;
+}
+
+ValueResult<NameRef> read_bare_name_property(const Package& package, std::span<const uint8_t> wire) {
+    if (wire.size() != GNamePropertyWireBytes)
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "A NameProperty value must be exactly eight bytes",
+                                          "name-property"));
+    BinaryReader reader(wire, package.byte_swapped);
+    NameRef value{};
+    const auto status = reader.read_name_ref(value);
+    if (!status)
+        return std::unexpected(status.error());
+    if (!name_property_index_exists(package, value.index))
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "NameProperty index is outside the package name table",
+                                          "name-property"));
+    return value;
+}
+
+/** The archive's NameRef writer preserves both signed fields and package order. */
+void write_validated_bare_name_property(const Package& package, NameRef value,
+                                        std::span<uint8_t> wire) {
+    BinaryWriter writer(package.byte_swapped);
+    writer.write_name_ref(value);
+    std::memcpy(wire.data(), writer.bytes().data(), GNamePropertyWireBytes);
+}
+
+} // namespace libuasset::c_api_detail
+
 namespace {
 
-constexpr size_t kNameWidth = sizeof(int32_t) * 2;
 constexpr const char* kSection = "name-property";
 
 lu_status report(lu_error* error, lu_status status, const char* message) noexcept {
     return tagged_error(error, status, message, kSection);
 }
 
-ValueResult<NameRef> read_name(const Package& package, std::span<const uint8_t> wire) {
-    if (wire.size() != kNameWidth)
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "A NameProperty value must be exactly eight bytes",
-                                          kSection));
-    BinaryReader reader(wire, package.byte_swapped);
-    NameRef value{};
-    const auto status = reader.read_name_ref(value);
-    if (!status)
-        return std::unexpected(status.error());
-    if (!package.names.get(value.index))
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "NameProperty index is outside the package name table",
-                                          kSection));
-    return value;
-}
-
-/** The archive's NameRef writer preserves both signed fields and package order. */
-void write_name(const Package& package, lu_name_ref value, std::span<uint8_t> wire) {
-    BinaryWriter writer(package.byte_swapped);
-    writer.write_name_ref({value.index, value.number});
-    std::memcpy(wire.data(), writer.bytes().data(), kNameWidth);
-}
-
 struct Field {
     std::span<const uint8_t> payload;
     size_t offset;
     std::span<const uint8_t> wire() const noexcept {
-        return payload.subspan(offset, kNameWidth);
+        return payload.subspan(offset, GNamePropertyWireBytes);
     }
 };
 
@@ -70,7 +79,7 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag is not a supported plain NameProperty", kSection));
     }
-    if (tag.value_size != kNameWidth) {
+    if (tag.value_size != GNamePropertyWireBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "A tagged NameProperty value must be exactly eight bytes",
                                           kSection, tag.value_offset));
@@ -87,7 +96,7 @@ lu_status lu_package_decode_name_value(lu_package* package, const uint8_t* data,
         [&]() -> lu_status {
             if (!package || !data || !out)
                 return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, input or output");
-            const auto value = read_name(package->package, {data, size});
+            const auto value = read_bare_name_property(package->package, {data, size});
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
@@ -101,13 +110,13 @@ lu_status lu_package_encode_name_value(lu_package* package, lu_name_ref value, u
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (!package || !out || size != kNameWidth)
+            if (!package || !out || size != GNamePropertyWireBytes)
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Missing package or invalid output");
-            if (!package->package.names.get(value.index))
+            if (!name_property_index_exists(package->package, value.index))
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Replacement name index is outside the package table");
-            write_name(package->package, value, {out, size});
+            write_validated_bare_name_property(package->package, {value.index, value.number}, {out, size});
             return LU_OK;
         },
         kSection);
@@ -123,7 +132,7 @@ lu_status lu_package_get_name_property(lu_package* package, const lu_tagged_stre
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = read_name(package->package, field->wire());
+            const auto value = read_bare_name_property(package->package, field->wire());
             if (!value)
                 return set_error(error, value.error());
             *out = {value->index, value->number};
@@ -142,17 +151,18 @@ lu_status lu_package_set_name_property(lu_package* package, const lu_tagged_stre
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto current = read_name(package->package, field->wire());
+            const auto current = read_bare_name_property(package->package, field->wire());
             if (!current)
                 return set_error(error, current.error());
-            if (!package->package.names.get(value.index))
+            if (!name_property_index_exists(package->package, value.index))
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Replacement name index is outside the package table");
             if (current->index == value.index && current->number == value.number)
                 return LU_OK;
             std::vector<uint8_t> replacement(field->payload.begin(), field->payload.end());
-            write_name(package->package, value,
-                       std::span<uint8_t>{replacement}.subspan(field->offset, kNameWidth));
+            write_validated_bare_name_property(
+                package->package, {value.index, value.number},
+                std::span<uint8_t>{replacement}.subspan(field->offset, GNamePropertyWireBytes));
             const ExportEntry& entry = package->package.exports.entries()[range->export_index];
             const auto result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
