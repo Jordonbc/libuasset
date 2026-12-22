@@ -4,6 +4,7 @@
 - Never use `auto` in C++ code, with the sole exception of lambdas.
 - A source file should never exceed 800 lines, for readability.
 - Do not use magic numbers; use named constants instead.
+- All global variables should be prefixed with `G`.
 
 ## Documentation
 - Always use Doxygen documentation for source code.
