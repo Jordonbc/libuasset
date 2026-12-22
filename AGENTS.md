@@ -4,6 +4,16 @@
 - Never use `auto` in C++ code, with the sole exception of lambdas.
 - A source file should never exceed 800 lines, for readability.
 
+## Documentation
+- Always use Doxygen documentation for source code.
+- Do not use `@brief` tags.
+
+## Principles
+All agents must obey these principles.
+- **DRY** (Don't Repeat Yourself): avoid duplicating logic; extract shared code.
+- **SoC** (Separation of Concerns): keep distinct responsibilities in separate modules.
+- **SRP** (Single Responsibility Principle): each unit should have one reason to change.
+
 ## Project status
 - `libuasset` is a C++23 library with a small `libuasset-cli` executable, licensed under GPL-3.0.
 - Only the version API and CLI scaffold (`--version`, `--help`) exist so far. Do not implement asset functionality prematurely.
