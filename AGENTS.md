@@ -13,6 +13,7 @@
 ## Documentation
 - Always use Doxygen documentation for source code.
 - Do not use `@brief` tags.
+- Always keep `IMPLEMENTATION_STATUS.md` up to date.
 
 ## File and encoding conventions
 - Use LF line endings and UTF-8 for all source files.
