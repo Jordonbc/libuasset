@@ -66,6 +66,10 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
 
         set(target_prefix "libuasset_${effective_label}")
         set(test_prefix "${effective_label}")
+        if(directory_name STREQUAL "c" OR directory_name STREQUAL "cpp")
+            string(APPEND target_prefix "_${directory_name}")
+            string(APPEND test_prefix ".${directory_name}")
+        endif()
         if(NOT relative_dir STREQUAL "")
             string(REPLACE "/" "_" flat_dir "${relative_dir}")
             string(REPLACE "/" "." dotted_dir "${relative_dir}")
@@ -97,6 +101,9 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
         if(source_ext STREQUAL ".c")
             set_target_properties(${target_name} PROPERTIES LINKER_LANGUAGE CXX)
         endif()
+        target_compile_definitions(${target_name} PRIVATE
+            LIBUASSET_EXPECTED_VERSION="${PROJECT_VERSION}"
+        )
         libuasset_enable_warnings(${target_name})
 
         set(output_path "${LIBUASSET_TEST_OUTPUT_DIR}/${test_name}.out")

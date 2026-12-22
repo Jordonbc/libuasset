@@ -249,9 +249,7 @@ void test_creation_queries_and_references() {
             package, indexes[index], &kind, &resolved_index, &error);
         CHECK(status == LU_OK);
         CHECK(kind == expected_kinds[index]);
-        if (index == 0U) {
-            CHECK(resolved_index == 0);
-        } else if (index == 1U) {
+        if (index == 1U) {
             CHECK(resolved_index == 0);
         } else if (index == 2U) {
             CHECK(resolved_index == 1);

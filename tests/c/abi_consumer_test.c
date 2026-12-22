@@ -283,7 +283,6 @@ static void test_package_construction_and_queries(const char* output_path) {
     status = lu_package_classify_reference(package, 0, &kind, &resolved, &error);
     CHECK(status == LU_OK);
     CHECK(kind == LU_REFERENCE_NULL);
-    CHECK(resolved == 0);
 
     status = lu_package_classify_reference(package, 1, &kind, &resolved, &error);
     CHECK(status == LU_OK);

@@ -6,25 +6,19 @@
 #include <string>
 #include <string_view>
 #include <vector>
-
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
 #include "limits.h"
-
 namespace {
-
 int g_failures = 0;
-
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
         std::cerr << "FAIL line " << line << ": " << expression << "\n";
         ++g_failures;
     }
 }
-
 #define CHECK(expression) check((expression), #expression, __LINE__)
-
 std::vector<std::uint8_t> make_bytes(std::initializer_list<unsigned int> values) {
     std::vector<std::uint8_t> out;
     out.reserve(values.size());
@@ -33,18 +27,15 @@ std::vector<std::uint8_t> make_bytes(std::initializer_list<unsigned int> values)
     }
     return out;
 }
-
 void test_tv01_scalar_boolean_record() {
     BinaryWriter writer;
     writer.write_u16(0x1234U);
     writer.write_i32(-2);
     writer.write_bool32(true);
-
     const std::vector<std::uint8_t> expected =
         make_bytes({0x34, 0x12, 0xFE, 0xFF, 0xFF, 0xFF, 0x01, 0x00, 0x00, 0x00});
     CHECK(expected.size() == 10);
     CHECK(writer.bytes() == expected);
-
     BinaryReader reader(expected);
     std::uint16_t u16_value = 0;
     std::int32_t i32_value = 0;
@@ -58,7 +49,6 @@ void test_tv01_scalar_boolean_record() {
     CHECK(reader.at_end());
     CHECK(reader.position() == 10U);
 }
-
 void test_tv02_strings_name_and_packed_int() {
     // FString "Hi" (ANSI).
     const std::vector<std::uint8_t> hi_ansi =
@@ -86,7 +76,6 @@ void test_tv02_strings_name_and_packed_int() {
         }
         CHECK(reader.at_end());
     }
-
     // FString UTF-16 for U+00E9 ("é").
     const std::vector<std::uint8_t> e_acute_utf16 =
         make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00});
@@ -118,7 +107,6 @@ void test_tv02_strings_name_and_packed_int() {
         }
         CHECK(reader.at_end());
     }
-
     // FString canonical empty N == 0.
     const std::vector<std::uint8_t> empty_zero = make_bytes({0x00, 0x00, 0x00, 0x00});
     {
@@ -138,7 +126,6 @@ void test_tv02_strings_name_and_packed_int() {
             CHECK(libuasset::serialized_fstring_size(*value) == 4U);
         }
     }
-
     // FString legacy N == 1 empty string and writer preservation.
     const std::vector<std::uint8_t> empty_legacy = make_bytes({0x01, 0x00, 0x00, 0x00, 0x00});
     {
@@ -157,7 +144,6 @@ void test_tv02_strings_name_and_packed_int() {
             CHECK(writer.bytes() == empty_legacy);
         }
     }
-
     // FString legacy wide empty N == -1 and writer preservation.
     const std::vector<std::uint8_t> empty_wide_legacy =
         make_bytes({0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00});
@@ -177,7 +163,6 @@ void test_tv02_strings_name_and_packed_int() {
             CHECK(writer.bytes() == empty_wide_legacy);
         }
     }
-
     // FUtf8String and FAnsiString "Hi".
     const std::vector<std::uint8_t> compact_hi =
         make_bytes({0x02, 0x00, 0x00, 0x00, 0x48, 0x69});
@@ -212,7 +197,6 @@ void test_tv02_strings_name_and_packed_int() {
         }
         CHECK(reader.at_end());
     }
-
     // FName reference (5, 0).
     const std::vector<std::uint8_t> fname_5_0 =
         make_bytes({0x05, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00});
@@ -228,7 +212,6 @@ void test_tv02_strings_name_and_packed_int() {
         CHECK(!reference.is_none_index());
         CHECK(reader.at_end());
     }
-
     // Packed integer 300 (0x12C).
     const std::vector<std::uint8_t> packed_300 = make_bytes({0x59, 0x04});
     {
@@ -260,26 +243,21 @@ void test_tv02_strings_name_and_packed_int() {
         CHECK(reader.at_end());
     }
 }
-
 void test_tv03_guid() {
     const libuasset::Guid guid{0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
-    const std::vector<std::uint8_t> expected = make_bytes({
-        0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55,
-        0xCC, 0xBB, 0xAA, 0x99, 0x00, 0xFF, 0xEE, 0xDD,
-    });
+    const std::vector<std::uint8_t> expected = make_bytes(
+        {0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55, 0xCC, 0xBB, 0xAA, 0x99,
+         0x00, 0xFF, 0xEE, 0xDD});
     CHECK(expected.size() == 16);
-
     BinaryWriter writer;
     writer.write_guid(guid);
     CHECK(writer.bytes() == expected);
-
     BinaryReader reader(expected);
     libuasset::Guid read_guid;
     CHECK(reader.read_guid(read_guid).has_value());
     CHECK(read_guid == guid);
     CHECK(reader.at_end());
 }
-
 void test_fstring_rejections_and_limits() {
     {
         // ANSI non-NUL terminator.
@@ -337,7 +315,6 @@ void test_fstring_rejections_and_limits() {
         CHECK(!wide_too_long.read_fstring(libuasset::ParseLimits{}, 1).has_value());
     }
 }
-
 void test_utf8_conversion_roundtrip() {
     libuasset::ValueResult<libuasset::FString> ansi =
         libuasset::FString::from_utf8("Hi");
@@ -347,7 +324,6 @@ void test_utf8_conversion_roundtrip() {
         CHECK(ansi->ansi == "Hi");
         CHECK(ansi->to_utf8() == "Hi");
     }
-
     libuasset::ValueResult<libuasset::FString> wide =
         libuasset::FString::from_utf8("\xC3\xA9");
     CHECK(wide.has_value());
@@ -360,7 +336,6 @@ void test_utf8_conversion_roundtrip() {
         CHECK(writer.bytes() ==
               make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
     }
-
     libuasset::ValueResult<libuasset::FString> empty =
         libuasset::FString::from_utf8("");
     CHECK(empty.has_value());
@@ -368,7 +343,6 @@ void test_utf8_conversion_roundtrip() {
         CHECK(empty->encoded_as_zero_length);
         CHECK(empty->is_semantically_empty());
     }
-
     // UTF-8 surrogate pair round-trip through UTF-16.
     const std::string emoji = "\xF0\x9F\x98\x80";
     libuasset::ValueResult<std::u16string> units = libuasset::utf8_to_utf16(emoji);
@@ -381,12 +355,10 @@ void test_utf8_conversion_roundtrip() {
         }
         CHECK(libuasset::utf16_to_utf8(*units) == emoji);
     }
-
     CHECK(!libuasset::utf8_to_utf16("\xC0\x80").has_value());
     CHECK(!libuasset::utf8_to_utf16("\xE2\x82").has_value());
     CHECK(!libuasset::FString::from_utf8("\xC0\x80").has_value());
 }
-
 void test_byte_swapping() {
     {
         BinaryWriter writer(true);
@@ -506,7 +478,6 @@ void test_byte_swapping() {
         CHECK(reader.at_end());
     }
 }
-
 void test_bounds_seek_and_subreader() {
     const std::vector<std::uint8_t> data = make_bytes({10, 20, 30, 40, 50});
     BinaryReader reader(data);
@@ -514,13 +485,11 @@ void test_bounds_seek_and_subreader() {
     CHECK(reader.position() == 0U);
     CHECK(reader.remaining() == 5U);
     CHECK(!reader.at_end());
-
     std::uint8_t byte = 0;
     CHECK(reader.read_u8(byte).has_value());
     CHECK(byte == 10U);
     CHECK(reader.position() == 1U);
     CHECK(reader.remaining() == 4U);
-
     CHECK(reader.seek(3).has_value());
     CHECK(reader.position() == 3U);
     CHECK(reader.skip(1).has_value());
@@ -531,12 +500,10 @@ void test_bounds_seek_and_subreader() {
     CHECK(reader.position() == 4U);
     CHECK(!reader.read_span(2).has_value());
     CHECK(reader.position() == 4U);
-
     CHECK(reader.seek(5).has_value());
     CHECK(reader.at_end());
     CHECK(!reader.read_u8(byte).has_value());
     CHECK(!reader.seek(6).has_value());
-
     // subreader advances parent and validates count.
     BinaryReader parent(data);
     CHECK(parent.skip(1).has_value());
@@ -557,7 +524,6 @@ void test_bounds_seek_and_subreader() {
     CHECK(parent.position() == 4U);
     CHECK(!parent.subreader(2).has_value());
     CHECK(parent.position() == 4U);
-
     BinaryReader swapped_parent(data, true);
     libuasset::ValueResult<libuasset::BinaryReader> swapped_sub =
         swapped_parent.subreader(2);
@@ -566,7 +532,6 @@ void test_bounds_seek_and_subreader() {
         CHECK(swapped_sub->byte_swapped());
     }
     CHECK(swapped_parent.position() == 2U);
-
     // reader_at does not consume the parent cursor.
     BinaryReader original(data);
     libuasset::ValueResult<libuasset::BinaryReader> view = original.reader_at(2, 2);
@@ -581,7 +546,6 @@ void test_bounds_seek_and_subreader() {
     CHECK(!original.reader_at(4, 2).has_value());
     CHECK(!original.reader_at(6, 0).has_value());
 }
-
 void test_booleans_packed_and_guid_order() {
     {
         BinaryReader invalid_bool32(make_bytes({0x02, 0x00, 0x00, 0x00}));
@@ -608,7 +572,6 @@ void test_booleans_packed_and_guid_order() {
         writer.write_bool8(true);
         CHECK(writer.bytes() == make_bytes({0x01}));
     }
-
     // Packed integer overflow beyond 64 bits and overlong encodings.
     {
         std::vector<std::uint8_t> bytes;
@@ -664,7 +627,6 @@ void test_booleans_packed_and_guid_order() {
         }
         CHECK(reader.at_end());
     }
-
     // GUID ordering compares A, B, C, D unsigned words in order.
     const libuasset::Guid zero{0, 0, 0, 0};
     const libuasset::Guid base{1, 2, 3, 4};
@@ -685,12 +647,10 @@ void test_booleans_packed_and_guid_order() {
     CHECK(libuasset::compare_guid(base, high) < 0);
     CHECK(libuasset::compare_guid(zero, base) < 0);
 }
-
 void test_engine_version_fields() {
     libuasset::EngineVersion version;
     CHECK(version.is_empty());
     CHECK(!version.is_licensee_build());
-
     version.major = 5;
     version.minor = 9;
     version.patch = 1;
@@ -699,7 +659,6 @@ void test_engine_version_fields() {
     CHECK(!version.is_empty());
     CHECK(version.is_licensee_build());
     CHECK(version.changelist_number() == 0x2AU);
-
     const std::vector<std::uint8_t> expected = make_bytes({
         0x05, 0x00, 0x09, 0x00, 0x01, 0x00, 0x2A, 0x00, 0x00, 0x80,
         0x05, 0x00, 0x00, 0x00, 0x4D, 0x61, 0x69, 0x6E, 0x00,
@@ -708,7 +667,6 @@ void test_engine_version_fields() {
     BinaryWriter writer;
     writer.write_engine_version(version);
     CHECK(writer.bytes() == expected);
-
     BinaryReader reader(expected);
     libuasset::ValueResult<libuasset::EngineVersion> read =
         reader.read_engine_version(libuasset::ParseLimits{});
@@ -719,13 +677,11 @@ void test_engine_version_fields() {
         CHECK(read->changelist_number() == 0x2AU);
     }
     CHECK(reader.at_end());
-
     // Empty engine version has a 4-byte empty branch FString (14 bytes total).
     BinaryWriter empty_writer;
     empty_writer.write_engine_version(libuasset::EngineVersion{});
     CHECK(empty_writer.bytes().size() == 14U);
 }
-
 void test_tv09_scalar_direct_values() {
     {
         const std::vector<std::uint8_t> expected = make_bytes({0xFE, 0xFF, 0xFF, 0xFF});
@@ -825,9 +781,7 @@ void test_tv09_scalar_direct_values() {
         CHECK(writer.bytes() == expected);
     }
 }
-
 } // namespace
-
 int main() {
     test_tv01_scalar_boolean_record();
     test_tv02_strings_name_and_packed_int();
@@ -839,7 +793,6 @@ int main() {
     test_booleans_packed_and_guid_order();
     test_engine_version_fields();
     test_tv09_scalar_direct_values();
-
     if (g_failures == 0) {
         std::cout << "[PASS] unit.binary_primitives\n";
         return 0;
