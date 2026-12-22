@@ -118,6 +118,11 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
         endif()
         if(file_name STREQUAL "golden_packages_tests")
             set_tests_properties(${test_name} PROPERTIES FIXTURES_SETUP golden_package_fixture)
+        elseif(file_name STREQUAL "thumbnail_payload_tests")
+            set_tests_properties(${test_name} PROPERTIES
+                FIXTURES_REQUIRED golden_package_fixture
+                ENVIRONMENT_MODIFICATION
+                    "LIBUASSET_THUMBNAIL_FIXTURE=set:${LIBUASSET_TEST_OUTPUT_DIR}/unit.golden_packages.out/metadata_rich.uasset")
         endif()
     endforeach()
 endfunction()

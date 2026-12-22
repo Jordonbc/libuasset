@@ -159,6 +159,12 @@ includes:
   tile info/LODs, import type hierarchies/resources, preload dependencies,
   offset-table rows/nested offsets, trailer info/entries, derived export
   `ParentClass`/`GeneratedClass`, and diagnostic details.
+- Thumbnail extraction: include `<libuasset/libuasset_thumbnail.h>`. Use
+  `lu_package_get_thumbnail_payload` with the same index as
+  `lu_package_get_thumbnail` to borrow the encoded bytes (not pixels). A valid
+  empty entry succeeds with `NULL, 0`; an absent index is an error. Copy the
+  bytes before mutating or releasing the package. There is no image decoder or
+  thumbnail replacement API.
 - Mutations: `lu_package_set_export_payload` (with script-offset validation),
   `lu_package_set_package_flags` (cooked/unversioned bits rejected), and
   programmatic table additions `lu_package_add_name`, `lu_package_add_import`,

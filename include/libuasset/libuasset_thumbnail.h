@@ -1,0 +1,36 @@
+#ifndef LIBUASSET_THUMBNAIL_H
+#define LIBUASSET_THUMBNAIL_H
+
+#include "libuasset.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Borrows the stored image bytes of one thumbnail, excluding its serialized
+ * width, signed height and byte-count fields. No decoding, media validation or
+ * allocation is performed. Use lu_package_thumbnail_count to enumerate entries
+ * and lu_package_get_thumbnail to obtain their object identity and encoding.
+ *
+ * @param package Live package containing the parsed thumbnail table.
+ * @param index Zero-based thumbnail table index.
+ * @param out_data Receives read-only storage owned by the package. Do not free
+ *        it. Copy the bytes before mutating or releasing the package if they
+ *        must outlive it.
+ * @param out_size Receives the number of image bytes.
+ * @param error Optional diagnostic.
+ * @return LU_OK for a valid index, including an empty thumbnail (NULL, 0).
+ *         LU_ERROR_INVALID_ARGUMENT for an absent index (including a package
+ *         with no thumbnails), a NULL package, or a missing required output.
+ *         On failure every non-NULL output is reset to NULL or zero.
+ */
+LU_API lu_status lu_package_get_thumbnail_payload(const lu_package* package, uint32_t index,
+                                                  const uint8_t** out_data, size_t* out_size,
+                                                  lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LIBUASSET_THUMBNAIL_H */
