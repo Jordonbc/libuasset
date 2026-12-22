@@ -39,6 +39,55 @@ void check(bool condition, const char* expression, int line) {
         }                                                                                            \
     } while (false)
 
+// Current-layout F1 package summary field offsets (Specifications/03).
+constexpr std::size_t kTagOffset = 0;
+constexpr std::size_t kLegacyVersionOffset = 4, kUe3VersionOffset = 8;
+constexpr std::size_t kUe4VersionOffset = 12, kUe5VersionOffset = 16;
+constexpr std::size_t kLicenseeVersionOffset = 20, kSavedHashOffset = 24;
+constexpr std::size_t kSavedHashSize = 20, kTotalHeaderSizeOffset = 44;
+constexpr std::size_t kCustomVersionCountOffset = 48, kCustomVersionEntryOffset = 52;
+constexpr std::size_t kCustomVersionEntrySize = 20, kCustomVersionEntryWords = 5;
+constexpr std::size_t kPackageNameLengthOffset = 92, kPackageFlagsOffset = 96;
+constexpr std::size_t kSummaryScalarWordsEnd = 220;
+constexpr std::size_t kSavedEngineVersionOffset = 220, kCompatibleEngineVersionOffset = 234;
+constexpr std::size_t kEngineVersionSize = 14;
+constexpr std::size_t kCompressionFlagsOffset = 248, kCompressedChunksCountOffset = 252;
+constexpr std::size_t kPackageSourceOffset = 256, kAdditionalCookCountOffset = 260;
+constexpr std::size_t kAssetRegistryFieldOffset = 264, kBulkDataStartFieldOffset = 268;
+constexpr std::size_t kWorldTileFieldOffset = 276, kChunkIdsCountFieldOffset = 280;
+constexpr std::size_t kPreloadCountFieldOffset = 284, kPreloadOffsetFieldOffset = 288;
+constexpr std::size_t kNamesRefCountFieldOffset = 292, kPayloadTocFieldOffset = 296;
+constexpr std::size_t kDataResourceFieldOffset = 304;
+
+// Package table layout constants used by the F1-like fixtures.
+constexpr std::size_t kF1NameCount = 6, kF1ImportCount = 2, kF1ExportCount = 1;
+constexpr std::size_t kImportEntrySize = 40, kExportEntrySize = 112;
+constexpr std::size_t kNameTableMetadataSize = 8, kRegistryEntrySize = 28;
+constexpr std::size_t kRegistryWordCount = 5;
+
+// Synthetic summary/version test values.
+constexpr std::int32_t kLegacyMinus4 = -4, kLegacyTexture = -6;
+constexpr std::int32_t kLegacyNoTexture = -7, kLegacyWithUe5 = -8;
+constexpr std::int32_t kLegacyTestUe4 = 400;
+constexpr std::int32_t kLegacyAssetRegistryOffset = 0x1234;
+constexpr std::int32_t kLoopAssetRegistryOffset = 0x2345;
+constexpr std::uint32_t kLegacyPackageSource = 0xDEADBEEFU;
+constexpr std::int64_t kLegacyBulkStart = 0x0102030405060708LL;
+constexpr std::int64_t kLegacyAltBulkStart = 0x1122334455667788LL;
+constexpr std::int32_t kTextureAllocationsValue = 0x55;
+constexpr std::int64_t kPackedOffsetTableLocation = 0x40;
+constexpr std::uint32_t kHistoricalChangelistThreshold = 12740027U;
+constexpr std::uint32_t kHistoricalChangelistBelow = 12740026U;
+constexpr std::uint32_t kLicenseeFlag = 0x80000000U;
+constexpr std::size_t kF2HeaderSize = 867, kF2NameCount = 9;
+constexpr std::size_t kF2SoftPathOffset = 471, kF2ImportOffset = 479;
+constexpr std::size_t kF2ExportOffset = 599, kF2MapSectionOffset = 823;
+constexpr std::size_t kF2SoftRefOffset = 831, kF2IthOffset = 835;
+constexpr std::size_t kF2RegistryOffset = 839, kF2ImportCount = 3, kF2ExportCount = 2;
+constexpr std::size_t kF2GenerationExportCount = 2, kF2GenerationNameCount = 9;
+constexpr std::size_t kAdvisoryMinimumPackageSize = 32;
+constexpr std::size_t kTruncatedSummaryBytes = 100;
+
 libuasset::ValueResult<libuasset::PackageSummary> parse_summary(
     const std::vector<std::uint8_t>& bytes) {
     libuasset::BinaryReader reader(bytes);
@@ -143,6 +192,14 @@ void swap_u64_at(std::vector<std::uint8_t>& bytes, std::size_t offset) {
             std::swap(bytes[offset + index], bytes[offset + 7U - index]);
         }
     }
+}
+
+void swap_engine_version_fields(std::vector<std::uint8_t>& bytes, std::size_t base) {
+    for (std::size_t word = 0; word < 3U; ++word) {
+        swap_u16_at(bytes, base + word * 2U);
+    }
+    swap_u32_at(bytes, base + 6U);
+    swap_u32_at(bytes, base + 10U);
 }
 
 std::vector<std::uint8_t> write_summary_bytes(const libuasset::PackageSummary& summary) {
