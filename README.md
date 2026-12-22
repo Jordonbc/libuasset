@@ -334,6 +334,13 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   A separate path can shrink one eligible export in place without moving
   any later payloads or the end tag; it zero-fills the freed slot bytes.
   That path does not grow into gaps or relocate bulk/trailer/offset data.
+  For a loaded stock UE5.9 package (UE4 522 / UE5 1018, licensee 0) with
+  contiguous, completely understood editor layout, a single growing plain
+  native UObject export can shift later proved native UObject exports. The
+  writer validates the complete old and new tagged frames and adjusts export
+  offsets and the body end without changing unrelated header or export bytes.
+  This is available through the tagged-value edit workflow; extra sections,
+  SPOT, bulk, trailers, gaps, or unknown/native serializer tails cannot use it.
   Other size-changing edits are refused if unknown offset rows, opaque bytes,
   or embedded offsets could be lost or moved unsafely. An internal
   opaque-relocation override is off by default and is not a C ABI or CLI option.

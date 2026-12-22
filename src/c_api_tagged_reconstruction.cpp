@@ -10,9 +10,7 @@
 
 #include "c_api_tagged_internal.h"
 #include "c_api_tagged_reconstruction.h"
-#include "name_property_codec.h"
-#include "numeric_types.h"
-#include "property_container_layout.h"
+#include "tagged_reconstruction_proof.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -30,7 +28,6 @@ struct lu_tagged_value_edit {
 namespace {
 
 constexpr const char* GSection = "tagged-value-edit";
-constexpr std::size_t GMaximumValueBytes = GMaxNumericContainerValueBytes;
 
 /** Error reporting stays inside one C ABI diagnostic section. */
 lu_status report(lu_error* error, lu_status status, const char* message) noexcept {
@@ -130,106 +127,6 @@ lu_status open_frame(lu_package& package, std::uint32_t export_index,
     return LU_OK;
 }
 
-/** Existing leaf framing without native/unknown/active override/external flags. */
-bool supported_tag_header(const TaggedPropertyTag& tag) {
-    return tag.has_value_bytes && !tag.skipped_serialize && !tag.bool_true &&
-           !tag.has_unknown_flags && !tag.has_binary_or_native_serialize &&
-           !(tag.has_overridable_information && tag.experimental_overridable_logic) &&
-           !(tag.has_external_objects && tag.experimental_external_objects) &&
-           (tag.modern ? !tag.type_tree.empty() && tag.type_tree.front().name.number == 0
-                       : tag.legacy_type.number == 0);
-}
-
-/** Map/Set are excluded until identity and default ownership are proved. */
-bool supported_unary_schema(const TypeNameNode& type) {
-    const std::string_view name = type.name_text;
-    if (name == "ArrayProperty" || name == "OptionalProperty") {
-        return type.children.size() == 1U && supported_unary_schema(type.children.front());
-    }
-    return type.children.empty() &&
-           (name == "StrProperty" || name == "NameProperty" || name == "BoolProperty" ||
-            numeric_type(name) != nullptr);
-}
-
-/** Validate a complete value using only the exact source tag's schema and package order. */
-Status check_value(const Package& source, const TaggedPropertyTag& tag,
-                   std::span<const std::uint8_t> bytes) {
-    if (!supported_tag_header(tag) || bytes.size() > GMaximumValueBytes) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "A tag has unproved reconstruction framing or size",
-                                          GSection));
-    }
-    const std::string_view type = tag.root_type_name;
-    if (type == "ArrayProperty" || type == "OptionalProperty") {
-        if (!tag.modern || tag.has_extensions || !supported_unary_schema(tag.type_tree.front())) {
-            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                              "Only bare modern Array/Optional trees are supported",
-                                              GSection));
-        }
-        const ValueResult<ContainerLayout> layout =
-            read_container_layout(tag.type_tree.front(), bytes, source.byte_swapped, &source, true);
-        return layout ? Status{} : Status{std::unexpected(layout.error())};
-    }
-    if (tag.modern && !tag.type_tree.front().children.empty()) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Unsupported tag type-tree shape", GSection));
-    }
-    if (type == "StrProperty") {
-        BinaryReader reader(bytes, source.byte_swapped);
-        const ValueResult<FString> value = reader.read_fstring(ParseLimits{});
-        if (!value) {
-            return std::unexpected(value.error());
-        }
-        if (!reader.at_end()) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "FString does not exactly consume the value",
-                                              GSection, reader.position()));
-        }
-        return {};
-    }
-    if (type == "NameProperty") {
-        const ValueResult<NameRef> value = read_bare_name_property(source, bytes);
-        return value ? Status{} : Status{std::unexpected(value.error())};
-    }
-    const NumericType* type_info = numeric_type(type);
-    if (type_info != nullptr && type_info->width == bytes.size()) {
-        return {};
-    }
-    return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                      "Tag is not a proved value type with the required width",
-                                      GSection));
-}
-
-/** Check every relocated sibling, not just the property being edited. */
-Status check_stream(const Package& source, const Frame& frame) {
-    const TaggedPropertyStream& stream = frame.parsed.stream;
-    if (stream.root_control_mask != 0U || stream.root_has_overridden_operation) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Cannot reconstruct an overridden object stream",
-                                          GSection));
-    }
-    const std::span<const std::uint8_t> script = frame.script();
-    for (const TaggedPropertyTag& tag : stream.properties) {
-        if (tag.terminator) {
-            continue;
-        }
-        if (tag.tag_offset > script.size() || tag.tag_size > script.size() - tag.tag_offset ||
-            tag.value_offset != tag.tag_offset + tag.tag_size ||
-            tag.value_size > script.size() - tag.value_offset) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Tag does not fit the proved script", GSection));
-        }
-        const Status supported = check_value(
-            source, tag,
-            script.subspan(static_cast<std::size_t>(tag.value_offset),
-                           static_cast<std::size_t>(tag.value_size)));
-        if (!supported) {
-            return supported;
-        }
-    }
-    return {};
-}
-
 /** Prepare or apply only an exact non-terminator ordinal in the discovered frame. */
 bool is_value_ordinal(const Frame& frame, std::uint32_t ordinal) {
     const std::vector<TaggedPropertyTag>& tags = frame.parsed.stream.properties;
@@ -241,7 +138,7 @@ lu_status reconstruct(Package& source, std::uint32_t export_index, std::uint32_t
                        Frame& frame, std::span<const std::uint8_t> bytes, lu_error* error) {
     TaggedPropertyStream& stream = frame.parsed.stream;
     const TaggedPropertyTag& tag = stream.properties[ordinal];
-    const Status replacement_proved = check_value(source, tag, bytes);
+    const Status replacement_proved = prove_reconstructable_tagged_value(source, tag, bytes);
     if (!replacement_proved) {
         return set_error(error, replacement_proved.error());
     }
@@ -308,7 +205,8 @@ lu_status libuasset::c_api_detail::resize_fstring_wire(
         return report(error, LU_ERROR_UNSUPPORTED_OPERATION, "Tag is not a standard StrProperty");
     }
     Package& source = package.package;
-    const Status supported = check_stream(source, *frame);
+    const Status supported = prove_reconstructable_tagged_stream(source, frame->parsed.stream,
+                                                                  frame->script());
     if (!supported) {
         return set_error(error, supported.error());
     }
@@ -330,7 +228,8 @@ lu_status lu_package_prepare_tagged_value_edit(lu_package* package, std::uint32_
         if (!is_value_ordinal(*frame, ordinal)) {
             return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid tagged value ordinal");
         }
-        const Status supported = check_stream(package->package, *frame);
+        const Status supported = prove_reconstructable_tagged_stream(package->package, frame->parsed.stream,
+                                                                 frame->script());
         if (!supported) {
             return set_error(error, supported.error());
         }
@@ -382,7 +281,8 @@ lu_status lu_package_apply_tagged_value_edit(lu_package* package, const lu_tagge
             return report(error, LU_ERROR_INVALID_ARGUMENT, "Tagged edit ordinal is stale");
         }
         Package& source = package->package;
-        const Status supported = check_stream(source, *frame);
+        const Status supported = prove_reconstructable_tagged_stream(source, frame->parsed.stream,
+                                                                  frame->script());
         if (!supported) {
             return set_error(error, supported.error());
         }
