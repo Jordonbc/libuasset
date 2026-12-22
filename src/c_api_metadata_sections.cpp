@@ -609,7 +609,7 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
             libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
                 libuasset::parse_tagged_property_stream(stream_bytes, true, versions, p.names,
                                                         limits, diagnostics, p.byte_swapped);
-            if (!parsed) {
+            if (!parsed || parsed->consumed_size != stream_bytes.size()) {
                 out_metadata->parent_class_state =
                     static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
                 out_metadata->generated_class_state =
