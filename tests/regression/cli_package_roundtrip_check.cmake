@@ -5,7 +5,15 @@ if(NOT EXISTS "${CLI}")
     message(FATAL_ERROR "CLI executable does not exist: ${CLI}")
 endif()
 if(NOT DEFINED INPUT_PACKAGE OR INPUT_PACKAGE STREQUAL "")
-    message(FATAL_ERROR "INPUT_PACKAGE path was not provided (pass -DINPUT_PACKAGE=<path>)")
+    if(DEFINED PACKAGE_INPUT AND NOT PACKAGE_INPUT STREQUAL "")
+        set(INPUT_PACKAGE "${PACKAGE_INPUT}")
+    endif()
+endif()
+if(NOT DEFINED INPUT_PACKAGE OR INPUT_PACKAGE STREQUAL "")
+    message(FATAL_ERROR
+        "INPUT_PACKAGE path was not provided (pass -DINPUT_PACKAGE=<path> or "
+        "-DPACKAGE_INPUT=<path>)"
+    )
 endif()
 if(NOT EXISTS "${INPUT_PACKAGE}")
     message(FATAL_ERROR "INPUT_PACKAGE does not exist: ${INPUT_PACKAGE}")
