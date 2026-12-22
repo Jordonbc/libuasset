@@ -6,6 +6,10 @@
 - Do not use magic numbers; use named constants instead.
 - All global variables should be prefixed with `G`.
 
+## Code search
+- Always search code using CodeGraph (`codegraph_explore` MCP tool or
+  `codegraph explore` CLI) before grep/find or reading files.
+
 ## Documentation
 - Always use Doxygen documentation for source code.
 - Do not use `@brief` tags.
