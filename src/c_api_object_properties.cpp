@@ -29,6 +29,34 @@ bool matches(std::string_view found, std::string_view expected) noexcept {
     return std::ranges::equal(found, expected, {}, lower_ascii, lower_ascii);
 }
 
+bool name_is(const Package& package, const NameRef& name, std::string_view expected) {
+    if (name.number != 0) {
+        return false;
+    }
+    const auto resolved = resolve_name_ref(package, name);
+    return resolved && matches(*resolved, expected);
+}
+
+const ImportEntry* import_at(const Package& package, std::int32_t index) noexcept {
+    const auto& imports = package.imports.entries();
+    if (index >= 0) {
+        return nullptr;
+    }
+    const auto offset = static_cast<std::size_t>(-static_cast<std::int64_t>(index) - 1);
+    return offset < imports.size() ? &imports[offset] : nullptr;
+}
+
+// Path resolution answers where to find an object; it does not establish
+// that an import denotes a native class. Require the serialized identity
+// as well. Keep the normal OuterIndex/PackageName resolution rules, since
+// using an explicit containing package is valid import metadata.
+bool is_native_metaclass_import(const Package& package, const ImportEntry& type,
+                                std::string_view name) {
+    return name_is(package, type.class_package, kCoreUObject) &&
+           name_is(package, type.class_name, "Class") &&
+           name_is(package, type.object_name, name);
+}
+
 ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t class_index) {
     // A null class index is the format's representation of an exact UClass,
     // not an ordinary object whose stream can be attempted.
@@ -48,11 +76,13 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     if (!path) {
         return std::unexpected(path.error());
     }
-    if (matches(*path, kNativeClassPath)) {
-        return ClassFrame::exact_uclass;
-    }
     if (reference.kind == PackageIndexKind::imported_reference) {
         const ImportEntry& imported_class = imports[static_cast<std::size_t>(reference.resolved_index)];
+        if (matches(*path, kNativeClassPath)) {
+            return is_native_metaclass_import(package, imported_class, "Class")
+                       ? ClassFrame::exact_uclass
+                       : ClassFrame::unknown;
+        }
         const auto metaclass_package = resolve_name_ref(package, imported_class.class_package);
         const auto metaclass_name = resolve_name_ref(package, imported_class.class_name);
         if (!metaclass_package) {
@@ -83,7 +113,12 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
             if (!metaclass) {
                 return std::unexpected(metaclass.error());
             }
-            if (matches(*metaclass, kNativeClassPath) || matches(*metaclass, kBlueprintClassPath)) {
+            const ImportEntry* imported_class = import_at(package, local_class.class_index);
+            if (imported_class &&
+                ((matches(*metaclass, kNativeClassPath) &&
+                  is_native_metaclass_import(package, *imported_class, "Class")) ||
+                 (matches(*metaclass, kBlueprintClassPath) &&
+                  is_native_metaclass_import(package, *imported_class, "BlueprintGeneratedClass")))) {
                 return ClassFrame::reflected_object;
             }
         }
@@ -95,27 +130,10 @@ lu_status bad_frame(lu_error* error, const char* reason) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, reason, kSection);
 }
 
-bool name_is(const Package& package, const NameRef& name, std::string_view expected) {
-    if (name.number != 0) {
-        return false;
-    }
-    const auto resolved = resolve_name_ref(package, name);
-    return resolved && matches(*resolved, expected);
-}
-
 bool package_name_agrees(const Package& package, const ImportEntry& entry) {
     return !entry.has_package_name ||
            (entry.package_name.number == 0 && package.names.is_none(entry.package_name)) ||
            name_is(package, entry.package_name, kCoreUObject);
-}
-
-const ImportEntry* import_at(const Package& package, std::int32_t index) noexcept {
-    const auto& imports = package.imports.entries();
-    if (index >= 0) {
-        return nullptr;
-    }
-    const auto offset = static_cast<std::size_t>(-static_cast<std::int64_t>(index) - 1);
-    return offset < imports.size() ? &imports[offset] : nullptr;
 }
 
 // A flattened path can hide a contradictory OuterIndex when an explicit
