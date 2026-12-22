@@ -223,9 +223,14 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
                                                   "Property tag Size is negative",
                                                   "property-tag", reader.position() - kInt32Width));
             }
+            const auto flags_offset = reader.position();
             status = reader.read_u8(tag.flags);
             if (!status) {
                 return std::unexpected(status.error());
+            }
+            if (tag.root_type_name == "BoolProperty") {
+                tag.bool_wire_offset = flags_offset;
+                tag.bool_wire_mask = kTagFlagBoolTrue;
             }
             if ((tag.flags & kTagFlagHasArrayIndex) != 0U) {
                 tag.has_array_index = true;
@@ -310,6 +315,7 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
                     }
                 }
             } else if (tag.root_type_name == "BoolProperty") {
+                const auto bool_offset = reader.position();
                 std::uint8_t bool_byte = 0;
                 status = reader.read_u8(bool_byte);
                 if (!status) {
@@ -324,6 +330,8 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
                 tag.has_legacy_bool_value = true;
                 tag.legacy_bool_value = bool_byte == kLegacyBoolTrueValue;
                 tag.bool_true = tag.legacy_bool_value;
+                tag.bool_wire_offset = bool_offset;
+                tag.bool_wire_mask = kLegacyBoolTrueValue;
             } else if (tag.root_type_name == "ByteProperty" ||
                        tag.root_type_name == "EnumProperty") {
                 tag.has_legacy_enum_name = true;

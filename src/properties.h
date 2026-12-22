@@ -111,6 +111,10 @@ struct TaggedPropertyTag {
     bool has_binary_or_native_serialize = false;
     /** True when the BoolTrue flag/value is set. */
     bool bool_true = false;
+    /** Stream-relative location of the inline BoolTrue flag or legacy BoolVal. */
+    std::uint64_t bool_wire_offset = 0;
+    /** Bit to replace; zero when the tag does not store an inline bool. */
+    std::uint8_t bool_wire_mask = 0;
     /** True when the SkipSerialize flag is set. */
     bool skipped_serialize = false;
 
