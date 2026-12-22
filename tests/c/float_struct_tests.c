@@ -22,6 +22,7 @@ enum {
     UE5_CURRENT = 1018,
     QUAT_LANES = 4,
     VECTOR_LANES = 3,
+    VECTOR2_LANES = 2,
     BUFFER_SIZE = 34,
     SENTINEL = 0xa9
 };
@@ -35,6 +36,21 @@ static const uint64_t GWords32[] = {UINT64_C(0x80000000), UINT64_C(0x3fc00000),
                                     UINT64_C(0xc0100000), UINT64_C(0x3e000000)};
 static const uint64_t GWords64[] = {UINT64_C(0x8000000000000000), UINT64_C(0x3ff8000000000000),
                                     UINT64_C(0xc002000000000000), UINT64_C(0x3fc0000000000000)};
+
+/** Distinct Pitch, Yaw and Roll, including a value outside one revolution. */
+static const uint8_t GRotator32[] = {0, 0, 0x34, 0x42, 0, 0, 0xb4, 0xc2, 0, 0x40, 0x36, 0x44};
+static const uint8_t GRotator64[] = {0, 0,    0,    0,    0, 0x80, 0x46, 0x40, 0, 0,    0,    0,
+                                     0, 0x80, 0x56, 0xc0, 0, 0,    0,    0,    0, 0xc8, 0x86, 0x40};
+static const uint64_t GRotatorWords32[] = {UINT64_C(0x42340000), UINT64_C(0xc2b40000),
+                                           UINT64_C(0x44364000)};
+static const uint64_t GRotatorWords64[] = {
+    UINT64_C(0x4046800000000000), UINT64_C(0xc056800000000000), UINT64_C(0x4086c80000000000)};
+
+/** R=1, G=-0.5, B=2, A=0.25. Do not clamp or convert from linear space. */
+static const uint8_t GColor32[] = {0, 0, 0x80, 0x3f, 0, 0, 0,    0xbf,
+                                   0, 0, 0,    0x40, 0, 0, 0x80, 0x3e};
+static const uint64_t GColorWords32[] = {UINT64_C(0x3f800000), UINT64_C(0xbf000000),
+                                         UINT64_C(0x40000000), UINT64_C(0x3e800000)};
 
 /** Signaling NaN payload, infinity, least subnormal and largest finite values. */
 static const uint8_t GSpecialBytes32[] = {0x21, 0x43, 0x81, 0x7f, 0,    0,    0x80, 0xff,
@@ -128,6 +144,51 @@ static void version_cases(void) {
     check_layout(f, LU_FLOAT_STRUCT_BINARY32, VECTOR_LANES, GLittle32, GWords32);
 }
 
+/** Additional shapes and byte orders, using independent binary32/64 wire vectors. */
+static void additional_layouts(void) {
+    struct pair {
+        uint32_t lwc_kind;
+        uint32_t float_kind;
+        size_t lanes;
+        const uint8_t* wire32;
+        const uint8_t* wire64;
+        const uint64_t* words32;
+        const uint64_t* words64;
+    };
+    const struct pair pairs[] = {{LU_FLOAT_STRUCT_VECTOR2D, LU_FLOAT_STRUCT_VECTOR2F, VECTOR2_LANES,
+                                  GLittle32, GLittle64, GWords32, GWords64},
+                                 {LU_FLOAT_STRUCT_VECTOR4, LU_FLOAT_STRUCT_VECTOR4F, QUAT_LANES,
+                                  GLittle32, GLittle64, GWords32, GWords64},
+                                 {LU_FLOAT_STRUCT_ROTATOR, LU_FLOAT_STRUCT_ROTATOR3F, VECTOR_LANES,
+                                  GRotator32, GRotator64, GRotatorWords32, GRotatorWords64}};
+    for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); ++i) {
+        const struct pair* const p = &pairs[i];
+        lu_float_struct_format f = {p->lwc_kind, UE4_CURRENT, UE5_PRE_LWC, 0};
+        check_layout(f, LU_FLOAT_STRUCT_BINARY32, p->lanes, p->wire32, p->words32);
+        f.file_version_ue5 = UE5_LWC;
+        check_layout(f, LU_FLOAT_STRUCT_BINARY64, p->lanes, p->wire64, p->words64);
+        f.kind = p->float_kind;
+        check_layout(f, LU_FLOAT_STRUCT_BINARY32, p->lanes, p->wire32, p->words32);
+        f.file_version_ue5 = UE5_PRE_LWC;
+        check_layout(f, LU_FLOAT_STRUCT_BINARY32, p->lanes, p->wire32, p->words32);
+    }
+    lu_float_struct_format f = {LU_FLOAT_STRUCT_LINEAR_COLOR, UE4_CURRENT, UE5_PRE_LWC, 0};
+    check_layout(f, LU_FLOAT_STRUCT_BINARY32, QUAT_LANES, GColor32, GColorWords32);
+    f.file_version_ue5 = UE5_LWC;
+    check_layout(f, LU_FLOAT_STRUCT_BINARY32, QUAT_LANES, GColor32, GColorWords32);
+
+    /* Linear color and a float4 vector have identical sizes but different kinds. */
+    const lu_float_struct_value v = {LU_FLOAT_STRUCT_LINEAR_COLOR,
+                                     LU_FLOAT_STRUCT_BINARY32,
+                                     {UINT64_C(0x3f800000), 0, 0, UINT64_C(0x3f800000)}};
+    uint8_t unchanged[sizeof(GColor32)] = {0};
+    f.kind = LU_FLOAT_STRUCT_VECTOR4F;
+    CHECK(lu_float_struct_encode(&f, &v, unchanged, sizeof(unchanged), NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    for (size_t i = 0; i < sizeof(unchanged); ++i)
+        CHECK(unchanged[i] == 0);
+}
+
 /** A failure must never change a caller's value, length or wire bytes. */
 static void rejects(const lu_float_struct_format* f, lu_status expected) {
     lu_float_struct_value value = {LU_FLOAT_STRUCT_VECTOR, LU_FLOAT_STRUCT_BINARY32, {1, 2, 3, 4}};
@@ -190,6 +251,7 @@ static void rejects_conversions(void) {
 
 int main(void) {
     version_cases();
+    additional_layouts();
     invalid_args();
     rejects_conversions();
     return GFailures ? 1 : 0;
