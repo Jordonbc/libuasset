@@ -30,7 +30,9 @@ LU_API lu_status lu_tagged_value_edit_get_original_value(const lu_tagged_value_e
                                                           size_t* out_size, lu_error* error);
 
 /** Apply a complete detached value in the originating live package's byte
- * order and existing schema. A stale ordinal, relocated tag within the
+ * order and existing schema. Closing that handle invalidates its snapshots
+ * for applying even if a reopened package reuses the address. A stale
+ * ordinal, relocated tag within the
  * export, changed tag or old value is refused. Unsupported value bytes never
  * bypass validation. The property tag Size and script end are recomputed;
  * all other tagged and lazy GUID bytes are kept. The ordinary writer

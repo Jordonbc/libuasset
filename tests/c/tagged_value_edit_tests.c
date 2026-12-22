@@ -211,6 +211,36 @@ static void check_geometry(const char* path) {
     lu_package_release(package);
 }
 
+/** A closed binding is stale even though the reopened file and property are unchanged. */
+static void check_reopened_owner(const char* path) {
+    const recon_bytes old = re_nested_value("same original bytes after closing", 0);
+    const recon_bytes new_value = re_nested_value("a different value", 0);
+    const recon_bytes body = re_export(&old, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
+    lu_package* owner = fresh(&body, 0);
+    if (owner == NULL) return;
+    CHECK(lu_package_write_file(owner, path, NULL, NULL) == LU_OK);
+    lu_tagged_value_edit* old_edit = NULL;
+    CHECK(lu_package_prepare_tagged_value_edit(owner, TARGET_EXPORT, TARGET_ORDINAL, &old_edit,
+                                               NULL) == LU_OK);
+    lu_package_release(owner);
+    const uint8_t* retained = NULL;
+    size_t length = 0;
+    CHECK(lu_tagged_value_edit_get_original_value(old_edit, &retained, &length, NULL) == LU_OK &&
+          retained != NULL && length == old.size && memcmp(retained, old.data, length) == 0);
+    lu_package* reopened = reopen(path);
+    if (reopened != NULL) {
+        lu_tagged_value_edit* new_edit = NULL;
+        CHECK(lu_package_prepare_tagged_value_edit(reopened, TARGET_EXPORT, TARGET_ORDINAL,
+                                                   &new_edit, NULL) == LU_OK);
+        CHECK(lu_package_apply_tagged_value_edit(reopened, old_edit, new_value.data, new_value.size,
+                                                 NULL) == LU_ERROR_INVALID_ARGUMENT);
+        check_target(reopened, &body);
+        lu_tagged_value_edit_release(new_edit);
+    }
+    lu_package_release(reopened);
+    lu_tagged_value_edit_release(old_edit);
+}
+
 /** Existing ordinal and root name still match, but changing its actual tree is stale. */
 static void check_retyped_tag(void) {
     const recon_bytes old = re_nested_value("old tree", 0);
@@ -272,6 +302,7 @@ int main(int argc, char** argv) {
     if (argc != 2) return 1;
     roundtrip(argv[1]);
     check_geometry(argv[1]);
+    check_reopened_owner(argv[1]);
     check_retyped_tag();
     refusals();
     remove(argv[1]);

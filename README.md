@@ -287,8 +287,9 @@ ordinal. Include `<libuasset/libuasset_tagged_edit.h>` and call
 value in an owned snapshot. The optional
 `lu_tagged_value_edit_get_original_value` accessor returns the old value
 without its tag. Pass complete replacement value bytes in the package's byte
-order to `lu_package_apply_tagged_value_edit` on the originating live package,
-then release the snapshot with `lu_tagged_value_edit_release` and rediscover.
+order to `lu_package_apply_tagged_value_edit` on the originating live package.
+Closing and reopening invalidates the edit even if the same address is reused;
+the captured bytes remain readable. Release the snapshot with `lu_tagged_value_edit_release` and rediscover.
 Use the normal writer to save.
 
 The library verifies the actual type and old bytes, updates the tag Size and

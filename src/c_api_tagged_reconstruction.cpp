@@ -19,7 +19,7 @@ using namespace libuasset::c_api_detail;
 
 /** Owned exact tag and old value; only the originating live handle can apply it. */
 struct lu_tagged_value_edit {
-    std::uintptr_t origin = 0;
+    PackageEditOwnerToken origin;
     std::uint32_t export_index = 0;
     std::uint32_t ordinal = 0;
     std::size_t tag_offset = 0;
@@ -337,12 +337,12 @@ lu_status lu_package_prepare_tagged_value_edit(lu_package* package, std::uint32_
         const TaggedPropertyTag& tag = frame->parsed.stream.properties[ordinal];
         const std::span<const std::uint8_t> whole = frame->whole_tag(ordinal);
         std::unique_ptr<lu_tagged_value_edit> edit = std::make_unique<lu_tagged_value_edit>();
-        edit->origin = reinterpret_cast<std::uintptr_t>(package);
         edit->export_index = export_index;
         edit->ordinal = ordinal;
         edit->tag_offset = static_cast<std::size_t>(tag.tag_offset);
         edit->tag_size = static_cast<std::size_t>(tag.tag_size);
         edit->target_bytes.assign(whole.begin(), whole.end());
+        edit->origin = capture_package_edit_owner(*package);
         *out = edit.release();
         return LU_OK;
     }, GSection);
@@ -369,7 +369,7 @@ lu_status lu_package_apply_tagged_value_edit(lu_package* package, const lu_tagge
                                              lu_error* error) {
     return guard_tagged_operation(error, [&]() -> lu_status {
         if (package == nullptr || edit == nullptr || value == nullptr ||
-            reinterpret_cast<std::uintptr_t>(package) != edit->origin) {
+            !matches_package_edit_owner(*package, edit->origin)) {
             return report(error, LU_ERROR_INVALID_ARGUMENT,
                           "A tagged edit belongs to its originating live package");
         }

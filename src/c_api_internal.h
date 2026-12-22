@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <initializer_list>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,18 +13,43 @@
 #include "package.h"
 #include "package_writer.h"
 
+namespace libuasset::c_api_detail {
+
+/** Unique lifetime marker for one public package handle, not package data. */
+struct PackageEditOwner final {};
+using PackageEditOwnerToken = std::weak_ptr<const PackageEditOwner>;
+
+} // namespace libuasset::c_api_detail
+
 /**
  * Opaque C handle wrapping an internal libuasset::Package.
  */
 struct lu_package {
     /** Owning package state exposed through the C API. */
     libuasset::Package package;
+    /** Allocated only when this handle issues a package-bound edit snapshot. */
+    std::shared_ptr<const libuasset::c_api_detail::PackageEditOwner> edit_owner;
 };
 
 /**
  * Internal helpers shared by the C ABI implementation translation units.
  */
 namespace libuasset::c_api_detail {
+
+/** Capture the unique lifetime of this live handle without keeping it alive. */
+inline PackageEditOwnerToken capture_package_edit_owner(lu_package& package) {
+    if (!package.edit_owner) {
+        package.edit_owner = std::make_shared<const PackageEditOwner>();
+    }
+    return package.edit_owner;
+}
+
+/** Distinguish close/reopen even when allocation reuses the previous address. */
+inline bool matches_package_edit_owner(const lu_package& package,
+                                       const PackageEditOwnerToken& token) noexcept {
+    const std::shared_ptr<const PackageEditOwner> current = token.lock();
+    return current && current == package.edit_owner;
+}
 
 /**
  * Copies source into destination with NUL termination, truncating as needed.

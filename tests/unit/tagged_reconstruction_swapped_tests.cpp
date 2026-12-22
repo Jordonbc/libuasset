@@ -1,9 +1,12 @@
 #include <libuasset/libuasset_object_properties.h>
 
 #include <algorithm>
+#include <array>
+#include <cstddef>
 #include <iostream>
 #include <memory>
 #include <span>
+#include <utility>
 
 #include "c_api_internal.h"
 #include "support/tagged_reconstruction_fixture.h"
@@ -64,6 +67,35 @@ Handle write_open(lu_package* package, const recon_bytes& expected) {
     return reopened;
 }
 
+/** Guarantee address reuse independently of the allocation strategy in the public C test. */
+void recycled_address(lu_package* package, const recon_bytes& before, const recon_bytes& changed) {
+    Handle first = write_open(package, before);
+    Handle second = write_open(package, before);
+    if (!first || !second) {
+        return;
+    }
+    alignas(lu_package) std::array<std::byte, sizeof(lu_package)> storage{};
+    lu_package* cell = std::construct_at(reinterpret_cast<lu_package*>(storage.data()));
+    const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(cell);
+    cell->package = std::move(first->package);
+    lu_tagged_value_edit* old_raw = nullptr;
+    CHECK(lu_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &old_raw, nullptr) == LU_OK);
+    const Edit old_edit(old_raw, lu_tagged_value_edit_release);
+    std::destroy_at(cell);
+
+    cell = std::construct_at(reinterpret_cast<lu_package*>(storage.data()));
+    CHECK(reinterpret_cast<std::uintptr_t>(cell) == address);
+    cell->package = std::move(second->package);
+    lu_tagged_value_edit* current_raw = nullptr;
+    CHECK(lu_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &current_raw, nullptr) ==
+          LU_OK);
+    const Edit current(current_raw, lu_tagged_value_edit_release);
+    CHECK(lu_package_apply_tagged_value_edit(cell, old_edit.get(), changed.data, changed.size,
+                                             nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(write_open(cell, before) != nullptr);
+    std::destroy_at(cell);
+}
+
 } // namespace
 
 int main() {
@@ -103,5 +135,6 @@ int main() {
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), shrunk.data, shrunk.size,
                                              nullptr) == LU_OK);
     CHECK(write_open(package.get(), smaller) != nullptr);
+    recycled_address(source.get(), initial, grown);
     return GFailures != 0;
 }
