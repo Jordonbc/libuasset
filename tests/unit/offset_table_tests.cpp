@@ -29,6 +29,40 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
+constexpr std::size_t kDirectTableBufferSize = 256U;
+constexpr std::size_t kSmallTableBufferSize = 64U;
+constexpr std::size_t kOffsetTableHeaderSize = 16U;
+constexpr std::size_t kOffsetTableRowSize = 16U;
+constexpr std::size_t kOffsetTableBlockSize = 64U;
+constexpr std::size_t kOffsetTableShift = 64U;
+constexpr std::size_t kSavedHashOffset = 24U;
+constexpr std::size_t kSavedHashSize = 20U;
+constexpr std::size_t kLegacyVersionFieldOffset = 4U;
+constexpr std::size_t kTotalHeaderSizeFieldOffset = 44U;
+constexpr std::size_t kNameOffsetFieldOffset = 104U;
+constexpr std::size_t kSoftPathsOffsetFieldOffset = 112U;
+constexpr std::size_t kGatherableTextOffsetFieldOffset = 124U;
+constexpr std::size_t kExportOffsetFieldOffset = 132U;
+constexpr std::size_t kImportOffsetFieldOffset = 140U;
+constexpr std::size_t kCellExportOffsetFieldOffset = 148U;
+constexpr std::size_t kCellImportOffsetFieldOffset = 156U;
+constexpr std::size_t kMetadataOffsetFieldOffset = 160U;
+constexpr std::size_t kDependsOffsetFieldOffset = 164U;
+constexpr std::size_t kSoftRefsOffsetFieldOffset = 172U;
+constexpr std::size_t kSearchableNamesOffsetFieldOffset = 176U;
+constexpr std::size_t kImportTypeHierarchiesOffsetFieldOffset = 188U;
+constexpr std::size_t kAssetRegistryOffsetFieldOffset = 264U;
+constexpr std::size_t kBulkDataStartFieldOffset = 268U;
+constexpr std::size_t kPreloadDependencyOffsetFieldOffset = 288U;
+constexpr std::size_t kExport0SerialOffsetFieldOffset = 531U;
+constexpr std::size_t kRegistryDependencyOffsetFieldOffset = 619U;
+constexpr std::size_t kBaseEmptySectionOffset = 407U;
+constexpr std::size_t kBaseCellOffset = 607U;
+constexpr std::size_t kBaseSoftRefsOffset = 611U;
+constexpr std::size_t kBaseImportTypeHierarchiesOffset = 615U;
+constexpr std::size_t kBaseRegistryOffset = 619U;
+constexpr std::size_t kBaseRegistryDependencyOffset = 631U;
+
 void write_u8(std::vector<std::uint8_t>& data, std::size_t offset, std::uint8_t value) {
     if (offset < data.size()) {
         data[offset] = value;
@@ -92,28 +126,29 @@ bool fourcc_equals(const std::array<char, 4>& fourcc, const char* expected) {
 }
 
 void update_saved_hash(std::vector<std::uint8_t>& bytes) {
-    for (std::size_t index = 24U; index < 44U; ++index) {
+    for (std::size_t index = kSavedHashOffset; index < kSavedHashOffset + kSavedHashSize;
+         ++index) {
         bytes[index] = 0;
     }
-    const std::array<std::uint8_t, 20> digest = libuasset::blake3_20(
+    const std::array<std::uint8_t, kSavedHashSize> digest = libuasset::blake3_20(
         std::span<const std::uint8_t>(bytes.data(), bytes.size()));
-    for (std::size_t index = 0; index < 20U; ++index) {
-        bytes[24U + index] = digest[index];
+    for (std::size_t index = 0; index < kSavedHashSize; ++index) {
+        bytes[kSavedHashOffset + index] = digest[index];
     }
 }
 
 std::vector<std::uint8_t> build_valid_table_block() {
-    std::vector<std::uint8_t> block(64U, 0U);
-    write_table_header(block, 0U, 1U, 16U, 0U, 64U);
-    write_table_row(block, 16U, "nmap", 7U, 372U, 99U);
-    write_table_row(block, 32U, "imap", 0U, 479U, 80U);
+    std::vector<std::uint8_t> block(kOffsetTableBlockSize, 0U);
+    write_table_header(block, 0U, 1U, kOffsetTableHeaderSize, 0U, kOffsetTableBlockSize);
+    write_table_row(block, kOffsetTableHeaderSize, "nmap", 7U, 372U, 99U);
+    write_table_row(block, kOffsetTableHeaderSize + kOffsetTableRowSize, "imap", 0U, 479U, 80U);
     // Third row has an all-zero FourCC and must be ignored.
     return block;
 }
 
 std::vector<std::uint8_t> build_package_with_offset_table() {
-    const std::size_t table_offset = 308U;
-    const std::size_t shift = 64U;
+    const std::size_t table_offset = test_fixtures::kF1SummarySize;
+    const std::size_t shift = kOffsetTableShift;
     const std::vector<std::uint8_t> base = test_fixtures::build_f1_package();
     const std::vector<std::uint8_t> block = build_valid_table_block();
     std::vector<std::uint8_t> out;
@@ -129,25 +164,43 @@ std::vector<std::uint8_t> build_package_with_offset_table() {
     if (!packed) {
         return out;
     }
-    write_u32(out, 4U, static_cast<std::uint32_t>(*packed));
-    write_u32(out, 44U, 647U + 64U);   // TotalHeaderSize
-    write_u32(out, 104U, 308U + 64U);  // NameOffset
-    write_u32(out, 112U, 407U + 64U);  // SoftObjectPathsOffset
-    write_u32(out, 124U, 407U + 64U);  // GatherableTextDataOffset
-    write_u32(out, 132U, 495U + 64U);  // ExportOffset
-    write_u32(out, 140U, 415U + 64U);  // ImportOffset
-    write_u32(out, 148U, 607U + 64U);  // CellExportOffset
-    write_u32(out, 156U, 607U + 64U);  // CellImportOffset
-    write_u32(out, 160U, 407U + 64U);  // MetaDataOffset
-    write_u32(out, 164U, 607U + 64U);  // DependsOffset
-    write_u32(out, 172U, 611U + 64U);  // SoftPackageReferencesOffset
-    write_u32(out, 176U, 611U + 64U);  // SearchableNamesOffset
-    write_u32(out, 188U, 615U + 64U);  // ImportTypeHierarchiesOffset
-    write_u32(out, 264U, 619U + 64U);  // AssetRegistryDataOffset
-    write_u64(out, 268U, 660U + 64U);  // BulkDataStartOffset
-    write_u32(out, 288U, 647U + 64U);  // PreloadDependencyOffset
-    write_u64(out, 531U + 64U, 647U + 64U); // Export[0].SerialOffset
-    write_u64(out, 619U + 64U, 631U + 64U); // Asset registry DependencyDataOffset
+    write_u32(out, kLegacyVersionFieldOffset, static_cast<std::uint32_t>(*packed));
+    write_u32(out, kTotalHeaderSizeFieldOffset,
+              static_cast<std::uint32_t>(test_fixtures::kF1PayloadOffset + shift));
+    write_u32(out, kNameOffsetFieldOffset,
+              static_cast<std::uint32_t>(test_fixtures::kF1NameTableOffset + shift));
+    write_u32(out, kSoftPathsOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseEmptySectionOffset + shift));
+    write_u32(out, kGatherableTextOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseEmptySectionOffset + shift));
+    write_u32(out, kExportOffsetFieldOffset,
+              static_cast<std::uint32_t>(test_fixtures::kF1ExportOffset + shift));
+    write_u32(out, kImportOffsetFieldOffset,
+              static_cast<std::uint32_t>(test_fixtures::kF1ImportOffset + shift));
+    write_u32(out, kCellExportOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseCellOffset + shift));
+    write_u32(out, kCellImportOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseCellOffset + shift));
+    write_u32(out, kMetadataOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseEmptySectionOffset + shift));
+    write_u32(out, kDependsOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseCellOffset + shift));
+    write_u32(out, kSoftRefsOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseSoftRefsOffset + shift));
+    write_u32(out, kSearchableNamesOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseSoftRefsOffset + shift));
+    write_u32(out, kImportTypeHierarchiesOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseImportTypeHierarchiesOffset + shift));
+    write_u32(out, kAssetRegistryOffsetFieldOffset,
+              static_cast<std::uint32_t>(kBaseRegistryOffset + shift));
+    write_u64(out, kBulkDataStartFieldOffset,
+              static_cast<std::uint64_t>(test_fixtures::kF1BulkDataStartOffset + shift));
+    write_u32(out, kPreloadDependencyOffsetFieldOffset,
+              static_cast<std::uint32_t>(test_fixtures::kF1PayloadOffset + shift));
+    write_u64(out, kExport0SerialOffsetFieldOffset + shift,
+              static_cast<std::uint64_t>(test_fixtures::kF1PayloadOffset + shift));
+    write_u64(out, kRegistryDependencyOffsetFieldOffset + shift,
+              static_cast<std::uint64_t>(kBaseRegistryDependencyOffset + shift));
     (void)shift;
     update_saved_hash(out);
     return out;
