@@ -1,17 +1,16 @@
 # libuasset
 
-C++23 library with a small C ABI and a development CLI for working with
-uncooked Unreal Engine package files. Licensed under GPL-3.0.
+Standalone C++23 library for uncooked Unreal Engine package files. Its supported
+consumer interface is the installed C ABI, callable from C11 and C++. The
+development CLI exercises that API. Licensed under GPL-3.0.
 
 `libuasset` reads and reserializes uncooked, editor-authored `.uasset`/`.umap`
 packages, exposes raw export payload access and selected package mutations, and
 recognizes and rejects unsupported inputs (cooked/filtered packages, split
 segments, containers, text packages and unversioned package or property
-streams). The implementation is derived from the read-only, static-analysis
-specifications in `UnrealPackageFormat/Specifications/`. During development it
-was also exercised read-only against a corpus of editor-authored Unreal Engine
-template packages; repository tests remain self-contained synthetic fixtures
-and do not require external assets. See "Verification and limitations" below.
+streams). [Implementation status](IMPLEMENTATION_STATUS.md) maps supported
+operations to source and tests. The private format reference set is not bundled
+with the repository, and the tests use only self-contained synthetic fixtures.
 
 ## Supported inputs and rejection boundary
 
@@ -116,9 +115,9 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   script offsets stay unchanged. Override records, nested and nonnumeric
   arrays are outside this scope; no type guessing is performed.
 
-Structurally, export payloads are treated as opaque bytes unless the caller
-explicitly replaces them or selects a numeric property edit. Object/struct-specific native blocks and Blueprint
-bytecode are not decoded.
+Export payloads otherwise remain opaque. Known bounded values can be edited
+without decoding the enclosing native object. General native object schemas
+and Blueprint bytecode are not decoded.
 
 ### Writing and preservation rules
 
@@ -165,10 +164,11 @@ bytecode are not decoded.
 
 ### Public C ABI
 
-`include/libuasset/libuasset.h` is the installed C API (usable from C11 and
-C++), with `LU_API` visibility/export macros and opaque `lu_package` handles.
-It includes `libuasset_metadata.h` and `libuasset_metadata_sections.h`. The API
-includes:
+`<libuasset/libuasset.h>` is the base installed C header. It includes the
+metadata headers and declares the opaque `lu_package` handle. Include
+`<libuasset/libuasset_numeric.h>` and `<libuasset/libuasset_tagged.h>` explicitly
+for numeric codecs and tagged-stream discovery. Internal C++ headers and the
+development CLI are not consumer interfaces. The API includes:
 
 - Version/error helpers, struct-size-tagged options and error records:
   `lu_project_name`, `lu_version_string`, `lu_status_name`, `lu_error_clear`,
@@ -203,6 +203,11 @@ includes:
   `lu_package_add_export`.
 - Serialization: `lu_package_write_memory` (caller releases via
   `lu_buffer_release`) and `lu_package_write_file`.
+
+- `<libuasset/libuasset_core_struct.h>` reads/writes eight known fixed-layout native
+  values from a caller-supplied exact range. It does not discover the type or schema.
+- New uncooked writes reject non-default preload metadata before producing
+  bytes. Loaded in-bounds ranges can still be preserved; cooked input is unsupported.
 
 Returned `lu_string` values own library-allocated memory and must be released
 with `lu_string_release`. Export payload pointers point into package storage
@@ -349,18 +354,12 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
 
 ## Verification and limitations
 
-- **Synthetic repository tests; real-asset validation was separate.** All
-  committed package tests use synthetic fixtures manually built from the
-  specification's test vectors (F1, F5, F6, F6 Modification A/B, metadata-rich
-  fixtures) and programmatically generated packages; the repository does not
-  require or reference any external asset corpus. During development the
-  implementation was also exercised read-only against real editor-authored
-  Unreal Engine `.uasset`/`.umap` template packages, which exposed the
-  implementation discrepancies recorded below. The format specifications
-  themselves are static-analysis-only claims for UE 5.9 (repository snapshot
-  `57158df66100894d30bfab1ef1050c8ca62b4707`). Do not overclaim full
-  compatibility with arbitrary real Unreal assets: semantic export/object
-  schemas and proprietary payloads remain opaque.
+- **Verification boundary.** Repository tests use independently constructed
+  synthetic vectors and programmatically generated packages. They require
+  neither the private format references nor any external asset corpus.
+  Earlier reports of read-only checks with editor-authored packages are
+  historical, not reproducible from this checkout. Synthetic round-trips
+  do not establish Unreal Editor interoperability or complete schema support.
 - **Implementation/specification notes.**
   - `DataResourceOffset`: the specifications describe `-1` as absent and
     rejection of non-negative values. Real UE5 editor packages were observed
@@ -378,11 +377,10 @@ it). Sanitizer runtime libraries must be installed with the toolchain.
 - Synthetic fixtures intentionally leave some evidence missing (for example
   placeholder/zero `SavedHash`, name-hash words, GUIDs and engine versions).
 - **Unsupported or intentionally undecoded metadata.** Export payloads are
-  opaque bytes (object/struct-specific native blocks, Blueprint bytecode,
-  property values beyond the derived `ParentClass`/`GeneratedClass` fields and
-  arbitrary semantic property decoding are not exposed); thumbnail image
-  payloads and trailer payload bytes are preserved as opaque bytes; legacy
-  compressed chunk bodies cannot appear in accepted packages because package
+  opaque except for the explicitly supported bounded operations above.
+  Arbitrary native objects and Blueprint bytecode are not decoded;
+  thumbnail image payloads and trailer payloads are preserved as opaque
+  bytes. Legacy compressed chunk bodies cannot appear because package
   compression is rejected; cell tables, cooked data-resource tables, split
   segments, containers, encrypted/runtime formats, unversioned serialization
   and text packages are rejected rather than partially decoded; and unknown
