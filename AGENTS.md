@@ -2,6 +2,7 @@
 
 ## C++ constraints
 - Never use `auto` in C++ code, with the sole exception of lambdas.
+- A source file should never exceed 800 lines, for readability.
 
 ## Project status
 - `libuasset` is a C++23 library with a small `libuasset-cli` executable, licensed under GPL-3.0.
