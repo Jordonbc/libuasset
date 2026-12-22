@@ -442,7 +442,7 @@ void test_package_offset_table_load_and_preservation() {
     CHECK(loaded->offset_table.version == 1U);
     CHECK(loaded->offset_table.entry_size == kOffsetTableHeaderSize);
     CHECK(loaded->offset_table.overflow_offset == 0U);
-    CHECK(loaded->offset_table.end_offset == test_fixtures::kF1NameTableOffset);
+    CHECK(loaded->offset_table.end_offset == test_fixtures::kF1NameTableOffset + kOffsetTableShift);
     CHECK(loaded->offset_table.table_offsets.size() == 1U);
     CHECK(loaded->offset_table.rows.size() == 2U);
     if (loaded->offset_table.rows.size() == 2U) {

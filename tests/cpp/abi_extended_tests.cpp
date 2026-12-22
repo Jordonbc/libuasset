@@ -41,8 +41,7 @@ constexpr std::size_t kExtendedFileSize = 861;
 constexpr std::size_t kExtendedSoftPathOffset = 535;
 constexpr std::size_t kExtendedSoftRefOffset = 788;
 constexpr std::size_t kExtendedRegistryOffset = 812;
-constexpr std::size_t kExtendedPreloadOffset = 844;
-constexpr std::size_t kSavedHashSize = 20U, kSummaryVersionCount = 3U;
+constexpr std::size_t kExtendedPreloadOffset = 844, kSavedHashSize = 20U;
 constexpr std::size_t kExtendedNameCount = 12U, kExtendedImportCount = 2U,
                       kExtendedExportCount = 1U, kExtendedSoftPathCount = 2U,
                       kExtendedSoftRefCount = 2U, kExtendedPayloadSize = 13U;
