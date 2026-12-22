@@ -25,6 +25,8 @@ constexpr std::size_t kMaxOffsetTableChain = 64U;
 constexpr std::uint64_t kOffsetTableAlignmentMask = 3U;
 /** Serialized size of a FourCC field. */
 constexpr std::uint64_t kFourCCSize = 4U;
+/** Serialized size of the trailing package file tag. */
+constexpr std::uint64_t kPackageEndTagSize = 4U;
 /** Supported offset table format version. */
 constexpr std::uint8_t kOffsetTableVersion = 1U;
 /** Minimum serialized size of one offset table entry. */
@@ -329,7 +331,7 @@ Status ImportTypeHierarchySection::write(BinaryWriter& writer) const {
 }
 
 Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
-                         std::uint64_t /*header_limit*/, const ParseLimits& limits,
+                         std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics) {
     rows.clear();
     table_offsets.clear();
@@ -462,6 +464,20 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Offset table extends beyond file", "offset-table",
                                               current));
+        }
+        const std::uint64_t tail_limit =
+            reader.size() >= kPackageEndTagSize ? reader.size() - kPackageEndTagSize : 0U;
+        if (primary) {
+            if (current > header_limit || table_bytes > header_limit - current) {
+                return std::unexpected(make_error(
+                    ErrorCategory::malformed_structure,
+                    "Primary offset table extends beyond TotalHeaderSize", "offset-table",
+                    current));
+            }
+        } else if (current > tail_limit || table_bytes > tail_limit - current) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Overflow offset table extends into the package end tag", "offset-table", current));
         }
         table_offsets.push_back(current);
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {

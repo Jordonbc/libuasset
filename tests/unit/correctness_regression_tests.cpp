@@ -74,16 +74,17 @@ void write_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_
 }
 
 void write_table_header(std::vector<std::uint8_t>& data, std::size_t offset,
-                        std::uint8_t entry_size, std::uint32_t size_low) {
+                        std::uint8_t entry_size, std::uint32_t size_low,
+                        std::uint64_t overflow_offset = 0U) {
     write_u8(data, offset, static_cast<std::uint8_t>('S'));
     write_u8(data, offset + 1U, static_cast<std::uint8_t>('P'));
     write_u8(data, offset + 2U, static_cast<std::uint8_t>('O'));
     write_u8(data, offset + 3U, static_cast<std::uint8_t>('T'));
     write_u8(data, offset + 4U, 1U);
     write_u8(data, offset + 5U, entry_size);
-    write_u8(data, offset + 6U, 0U);
+    write_u8(data, offset + 6U, static_cast<std::uint8_t>((overflow_offset >> 32U) & 0xFFU));
     write_u8(data, offset + 7U, 0U);
-    write_u32(data, offset + 8U, 0U);
+    write_u32(data, offset + 8U, static_cast<std::uint32_t>(overflow_offset & 0xFFFFFFFFU));
     write_u32(data, offset + kOffsetTableHeaderFieldOffset, size_low);
 }
 
@@ -238,6 +239,71 @@ void test_terminal_offset_table_and_extended_entry_size() {
     }
 }
 
+void test_offset_table_primary_and_overflow_bounds() {
+    const libuasset::ParseLimits limits;
+    libuasset::Diagnostics diagnostics;
+    {
+        std::vector<std::uint8_t> data(128U, 0U);
+        const std::size_t table_offset = kOffsetTableHeaderSize;
+        write_table_header(data, table_offset, kOffsetTableSupportedEntrySize, 64U);
+        write_table_row(data, table_offset + kOffsetTableHeaderSize, "nmap", 0x20U, 0x08U);
+        write_table_row(data, table_offset + kOffsetTableHeaderSize + kOffsetTableRowSize, "imap",
+                        0x30U, 0x08U);
+        write_table_row(data,
+                        table_offset + kOffsetTableHeaderSize + 2U * kOffsetTableRowSize, "emap",
+                        0x40U, 0x08U);
+        libuasset::BinaryReader reader(data);
+        libuasset::OffsetTable table;
+        const libuasset::Status status =
+            table.read(reader, table_offset, 48U, limits, diagnostics);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        }
+    }
+    {
+        constexpr std::size_t kPrimaryOffset = 16U;
+        constexpr std::size_t kOverflowOffset = 80U;
+        constexpr std::size_t kOverflowSize = 32U;
+        constexpr std::size_t kEndTagOffset = kOverflowOffset + kOverflowSize;
+        std::vector<std::uint8_t> data(kEndTagOffset + 4U, 0U);
+        write_table_header(data, kPrimaryOffset, kOffsetTableSupportedEntrySize,
+                           kOffsetTableHeaderSize, kOverflowOffset);
+        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize,
+                           kOverflowSize);
+        write_table_row(data, kOverflowOffset + kOffsetTableHeaderSize, "nmap", 0x20U, 0x08U);
+        write_u32(data, kEndTagOffset, static_cast<std::uint32_t>(kPackageTag));
+        libuasset::BinaryReader reader(data);
+        libuasset::OffsetTable table;
+        const libuasset::Status status =
+            table.read(reader, kPrimaryOffset, 64U, limits, diagnostics);
+        CHECK(status.has_value());
+        if (status) {
+            CHECK(table.present);
+            CHECK(table.rows.size() == 1U);
+            CHECK(table.table_offsets.size() == 2U);
+        }
+    }
+    {
+        constexpr std::size_t kPrimaryOffset = 16U;
+        constexpr std::size_t kOverflowOffset = 80U;
+        constexpr std::size_t kOverflowSize = 48U;
+        std::vector<std::uint8_t> data(kOverflowOffset + kOverflowSize, 0U);
+        write_table_header(data, kPrimaryOffset, kOffsetTableSupportedEntrySize,
+                           kOffsetTableHeaderSize, kOverflowOffset);
+        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize,
+                           kOverflowSize);
+        libuasset::BinaryReader reader(data);
+        libuasset::OffsetTable table;
+        const libuasset::Status status =
+            table.read(reader, kPrimaryOffset, 64U, limits, diagnostics);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        }
+    }
+}
+
 void test_trailer_arithmetic_wrap_rejected() {
     std::vector<std::uint8_t> bytes;
     append_trailer_header(bytes, 32U, 0xFFFFFFFFFFFFFFFCULL, 0);
@@ -368,6 +434,7 @@ void test_engine_version_correction_preserves_stored_bytes() {
 int main() {
     test_zero_size_export_does_not_hide_overlap();
     test_terminal_offset_table_and_extended_entry_size();
+    test_offset_table_primary_and_overflow_bounds();
     test_trailer_arithmetic_wrap_rejected();
     test_trailer_local_entry_below_header_size_rejected();
     test_trailer_negative_referenced_offset_rejected();
