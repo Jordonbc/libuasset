@@ -189,8 +189,14 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   soft object paths and exact indices into a validated enabled path table.
   It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
   native reads require UE5 object version 1007 and Fortnite main 193; tagged
-  reads require complete type names (1012+). There is no setter or legacy
-  fallback.
+  reads require complete type names (1012+). The exact modern plain
+  `SoftObjectProperty` has two scoped setters: pass an existing table
+  index to `lu_package_set_soft_path_property_index`, or update an asset
+  name and same-width counted UTF-8 bytes with
+  `lu_package_set_soft_path_property_inline` when the table is empty.
+  Both keep the original non-null package identity and dependency data.
+  They do not reorder or insert table entries, mutate the native struct,
+  change package targets, or fall back to unverified legacy encodings.
 - `<libuasset/libuasset_top_level_path.h>` reads exact modern nested
   `FTopLevelAssetPath`. The presence mask distinguishes an omitted or skipped
   component from a present None. No path is synthesized and no bytes are

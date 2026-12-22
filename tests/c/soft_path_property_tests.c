@@ -172,6 +172,7 @@ static void tagged_export(void) {
     node(wire, &at, N_SOFT_PROPERTY, 0);
     le32(wire, &at, sizeof(GInlinePart));
     wire[at++] = 0;
+    const size_t plain_value = at;
     memcpy(wire + at, GInlinePart, sizeof(GInlinePart));
     at += sizeof(GInlinePart);
     name(wire, &at, N_SECOND);
@@ -234,6 +235,52 @@ static void tagged_export(void) {
     lu_string_release(&out.sub_path);
     const uint8_t* actual = NULL;
     size_t actual_size = 0;
+    CHECK(lu_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == LU_OK && actual &&
+          actual_size == at && !memcmp(actual, wire, at));
+    const uint8_t edited[4] = {0xc2, 0xa3, 0, 'b'};  /* UTF-8 pound sign, NUL, b. */
+    const uint8_t invalid[4] = {0xc0, 0xaf, 0, 'b'}; /* Invalid overlong encoding. */
+    const lu_name_ref target = {N_TARGET_ASSET, 7};
+    CHECK(lu_package_set_soft_path_property_index(p, &frame.stream, 0, 0, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 1, target, edited,
+                                                   sizeof(edited), NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION); /* Native sibling stays untouched. */
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, target, invalid,
+                                                   sizeof(invalid),
+                                                   NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, target, edited,
+                                                   sizeof(edited) - 1,
+                                                   NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, (lu_name_ref){N_NONE, 0},
+                                                   edited, sizeof(edited),
+                                                   NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, (lu_name_ref){N_COUNT, 1},
+                                                   edited, sizeof(edited),
+                                                   NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_soft_path_property_inline(
+              p, &frame.stream, 0, (lu_name_ref){N_TARGET_ASSET, -1}, edited, sizeof(edited),
+              NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == LU_OK && actual &&
+          actual_size == at && !memcmp(actual, wire, at));
+    CHECK(lu_package_set_soft_path_property_inline(p, &frame.stream, 0, target, edited,
+                                                   sizeof(edited), NULL) == LU_OK);
+    wire[plain_value + 12] = 7;
+    memcpy(wire + plain_value + 20, edited, sizeof(edited));
+    bytes = NULL;
+    size = 0;
+    CHECK(lu_package_write_memory(p, NULL, &bytes, &size, NULL) == LU_OK);
+    lu_package_release(p);
+    p = lu_package_open_memory(bytes, size, &options, NULL);
+    lu_buffer_release(bytes);
+    CHECK(p != NULL);
+    if (!p)
+        return;
+    CHECK(lu_package_get_soft_path_property(p, &frame.stream, 0, &out, NULL) == LU_OK &&
+          out.asset_name.number == 7 && out.package_name.index == N_TARGET_PACKAGE &&
+          out.package_name.number == 0 && out.table_index == -1 &&
+          out.sub_path.length == sizeof(edited) && out.sub_path.data &&
+          !memcmp(out.sub_path.data, edited, sizeof(edited)));
+    lu_string_release(&out.sub_path);
     CHECK(lu_package_get_export_payload(p, 0, &actual, &actual_size, NULL) == LU_OK && actual &&
           actual_size == at && !memcmp(actual, wire, at));
     lu_package_release(p);
