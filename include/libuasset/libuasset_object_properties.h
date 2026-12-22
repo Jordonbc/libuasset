@@ -27,10 +27,13 @@ typedef struct lu_object_property_frame {
 } lu_object_property_frame;
 
 /** Enumerate top-level reflected property tags using only a package and
- * export index. Requires a supported uncooked versioned UObject frame and
- * a nonempty authoritative script range (UE5 object version >= 1010).
- * Exact UClass exports, unknown class framing, and absent ranges are
- * unsupported. Arbitrary native bytes are never scanned. A genuine
+ * export index. UE5 object version >= 1010 requires a nonempty authoritative
+ * script range and known UObject framing. For versions 1000..1009 only an
+ * ordinary exact native CoreUObject.Object can use its complete base layout
+ * without offsets. Its tagged script starts at byte zero and its lazy GUID
+ * annotation must end exactly at the end of the export. Other absent ranges,
+ * unknown class framing and exact UClass exports are unsupported.
+ * Arbitrary native bytes are never scanned. A genuine
  * None-only stream succeeds with an empty list. This does not fill in
  * omitted defaults or decode unknown values or native fields.
  *

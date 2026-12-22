@@ -18,6 +18,11 @@ struct ParsedTaggedExport {
 ValueResult<ParsedTaggedExport> parse_tagged_export(const Package& package,
                                                     const lu_tagged_stream_range& range);
 
+/** Build a snapshot from an already validated and terminated parse. Call
+ * inside guard_tagged_operation, and commit caller outputs only on success. */
+lu_status snapshot_tagged_properties(const TaggedPropertyStream& stream, std::uint64_t base,
+                                     lu_tagged_property_list** out_list, lu_error* error);
+
 /** Report an error without allocating when returning through the C ABI. */
 lu_status tagged_error(lu_error* error, lu_status code, const char* description,
                        const char* section = "tagged-property") noexcept;
