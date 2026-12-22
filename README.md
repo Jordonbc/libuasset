@@ -449,6 +449,25 @@ with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
 members are not treated as zero. This is read-only; no time scaling,
 defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
 
+#### Inspect a modern tagged struct value
+
+Include `<libuasset/libuasset_tagged_struct_reader.h>`. Call
+`lu_package_decode_tagged_struct_value` with an exact detached value span and
+its source package, or `lu_package_read_tagged_struct_property` with the exact
+outer tagged range and a StructProperty ordinal. Release the resulting
+snapshot with `lu_tagged_struct_snapshot_release`.
+
+The snapshot lists explicit fields in wire order and includes their complete
+type-name trees and exact tag/value ranges. Nested ordinary StructProperty,
+fixed numeric, Bool and Name values are interpreted in a UE5 1012+ versioned
+editor package. Skipped fields are distinct from written false/None values;
+omitted fields aren't synthesized. Unsupported but known-framed fields
+(including native bodies) are opaque; unknown framing and malformed streams
+are rejected. Duplicate occurrences are checked by stored spelling (with
+ASCII case folding), FName number and array index, not engine Unicode
+collation. No schema discovery, native/legacy/immutable decoding, or package
+mutation is performed by this API.
+
 ### CLI
 
 `libuasset-cli` is a development and integration-testing utility exercising
