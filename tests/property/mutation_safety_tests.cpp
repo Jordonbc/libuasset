@@ -7,7 +7,7 @@
 
 #include <rapidcheck.h>
 
-#include "limits.h"
+#include "parse_limits.h"
 #include "package.h"
 #include "package_writer.h"
 #include "support/golden_packages.h"
