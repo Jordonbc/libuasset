@@ -209,15 +209,15 @@ packages in §7 are not counted as atomic requirements.
 ### 2.2 Calculated summary
 | Category | Total | Implemented | Partial | Not implemented | Unverified | Unsupported | Completion |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| UnrealPackageFormat specification coverage | 352 | 81 | 178 | 82 | 4 | 7 | 23.5% |
-| Additional library requirements | 249 | 60 | 107 | 70 | 2 | 10 | 25.1% |
-| Deserialization coverage | 518 | 204 | 168 | 146 | 0 | 0 | 39.4% |
-| Serialization coverage | 516 | 127 | 181 | 208 | 0 | 0 | 24.6% |
-| Public API exposure | 550 | 144 | 218 | 188 | 0 | 0 | 26.2% |
-| Test coverage | 551 | 258 | 160 | 133 | 0 | 0 | 46.8% |
+| UnrealPackageFormat specification coverage | 352 | 81 | 181 | 79 | 4 | 7 | 23.5% |
+| Additional library requirements | 249 | 60 | 108 | 69 | 2 | 10 | 25.1% |
+| Deserialization coverage | 518 | 204 | 172 | 142 | 0 | 0 | 39.4% |
+| Serialization coverage | 516 | 127 | 185 | 204 | 0 | 0 | 24.6% |
+| Public API exposure | 550 | 144 | 222 | 184 | 0 | 0 | 26.2% |
+| Test coverage | 551 | 258 | 164 | 129 | 0 | 0 | 46.8% |
 
 Additional accounting notes:
-- Of the 82 specification rows in the `Not implemented` column, 80 have
+- Of the 79 specification rows in the `Not implemented` column, 77 have
   primary status `NOT IMPLEMENTED` and 2 have primary status
   `SPECIFICATION DISCREPANCY` (`EXPORT-003`, `REJECT-007`). The 7 specification
   `Unsupported` rows are `OOS-COMPARE-001..003`, `OOS-MERGE-001..003` and
@@ -569,10 +569,10 @@ remain opaque.
 
 | ID | Requirement (spec ref) | Read | Write | Public API | Tests | Overall status | Evidence / remaining work |
 |---|---|---|---|---|---|---|---|
-| PTEXT-001 | Decode/encode `FText` top-level layout: flags, history type, culture-invariant branch, history payload ([12.3 §1.1](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#11-top-level-ftext-layout-current-ue-59)) | No | No | No | No | [ ] NOT IMPLEMENTED | Value spans remain opaque. |
-| PTEXT-002 | Support legacy pre-`FTEXT_HISTORY` FText form and history serialization decision ([12.3 §1.1–1.3](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#13-etext_historytype-values)) | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
-| PTEXT-003 | Implement all 13 `ETextHistoryType` payloads, `FFormatArgumentValue/Data`, `FNumberFormattingOptions` and version gates ([12.3 §1.4–1.5](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#14-history-payload-layouts)) | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder; named-format key schema remains unresolved in spec (U-001). |
-| PTEXT-004 | Unknown FText history types: reject or safely diagnose when payload cannot be skipped; mask save-only flags ([12.3 §1.2–1.4](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#12-etextflag-bits)) | No | No | No | No | [ ] NOT IMPLEMENTED | Opaque outer span is preserved but no history diagnostics. |
+| PTEXT-001 | Decode/encode `FText` top-level layout: flags, history type, culture-invariant branch, history payload ([12.3 §1.1](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#11-top-level-ftext-layout-current-ue-59)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Guard the supported file-history version and exact stored flags/history for Base, modern StringTableEntry and None. None uses a strict four-byte marker only when stored Dev-Editor custom version is at least 32; missing or older means no marker. An already-present lossless invariant FString can be edited only at the same encoded width. |
+| PTEXT-002 | Support legacy pre-`FTEXT_HISTORY` FText form and history serialization decision ([12.3 §1.1–1.3](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#13-etext_historytype-values)) | No | No | No | No | [ ] NOT IMPLEMENTED | Pre-history FText layout and stock serialization decisions remain unsupported. |
+| PTEXT-003 | Implement all 13 `ETextHistoryType` payloads, `FFormatArgumentValue/Data`, `FNumberFormattingOptions` and version gates ([12.3 §1.4–1.5](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#14-history-payload-layouts)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Base (0), modern StringTableEntry (11) and explicit None (-1) are supported by bounded public codecs. Other payloads and format options are not implemented; NamedFormat key schema remains unresolved (U-001). |
+| PTEXT-004 | Unknown FText history types: reject or safely diagnose when payload cannot be skipped; mask save-only flags ([12.3 §1.2–1.4](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#12-etextflag-bits)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Unsupported histories and malformed value boundaries are rejected before mutation; outer bytes stay opaque. Existing flags are preserved on scoped edits; the stock save-only masking/normalization model remains unsupported. |
 | PTEXT-005 | `FScriptDelegate` wire encoding, null form, payload version gates (262/263) and schema-dependent unsupported-payload handling ([12.3 §2.1](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#21-fscriptdelegate-wire-encoding)) | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
 | PTEXT-006 | Multicast inline/sparse delegate counts, entries, removal/ordering and invalid negatives ([12.3 §2.2–2.3](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#22-multicastinlinedelegateproperty)) | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
 | PTEXT-007 | `FieldPathProperty` path count/names/owner gate (FMB≥33/Release≥30), null-owner normalization and editor-only empty behavior ([12.3 §3](UnrealPackageFormat/Specifications/12-Property-Types/Text-Delegates-And-FieldPath.md#3-fieldpathproperty-ffieldpath)) | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder; no FieldPath owner gate helper in `src/versioning.h`. |
@@ -1086,7 +1086,7 @@ Tag framing and preservation exist internally, but no type-specific value decode
 | PVAL-016 | `StrProperty` value (FString) decode/encode | Yes | Yes | Yes | Yes | [x] IMPLEMENTED | Exact tagged and direct FString codecs preserve the stored character width and legacy empty encodings; tagged edit requires unchanged encoded byte length. Tests cover four tag-layout/byte-order combinations and neighbor preservation. |
 | PVAL-017 | `Utf8StrProperty` value (compact UTF-8) decode/encode | Partial | Partial | Partial | Partial | [ ] PARTIAL | Modern counted UTF-8 C getter/setter handles empty/exact-length values, invalid UTF-8 and supported byte orders. Replacements retain the type and width; no legacy codec. |
 | PVAL-018 | `AnsiStrProperty` value (compact ANSI) decode/encode | Partial | Partial | Partial | Partial | [ ] PARTIAL | Modern counted ANSI C getter/setter preserves bytes including non-UTF-8, exact count and type/width. No legacy codec or resizing. |
-| PVAL-019 | `TextProperty` (`FText`) full histories/localization/formatting | No | No | No | No | [ ] NOT IMPLEMENTED | No FText decoder. |
+| PVAL-019 | `TextProperty` (`FText`) full histories/localization/formatting | Partial | Partial | Partial | Partial | [ ] PARTIAL | The Base, StringTableEntry and None C APIs expose stored fields and permitted same-width changes. Synthetic `unit.ftext_base_wire` and `integration.c.ftext_none` exercise both byte orders, Dev-Editor missing/31/32, strict markers, present-empty versus absent, exact save/reopen with SavedHash verification and unchanged opt-in primary SPOT rows; no localization lookup, formatting or full history coverage. |
 | PVAL-020 | `ObjectProperty` hard object reference value decode/encode | Partial | No | Partial | Partial | [ ] PARTIAL | Internal tag parser + metadata extractor decodes ParentClass/GeneratedClass package index; generic ObjectProperty values opaque, no writer. |
 | PVAL-021 | `ClassProperty` class reference value decode/encode | Partial | No | Partial | Partial | [ ] PARTIAL | Metadata extractor accepts `ClassProperty` and resolves object path (DISC-010); generic values opaque, no writer. |
 | PVAL-022 | `InterfaceProperty` value decode/encode | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
@@ -1129,7 +1129,7 @@ Native/tagged struct serialization is not implemented outside the world-tile fil
 | NSTRUCT-013 | `FGameplayTag`, `FGameplayTagContainer` tagged/native representations | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
 | NSTRUCT-014 | `FSoftObjectPath`/`FTopLevelAssetPath` direct/table representation and value semantics | Partial | Partial | Partial | Yes | [ ] PARTIAL | Reads proven modern inline/indexed soft-path property values and identifies independent PackageName/AssetName presence for exact nested TopLevelAssetPath. Existing table codec remains; general legacy values, setters and dependency/table mutation are unsupported. |
 | NSTRUCT-015 | `FPrimaryAssetId`, `FDataTableRowHandle` and related asset-reference structs | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
-| NSTRUCT-016 | `FText` histories/localization representations and `FNumberFormattingOptions` native/tagged structures | No | No | No | No | [ ] NOT IMPLEMENTED | No FText decoder. |
+| NSTRUCT-016 | `FText` histories/localization representations and `FNumberFormattingOptions` native/tagged structures | No | No | No | No | [ ] NOT IMPLEMENTED | Selected tagged TextProperty histories are supported separately (PVAL-019); native/tagged FText structs and number-formatting options remain unsupported. |
 | NSTRUCT-017 | Additional common native structures (`FStripDataFlags`, `FExpressionInput`, `FBPVariableDescription`, `FEdGraphPinType`/`FEdGraphTerminalType`, `FWorldTileInfo`, asset record prefixes) | Partial | Partial | Partial | Partial | [ ] PARTIAL | `FWorldTileInfo` file section read/API + preservation only; others opaque/not decoded. |
 
 ### 5.7 Serialized object representation
