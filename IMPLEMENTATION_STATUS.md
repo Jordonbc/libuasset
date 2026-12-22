@@ -210,11 +210,11 @@ packages in §7 are not counted as atomic requirements.
 | Category | Total | Implemented | Partial | Not implemented | Unverified | Unsupported | Completion |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | UnrealPackageFormat specification coverage | 352 | 81 | 178 | 82 | 4 | 7 | 23.5% |
-| Additional library requirements | 249 | 60 | 106 | 71 | 2 | 10 | 25.1% |
-| Deserialization coverage | 518 | 204 | 167 | 147 | 0 | 0 | 39.4% |
+| Additional library requirements | 249 | 60 | 107 | 70 | 2 | 10 | 25.1% |
+| Deserialization coverage | 518 | 204 | 168 | 146 | 0 | 0 | 39.4% |
 | Serialization coverage | 516 | 127 | 181 | 208 | 0 | 0 | 24.6% |
-| Public API exposure | 550 | 144 | 217 | 189 | 0 | 0 | 26.2% |
-| Test coverage | 551 | 258 | 159 | 134 | 0 | 0 | 46.8% |
+| Public API exposure | 550 | 144 | 218 | 188 | 0 | 0 | 26.2% |
+| Test coverage | 551 | 258 | 160 | 133 | 0 | 0 | 46.8% |
 
 Additional accounting notes:
 - Of the 82 specification rows in the `Not implemented` column, 80 have
@@ -608,7 +608,7 @@ remain opaque.
 | CSTRUCT-002 | Native layouts for FVector/FVector2D/FVector4, FQuat, FRotator, FMatrix, FColor/FLinearColor, FBox, FIntPoint/FIntVector, FGuid, FDateTime/FTimespan, FFrameNumber ([13.1 §2](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#2-native-serialized-core-structs-current-layouts)) | Yes | Yes | Yes | Yes | [x] IMPLEMENTED | Explicit native C codecs cover the enumerated fixed, float/LWC and geometry layouts. Exact modern tagged Vector/Quat and Matrix/Box variants also have ordinal accessors; no arbitrary layout discovery or coercion. |
 | CSTRUCT-003 | Additional core structs FPlane, FTwoVectors, FVariant, FSphere, FRay variants layouts ([13.1 §2](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#2-native-serialized-core-structs-current-layouts)) | No | No | No | No | [ ] NOT IMPLEMENTED | No layouts. |
 | CSTRUCT-004 | LWC load compatibility converts old float forms to double and never writes float form at UE5≥1004 ([13.1 §2.1](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#21-lwc-load-compatibility)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Caller-selected pre-LWC vector/quaternion/rotator and matrix/box owned values explicitly widen supported binary32 values to binary64. NaN and shapes without a verified conversion are refused. No automatic package conversion, unchanged raw codec gates. |
-| CSTRUCT-005 | Tagged-only core structs (FTransform, FBox2D/FBoxSphereBounds, FTopLevelAssetPath, FFrameRate/Time, FTimecode, FRandomStream, FOrientedBox) decode by tag name ([13.1 §3](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#3-tagged-only-core-structs-no-native-fixed-layout)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Known modern tagged Transform/Transform3f expose present Rotation, Translation and Scale3D members and same-size replacement. No arbitrary native Transform blob, inferred field defaults, insertion, legacy layout or remaining tagged families. |
+| CSTRUCT-005 | Tagged-only core structs (FTransform, FBox2D/FBoxSphereBounds, FTopLevelAssetPath, FFrameRate/Time, FTimecode, FRandomStream, FOrientedBox) decode by tag name ([13.1 §3](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#3-tagged-only-core-structs-no-native-fixed-layout)) | Partial | Partial | Partial | Partial | [ ] PARTIAL | Modern stock Transform/Transform3f expose present Rotation, Translation and Scale3D and same-size edits. Read-only modern TopLevelAssetPath and FrameTime expose only named present children, preserving unknown bytes. FrameTime uses an exact native FrameNumber and binary32 SubFrame; no inferred defaults, generic layouts, insertion, or legacy cases. |
 | CSTRUCT-006 | Mismatched variant struct tags use conversion or skip by `Size` preserving unknown data ([13.1 §4](UnrealPackageFormat/Specifications/13-Struct-Types/Core-Structs.md#4-mismatched-variant-struct-tags)) | Partial | No | No | No | [ ] PARTIAL | Opaque outer span preservation achieves skip-by-Size, but no variant matching/conversion or diagnostic. |
 
 ### 3.20 13.2 — Tagged Structs, Schema Lists And Preservation
@@ -1125,7 +1125,7 @@ Native/tagged struct serialization is not implemented outside the world-tile fil
 | NSTRUCT-009 | `FColor` / `FLinearColor` native layouts | Yes | Yes | Yes | Yes | [x] IMPLEMENTED | Direct native FColor/FLinearColor exact read/write; stock modern tagged FColor also supported without RGB normalization. |
 | NSTRUCT-010 | `FGuid` as a struct value (distinct from tag/engine GUID primitives) | Yes | Yes | Yes | Yes | [x] IMPLEMENTED | Direct fixed FGuid value and exact modern native StructProperty access are verified without treating GUIDs as ordinary primitive numbers. |
 | NSTRUCT-011 | `FDateTime`, `FTimespan`, `FFrameNumber`, `FRandomStream` native layouts | Partial | Partial | Partial | Partial | [ ] PARTIAL | Direct FDateTime/FTimespan/FFrameNumber and exact modern native tag access are verified; FRandomStream layouts remain unsupported. |
-| NSTRUCT-012 | `FFrameRate`, `FFrameTime`, `FQualifiedFrameTime`, `FTimecode` tagged layouts | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
+| NSTRUCT-012 | `FFrameRate`, `FFrameTime`, `FQualifiedFrameTime`, `FTimecode` tagged layouts | Partial | No | Partial | Partial | [ ] PARTIAL | `lu_package_get_frame_time_property` reads only a modern stock tagged FrameTime (UE5 >= 1012). It validates named native FrameNumber and scalar SubFrame, returns presence and exact binary32 bits, and leaves bytes untouched. No FrameRate, QualifiedFrameTime, Timecode, legacy or semantic write support. `integration.c.frame_time` covers independent synthetic save/reopen, omitted or skipped members, raw bits, bad framing and unchanged output on rejection. |
 | NSTRUCT-013 | `FGameplayTag`, `FGameplayTagContainer` tagged/native representations | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
 | NSTRUCT-014 | `FSoftObjectPath`/`FTopLevelAssetPath` direct/table representation and value semantics | Partial | Partial | Partial | Yes | [ ] PARTIAL | Reads proven modern inline/indexed soft-path property values and identifies independent PackageName/AssetName presence for exact nested TopLevelAssetPath. Existing table codec remains; general legacy values, setters and dependency/table mutation are unsupported. |
 | NSTRUCT-015 | `FPrimaryAssetId`, `FDataTableRowHandle` and related asset-reference structs | No | No | No | No | [ ] NOT IMPLEMENTED | No decoder. |
@@ -1389,6 +1389,19 @@ recorded as historical only.
 | TEST-025 | Sanitizer verification | `LIBUASSET_ENABLE_SANITIZERS` option in CMake; README/AGENTS record ASan runtime unavailable (`libasan.so.8.0.0` missing) on this machine | Blocked by environment; no sanitizer runtime evidence | [ ] UNVERIFIED | Run ASan+UBSan (and MSan/TSan where applicable) CI builds/tests. |
 | TEST-026 | ABI compatibility testing | C11 compile test, struct_size/options edge tests (`integration.cpp.abi_extended`), version test, null/lifetime/error tests | Exists; not re-executed | [x] IMPLEMENTED | Tested only current header; add old-header consumer compatibility matrix and exported-symbol checks as ABI evolves. |
 | TEST-027 | Performance regression testing | No benchmarks or thresholds; README says performance not specified | Not present | [ ] NOT IMPLEMENTED | Establish deterministic benchmarks/regression thresholds before claiming performance guarantees. |
+
+
+**FrameTime (TEST-005, CSTRUCT-005, NSTRUCT-012):** the synthetic C11
+consumer in `tests/c/frame_time_tests.c` constructs and reopens test packages,
+discovers the exact public UObject frame and verifies unchanged export bytes. It distinguishes absent, skipped and explicit zero members,
+reports stored negative frames and unchanged IEEE bits, and rejects wrong
+types, duplicates, flags, sizes and terminators without returning partial
+values. The Linux Release code-only candidate passed four focused C tests
+and independent compilation and execution against the installed static C11
+interface. A separate strict C11 caller also passed after linking the exact
+FrameTime adapter with the fully tested `b6981e51` static archive
+(writer and object-frame integration). This is not Unreal Editor, Windows
+runtime or hosted CI evidence.
 
 ---
 

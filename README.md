@@ -379,6 +379,19 @@ and are invalidated by mutation or release. Failure diagnostics map to the
 `lu_status` taxonomy (`unsupported-*`, `malformed-*`, `hash-mismatch`,
 `preservation-error`, `unsupported-operation`, etc.).
 
+#### Read the stored members of a FrameTime
+
+Include `<libuasset/libuasset_frame_time.h>`. After selecting the property
+ordinal from a verified export frame, call
+`lu_package_get_frame_time_property(package, &frame.stream, ordinal, &value, &error)`
+with a `lu_frame_time_value`. In a modern stock UE5 `FrameTime` tag
+(object version 1012 or newer), the result contains the signed
+`frame_number` and the original binary32 `sub_frame_bits`. Check
+`value.present` for `LU_FRAME_TIME_FRAME_NUMBER` or
+`LU_FRAME_TIME_SUB_FRAME` before using either member. Omitted and skipped
+members are not treated as zero. This is read-only; no time scaling,
+defaults, or FrameRate, QualifiedFrameTime or Timecode decoding is provided.
+
 ### CLI
 
 `libuasset-cli` is a development and integration-testing utility exercising
