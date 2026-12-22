@@ -101,8 +101,12 @@ typedef struct lu_package_details {
     uint32_t asset_registry_extra_dependency_count;
     /** Number of set ImportUsedInGame bits. */
     uint32_t asset_registry_import_used_bits;
+    /** Total ImportUsedInGame bit count. */
+    int32_t asset_registry_import_used_bit_count;
     /** Number of set SoftPackageUsedInGame bits. */
     uint32_t asset_registry_soft_package_used_bits;
+    /** Total SoftPackageUsedInGame bit count. */
+    int32_t asset_registry_soft_package_used_bit_count;
     /** Number of import type hierarchy entries. */
     uint32_t import_type_hierarchy_count;
     /** Number of offset table rows. */

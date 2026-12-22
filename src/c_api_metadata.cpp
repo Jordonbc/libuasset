@@ -249,8 +249,12 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
         static_cast<std::uint32_t>(p.asset_registry.dependency.extra_package_dependencies.size());
     out_details->asset_registry_import_used_bits =
         count_set_bits(p.asset_registry.dependency.import_used_in_game);
+    out_details->asset_registry_import_used_bit_count =
+        p.asset_registry.dependency.import_used_in_game.num_bits;
     out_details->asset_registry_soft_package_used_bits =
         count_set_bits(p.asset_registry.dependency.soft_package_used_in_game);
+    out_details->asset_registry_soft_package_used_bit_count =
+        p.asset_registry.dependency.soft_package_used_in_game.num_bits;
     out_details->asset_registry_dependency_data_offset =
         p.asset_registry.dependency_data_offset;
     out_details->import_type_hierarchy_count =
