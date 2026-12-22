@@ -1214,7 +1214,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
     ValueResult<std::uint32_t> decoded =
         decode_typed_value(state, reader, field_offset, type, parent, role, depth, false, &tag);
     if (!decoded) {
-        if (!is_unsupported_error(decoded.error())) {
+        if (state.strict_struct_proof || !is_unsupported_error(decoded.error())) {
             return std::unexpected(decoded.error());
         }
         state.rollback(node_mark, text_mark);
@@ -1251,10 +1251,13 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
 } // namespace libuasset::value_detail
 
 namespace libuasset {
+namespace {
 
-ValueResult<DecodedPropertyValue> decode_tagged_property_value(
+/** Decode once, with optional strict write provenance attached to this decode. */
+ValueResult<DecodedPropertyValue> decode_value_impl(
     const Package& package, const TaggedPropertyTag& tag,
-    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits) {
+    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits,
+    c_api_detail::StrictTaggedStructProof* observer) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot decode the None terminator as a property",
@@ -1271,6 +1274,7 @@ ValueResult<DecodedPropertyValue> decode_tagged_property_value(
         return std::unexpected(type.error());
     }
     value_detail::DecodeState state(package, limits);
+    state.strict_struct_proof = observer;
     state.doc.byte_swapped = package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
     const ValueResult<std::uint32_t> root = value_detail::decode_tagged_field(
@@ -1280,6 +1284,20 @@ ValueResult<DecodedPropertyValue> decode_tagged_property_value(
         return std::unexpected(root.error());
     }
     return std::move(state.doc);
+}
+
+} // namespace
+
+ValueResult<DecodedPropertyValue> decode_tagged_property_value(
+    const Package& package, const TaggedPropertyTag& tag,
+    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits) {
+    return decode_value_impl(package, tag, value_bytes, limits, nullptr);
+}
+
+ValueResult<DecodedPropertyValue> value_detail::decode_tagged_property_value_with_proof(
+    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
+    const ParseLimits& limits, c_api_detail::StrictTaggedStructProof& observer) {
+    return decode_value_impl(package, tag, value_bytes, limits, &observer);
 }
 
 } // namespace libuasset

@@ -10,6 +10,8 @@
 
 #include "c_api_tagged_internal.h"
 #include "c_api_tagged_reconstruction.h"
+#include "known_tagged_struct_value.h"
+#include "package_writer.h"
 #include "tagged_reconstruction_proof.h"
 
 using namespace libuasset;
@@ -133,6 +135,98 @@ bool is_value_ordinal(const Frame& frame, std::uint32_t ordinal) {
     return ordinal < tags.size() && !tags[ordinal].terminator;
 }
 
+/** Use a stricter preflight for byte replacement that cannot authorize any movement. */
+enum class TaggedEditLayout { ordinary, stationary };
+
+/** Stage exactly one export transaction and publish it only after writer verification. */
+lu_status commit_tagged_payload(Package& source, std::uint32_t export_index,
+                                std::span<const std::uint8_t> replacement,
+                                std::size_t script_end, TaggedEditLayout layout, lu_error* error) {
+    constexpr std::uint64_t maximum =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (script_end > maximum) {
+        return report(error, LU_ERROR_INVALID_ARGUMENT, "Tagged script is too large");
+    }
+    ExportResizeTransaction transaction(source, export_index);
+    const Status applied = source.set_export_payload(export_index, replacement, 0,
+                                                     static_cast<std::int64_t>(script_end));
+    if (!applied) {
+        return set_error(error, applied.error());
+    }
+    const ValueResult<WriteResult> proof = layout == TaggedEditLayout::stationary
+        ? serialize_stationary_package(source)
+        : serialize_package(source);
+    if (!proof) {
+        return set_error(error, proof.error());
+    }
+    transaction.commit();
+    return LU_OK;
+}
+
+/** Prove only the selected struct; unrelated length-framed sibling bytes do not move. */
+Status prove_edit_target(const Package& source, const Frame& frame, std::uint32_t ordinal,
+                         std::optional<KnownTaggedStructShape>& shape) {
+    const TaggedPropertyStream& stream = frame.parsed.stream;
+    const TaggedPropertyTag& tag = stream.properties[ordinal];
+    const std::span<const std::uint8_t> script = frame.script();
+    if (tag.root_type_name != "StructProperty") {
+        return prove_reconstructable_tagged_stream(source, stream, script);
+    }
+    if (!tag.modern || tag.type_tree.size() != 1U || !tag.has_value_bytes ||
+        tag.has_unknown_flags || tag.has_binary_or_native_serialize || tag.skipped_serialize ||
+        tag.bool_true || tag.has_extensions || stream.root_control_mask != 0U ||
+        stream.root_has_overridden_operation) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Requires an ordinary complete tagged StructProperty",
+                                          GSection));
+    }
+    if (stream.consumed_size != script.size() || tag.tag_offset > script.size() ||
+        tag.tag_size > script.size() - tag.tag_offset ||
+        tag.value_offset != tag.tag_offset + tag.tag_size ||
+        tag.value_size > script.size() - tag.value_offset) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "StructProperty is outside the authoritative script",
+                                          GSection));
+    }
+    ValueResult<KnownTaggedStructShape> known = inspect_known_tagged_struct_value(
+        source, tag,
+        script.subspan(static_cast<std::size_t>(tag.value_offset),
+                       static_cast<std::size_t>(tag.value_size)));
+    if (!known) {
+        return std::unexpected(known.error());
+    }
+    shape.emplace(std::move(*known));
+    return {};
+}
+
+/** Replace only the matching struct's value bytes; do not regenerate tags or offsets. */
+lu_status replace_stationary_struct(Package& source, std::uint32_t export_index,
+                                    const Frame& frame, const TaggedPropertyTag& tag,
+                                    const KnownTaggedStructShape& expected,
+                                    std::span<const std::uint8_t> bytes, lu_error* error) {
+    if (bytes.size() != tag.value_size) {
+        return report(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                      "Tagged StructProperty replacement must keep the existing value size");
+    }
+    const std::size_t offset = static_cast<std::size_t>(tag.value_offset);
+    if (std::ranges::equal(bytes, frame.script().subspan(offset, bytes.size()))) {
+        return LU_OK;
+    }
+    const ValueResult<KnownTaggedStructShape> proposed =
+        inspect_known_tagged_struct_value(source, tag, bytes);
+    if (!proposed) {
+        return set_error(error, proposed.error());
+    }
+    if (*proposed != expected) {
+        return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                      "Replacement changes the existing tagged struct shape");
+    }
+    std::vector<std::uint8_t> payload(frame.parsed.payload.begin(), frame.parsed.payload.end());
+    std::ranges::copy(bytes, std::span(payload).subspan(offset, bytes.size()).begin());
+    return commit_tagged_payload(source, export_index, payload, frame.script_size,
+                                  TaggedEditLayout::stationary, error);
+}
+
 /** Replace encoded bytes and preflight the ordinary writer within one transaction. */
 lu_status reconstruct(Package& source, std::uint32_t export_index, std::uint32_t ordinal,
                        Frame& frame, std::span<const std::uint8_t> bytes, lu_error* error) {
@@ -173,18 +267,8 @@ lu_status reconstruct(Package& source, std::uint32_t export_index, std::uint32_t
         return report(error, LU_ERROR_INVALID_ARGUMENT, "Resized export is too large");
     }
     replacement->insert(replacement->end(), annotation.begin(), annotation.end());
-    ExportResizeTransaction transaction(source, export_index);
-    const Status applied = source.set_export_payload(export_index, *replacement, 0,
-                                                     static_cast<std::int64_t>(script_end));
-    if (!applied) {
-        return set_error(error, applied.error());
-    }
-    const ValueResult<WriteResult> proof = serialize_package(source);
-    if (!proof) {
-        return set_error(error, proof.error());
-    }
-    transaction.commit();
-    return LU_OK;
+    return commit_tagged_payload(source, export_index, *replacement, script_end,
+                                  TaggedEditLayout::ordinary, error);
 }
 
 } // namespace
@@ -228,8 +312,8 @@ lu_status lu_package_prepare_tagged_value_edit(lu_package* package, std::uint32_
         if (!is_value_ordinal(*frame, ordinal)) {
             return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid tagged value ordinal");
         }
-        const Status supported = prove_reconstructable_tagged_stream(package->package, frame->parsed.stream,
-                                                                 frame->script());
+        std::optional<KnownTaggedStructShape> shape;
+        const Status supported = prove_edit_target(package->package, *frame, ordinal, shape);
         if (!supported) {
             return set_error(error, supported.error());
         }
@@ -281,8 +365,8 @@ lu_status lu_package_apply_tagged_value_edit(lu_package* package, const lu_tagge
             return report(error, LU_ERROR_INVALID_ARGUMENT, "Tagged edit ordinal is stale");
         }
         Package& source = package->package;
-        const Status supported = prove_reconstructable_tagged_stream(source, frame->parsed.stream,
-                                                                  frame->script());
+        std::optional<KnownTaggedStructShape> shape;
+        const Status supported = prove_edit_target(source, *frame, edit->ordinal, shape);
         if (!supported) {
             return set_error(error, supported.error());
         }
@@ -291,6 +375,10 @@ lu_status lu_package_apply_tagged_value_edit(lu_package* package, const lu_tagge
             !std::ranges::equal(frame->whole_tag(edit->ordinal), edit->target_bytes)) {
             return report(error, LU_ERROR_INVALID_ARGUMENT,
                           "Tagged edit no longer points to the exact original tag and value");
+        }
+        if (shape) {
+            return replace_stationary_struct(source, edit->export_index, *frame, tag, *shape,
+                                             {value, value_size}, error);
         }
         return reconstruct(source, edit->export_index, edit->ordinal, *frame, {value, value_size},
                            error);
