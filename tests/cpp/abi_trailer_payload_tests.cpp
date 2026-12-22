@@ -81,6 +81,67 @@ void check_view_failure(const lu_package* package, std::uint32_t index, lu_statu
     CHECK(size == 0U);
 }
 
+/** The additional check never changes default opening or the opaque view. */
+void check_header_status(const lu_package* package, std::uint32_t index, lu_status expected,
+                         const char* explanation = nullptr) {
+    lu_error error{};
+    error.code = LU_ERROR_INTERNAL;
+    CHECK(lu_package_validate_trailer_local_uncompressed_header(package, index, &error) == expected);
+    CHECK(error.code == expected);
+    if (expected != LU_OK) {
+        CHECK(std::strcmp(error.section, "trailer-payload") == 0);
+        CHECK(explanation != nullptr && std::strstr(error.message, explanation) != nullptr);
+    }
+}
+
+void test_optional_header_check() {
+    constexpr std::size_t kMethodByte = 8U;
+    constexpr std::size_t kRawSizeLastByte = 23U;
+    constexpr std::size_t kCrcFirstByte = 4U;
+    const auto base = test_fixtures::build_f1_package();
+    auto valid = build_uncompressed_buffer({0x91U, 0x32U});
+    // A method-None size check is intentionally independent of CRC policy.
+    valid[kCrcFirstByte] ^= 0x80U;
+    const auto local = make_local_entry(0x44U, valid.size(), 2U);
+
+    const auto check_case = [&](const std::vector<std::uint8_t>& encoded, const TrailerEntry& row,
+                                lu_status status, const char* explanation = nullptr) {
+        const auto input = attach_trailer(base, build_trailer(2, {row}, encoded));
+        const auto package = open_package(input.data(), input.size());
+        if (!package) {
+            return;
+        }
+        check_header_status(package.get(), 0U, status, explanation);
+        check_view(package.get(), 0U, encoded);
+        std::uint8_t* saved = nullptr;
+        std::size_t saved_size = 0U;
+        CHECK(lu_package_write_memory(package.get(), nullptr, &saved, &saved_size, nullptr) ==
+              LU_OK);
+        const Buffer buffer(saved, lu_buffer_release);
+        CHECK(buffer && saved_size == input.size());
+        if (buffer && saved_size == input.size()) {
+            CHECK(std::memcmp(buffer.get(), input.data(), saved_size) == 0);
+            const auto reopened = open_package(buffer.get(), saved_size);
+            if (reopened) {
+                check_header_status(reopened.get(), 0U, status, explanation);
+                check_view(reopened.get(), 0U, encoded);
+            }
+        }
+    };
+    check_case(valid, local, LU_OK);
+    auto bad_raw = valid;
+    bad_raw[kRawSizeLastByte] = 3U;
+    check_case(bad_raw, local, LU_ERROR_MALFORMED_STRUCTURE, "lookup entry");
+    auto too_large = local;
+    too_large.raw_size = 3U;
+    check_case(bad_raw, too_large, LU_ERROR_MALFORMED_STRUCTURE, "raw bytes");
+    for (std::uint8_t method : {std::uint8_t{3}, std::uint8_t{4}, std::uint8_t{9}}) {
+        auto opaque = valid;
+        opaque[kMethodByte] = method;
+        check_case(opaque, local, LU_ERROR_UNSUPPORTED_OPERATION, "method-None");
+    }
+}
+
 /** Covers both wire versions, an empty raw payload, and a no-op write/reopen. */
 void test_versioned_views() {
     constexpr std::int32_t kTrailerV1 = 1;
@@ -110,6 +171,7 @@ void test_versioned_views() {
         CHECK(access_mode.data != nullptr && std::strcmp(access_mode.data, "Local") == 0);
         lu_string_release(&access_mode);
         check_view(package.get(), 0U, encoded);
+        check_header_status(package.get(), 0U, LU_OK);
 
         lu_write_options options{};
         lu_write_options_init(&options);
@@ -159,6 +221,9 @@ void test_mixed_lookup() {
     check_view(package.get(), 2U, second);
     check_view_failure(package.get(), 3U, LU_ERROR_UNSUPPORTED_OPERATION);
     check_view_failure(package.get(), 4U, LU_ERROR_INVALID_ARGUMENT);
+    check_header_status(package.get(), 1U, LU_ERROR_UNSUPPORTED_OPERATION, "no local");
+    check_header_status(package.get(), 3U, LU_ERROR_UNSUPPORTED_OPERATION, "no local");
+    check_header_status(package.get(), 4U, LU_ERROR_INVALID_ARGUMENT, "out of range");
 
     std::size_t size = 1U;
     CHECK(lu_package_get_trailer_local_payload(package.get(), 0U, nullptr, &size, nullptr) ==
@@ -249,6 +314,7 @@ void test_relocated_trailer() {
 } // namespace
 
 int main() {
+    test_optional_header_check();
     test_versioned_views();
     test_mixed_lookup();
     test_unavailable_and_invalid();
