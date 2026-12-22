@@ -1,6 +1,15 @@
 #ifndef LIBUASSET_LIBUASSET_METADATA_H
 #define LIBUASSET_LIBUASSET_METADATA_H
 
+/** Types referenced by section queries pulled in by the umbrella header. */
+typedef struct lu_thumbnail_info lu_thumbnail_info;
+typedef struct lu_world_tile_info lu_world_tile_info;
+typedef struct lu_world_tile_lod_info lu_world_tile_lod_info;
+typedef struct lu_trailer_info lu_trailer_info;
+typedef struct lu_trailer_entry_info lu_trailer_entry_info;
+typedef struct lu_export_metadata lu_export_metadata;
+typedef struct lu_diagnostic_info lu_diagnostic_info;
+
 #include <libuasset/libuasset.h>
 
 #ifdef __cplusplus
@@ -320,7 +329,7 @@ typedef struct lu_custom_version_info {
 /**
  * Thumbnail entry summary.
  */
-typedef struct lu_thumbnail_info {
+struct lu_thumbnail_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Image width in pixels. */
@@ -337,12 +346,12 @@ typedef struct lu_thumbnail_info {
     uint64_t compressed_size;
     /** Payload file offset in the source package. */
     uint64_t payload_offset;
-} lu_thumbnail_info;
+};
 
 /**
  * World tile info metadata.
  */
-typedef struct lu_world_tile_info {
+struct lu_world_tile_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Tile position X coordinate. */
@@ -373,12 +382,12 @@ typedef struct lu_world_tile_info {
     uint8_t layer_distance_streaming_enabled;
     /** Reserved padding. */
     uint8_t reserved;
-} lu_world_tile_info;
+};
 
 /**
  * World tile LOD record.
  */
-typedef struct lu_world_tile_lod_info {
+struct lu_world_tile_lod_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Relative streaming distance for this LOD. */
@@ -391,12 +400,12 @@ typedef struct lu_world_tile_lod_info {
     int32_t reserved2;
     /** Reserved field 3. */
     int32_t reserved3;
-} lu_world_tile_lod_info;
+};
 
 /**
  * Package trailer summary.
  */
-typedef struct lu_trailer_info {
+struct lu_trailer_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Trailer format version. */
@@ -417,12 +426,12 @@ typedef struct lu_trailer_info {
     uint8_t present;
     /** Reserved padding. */
     uint8_t reserved[7];
-} lu_trailer_info;
+};
 
 /**
  * Package trailer lookup entry.
  */
-typedef struct lu_trailer_entry_info {
+struct lu_trailer_entry_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Payload flags bitmask. */
@@ -441,12 +450,12 @@ typedef struct lu_trailer_entry_info {
     uint64_t raw_size;
     /** 20-byte content identifier. */
     uint8_t identifier[20];
-} lu_trailer_entry_info;
+};
 
 /**
  * Derived export metadata states.
  */
-typedef struct lu_export_metadata {
+struct lu_export_metadata {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** ParentClass metadata state (lu_metadata_state). */
@@ -455,12 +464,12 @@ typedef struct lu_export_metadata {
     uint8_t generated_class_state;
     /** Reserved padding. */
     uint8_t reserved[2];
-} lu_export_metadata;
+};
 
 /**
  * Diagnostic detail metadata.
  */
-typedef struct lu_diagnostic_info {
+struct lu_diagnostic_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Diagnostic severity. */
@@ -471,7 +480,7 @@ typedef struct lu_diagnostic_info {
     uint8_t reserved[3];
     /** Byte offset associated with the diagnostic. */
     uint64_t offset;
-} lu_diagnostic_info;
+};
 
 /* Extended summary and section queries. */
 /**
