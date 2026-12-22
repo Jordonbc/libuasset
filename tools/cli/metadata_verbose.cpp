@@ -456,6 +456,73 @@ void render_metadata_entries(const PackageSnapshot& snapshot, const TerminalStyl
     }
 }
 
+void render_extra_sections(const PackageSnapshot& snapshot, const TerminalStyle& style,
+                           std::ostream& out) {
+    write_heading(out, style,
+                  "GATHERABLE TEXT (" + std::to_string(snapshot.gatherable_text.size()) + ")");
+    for (std::size_t index = 0U; index < snapshot.gatherable_text.size(); ++index) {
+        const GatherableTextMetadata& entry = snapshot.gatherable_text[index];
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] namespace=\"" + entry.namespace_name +
+                       "\" source=\"" + entry.source_string + "\" contexts=" +
+                       std::to_string(entry.info.context_count) + " metadata=" +
+                       std::to_string(entry.info.source_metadata_entry_count));
+        for (std::size_t context_index = 0U; context_index < entry.contexts.size();
+             ++context_index) {
+            const GatherableTextContextMetadata& context = entry.contexts[context_index];
+            std::string line = "  [" + std::to_string(context_index) + "] key=\"" +
+                               context.key_name + "\" site=\"" + context.site_description +
+                               "\" editor_only=" + yes_no(context.info.is_editor_only != 0U) +
+                               " optional=" + yes_no(context.info.is_optional != 0U);
+            if (context.info.has_dev_notes != 0U) {
+                line += " dev_notes=\"" + context.dev_notes + "\"";
+            }
+            write_item(out, style, line);
+        }
+    }
+    write_heading(out, style,
+                  "IMPORT TYPE HIERARCHIES (" +
+                      std::to_string(snapshot.import_type_hierarchies.size()) + ")");
+    for (std::size_t index = 0U; index < snapshot.import_type_hierarchies.size(); ++index) {
+        const ImportTypeHierarchyMetadata& entry = snapshot.import_type_hierarchies[index];
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] package_index=" +
+                       std::to_string(entry.package_index) + " path=" + entry.resolved_path +
+                       " super_types=" + std::to_string(entry.super_types.size()));
+        for (const TypeResourceMetadata& resource : entry.super_types) {
+            write_item(out, style,
+                       "  type=" + resource.type_name + " package=" + resource.package_name +
+                           " class=" + resource.class_name +
+                           " class_package=" + resource.class_package_name);
+        }
+    }
+    write_heading(out, style,
+                  "OFFSET TABLE ROWS (" +
+                      std::to_string(snapshot.offset_table_rows.size()) + ", nested=" +
+                      std::to_string(snapshot.offset_table_nested_offsets.size()) + ")");
+    for (std::size_t index = 0U; index < snapshot.offset_table_rows.size(); ++index) {
+        const OffsetTableRowMetadata& row = snapshot.offset_table_rows[index];
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] fourcc=" + row.fourcc + " reserved=" +
+                       std::to_string(row.info.reserved_field) + " offset=" +
+                       std::to_string(row.info.offset) + " size=" +
+                       std::to_string(row.info.size));
+    }
+    for (std::size_t index = 0U; index < snapshot.offset_table_nested_offsets.size(); ++index) {
+        write_item(out, style,
+                   "nested[" + std::to_string(index) + "] offset=" +
+                       std::to_string(snapshot.offset_table_nested_offsets[index]));
+    }
+    write_heading(out, style,
+                  "PRELOAD DEPENDENCIES (" +
+                      std::to_string(snapshot.preload_dependencies.size()) + ")");
+    for (std::size_t index = 0U; index < snapshot.preload_dependencies.size(); ++index) {
+        write_item(out, style,
+                   "[" + std::to_string(index) + "] raw=" +
+                       std::to_string(snapshot.preload_dependencies[index]));
+    }
+}
+
 void render_thumbnail_world_trailer(const PackageSnapshot& snapshot, const TerminalStyle& style,
                                     std::ostream& out) {
     write_heading(out, style,
@@ -604,6 +671,7 @@ void render_verbose_text(const PackageSnapshot& snapshot, const TerminalStyle& s
     render_structure_information(snapshot, style, out);
     render_names_imports_exports(snapshot, style, out);
     render_metadata_entries(snapshot, style, out);
+    render_extra_sections(snapshot, style, out);
     render_thumbnail_world_trailer(snapshot, style, out);
     render_validation(snapshot, style, out);
 }
