@@ -238,9 +238,7 @@ std::vector<std::uint8_t> build_package_metadata() {
     std::vector<std::uint8_t> out;
     append_i32(out, 1); // NumObjectMetaDataMap
     append_i32(out, 1); // NumRootMetaDataMap
-    append_name_ref(out, kNameGameTest);
-    append_name_ref(out, kNameTestAsset);
-    append_utf8_string(out, "Sub");
+    append_i32(out, 0); // Indexed soft object path table entry
     append_i32(out, 1); // tag count
     append_name_ref(out, kNameMetaTagKey);
     append_fstring(out, "MetaVal");

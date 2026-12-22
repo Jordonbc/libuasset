@@ -234,7 +234,7 @@ void test_rich_package_metadata() {
 
     CHECK(lu_package_metadata_object_count(package) == 1U);
     CHECK(lu_package_get_metadata_object(package, 0U, &object_path, &tag_count, &error) == LU_OK);
-    CHECK(take_string(object_path) == "/Game/Test.TestAsset:Sub");
+    CHECK(take_string(object_path) == "/Game/Test.TestAsset:Sub/Path");
     CHECK(tag_count == 1U);
     CHECK(lu_package_get_metadata_object_tag(package, 0U, 0U, &tag_key, &tag_value, &error) ==
           LU_OK);

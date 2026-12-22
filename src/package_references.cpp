@@ -19,6 +19,88 @@ constexpr std::uint64_t kLegacyStaticSoftPathMinSize = kInt32Size;
 constexpr std::uint64_t kLegacySoftPathMinSize = kNameRefSize + kInt32Size;
 /** Minimum modern soft-path size: two FName references plus UTF-8 length prefix. */
 constexpr std::uint64_t kModernSoftPathMinSize = 2U * kNameRefSize + kInt32Size;
+/** High bit of a UTF-16 FString payload is not part of the unit count. */
+constexpr std::uint64_t kUtf16UnitSize = 2U;
+
+/**
+ * Reads the pre-Utf8SubPaths modern soft-object-path subpath encoding.
+ *
+ * Accepts compact positive-length byte payloads and negative-length UTF-16
+ * payloads, trimming trailing NULs when the package predates trailing-NUL
+ * preservation.
+ *
+ * @param reader Reader positioned at the subpath length field.
+ * @param versions Version view controlling trailing-NUL behavior.
+ * @param limits Parsing limits.
+ * @return Parsed subpath or a structural Error.
+ */
+ValueResult<FUtf8String> read_legacy_modern_subpath(BinaryReader& reader,
+                                                    const VersionView& versions,
+                                                    const ParseLimits& limits) {
+    std::int32_t length = 0;
+    Status status = reader.read_i32(length);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    FUtf8String result;
+    const bool trim_trailing_nuls =
+        !versions.custom_at_least(kFortniteMainBranchObjectVersionKey,
+                                  custom_version::kFortniteMainSoftObjectPathTrailingNulsMaintained);
+    if (length == 0) {
+        return result;
+    }
+    if (length > 0) {
+        const std::uint64_t count = static_cast<std::uint64_t>(length);
+        if (count > limits.max_string_characters || count > reader.remaining()) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure,
+                "Compatible soft object subpath length " + std::to_string(count) +
+                    " exceeds configured or remaining bounds",
+                "soft-object-path", reader.position() - kInt32Size));
+        }
+        const ValueResult<std::span<const std::uint8_t>> bytes = reader.read_span(count);
+        if (!bytes) {
+            return std::unexpected(bytes.error());
+        }
+        result.bytes.assign(reinterpret_cast<const char*>(bytes->data()), bytes->size());
+        if (trim_trailing_nuls) {
+            while (!result.bytes.empty() && result.bytes.back() == '\0') {
+                result.bytes.pop_back();
+            }
+        }
+        return result;
+    }
+    if (length == std::numeric_limits<std::int32_t>::min()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Soft object subpath length INT32_MIN cannot be negated",
+                                          "soft-object-path", reader.position() - kInt32Size));
+    }
+    const std::uint64_t units = static_cast<std::uint64_t>(-static_cast<std::int64_t>(length));
+    if (units > limits.max_string_characters || units > reader.remaining() / kUtf16UnitSize) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure,
+            "Compatible wide soft object subpath length " + std::to_string(units) +
+                " exceeds configured or remaining bounds",
+            "soft-object-path", reader.position() - kInt32Size));
+    }
+    std::u16string wide;
+    wide.reserve(static_cast<std::size_t>(units));
+    for (std::uint64_t index = 0U; index < units; ++index) {
+        std::uint16_t unit = 0;
+        status = reader.read_u16(unit);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        wide.push_back(static_cast<char16_t>(unit));
+    }
+    if (trim_trailing_nuls) {
+        while (!wide.empty() && wide.back() == u'\0') {
+            wide.pop_back();
+        }
+    }
+    result.bytes = utf16_to_utf8(wide);
+    return result;
+}
 
 } // namespace
 
@@ -111,13 +193,6 @@ ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const Ve
                                                   Diagnostics& diagnostics) {
     SoftObjectPath path;
     if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
-        if (!versions.soft_object_path_utf8_subpaths()) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Soft object path uses the FMB<192 compatibility subpath encoding, which is not "
-                "fully specified (Specifications/08-Object-References.md section 6.2)",
-                "soft-object-path", reader.position()));
-        }
         path.variant = SoftObjectPath::Variant::modern_direct;
         Status status = reader.read_name_ref(path.package_name);
         if (!status) {
@@ -127,7 +202,10 @@ ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const Ve
         if (!status) {
             return std::unexpected(status.error());
         }
-        ValueResult<FUtf8String> sub_path = reader.read_utf8_string(limits);
+        ValueResult<FUtf8String> sub_path =
+            versions.soft_object_path_utf8_subpaths()
+                ? reader.read_utf8_string(limits)
+                : read_legacy_modern_subpath(reader, versions, limits);
         if (!sub_path) {
             return std::unexpected(sub_path.error());
         }
