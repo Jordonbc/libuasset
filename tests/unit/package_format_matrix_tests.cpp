@@ -252,23 +252,22 @@ void test_swapped_package() {
     libuasset::ValueResult<libuasset::PackageSummary> right = parse_summary(swapped);
     CHECK(left.has_value() && right.has_value());
     if (left && right) {
-        CHECK(!left->byte_swapped && right->byte_swapped);
-        CHECK(right->tag == libuasset::kPackageFileTag);
-        CHECK(right->raw_legacy_file_version == left->raw_legacy_file_version);
-        CHECK(right->versions.legacy_file_version == left->versions.legacy_file_version);
-        CHECK(right->versions.ue4 == left->versions.ue4 && right->versions.ue5 == left->versions.ue5);
-        CHECK(right->saved_hash == left->saved_hash && right->package_flags == left->package_flags);
-        CHECK(right->total_header_size == left->total_header_size);
-        CHECK(right->custom_versions.size() == left->custom_versions.size());
-        CHECK(right->name_count == left->name_count && right->name_offset == left->name_offset);
-        CHECK(right->export_count == left->export_count && right->export_offset == left->export_offset);
-        CHECK(right->import_count == left->import_count && right->import_offset == left->import_offset);
-        CHECK(right->asset_registry_data_offset == left->asset_registry_data_offset);
-        CHECK(right->bulk_data_start_offset == left->bulk_data_start_offset);
-        CHECK(right->generations == left->generations);
-        CHECK(right->saved_by_engine_version == left->saved_by_engine_version);
-        CHECK(right->compatible_with_engine_version == left->compatible_with_engine_version);
-        CHECK(right->summary_end_offset == left->summary_end_offset);
+        CHECK(!left->byte_swapped && right->byte_swapped && right->tag == libuasset::kPackageFileTag);
+        CHECK(right->raw_legacy_file_version == left->raw_legacy_file_version &&
+              right->versions.legacy_file_version == left->versions.legacy_file_version &&
+              right->versions.ue4 == left->versions.ue4 && right->versions.ue5 == left->versions.ue5 &&
+              right->saved_hash == left->saved_hash && right->package_flags == left->package_flags &&
+              right->total_header_size == left->total_header_size &&
+              right->custom_versions.size() == left->custom_versions.size());
+        CHECK(right->name_count == left->name_count && right->name_offset == left->name_offset &&
+              right->export_count == left->export_count && right->export_offset == left->export_offset &&
+              right->import_count == left->import_count && right->import_offset == left->import_offset &&
+              right->asset_registry_data_offset == left->asset_registry_data_offset &&
+              right->bulk_data_start_offset == left->bulk_data_start_offset &&
+              right->generations == left->generations &&
+              right->saved_by_engine_version == left->saved_by_engine_version &&
+              right->compatible_with_engine_version == left->compatible_with_engine_version &&
+              right->summary_end_offset == left->summary_end_offset);
         libuasset::BinaryWriter summary_writer(true);
         CHECK(libuasset::write_package_summary(summary_writer, *right).has_value());
         CHECK(summary_writer.size() == test_fixtures::kF1SummarySize);
@@ -295,11 +294,11 @@ void test_swapped_package() {
         CHECK(swapped_package->exports.entries().size() == little_package->exports.entries().size());
         if (swapped_package->exports.entries().size() == 1U) {
             CHECK(swapped_package->exports.entries()[0].serial_size ==
-                  little_package->exports.entries()[0].serial_size);
-            CHECK(swapped_package->exports.entries()[0].serial_offset ==
-                  little_package->exports.entries()[0].serial_offset);
-            CHECK(swapped_package->exports.entries()[0].script_serialization_end_offset ==
-                  little_package->exports.entries()[0].script_serialization_end_offset);
+                      little_package->exports.entries()[0].serial_size &&
+                  swapped_package->exports.entries()[0].serial_offset ==
+                      little_package->exports.entries()[0].serial_offset &&
+                  swapped_package->exports.entries()[0].script_serialization_end_offset ==
+                      little_package->exports.entries()[0].script_serialization_end_offset);
         }
         std::span<const std::uint8_t> little_payload, swapped_payload;
         CHECK(little_package->get_export_payload(0, little_payload));
@@ -307,10 +306,11 @@ void test_swapped_package() {
         CHECK(std::equal(little_payload.begin(), little_payload.end(), swapped_payload.begin(),
                          swapped_payload.end()));
         CHECK(swapped_package->asset_registry.dependency.present ==
-              little_package->asset_registry.dependency.present);
-        CHECK(swapped_package->end_tag_offset == little_package->end_tag_offset);
+                  little_package->asset_registry.dependency.present &&
+              swapped_package->end_tag_offset == little_package->end_tag_offset);
         libuasset::WriteOptions write_options;
-        write_options.verify_after_write = true; write_options.verify_saved_hash = true;
+        write_options.verify_after_write = true;
+        write_options.verify_saved_hash = true;
         libuasset::ValueResult<libuasset::WriteResult> written =
             libuasset::serialize_package(*swapped_package, write_options);
         CHECK(written.has_value());
@@ -447,9 +447,11 @@ void test_version_and_flag_rejections() {
         CHECK_FAIL(parsed, libuasset::ErrorCategory::unsupported_version);
     }
     {
-        SummarySpec spec;
-        spec.ue4 = 214; spec.ue5 = 0; spec.package_source = 0xABCDU;
-        const std::vector<std::uint8_t> bytes = build_summary(spec);
+        libuasset::PackageSummary summary = libuasset::make_default_summary();
+        summary.versions.ue4 = 214;
+        summary.versions.ue5 = 0;
+        summary.package_source = 0xABCDU;
+        const std::vector<std::uint8_t> bytes = write_summary_bytes(summary);
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
         CHECK(parsed.has_value());
         if (parsed) {
@@ -498,11 +500,15 @@ void test_historical_engine_version_correction() {
         {522, 0x80000000U | 12740027U, true},
     };
     for (const CorrectionCase& test_case : cases) {
-        SummarySpec spec;
-        spec.ue4 = test_case.ue4; spec.ue5 = 0;
-        spec.saved_by.major = 4; spec.saved_by.minor = 26; spec.saved_by.patch = 0;
-        spec.saved_by.changelist = test_case.changelist; spec.compatible = spec.saved_by;
-        const std::vector<std::uint8_t> bytes = build_summary(spec);
+        libuasset::PackageSummary summary = libuasset::make_default_summary();
+        summary.versions.ue4 = test_case.ue4;
+        summary.versions.ue5 = 0;
+        summary.saved_by_engine_version.major = 4;
+        summary.saved_by_engine_version.minor = 26;
+        summary.saved_by_engine_version.patch = 0;
+        summary.saved_by_engine_version.changelist = test_case.changelist;
+        summary.compatible_with_engine_version = summary.saved_by_engine_version;
+        const std::vector<std::uint8_t> bytes = write_summary_bytes(summary);
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
         CHECK(parsed.has_value());
         if (parsed) {
@@ -517,22 +523,32 @@ void test_historical_engine_version_correction() {
 }
 
 std::vector<std::uint8_t> build_f2_header_skeleton() {
-    SummarySpec summary;
-    summary.flags = libuasset::package_flags::kContainsMap;
+    libuasset::PackageSummary summary = libuasset::make_default_summary();
+    summary.package_flags = libuasset::package_flags::kContainsMap;
     summary.total_header_size = 867;
-    summary.name_count = 9; summary.name_offset = 308;
-    summary.soft_path_offset = 471; summary.gatherable_offset = 471;
-    summary.export_count = 2; summary.export_offset = 599;
-    summary.import_count = 3; summary.import_offset = 479;
-    summary.cell_export_offset = 823; summary.cell_import_offset = 823;
-    summary.metadata_offset = 471; summary.depends_offset = 823;
-    summary.soft_ref_offset = 831; summary.searchable_offset = 831;
-    summary.ith_offset = 835; summary.asset_registry_offset = 839;
-    summary.preload_offset = 867; summary.names_referenced = 1;
-    summary.custom_versions.push_back(CustomVersionSpec{libuasset::kCoreObjectVersionKey, 4, ""});
-    summary.custom_versions.push_back(CustomVersionSpec{libuasset::kEditorObjectVersionKey, 3, ""});
-    summary.generations.push_back(std::make_pair(2, 9));
-    std::vector<std::uint8_t> out = build_summary(summary);
+    summary.name_count = 9;
+    summary.name_offset = 308;
+    summary.soft_object_paths_offset = 471;
+    summary.gatherable_text_data_offset = 471;
+    summary.export_count = 2;
+    summary.export_offset = 599;
+    summary.import_count = 3;
+    summary.import_offset = 479;
+    summary.cell_export_offset = 823;
+    summary.cell_import_offset = 823;
+    summary.metadata_offset = 471;
+    summary.depends_offset = 823;
+    summary.soft_package_references_offset = 831;
+    summary.searchable_names_offset = 831;
+    summary.import_type_hierarchies_offset = 835;
+    summary.asset_registry_data_offset = 839;
+    summary.preload_dependency_count = -1;
+    summary.preload_dependency_offset = 867;
+    summary.names_referenced_from_export_data_count = 1;
+    summary.custom_versions.set(libuasset::kCoreObjectVersionKey, 4);
+    summary.custom_versions.set(libuasset::kEditorObjectVersionKey, 3);
+    summary.generations.push_back(libuasset::GenerationInfo{2, 9});
+    std::vector<std::uint8_t> out = write_summary_bytes(summary);
     CHECK(out.size() == 308U);
     const char* names[] = {"None", "/Script/CoreUObject", "/Script/Engine", "Class",
                            "Level", "MapWorld", "Package", "PersistentLevel", "World"};

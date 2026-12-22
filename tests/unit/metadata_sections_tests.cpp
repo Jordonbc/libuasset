@@ -567,7 +567,22 @@ bool roundtrip_package(const libuasset::Package& package,
         std::cerr << "write failed: " << written.error().message << "\n";
         return false;
     }
-    CHECK(zero_hash(written->bytes) == zero_hash(fixture));
+    const std::vector<std::uint8_t> actual = zero_hash(written->bytes);
+    const std::vector<std::uint8_t> expected = zero_hash(fixture);
+    CHECK(actual == expected);
+    if (actual != expected) {
+        std::cerr << "roundtrip diff sizes actual=" << actual.size()
+                  << " expected=" << expected.size() << "\n";
+        const std::size_t limit = actual.size() < expected.size() ? actual.size() : expected.size();
+        for (std::size_t index = 0; index < limit; ++index) {
+            if (actual[index] != expected[index]) {
+                std::cerr << "first diff at " << index << " actual="
+                          << static_cast<unsigned>(actual[index]) << " expected="
+                          << static_cast<unsigned>(expected[index]) << "\n";
+                break;
+            }
+        }
+    }
     libuasset::ValueResult<libuasset::Package> reopened = load_package(written->bytes, true);
     CHECK(reopened.has_value());
     if (!reopened) {
@@ -653,5 +668,288 @@ void check_metadata_fields(const libuasset::Package& package, const FixtureLayou
     }
 }
 
-// Fixture builder (continued below).
+void check_registry_fields(const libuasset::Package& package, const FixtureLayout& layout) {
+    CHECK(package.asset_registry.present);
+    CHECK(package.asset_registry.offset == layout.registry_offset);
+    CHECK(package.asset_registry.end_offset ==
+          layout.registry_offset + layout.registry_main_size);
+    CHECK(package.asset_registry.has_dependency_offset_field);
+    CHECK(package.asset_registry.dependency_data_offset ==
+          static_cast<std::int64_t>(layout.dep_offset));
+    CHECK(package.registry_main_range.present);
+    CHECK(package.registry_main_range.offset == layout.registry_offset);
+    CHECK(package.registry_main_range.end == layout.registry_offset + layout.registry_main_size);
+    CHECK(package.asset_registry.objects.size() == 1U);
+    if (package.asset_registry.objects.size() == 1U) {
+        const libuasset::RegistryObjectEntry& object = package.asset_registry.objects[0];
+        CHECK(object.object_path.to_utf8() == "/Game/A");
+        CHECK(object.object_class_name.to_utf8() == "Asset");
+        CHECK(object.tags.size() == 2U);
+        if (object.tags.size() == 2U) {
+            CHECK(object.tags[0].key.to_utf8() == "TagA");
+            CHECK(object.tags[0].value.to_utf8() == "ValA");
+            CHECK(object.tags[1].key.to_utf8() == "UnknownTag");
+            CHECK(object.tags[1].value.to_utf8() == "ValB");
+        }
+    }
+    CHECK(package.asset_registry.dependency.present);
+    CHECK(package.asset_registry.dependency.offset == layout.dep_offset);
+    CHECK(package.asset_registry.dependency.end_offset == layout.dep_offset + layout.dep_size);
+    CHECK(package.registry_dep_range.present);
+    CHECK(package.registry_dep_range.offset == layout.dep_offset);
+    CHECK(package.registry_dep_range.end == layout.dep_offset + layout.dep_size);
+
+    const libuasset::BitArray& imports =
+        package.asset_registry.dependency.import_used_in_game;
+    CHECK(imports.num_bits == 2);
+    CHECK(imports.words.size() == 1U);
+    if (imports.words.size() == 1U) {
+        CHECK(imports.words[0] == 2U);
+    }
+    CHECK(!imports.get(0));
+    CHECK(imports.get(1));
+
+    const libuasset::BitArray& soft =
+        package.asset_registry.dependency.soft_package_used_in_game;
+    CHECK(soft.num_bits == 1);
+    CHECK(soft.words.size() == 1U);
+    if (soft.words.size() == 1U) {
+        CHECK(soft.words[0] == 1U);
+    }
+    CHECK(soft.get(0));
+
+    CHECK(package.asset_registry.dependency.extra_package_dependencies.size() == 1U);
+    if (package.asset_registry.dependency.extra_package_dependencies.size() == 1U) {
+        const libuasset::ExtraPackageDependency& extra =
+            package.asset_registry.dependency.extra_package_dependencies[0];
+        CHECK(extra.name.index == kNameDependencyPackage);
+        CHECK(extra.name.number == 0);
+        CHECK(extra.flags == 3U);
+    }
+}
+
+void check_world_tile_fields(const libuasset::WorldTileInfo& info) {
+    CHECK(info.position_x == 1);
+    CHECK(info.position_y == 2);
+    CHECK(info.position_z == 3);
+    CHECK(info.bounds[0] == -1.0F);
+    CHECK(info.bounds[1] == -2.0F);
+    CHECK(info.bounds[2] == -3.5F);
+    CHECK(info.bounds[3] == 4.5F);
+    CHECK(info.bounds[4] == 5.5F);
+    CHECK(info.bounds[5] == 6.5F);
+    CHECK(info.layer.name.to_utf8() == "LayerA");
+    CHECK(info.layer.reserved0 == 11);
+    CHECK(info.layer.reserved1_x == 22);
+    CHECK(info.layer.reserved1_y == 33);
+    CHECK(info.layer.streaming_distance == 44);
+    CHECK(info.layer.distance_streaming_enabled);
+    CHECK(info.hide_in_tile_view);
+    CHECK(info.parent_tile_package_name.to_utf8() == "ParentTile");
+    CHECK(info.lod_info.size() == 1U);
+    if (info.lod_info.size() == 1U) {
+        CHECK(info.lod_info[0].relative_streaming_distance == 55);
+        CHECK(info.lod_info[0].reserved0 == 0.5F);
+        CHECK(info.lod_info[0].reserved1 == -0.25F);
+        CHECK(info.lod_info[0].reserved2 == 66);
+        CHECK(info.lod_info[0].reserved3 == 77);
+    }
+    CHECK(info.z_order == 88);
+}
+
+void check_world_tile_package(const libuasset::Package& package, const FixtureLayout& layout) {
+    CHECK(package.world_tile_info.present);
+    CHECK(package.world_tile_info.offset == layout.world_tile_offset);
+    CHECK(package.world_tile_info.end_offset ==
+          layout.world_tile_offset + layout.world_tile_size);
+    CHECK(package.world_tile_range.present);
+    CHECK(package.world_tile_range.offset == layout.world_tile_offset);
+    CHECK(package.world_tile_range.end == layout.world_tile_offset + layout.world_tile_size);
+    check_world_tile_fields(package.world_tile_info.info);
+}
+
+void test_metadata_section() {
+    const FixtureOptions options{522, true, false};
+    const BuiltFixture fixture = build_fixture(options);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
+    CHECK(loaded.has_value());
+    if (!loaded) {
+        std::cerr << "metadata fixture load failed: " << loaded.error().message << "\n";
+        return;
+    }
+    check_metadata_fields(*loaded, fixture.layout);
+    check_auxiliary_sections(*loaded);
+    check_registry_fields(*loaded, fixture.layout);
+
+    libuasset::Package reloaded;
+    CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+    if (g_failures == 0) {
+        check_metadata_fields(reloaded, fixture.layout);
+        check_auxiliary_sections(reloaded);
+        check_registry_fields(reloaded, fixture.layout);
+    }
+}
+
+void test_asset_registry_section() {
+    const FixtureOptions options{522, false, false};
+    const BuiltFixture fixture = build_fixture(options);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
+    CHECK(loaded.has_value());
+    if (!loaded) {
+        std::cerr << "registry fixture load failed: " << loaded.error().message << "\n";
+        return;
+    }
+    check_registry_fields(*loaded, fixture.layout);
+    check_auxiliary_sections(*loaded);
+
+    libuasset::Package reloaded;
+    CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+    if (g_failures == 0) {
+        check_registry_fields(reloaded, fixture.layout);
+        check_auxiliary_sections(reloaded);
+    }
+}
+
+void test_asset_registry_rejections() {
+    const BuiltFixture fixture = build_fixture(FixtureOptions{522, false, false});
+    {
+        std::vector<std::uint8_t> bytes = fixture.bytes;
+        write_i64_at(bytes, fixture.layout.registry_offset,
+                     static_cast<std::int64_t>(fixture.layout.total_header_size));
+        expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure,
+                            "dependency offset at header limit");
+    }
+    {
+        std::vector<std::uint8_t> bytes = fixture.bytes;
+        write_i64_at(bytes, fixture.layout.registry_offset, 0);
+        expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure,
+                            "dependency offset zero");
+    }
+    {
+        std::vector<std::uint8_t> bytes = fixture.bytes;
+        write_i32_at(bytes, fixture.layout.dep_offset, 3);
+        expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure,
+                            "import bitset NumBits mismatch");
+    }
+    {
+        std::vector<std::uint8_t> bytes = fixture.bytes;
+        write_i32_at(bytes, fixture.layout.dep_offset + 8U, 0);
+        expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure,
+                            "soft package bitset NumBits mismatch");
+    }
+    {
+        std::vector<std::uint8_t> bytes = fixture.bytes;
+        write_i32_at(bytes, fixture.layout.dep_offset + 16U, 4);
+        expect_load_failure(bytes, libuasset::ErrorCategory::malformed_structure,
+                            "truncated ExtraPackageDependencies");
+    }
+}
+
+void test_world_tile_section() {
+    const FixtureOptions options{522, false, true};
+    const BuiltFixture fixture = build_fixture(options);
+    CHECK(fixture.bytes.size() == fixture.layout.end_tag_offset + 4U);
+    libuasset::ValueResult<libuasset::Package> loaded = load_package(fixture.bytes, false);
+    CHECK(loaded.has_value());
+    if (!loaded) {
+        std::cerr << "world tile fixture load failed: " << loaded.error().message << "\n";
+        return;
+    }
+    check_world_tile_package(*loaded, fixture.layout);
+
+    libuasset::Package reloaded;
+    CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
+    if (g_failures == 0) {
+        check_world_tile_package(reloaded, fixture.layout);
+    }
+}
+
+void test_world_tile_version_gates() {
+    const BuiltFixture older = build_fixture(FixtureOptions{521, false, true});
+    {
+        libuasset::ValueResult<libuasset::Package> loaded = load_package(older.bytes, false);
+        CHECK(!loaded.has_value());
+        if (!loaded) {
+            CHECK(loaded.error().category ==
+                  libuasset::ErrorCategory::unsupported_operation);
+            CHECK(loaded.error().section == "world-tile-info");
+        }
+    }
+    const BuiltFixture newer = build_fixture(FixtureOptions{523, false, true});
+    {
+        libuasset::ValueResult<libuasset::Package> loaded = load_package(newer.bytes, false);
+        CHECK(!loaded.has_value());
+        if (!loaded) {
+            CHECK(loaded.error().category ==
+                  libuasset::ErrorCategory::unsupported_version);
+        }
+    }
+
+    const std::vector<std::uint8_t> world = build_world_tile();
+    std::vector<std::uint8_t> data(8U, 0U);
+    data.insert(data.end(), world.begin(), world.end());
+
+    libuasset::ParseLimits limits;
+    libuasset::Diagnostics diagnostics;
+    libuasset::PackageFileVersion versions;
+    versions.ue4 = 522;
+    versions.ue5 = 1018;
+    {
+        libuasset::BinaryReader reader(data);
+        libuasset::WorldTileInfoSection section;
+        const libuasset::Status status =
+            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        CHECK(status.has_value());
+        CHECK(section.present);
+        CHECK(section.offset == 8U);
+        CHECK(section.end_offset == 8U + world.size());
+        check_world_tile_fields(section.info);
+    }
+    versions.ue4 = 521;
+    {
+        libuasset::BinaryReader reader(data);
+        libuasset::WorldTileInfoSection section;
+        const libuasset::Status status =
+            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category ==
+                  libuasset::ErrorCategory::unsupported_operation);
+        }
+    }
+    // The specification defines only the UE4=522 layout. The section reader
+    // currently accepts versions newer than 522 using that layout, while the
+    // package summary loader rejects FileVersionUE4 > 522, so such packages are
+    // not fully loadable; this test documents the direct-reader behavior.
+    versions.ue4 = 523;
+    {
+        libuasset::BinaryReader reader(data);
+        libuasset::WorldTileInfoSection section;
+        const libuasset::Status status =
+            section.read(reader, 8U, versions, data.size(), limits, diagnostics);
+        CHECK(status.has_value());
+        if (status) {
+            CHECK(section.present);
+            check_world_tile_fields(section.info);
+        }
+    }
+}
+
 } // namespace
+
+int main() {
+    test_metadata_section();
+    test_asset_registry_section();
+    test_asset_registry_rejections();
+    test_world_tile_section();
+    test_world_tile_version_gates();
+
+    if (g_failures == 0) {
+        std::cout << "[PASS] unit.metadata_sections\n";
+        return 0;
+    }
+    std::cerr << g_failures << " metadata section check(s) failed\n";
+    return 1;
+}
