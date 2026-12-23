@@ -106,14 +106,16 @@ Status read_relative_bounds(BinaryReader& reader, lu_wp_relative_bounds& out) {
     out.is_valid = valid ? 1U : 0U;
     return status;
 }
-
 /** Reads a bounded count and verifies remaining bytes for fixed entries. */
-Status read_count(BinaryReader& reader, std::int32_t& count, std::size_t entry_bytes) {
+Status read_count(BinaryReader& reader, const Package& package, std::int32_t& count,
+                  std::size_t entry_bytes) {
     Status status = reader.read_i32(count);
     if (!status) {
         return status;
     }
-    if (count < 0 || static_cast<std::uint32_t>(count) > GMaxEntries) {
+    const std::size_t max_entries =
+        bounded_limit(effective_max_entries(package.limits), static_cast<std::size_t>(GMaxEntries));
+    if (count < 0 || static_cast<std::uint32_t>(count) > max_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Actor descriptor array count is invalid", GSection));
     }
@@ -124,12 +126,10 @@ Status read_count(BinaryReader& reader, std::int32_t& count, std::size_t entry_b
     }
     return {};
 }
-
 /** Reads TArray<FName>. */
-Status read_name_array(BinaryReader& reader, const Package& package,
-                       std::vector<NameRef>& out) {
+Status read_name_array(BinaryReader& reader, const Package& package, std::vector<NameRef>& out) {
     std::int32_t count = 0;
-    Status status = read_count(reader, count, 8U);
+    Status status = read_count(reader, package, count, 8U);
     if (!status) {
         return status;
     }
@@ -145,11 +145,11 @@ Status read_name_array(BinaryReader& reader, const Package& package,
     }
     return {};
 }
-
 /** Reads TArray<FGuid>. */
-Status read_guid_array(BinaryReader& reader, std::vector<std::array<std::uint32_t, 4>>& out) {
+Status read_guid_array(BinaryReader& reader, const Package& package,
+                       std::vector<std::array<std::uint32_t, 4>>& out) {
     std::int32_t count = 0;
-    Status status = read_count(reader, count, 16U);
+    Status status = read_count(reader, package, count, 16U);
     if (!status) {
         return status;
     }
@@ -165,7 +165,6 @@ Status read_guid_array(BinaryReader& reader, std::vector<std::array<std::uint32_
     }
     return {};
 }
-
 /** Reads FTopLevelAssetPath (two FNames). */
 Status read_top_level_path(BinaryReader& reader, const Package& package,
                            lu_wp_asset_path_ref& out) {
@@ -321,8 +320,8 @@ Status read_delta_name_array(BinaryReader& reader, const Package& package, bool 
 /** Reads a delta FSoftObjectPath or FName. */
 Status read_delta_path_or_name(BinaryReader& reader, const Package& package, bool delta_gate,
                                bool soft_path_support, std::uint8_t& has_soft,
-                               lu_wp_soft_path_ref& soft, lu_name_ref& name,
-                               std::uint8_t& has_name, std::string& subpath) {
+                               lu_wp_soft_path_ref& soft, lu_name_ref& name, std::uint8_t& has_name,
+                               std::string& subpath) {
     if (delta_gate) {
         std::uint8_t present = 0U;
         Status status = reader.read_u8(present);
@@ -375,12 +374,11 @@ Status read_delta_soft_path(BinaryReader& reader, const Package& package, bool d
 
 } // namespace
 
-ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
-    const Package& package, std::span<const std::uint8_t> data,
-    const lu_world_partition_versions& versions) {
+ValueResult<WpActorDescriptorState>
+decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t> data,
+                           const lu_world_partition_versions& versions) {
     const std::int32_t fmb = versions.has_fortnite_main ? versions.fortnite_main : GNegative;
-    const std::int32_t season =
-        versions.has_fortnite_season ? versions.fortnite_season : GNegative;
+    const std::int32_t season = versions.has_fortnite_season ? versions.fortnite_season : GNegative;
     const std::int32_t release = versions.has_ue5_release ? versions.ue5_release : GNegative;
     const std::int32_t ue5main = versions.has_ue5_main ? versions.ue5_main : GNegative;
     const bool has_fmb = versions.has_fortnite_main != 0U;
@@ -389,8 +387,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     const bool has_ue5main = versions.has_ue5_main != 0U;
     const bool delta = gate_active(has_fmb, fmb, 88);
     const bool lwc = gate_active(has_release, release, 28);
-    const bool top_level_class =
-        gate_active(has_ue5main, ue5main, GUe5MainActorAndClassPathsGate);
+    const bool top_level_class = gate_active(has_ue5main, ue5main, GUe5MainActorAndClassPathsGate);
     const bool soft_path_support = gate_active(has_fmb, fmb, 99);
 
     BinaryReader reader(data, package.byte_swapped);
@@ -409,8 +406,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         info.has_default_actor_desc = 1U;
         info.is_default_actor_desc = value ? 1U : 0U;
     }
-    const bool default_desc =
-        info.has_default_actor_desc != 0U && info.is_default_actor_desc != 0U;
+    const bool default_desc = info.has_default_actor_desc != 0U && info.is_default_actor_desc != 0U;
     // 2-3. BaseClass / NativeClass
     if (gate_active(has_season, season, 5)) {
         status = read_class_path(reader, package, top_level_class, info.base_class);
@@ -462,8 +458,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     if (!lwc) {
         info.bounds_form = LU_WP_BOUNDS_VECTOR3F_LOCATION_EXTENT;
         status = read_scalar_vector(reader, info.bounds_runtime_location, 3U, false);
-        status = status ? read_scalar_vector(reader, info.bounds_runtime_extent, 3U, false)
-                        : status;
+        status =
+            status ? read_scalar_vector(reader, info.bounds_runtime_extent, 3U, false) : status;
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -477,10 +473,9 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
             }
         } else if (gate_active(has_fmb, fmb, 156)) {
             info.bounds_form = LU_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
-            status = read_box(reader, info.bounds_runtime_location,
-                              info.bounds_runtime_extent, true);
-            status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max,
-                                       true)
+            status =
+                read_box(reader, info.bounds_runtime_location, info.bounds_runtime_extent, true);
+            status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max, true)
                             : status;
             if (!status) {
                 return std::unexpected(status.error());
@@ -501,10 +496,9 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
             }
         } else {
             info.bounds_form = LU_WP_BOUNDS_FBOX_RUNTIME_EDITOR;
-            status = read_box(reader, info.bounds_runtime_location,
-                              info.bounds_runtime_extent, true);
-            status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max,
-                                       true)
+            status =
+                read_box(reader, info.bounds_runtime_location, info.bounds_runtime_extent, true);
+            status = status ? read_box(reader, info.bounds_editor_min, info.bounds_editor_max, true)
                             : status;
             if (!status) {
                 return std::unexpected(status.error());
@@ -513,8 +507,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     }
     // 7. bIsSpatiallyLoaded
     if (gate_active(has_release, release, 18)) {
-        status = read_delta_bool(reader, delta, info.has_spatially_loaded,
-                                 info.spatially_loaded);
+        status = read_delta_bool(reader, delta, info.has_spatially_loaded, info.spatially_loaded);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -535,8 +528,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     if (!status) {
         return std::unexpected(status.error());
     }
-    status = read_delta_bool(reader, delta, info.has_actor_is_editor_only,
-                             info.actor_is_editor_only);
+    status =
+        read_delta_bool(reader, delta, info.has_actor_is_editor_only, info.actor_is_editor_only);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -564,13 +557,13 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         info.deprecated_layer_count = static_cast<std::uint32_t>(state.deprecated_layers.size());
     }
     // 9. References, EditorOnlyReferences, delta Tags
-    status = read_guid_array(reader, state.references);
+    status = read_guid_array(reader, package, state.references);
     if (!status) {
         return std::unexpected(status.error());
     }
     info.reference_count = static_cast<std::uint32_t>(state.references.size());
     if (gate_active(has_fmb, fmb, 98)) {
-        status = read_guid_array(reader, state.editor_only_references);
+        status = read_guid_array(reader, package, state.editor_only_references);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -593,8 +586,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         }
         info.has_actor_package = 1U;
         if (top_level_class) {
-            status = read_soft_path(reader, package, info.actor_path_soft,
-                                    state.soft_path_subpaths[0]);
+            status =
+                read_soft_path(reader, package, info.actor_path_soft, state.soft_path_subpaths[0]);
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -725,8 +718,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     }
     // 16. MainWorldOnly / SceneOutliner / ExternalDataLayerAsset
     if (gate_active(has_fmb, fmb, 101)) {
-        status = read_delta_bool(reader, delta, info.has_main_world_only,
-                                 info.main_world_only);
+        status = read_delta_bool(reader, delta, info.has_main_world_only, info.main_world_only);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -740,8 +732,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     }
     if (gate_active(has_release, release, 48)) {
         status = read_delta_soft_path(reader, package, delta, info.has_external_data_layer_asset,
-                                      info.external_data_layer_asset,
-                                      state.soft_path_subpaths[2]);
+                                      info.external_data_layer_asset, state.soft_path_subpaths[2]);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -750,7 +741,7 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
     // 17. Component descriptor init data + opaque payload tail
     if (gate_active(has_fmb, fmb, 222)) {
         std::int32_t component_count = 0;
-        status = read_count(reader, component_count, 24U);
+        status = read_count(reader, package, component_count, 24U);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -779,8 +770,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
             info.opaque_tail_size = reader.remaining();
             state.tail_reason =
                 "Per-component descriptor payloads have no specified per-entry length framing";
-            state.opaque_tail.assign(
-                data.begin() + static_cast<std::ptrdiff_t>(reader.position()), data.end());
+            state.opaque_tail.assign(data.begin() + static_cast<std::ptrdiff_t>(reader.position()),
+                                     data.end());
             return state;
         }
     }
@@ -791,8 +782,8 @@ ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
         info.opaque_tail_offset = reader.position();
         info.opaque_tail_size = reader.remaining();
         state.tail_reason = "Unrecognized trailing bytes after documented descriptor fields";
-        state.opaque_tail.assign(
-            data.begin() + static_cast<std::ptrdiff_t>(reader.position()), data.end());
+        state.opaque_tail.assign(data.begin() + static_cast<std::ptrdiff_t>(reader.position()),
+                                 data.end());
     }
     return state;
 }

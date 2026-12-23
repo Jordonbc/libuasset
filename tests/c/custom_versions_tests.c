@@ -1,10 +1,17 @@
 #include <libuasset/libuasset_custom_versions.h>
+#include <libuasset/libuasset_metadata.h>
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+#define REQUIRE(x)                                                                                 \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            fprintf(stderr, "%d: %s\n", __LINE__, #x);                                             \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 enum {
     kCustomVersionContainerOffset = 48,
@@ -29,12 +36,10 @@ int main(void) {
     const lu_custom_version_key editor = {0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
     const lu_custom_version_key plugin = {0xDECAFBADU, 0x12131415U, 0xABADBABEU, 0x87654321U};
     /* Optimized count + sorted GUID/int32 records, starting at byte 48 on the new target. */
-    const uint8_t expected[] = {
-        2,0,0,0, 0xF4,0x48,0xD0,0x1E, 0x68,0x4C,0x2E,0x2F,
-        0xA4,0x53,0xD0,0x89, 0x2D,0x10,0x8F,0xF1, 0,0,0,0,
-        0xAD,0xFB,0xCA,0xDE, 0x15,0x14,0x13,0x12, 0xBE,0xBA,0xAD,0xAB,
-        0x21,0x43,0x65,0x87, 0xFE,0xFF,0xFF,0xFF
-    };
+    const uint8_t expected[] = {2,    0,    0,    0,    0xF4, 0x48, 0xD0, 0x1E, 0x68, 0x4C, 0x2E,
+                                0x2F, 0xA4, 0x53, 0xD0, 0x89, 0x2D, 0x10, 0x8F, 0xF1, 0,    0,
+                                0,    0,    0xAD, 0xFB, 0xCA, 0xDE, 0x15, 0x14, 0x13, 0x12, 0xBE,
+                                0xBA, 0xAD, 0xAB, 0x21, 0x43, 0x65, 0x87, 0xFE, 0xFF, 0xFF, 0xFF};
     lu_error error;
     lu_package* p = lu_package_create(&error);
     uint8_t found = 99;
@@ -45,8 +50,7 @@ int main(void) {
         REQUIRE(unbounded != NULL);
         REQUIRE(lu_package_declare_custom_version(unbounded, editor, kNegativeRevision, &error) ==
                 LU_OK);
-        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
-                LU_OK);
+        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) == LU_OK);
         REQUIRE(found == 1 && value == kNegativeRevision);
         lu_package_release(unbounded);
     }
@@ -55,18 +59,21 @@ int main(void) {
         REQUIRE(unbounded != NULL);
         REQUIRE(lu_package_declare_custom_version(unbounded, editor, kUnresolvedUpperRevision,
                                                   &error) == LU_OK);
-        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) ==
-                LU_OK);
+        REQUIRE(lu_package_find_custom_version(unbounded, editor, &found, &value, &error) == LU_OK);
         REQUIRE(found == 1 && value == kUnresolvedUpperRevision);
         lu_package_release(unbounded);
     }
     REQUIRE(lu_package_find_custom_version(p, world, &found, &value, &error) == LU_OK);
     REQUIRE(found == 0 && value == 0);
-    REQUIRE(lu_package_find_custom_version(NULL, world, &found, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
-    REQUIRE(lu_package_find_custom_version(p, world, NULL, &value, NULL) == LU_ERROR_INVALID_ARGUMENT);
-    REQUIRE(lu_package_find_custom_version(p, world, &found, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_find_custom_version(NULL, world, &found, &value, NULL) ==
+            LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_find_custom_version(p, world, NULL, &value, NULL) ==
+            LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(lu_package_find_custom_version(p, world, &found, NULL, NULL) ==
+            LU_ERROR_INVALID_ARGUMENT);
     REQUIRE(lu_package_declare_custom_version(NULL, world, 1, NULL) == LU_ERROR_INVALID_ARGUMENT);
-    REQUIRE(lu_package_declare_custom_version(p, world, -1, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    REQUIRE(lu_package_declare_custom_version(p, world, -1, &error) ==
+            LU_ERROR_MALFORMED_STRUCTURE);
     REQUIRE(error.has_custom_version == 1U);
     REQUIRE(error.has_custom_version_bound == 1U);
     REQUIRE(error.custom_version_key_words[0] == world.a);
@@ -105,12 +112,12 @@ int main(void) {
         REQUIRE(malformed != NULL);
         if (malformed != NULL) {
             memcpy(malformed, bytes, length);
-            const size_t world_version_offset = kCustomVersionContainerOffset +
-                                                kCustomVersionCountSize +
-                                                kCustomVersionGuidSize;
+            const size_t world_version_offset =
+                kCustomVersionContainerOffset + kCustomVersionCountSize + kCustomVersionGuidSize;
             store_i32_le(malformed + world_version_offset, kNegativeRevision);
             lu_error malformed_error;
-            lu_package* rejected = lu_package_open_memory(malformed, length, NULL, &malformed_error);
+            lu_package* rejected =
+                lu_package_open_memory(malformed, length, NULL, &malformed_error);
             REQUIRE(rejected == NULL);
             REQUIRE(malformed_error.code == LU_ERROR_MALFORMED_STRUCTURE);
             REQUIRE(malformed_error.no_output == 1U);
@@ -145,7 +152,8 @@ int main(void) {
     uint32_t index = 0;
     ex.first_export_dependency = -1;
     REQUIRE(lu_package_add_export(p, &ex, NULL, 0, &index, &error) == LU_OK);
-    REQUIRE(lu_package_declare_custom_version(p, world, 0, &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    REQUIRE(lu_package_declare_custom_version(p, world, 0, &error) ==
+            LU_ERROR_UNSUPPORTED_OPERATION);
     lu_package_release(p);
 
     lu_open_options open_options;
@@ -157,14 +165,42 @@ int main(void) {
     REQUIRE(found == 1 && value == 0);
     REQUIRE(lu_package_find_custom_version(p, plugin, &found, &value, &error) == LU_OK);
     REQUIRE(found == 1 && value == -2);
-    REQUIRE(lu_package_declare_custom_version(p, plugin, 7, &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    REQUIRE(lu_package_declare_custom_version(p, plugin, 7, &error) ==
+            LU_ERROR_UNSUPPORTED_OPERATION);
     int saw_unknown = 0;
     for (uint32_t i = 0; i < lu_package_diagnostic_count(p); ++i) {
         lu_severity severity;
         lu_string message = {0};
         REQUIRE(lu_package_get_diagnostic(p, i, &severity, &message, &error) == LU_OK);
-        if (severity == LU_SEVERITY_WARNING && strstr(message.data, "Unknown custom version GUID") != NULL)
+        REQUIRE(error.code == LU_OK);
+        REQUIRE(error.has_custom_version == 0U);
+        if (severity == LU_SEVERITY_WARNING &&
+            strstr(message.data, "Unknown custom version GUID") != NULL) {
             ++saw_unknown;
+            lu_diagnostic_info info;
+            memset(&info, 0x5A, sizeof(info));
+            lu_string category = {0};
+            lu_string section = {0};
+            lu_string detail_message = {0};
+            lu_error detail_error;
+            memset(&detail_error, 0xAA, sizeof(detail_error));
+            REQUIRE(lu_package_get_diagnostic_detail(p, i, &info, &category, &section,
+                                                     &detail_message, &detail_error) == LU_OK);
+            REQUIRE(info.struct_size == (uint32_t)sizeof(lu_diagnostic_info));
+            REQUIRE(info.severity == LU_SEVERITY_WARNING);
+            REQUIRE(info.has_custom_version == 1U);
+            REQUIRE(info.has_custom_version_bound == 0U);
+            REQUIRE(info.custom_version_key_words[0] == plugin.a);
+            REQUIRE(info.custom_version_key_words[1] == plugin.b);
+            REQUIRE(info.custom_version_key_words[2] == plugin.c);
+            REQUIRE(info.custom_version_key_words[3] == plugin.d);
+            REQUIRE(info.custom_version_stored == -2);
+            REQUIRE(info.custom_version_bound == 0);
+            REQUIRE(info.custom_version_reserved[0] == 0U && info.custom_version_reserved[1] == 0U);
+            lu_string_release(&category);
+            lu_string_release(&section);
+            lu_string_release(&detail_message);
+        }
         lu_string_release(&message);
     }
     REQUIRE(saw_unknown == 1);

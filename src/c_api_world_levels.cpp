@@ -10,10 +10,11 @@
 
 #include "binary_io.h"
 #include "c_api_internal.h"
-#include "cityhash64.h"
 #include "c_api_tagged_internal.h"
+#include "cityhash64.h"
 #include "package.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 struct lu_world_native {
@@ -48,9 +49,9 @@ libuasset::Status validate_reference(const libuasset::Package& package, std::int
         index, static_cast<std::int32_t>(package.exports.entries().size()),
         static_cast<std::int32_t>(package.imports.entries().size()));
     if (!classified.valid) {
-        return std::unexpected(libuasset::make_error(
-            libuasset::ErrorCategory::malformed_structure,
-            "World/level package index is out of range", GSection));
+        return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::malformed_structure,
+                                                     "World/level package index is out of range",
+                                                     GSection));
     }
     return {};
 }
@@ -69,8 +70,7 @@ lu_status lu_package_decode_world_native(const lu_package* package, uint32_t exp
             }
             if (archive_mode == GModeLegacyEditorViews) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Legacy UWorld EditorViews layout is not specified",
-                                    GSection);
+                                    "Legacy UWorld EditorViews layout is not specified", GSection);
             }
             if (archive_mode != GModeLoadingSaving && archive_mode != GModeNonLoading) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -131,9 +131,15 @@ lu_status lu_package_decode_world_native(const lu_package* package, uint32_t exp
             if (archive_mode == GModeNonLoading) {
                 std::int32_t level_count = 0;
                 read = reader.read_i32(level_count);
-                if (!read || level_count < 0 || level_count > GMaxLevelRefs) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "UWorld Levels array count is invalid", GSection);
+                const std::size_t max_level_refs =
+                    libuasset::bounded_limit(libuasset::effective_max_entries(source.limits),
+                                             static_cast<std::size_t>(GMaxLevelRefs));
+                if (!read || level_count < 0 ||
+                    static_cast<std::uint64_t>(level_count) > max_level_refs) {
+                    return set_error(error, libuasset::bounded_limit_error(
+                                                libuasset::ErrorCategory::malformed_structure,
+                                                "UWorld Levels array count is invalid", GSection,
+                                                "world.levels", max_level_refs));
                 }
                 const std::uint64_t level_bytes =
                     static_cast<std::uint64_t>(level_count) * GLevelRefBytes;
@@ -161,8 +167,7 @@ lu_status lu_package_decode_world_native(const lu_package* package, uint32_t exp
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "UWorld CurrentLevel is truncated", GSection);
                 }
-                const libuasset::Status current_status =
-                    validate_reference(source, current_level);
+                const libuasset::Status current_status = validate_reference(source, current_level);
                 if (!current_status) {
                     return set_error(error, current_status.error());
                 }
@@ -266,9 +271,14 @@ lu_status lu_level_native_actors_decode(uint8_t swapped, const uint8_t* data, si
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "ULevel Actors count is truncated", GSection);
             }
-            if (count < 0 || count > GMaxLevelRefs) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "ULevel Actors count is invalid", GSection);
+            const std::size_t max_level_refs =
+                libuasset::bounded_limit(libuasset::effective_max_entries(libuasset::ParseLimits{}),
+                                         static_cast<std::size_t>(GMaxLevelRefs));
+            if (count < 0 || static_cast<std::uint64_t>(count) > max_level_refs) {
+                return set_error(error, libuasset::bounded_limit_error(
+                                            libuasset::ErrorCategory::malformed_structure,
+                                            "ULevel Actors count is invalid", GSection,
+                                            "level.actors", max_level_refs));
             }
             const std::uint64_t needed = static_cast<std::uint64_t>(count) * GLevelRefBytes;
             if (needed > reader.remaining()) {
@@ -384,8 +394,8 @@ lu_status lu_level_instance_actor_guid_decode(uint8_t swapped, const uint8_t* da
 }
 
 lu_status lu_level_instance_id_hash(const uint8_t* container_id, size_t container_size,
-                                    const uint8_t* actor_fname_bytes,
-                                    size_t actor_fname_size, uint64_t* out_hash, lu_error* error) {
+                                    const uint8_t* actor_fname_bytes, size_t actor_fname_size,
+                                    uint64_t* out_hash, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -406,9 +416,8 @@ lu_status lu_level_instance_id_hash(const uint8_t* container_id, size_t containe
         GSection, "Unexpected level instance hash failure");
 }
 
-lu_status lu_package_get_world_setting_custom_version(const lu_package* package,
-                                                      uint8_t* out_found, int32_t* out_version,
-                                                      lu_error* error) {
+lu_status lu_package_get_world_setting_custom_version(const lu_package* package, uint8_t* out_found,
+                                                      int32_t* out_version, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

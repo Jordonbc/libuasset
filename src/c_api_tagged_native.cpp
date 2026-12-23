@@ -87,6 +87,10 @@ ValueResult<Field> locate_field(const Package& package, const lu_tagged_stream_r
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Native tagged access requires complete-type tags",
                                           GSection));
+    if (!package.summary.versions.ue4_at_least(ue4_version::kNativeImmutableStructs))
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Native core struct serialization requires UE4 version 466 or newer", GSection));
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed) {
         Error error = parsed.error();
@@ -111,8 +115,8 @@ ValueResult<Field> locate_field(const Package& package, const lu_tagged_stream_r
                                           GSection));
     const std::string_view name = stock_struct_identity(tag);
     for (const NativeType& type : types) {
-        const bool matches = tag.modern ? name == type.name
-                                        : stock_struct_named(package.names, tag, type.name);
+        const bool matches =
+            tag.modern ? name == type.name : stock_struct_named(package.names, tag, type.name);
         if (matches)
             return Field{parsed->payload, type.kind,
                          static_cast<size_t>(outer.offset + tag.value_offset),
@@ -157,19 +161,18 @@ lu_status core_encode(const CoreFormat* format, const lu_core_struct_value* valu
 
 /** The raw native decoder enforces the selected codec's exact width. */
 template <typename Format, typename Value>
-lu_status read_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-                        Value* out, lu_error* error, std::span<const NativeType> types,
-                        bool allow_legacy,
-                        lu_status (*decode)(const Format*, const uint8_t*, size_t, Value*,
-                                            lu_error*)) {
+lu_status
+read_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
+              Value* out, lu_error* error, std::span<const NativeType> types, bool allow_legacy,
+              lu_status (*decode)(const Format*, const uint8_t*, size_t, Value*, lu_error*)) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (!package || !range || !out)
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or output", GSection);
-            const ValueResult<Field> field = locate_field(package->package, *range, ordinal, types,
-                                                          allow_legacy);
+            const ValueResult<Field> field =
+                locate_field(package->package, *range, ordinal, types, allow_legacy);
             if (!field)
                 return set_error(error, field.error());
             const Format format = format_for<Format>(package->package, field->kind);
@@ -181,12 +184,11 @@ lu_status read_property(lu_package* package, const lu_tagged_stream_range* range
 /** Check exact source width and stage the replacement before any package
  * mutation. */
 template <typename Format, typename Value>
-lu_status write_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-                         const Value* value, lu_error* error, std::span<const NativeType> types,
-                         bool allow_legacy,
-                         lu_status (*wire_size)(const Format*, size_t*, lu_error*),
-                         lu_status (*encode)(const Format*, const Value*, uint8_t*, size_t,
-                                             lu_error*)) {
+lu_status
+write_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
+               const Value* value, lu_error* error, std::span<const NativeType> types,
+               bool allow_legacy, lu_status (*wire_size)(const Format*, size_t*, lu_error*),
+               lu_status (*encode)(const Format*, const Value*, uint8_t*, size_t, lu_error*)) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -272,6 +274,6 @@ lu_status lu_package_set_native_core_struct_property(lu_package* package,
                                                      uint32_t ordinal,
                                                      const lu_core_struct_value* value,
                                                      lu_error* error) {
-    return write_property(package, range, ordinal, value, error, GCoreTypes, true,
-                          core_wire_size, core_encode);
+    return write_property(package, range, ordinal, value, error, GCoreTypes, true, core_wire_size,
+                          core_encode);
 }

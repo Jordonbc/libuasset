@@ -14,6 +14,7 @@
 #include "c_api_schema_internal.h"
 #include "c_api_tagged_internal.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "schema_match_struct_map.h"
 
 /** Owned schema property match report handle. */
@@ -46,8 +47,8 @@ using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::schema_match_detail::copy_guid;
-using libuasset::schema_match_detail::ExpectedStructIdentity;
 using libuasset::schema_match_detail::expected_struct_identity;
+using libuasset::schema_match_detail::ExpectedStructIdentity;
 using libuasset::schema_match_detail::extract_stored_struct_identity;
 using libuasset::schema_match_detail::extract_struct_identity_from_node;
 using libuasset::schema_match_detail::resolve_name_text;
@@ -69,20 +70,16 @@ lu_name_ref to_public(const NameRef& reference) noexcept {
 }
 
 /** Returns a structured out-of-range ArrayIndex failure with no output committed. */
-lu_status array_index_error(lu_error* error, const TaggedPropertyTag& tag,
-                            std::int32_t array_dim) {
+lu_status array_index_error(lu_error* error, const TaggedPropertyTag& tag, std::int32_t array_dim) {
     return libuasset::c_api_detail::set_error(
-        error,
-        libuasset::make_error(
-            libuasset::ErrorCategory::malformed_property,
-            "Property ArrayIndex is outside the resolved schema ArrayDim", GSection,
-            tag.tag_offset, "property.array_index", "schema.array_dim[" +
-                                                       std::to_string(array_dim) + "]"));
+        error, libuasset::make_error(libuasset::ErrorCategory::malformed_property,
+                                     "Property ArrayIndex is outside the resolved schema ArrayDim",
+                                     GSection, tag.tag_offset, "property.array_index",
+                                     "schema.array_dim[" + std::to_string(array_dim) + "]"));
 }
 
 /** Returns direct child schema field node indices for one field node. */
-std::vector<std::uint32_t> schema_children(const lu_schema_list& schema,
-                                           std::uint32_t node_index) {
+std::vector<std::uint32_t> schema_children(const lu_schema_list& schema, std::uint32_t node_index) {
     std::vector<std::uint32_t> children;
     if (node_index >= schema.nodes.size()) {
         return children;
@@ -149,9 +146,8 @@ std::vector<std::string> split_path_components(const std::string& path, std::siz
 bool collect_type_path_outer_names(const Package& package, const TypeNameNode& node,
                                    std::vector<std::string>& out) {
     for (const TypeNameNode& child : node.children) {
-        const std::string text = child.name_text.empty()
-                                     ? resolve_name_text(package, child.name)
-                                     : child.name_text;
+        const std::string text =
+            child.name_text.empty() ? resolve_name_text(package, child.name) : child.name_text;
         if (text.empty()) {
             return false;
         }
@@ -266,17 +262,17 @@ bool legacy_struct_matches(const Package& package, const lu_schema_list& schema,
 /** Strictly compares a schema node and modern complete type-tree node recursively. */
 bool compare_modern_type_node(const Package& package, const lu_schema_list& schema,
                               std::uint32_t node_index, const TypeNameNode& tag_node,
-                              const StructMapIndex& struct_map,
-                              std::uint32_t& out_mapping_flags, std::size_t depth) {
-    if (depth > GMaxTypeTreeDepth || node_index >= schema.nodes.size()) {
+                              const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags,
+                              std::size_t depth) {
+    const std::size_t max_depth = libuasset::bounded_limit(
+        libuasset::effective_max_nesting_depth(package.limits), GMaxTypeTreeDepth);
+    if (depth > max_depth || node_index >= schema.nodes.size()) {
         return false;
     }
     const SchemaNodeRecord& record = schema.nodes[node_index];
-    const std::string expected =
-        resolve_name_text(package, from_public(record.info.type_name));
-    const std::string stored = tag_node.name_text.empty()
-                                   ? resolve_name_text(package, tag_node.name)
-                                   : tag_node.name_text;
+    const std::string expected = resolve_name_text(package, from_public(record.info.type_name));
+    const std::string stored =
+        tag_node.name_text.empty() ? resolve_name_text(package, tag_node.name) : tag_node.name_text;
     if (expected.empty() || expected != stored) {
         return false;
     }
@@ -445,12 +441,12 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
 /** Compares schema node parameters with the tag type tree or legacy shallow type info. */
 bool type_tree_matches(const Package& package, const lu_schema_list& schema,
                        std::uint32_t node_index, const TaggedPropertyTag& tag,
-                       const StoredStructIdentity& stored_struct,
-                       const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags) {
+                       const StoredStructIdentity& stored_struct, const StructMapIndex& struct_map,
+                       std::uint32_t& out_mapping_flags) {
     out_mapping_flags = 0U;
     if (!tag.modern) {
-        return legacy_type_tree_matches(package, schema, node_index, tag, stored_struct,
-                                        struct_map, out_mapping_flags);
+        return legacy_type_tree_matches(package, schema, node_index, tag, stored_struct, struct_map,
+                                        out_mapping_flags);
     }
     if (tag.type_tree.empty()) {
         return false;
@@ -465,8 +461,8 @@ std::uint32_t match_flags(const Package& package, const lu_schema_list& schema,
                           const StoredStructIdentity& stored_struct,
                           const StructMapIndex& struct_map, bool& out_name_match) {
     const SchemaNodeRecord& record = schema.nodes[node_index];
-    out_name_match = record.info.name.index == tag.name.index &&
-                     record.info.name.number == tag.name.number;
+    out_name_match =
+        record.info.name.index == tag.name.index && record.info.name.number == tag.name.number;
     if (!out_name_match) {
         return 0U;
     }
@@ -493,8 +489,7 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                                        const lu_tagged_stream_range* stream,
                                        const lu_schema_match_struct_map_entry* struct_map,
                                        std::uint32_t struct_map_count,
-                                       lu_schema_match_report** out_report,
-                                       lu_error* error) {
+                                       lu_schema_match_report** out_report, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -505,7 +500,7 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
             }
             StructMapIndex struct_map_index;
             const libuasset::Status mapped = libuasset::schema_match_detail::build_struct_map_index(
-                struct_map, struct_map_count, struct_map_index);
+                struct_map, struct_map_count, package->package.limits, struct_map_index);
             if (!mapped) {
                 return set_error(error, mapped.error());
             }
@@ -516,9 +511,8 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
             }
             const Package& source = package->package;
             std::vector<std::uint32_t> top_level;
-            std::uint32_t child = schema->nodes.empty()
-                                      ? GNoNode
-                                      : schema->nodes[0].info.first_child;
+            std::uint32_t child =
+                schema->nodes.empty() ? GNoNode : schema->nodes[0].info.first_child;
             while (child != GNoNode && child < schema->nodes.size()) {
                 top_level.push_back(child);
                 child = schema->nodes[child].info.next_sibling;
@@ -548,11 +542,10 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 info.has_array_index = tag.has_array_index ? 1U : 0U;
                 if (tag.has_array_index && tag.array_index < 0) {
                     return set_error(
-                        error,
-                        libuasset::make_error(
-                            libuasset::ErrorCategory::malformed_property,
-                            "Property ArrayIndex is negative", GSection, tag.tag_offset,
-                            "property.array_index", "nonnegative"));
+                        error, libuasset::make_error(libuasset::ErrorCategory::malformed_property,
+                                                     "Property ArrayIndex is negative", GSection,
+                                                     tag.tag_offset, "property.array_index",
+                                                     "nonnegative"));
                 }
                 info.has_property_guid = tag.has_property_guid ? 1U : 0U;
                 info.skipped_serialize = tag.skipped_serialize ? 1U : 0U;
@@ -579,9 +572,9 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 for (std::size_t slot = 0U; slot < top_level.size(); ++slot) {
                     const std::uint32_t node_index = top_level[slot];
                     bool name_match = false;
-                    const std::uint32_t flags = match_flags(
-                        source, *schema, node_index, tag, stored_struct, struct_map_index,
-                        name_match);
+                    const std::uint32_t flags =
+                        match_flags(source, *schema, node_index, tag, stored_struct,
+                                    struct_map_index, name_match);
                     if (!name_match) {
                         continue;
                     }
@@ -620,9 +613,8 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                     matched[best_slot] = true;
                 }
                 report->tags.push_back(info);
-                report->tag_struct_paths.push_back(stored_struct.present
-                                                       ? stored_struct.rendered
-                                                       : std::string());
+                report->tag_struct_paths.push_back(stored_struct.present ? stored_struct.rendered
+                                                                         : std::string());
                 report->tag_struct_guid_names.push_back(
                     stored_struct.has_modern_guid ? stored_struct.modern_guid : std::string());
             }
@@ -651,14 +643,12 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
 lu_status lu_package_match_schema_properties(const lu_package* package,
                                              const lu_schema_list* schema,
                                              const lu_tagged_stream_range* stream,
-                                             lu_schema_match_report** out_report,
-                                             lu_error* error) {
+                                             lu_schema_match_report** out_report, lu_error* error) {
     return match_schema_properties_impl(package, schema, stream, nullptr, 0U, out_report, error);
 }
 
 lu_status lu_package_match_schema_properties_with_struct_map(
-    const lu_package* package, const lu_schema_list* schema,
-    const lu_tagged_stream_range* stream,
+    const lu_package* package, const lu_schema_list* schema, const lu_tagged_stream_range* stream,
     const lu_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count,
     lu_schema_match_report** out_report, lu_error* error) {
     return match_schema_properties_impl(package, schema, stream, struct_map, struct_map_count,
@@ -683,11 +673,12 @@ lu_status lu_schema_match_report_get_tag(const lu_schema_match_report* report, u
     return LU_OK;
 }
 
-lu_status lu_schema_match_report_get_tag_struct_path(
-    const lu_schema_match_report* report, uint32_t ordinal, lu_string* out, lu_error* error) {
+lu_status lu_schema_match_report_get_tag_struct_path(const lu_schema_match_report* report,
+                                                     uint32_t ordinal, lu_string* out,
+                                                     lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct path output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct path output is required",
+                            GSection);
     }
     if (report == nullptr || ordinal >= report->tag_struct_paths.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -695,20 +686,20 @@ lu_status lu_schema_match_report_get_tag_struct_path(
     }
     const std::string& path = report->tag_struct_paths[ordinal];
     if (path.empty()) {
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                            "Tag has no stored struct path", GSection);
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION, "Tag has no stored struct path",
+                            GSection);
     }
     return guard_tagged_operation(
-        error,
-        [&]() -> lu_status { return make_lu_string(path, out, error); },
-        GSection, "Unexpected struct path copy failure");
+        error, [&]() -> lu_status { return make_lu_string(path, out, error); }, GSection,
+        "Unexpected struct path copy failure");
 }
 
-lu_status lu_schema_match_report_get_tag_struct_guid_name(
-    const lu_schema_match_report* report, uint32_t ordinal, lu_string* out, lu_error* error) {
+lu_status lu_schema_match_report_get_tag_struct_guid_name(const lu_schema_match_report* report,
+                                                          uint32_t ordinal, lu_string* out,
+                                                          lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct GUID name output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct GUID name output is required",
+                            GSection);
     }
     if (report == nullptr || ordinal >= report->tag_struct_guid_names.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -720,17 +711,15 @@ lu_status lu_schema_match_report_get_tag_struct_guid_name(
                             "Tag has no stored modern struct GUID child", GSection);
     }
     return guard_tagged_operation(
-        error,
-        [&]() -> lu_status { return make_lu_string(name, out, error); },
-        GSection, "Unexpected struct GUID name copy failure");
+        error, [&]() -> lu_status { return make_lu_string(name, out, error); }, GSection,
+        "Unexpected struct GUID name copy failure");
 }
 
 uint32_t lu_schema_match_report_omitted_count(const lu_schema_match_report* report) {
     return report == nullptr ? 0U : static_cast<uint32_t>(report->omitted.size());
 }
 
-lu_status lu_schema_match_report_get_omitted(const lu_schema_match_report* report,
-                                             uint32_t ordinal,
+lu_status lu_schema_match_report_get_omitted(const lu_schema_match_report* report, uint32_t ordinal,
                                              lu_schema_match_omitted_info* out, lu_error* error) {
     if (report == nullptr || out == nullptr || ordinal >= report->omitted.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -744,4 +733,6 @@ lu_status lu_schema_match_report_get_omitted(const lu_schema_match_report* repor
     return LU_OK;
 }
 
-void lu_schema_match_report_release(lu_schema_match_report* report) { delete report; }
+void lu_schema_match_report_release(lu_schema_match_report* report) {
+    delete report;
+}

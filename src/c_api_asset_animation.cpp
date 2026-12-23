@@ -42,9 +42,8 @@ constexpr const char* GAnimSequenceClassPath = "/Script/Engine.AnimSequence";
 std::unique_ptr<lu_anim_compressed_data> build_handle(const AnimCompressedFraming& framing,
                                                       bool ddc_curve_names) {
     std::unique_ptr<lu_anim_compressed_data> handle(new lu_anim_compressed_data());
-    handle->curve_name_storage = ddc_curve_names
-                                     ? LU_CURVE_NAME_STORAGE_DDC_FSTRING
-                                     : LU_CURVE_NAME_STORAGE_INDEXED_FNAME;
+    handle->curve_name_storage =
+        ddc_curve_names ? LU_CURVE_NAME_STORAGE_DDC_FSTRING : LU_CURVE_NAME_STORAGE_INDEXED_FNAME;
     handle->curve_count = framing.curve_count;
     handle->track_pairs.reserve(framing.track_pairs.size());
     for (const AnimTrackSkeletonPair& pair : framing.track_pairs) {
@@ -114,8 +113,7 @@ void fill_header(const AnimCompressedFraming& framing, lu_anim_compressed_header
         out->bulk_record.element_count = framing.bulk_record.element_count;
         out->bulk_record.size_on_disk = framing.bulk_record.size_on_disk;
         out->bulk_record.offset = framing.bulk_record.offset;
-        out->bulk_record.has_bad_data_version =
-            framing.bulk_record.has_bad_data_version ? 1U : 0U;
+        out->bulk_record.has_bad_data_version = framing.bulk_record.has_bad_data_version ? 1U : 0U;
         out->bulk_record.bad_data_version = framing.bulk_record.bad_data_version;
         out->bulk_record.has_duplicate = framing.bulk_record.has_duplicate ? 1U : 0U;
         out->bulk_record.duplicate_flags = framing.bulk_record.duplicate_flags;
@@ -128,12 +126,13 @@ void fill_header(const AnimCompressedFraming& framing, lu_anim_compressed_header
 }
 
 /** Decodes shared input after public argument validation. */
-ValueResult<AnimCompressedFraming> decode_input(uint8_t swapped, const uint8_t* data, size_t size,
-                                               uint8_t ddc_curve_names,
-                                               uint8_t has_bulk_flag_gate) {
+ValueResult<AnimCompressedFraming>
+decode_input(uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
+             uint8_t has_bulk_flag_gate,
+             const libuasset::ParseLimits& limits = libuasset::ParseLimits{}) {
     return libuasset::decode_anim_compressed_framing(
         swapped != 0U, std::span<const std::uint8_t>(data, static_cast<std::size_t>(size)),
-        ddc_curve_names != 0U, has_bulk_flag_gate != 0U);
+        ddc_curve_names != 0U, has_bulk_flag_gate != 0U, limits);
 }
 
 } // namespace
@@ -195,8 +194,8 @@ uint32_t lu_anim_compressed_data_track_count(const lu_anim_compressed_data* data
 }
 
 lu_status lu_anim_compressed_data_get_track(const lu_anim_compressed_data* data, uint32_t index,
-                                             lu_anim_track_skeleton_pair* out_pair,
-                                             lu_error* error) {
+                                            lu_anim_track_skeleton_pair* out_pair,
+                                            lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -219,8 +218,8 @@ uint32_t lu_anim_compressed_data_curve_name_storage(const lu_anim_compressed_dat
 }
 
 lu_status lu_anim_compressed_data_get_curve_string(const lu_anim_compressed_data* data,
-                                                    uint32_t index, lu_string* out_name,
-                                                    lu_error* error) {
+                                                   uint32_t index, lu_string* out_name,
+                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -269,10 +268,12 @@ void lu_anim_compressed_data_release(lu_anim_compressed_data* data) {
     delete data;
 }
 
-lu_status lu_package_decode_anim_sequence_compressed(
-    const lu_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_sequence_compressed_info* out_info,
-    lu_anim_compressed_data** out_data, lu_error* error) {
+lu_status lu_package_decode_anim_sequence_compressed(const lu_package* package,
+                                                     uint32_t export_index, uint8_t ddc_curve_names,
+                                                     uint8_t has_bulk_flag_gate,
+                                                     lu_anim_sequence_compressed_info* out_info,
+                                                     lu_anim_compressed_data** out_data,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -313,8 +314,7 @@ lu_status lu_package_decode_anim_sequence_compressed(
             if (frame.native_tail_offset > payload.size() ||
                 payload.size() - frame.native_tail_offset < kBoolBytes) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "AnimSequence bSerializeCompressedData is truncated",
-                                    GSection);
+                                    "AnimSequence bSerializeCompressedData is truncated", GSection);
             }
             libuasset::BinaryReader reader(
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset)),
@@ -336,13 +336,11 @@ lu_status lu_package_decode_anim_sequence_compressed(
                 return LU_OK;
             }
             const uint64_t data_offset = frame.native_tail_offset + kBoolBytes;
-            const std::uint8_t* data =
-                payload.data() + static_cast<std::size_t>(data_offset);
-            const size_t data_size =
-                payload.size() - static_cast<std::size_t>(data_offset);
-            ValueResult<AnimCompressedFraming> framing = decode_input(
-                source.byte_swapped ? 1U : 0U, data, data_size, ddc_curve_names,
-                has_bulk_flag_gate);
+            const std::uint8_t* data = payload.data() + static_cast<std::size_t>(data_offset);
+            const size_t data_size = payload.size() - static_cast<std::size_t>(data_offset);
+            ValueResult<AnimCompressedFraming> framing =
+                decode_input(source.byte_swapped ? 1U : 0U, data, data_size, ddc_curve_names,
+                             has_bulk_flag_gate, source.limits);
             if (!framing) {
                 return set_error(error, framing.error());
             }

@@ -85,6 +85,18 @@ extern "C" {
 #define LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION (1ULL << 56)
 /** Layered validation SavedHash coverage reporting and opt-in verification. */
 #define LU_CAP_PACKAGE_VALIDATION_SAVED_HASH (1ULL << 57)
+/** Structured custom-version key/revision/bound diagnostic fields. */
+#define LU_CAP_PACKAGE_CUSTOM_VERSION_DIAGNOSTICS (1ULL << 58)
+/** Offset-table row span consistency validation against decoded sections. */
+#define LU_CAP_PACKAGE_OFFSET_TABLE_SPAN_VALIDATION (1ULL << 59)
+/** CDO tagged-body property resolution against caller schema/default context. */
+#define LU_CAP_PACKAGE_CDO_PROPERTY_RESOLUTION (1ULL << 60)
+/** Property-delta save-context filtering and classification diagnostics. */
+#define LU_CAP_PACKAGE_PROPERTY_DELTA_SAVE_CONTEXT (1ULL << 61)
+/** Lenient, strict and warning-suppression validation policy modes. */
+#define LU_CAP_PACKAGE_VALIDATION_MODES (1ULL << 62)
+/** In-package level-instance and world-composition validation reports. */
+#define LU_CAP_PACKAGE_WORLD_VALIDATION (1ULL << 63)
 
 /* Parsed package section feature bits (lu_capabilities.section_features). */
 #define LU_CAP_SECTION_NAMES (1ULL << 0)
@@ -152,6 +164,14 @@ extern "C" {
 #define LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS (1ULL << 34)
 /** Caller enum schema resolution for decoded values and enum conversions. */
 #define LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION (1ULL << 35)
+/** Multicast delegate load-time compaction/removal of compactable entries. */
+#define LU_CAP_PROPERTY_MULTICAST_COMPACTION (1ULL << 36)
+/** Resolved-schema static ArrayIndex versus ArrayDim validation. */
+#define LU_CAP_PROPERTY_ARRAY_INDEX_VALIDATION (1ULL << 37)
+/** Implicit schema matching by expected custom struct GUID identity. */
+#define LU_CAP_PROPERTY_EXPECTED_STRUCT_GUID (1ULL << 38)
+/** Pre-LWC float core struct values widened to double semantic leaves on load. */
+#define LU_CAP_PROPERTY_LWC_VALUE_WIDENING (1ULL << 39)
 
 /* Native structure / object feature bits. */
 #define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
@@ -193,7 +213,8 @@ extern "C" {
 #define LU_CAP_STRUCT_STRING_WIRE_VALIDATION (1ULL << 34)
 /** Public binary primitive helpers and version-layout state. */
 #define LU_CAP_STRUCT_BINARY_PRIMITIVES (1ULL << 35)
-/** Dedicated asset extension readers (audio, textures, meshes, UMG, AI, materials, data assets, DataTable, animation). */
+/** Dedicated asset extension readers (audio, textures, meshes, UMG, AI, materials, data assets,
+ * DataTable, animation). */
 #define LU_CAP_STRUCT_ASSET_EXTENSION_READERS (1ULL << 36)
 /** Animation Blueprint reflected field readers. */
 #define LU_CAP_STRUCT_ANIMATION_BLUEPRINT_READERS (1ULL << 37)
@@ -203,6 +224,20 @@ extern "C" {
 #define LU_CAP_STRUCT_WORLD_ACTOR_MEMBERS (1ULL << 39)
 /** Tagged-only stock struct classification and schema-less generic field support. */
 #define LU_CAP_STRUCT_TAGGED_STOCK_STRUCT (1ULL << 40)
+/** Extended tagged native core/float struct access and edit support. */
+#define LU_CAP_STRUCT_TAGGED_NATIVE_EXTENDED (1ULL << 41)
+/** EActorPackagingScheme resolution/inference policy helpers. */
+#define LU_CAP_STRUCT_ACTOR_PACKAGING_SCHEME (1ULL << 42)
+/** Structured FLevelInstanceID identity and equality helpers. */
+#define LU_CAP_STRUCT_LEVEL_INSTANCE_IDENTITY (1ULL << 43)
+/** Level-instance GUID uniqueness validation report. */
+#define LU_CAP_STRUCT_LEVEL_INSTANCE_VALIDATION (1ULL << 44)
+/** Single-package world-composition consistency validation report. */
+#define LU_CAP_STRUCT_WORLD_COMPOSITION_VALIDATION (1ULL << 45)
+/** Runtime-cell typed UPROPERTY decoding helpers. */
+#define LU_CAP_STRUCT_WORLD_RUNTIME_CELL_PROPERTIES (1ULL << 46)
+/** Spatial-hash grid configuration tagged-field decoding helpers. */
+#define LU_CAP_STRUCT_WORLD_SPATIAL_HASH_CONFIG (1ULL << 47)
 
 /**
  * Runtime capability and configured format-limit discovery.

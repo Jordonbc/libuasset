@@ -1,9 +1,10 @@
-#include <libuasset/libuasset_world_partition_runtime.h>
 #include <libuasset/libuasset_values.h>
+#include <libuasset/libuasset_world_partition_runtime.h>
 
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -82,13 +83,35 @@ void test_runtime_cell_properties() {
     std::vector<uint8_t> tags;
     std::vector<uint8_t> empty_tail;
     std::size_t script_end = 0U;
-    std::vector<std::string> extra = {
-        "bIsAlwaysLoaded", "bIsSpatiallyLoaded", "DataLayers", "bClientOnlyVisible",
-        "bIsHLOD", "bIsCustomHLODPlaceholderCell", "bBlockOnSlowLoading", "ContentBundleID",
-        "CellDebugColor", "CellGuid", "SourceCellGuid", "BoolProperty", "StructProperty",
-        "DataLayerNames", "CoreUObject", "Guid", "NameProperty", "GridName", "CellSize",
-        "LoadingRange", "bBlockOnSlowStreaming", "IntProperty", "FloatProperty",
-        "UnknownOption", "ByteProperty", "GridNameValue", "LayerA", "LayerB", "Color"};
+    std::vector<std::string> extra = {"bIsAlwaysLoaded",
+                                      "bIsSpatiallyLoaded",
+                                      "DataLayers",
+                                      "bClientOnlyVisible",
+                                      "bIsHLOD",
+                                      "bIsCustomHLODPlaceholderCell",
+                                      "bBlockOnSlowLoading",
+                                      "ContentBundleID",
+                                      "CellDebugColor",
+                                      "CellGuid",
+                                      "SourceCellGuid",
+                                      "BoolProperty",
+                                      "StructProperty",
+                                      "DataLayerNames",
+                                      "CoreUObject",
+                                      "Guid",
+                                      "NameProperty",
+                                      "GridName",
+                                      "CellSize",
+                                      "LoadingRange",
+                                      "bBlockOnSlowStreaming",
+                                      "IntProperty",
+                                      "FloatProperty",
+                                      "UnknownOption",
+                                      "ByteProperty",
+                                      "GridNameValue",
+                                      "LayerA",
+                                      "LayerB",
+                                      "Color"};
     tag_bool(tags, 5U, 16U, true);
     tag_bool(tags, 6U, 16U, false);
     std::vector<uint8_t> layers;
@@ -127,8 +150,8 @@ void test_runtime_cell_properties() {
     CHECK(package != nullptr);
     if (package != nullptr) {
         lu_wp_runtime_cell* cell = nullptr;
-        CHECK(lu_package_decode_world_partition_runtime_cell(
-                  package.get(), 0U, 1U, 83, &cell, nullptr) == LU_OK);
+        CHECK(lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83, &cell,
+                                                             nullptr) == LU_OK);
         CHECK(cell != nullptr);
         if (cell != nullptr) {
             lu_wp_runtime_cell_info info;
@@ -143,10 +166,10 @@ void test_runtime_cell_properties() {
                   info.has_is_custom_hlod_placeholder_cell == 1U &&
                   info.is_custom_hlod_placeholder_cell == 0U &&
                   info.has_block_on_slow_loading == 1U && info.block_on_slow_loading == 1U &&
-                  info.has_content_bundle_id == 1U &&
-                  info.content_bundle_id_words[0] == 0x11U && info.has_cell_debug_color == 1U &&
-                  info.cell_debug_color_size == 4U && info.has_cell_guid == 1U &&
-                  info.cell_guid_words[3] == 0x54U && info.has_source_cell_guid_property == 1U &&
+                  info.has_content_bundle_id == 1U && info.content_bundle_id_words[0] == 0x11U &&
+                  info.has_cell_debug_color == 1U && info.cell_debug_color_size == 4U &&
+                  info.has_cell_guid == 1U && info.cell_guid_words[3] == 0x54U &&
+                  info.has_source_cell_guid_property == 1U &&
                   info.source_cell_guid_gate_active == 1U && info.has_source_cell_guid == 1U &&
                   info.source_cell_guid_words[3] == 0x64U);
             uint8_t flag = 0U;
@@ -158,14 +181,13 @@ void test_runtime_cell_properties() {
                   name.index == 32);
             const uint8_t* raw = nullptr;
             size_t raw_size = 0U;
-            CHECK(lu_wp_runtime_cell_get_debug_color_raw(cell, &raw, &raw_size, nullptr) ==
-                      LU_OK &&
+            CHECK(lu_wp_runtime_cell_get_debug_color_raw(cell, &raw, &raw_size, nullptr) == LU_OK &&
                   raw_size == 4U && raw[0] == 0x10U && raw[3] == 0x40U);
             lu_wp_runtime_cell_release(cell);
         }
         cell = nullptr;
-        CHECK(lu_package_decode_world_partition_runtime_cell(
-                  package.get(), 0U, 1U, 82, &cell, nullptr) == LU_OK);
+        CHECK(lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 82, &cell,
+                                                             nullptr) == LU_OK);
         CHECK(cell != nullptr);
         if (cell != nullptr) {
             lu_wp_runtime_cell_info info;
@@ -180,18 +202,18 @@ void test_runtime_cell_properties() {
         std::vector<uint8_t> grid_tags;
         std::size_t grid_end = 0U;
         std::vector<std::string> grid_extra = {
-            "GridName", "CellSize", "LoadingRange", "bBlockOnSlowStreaming", "UnknownOption",
-            "NameProperty", "IntProperty", "FloatProperty", "BoolProperty", "GridValue"};
+            "GridName",      "CellSize",     "LoadingRange", "bBlockOnSlowStreaming",
+            "UnknownOption", "NameProperty", "IntProperty",  "FloatProperty",
+            "BoolProperty",  "GridValue"};
         tag_name(grid_tags, 5U, 10U, 9);
         tag_int(grid_tags, 6U, 11U, 25600);
         tag_float(grid_tags, 7U, 12U, 12800.5F);
         tag_bool(grid_tags, 8U, 13U, true);
         tag_int(grid_tags, 9U, 11U, 7);
-        const std::vector<uint8_t> grid_payload =
-            build_payload(grid_tags, empty_tail, &grid_end);
+        const std::vector<uint8_t> grid_payload = build_payload(grid_tags, empty_tail, &grid_end);
         PackageOwner grid_package =
-            make_class_package("/Script/Engine", "WorldPartitionRuntimeSpatialHash",
-                               grid_payload, grid_end, grid_extra);
+            make_class_package("/Script/Engine", "WorldPartitionRuntimeSpatialHash", grid_payload,
+                               grid_end, grid_extra);
         CHECK(grid_package != nullptr);
         if (grid_package != nullptr) {
             lu_wp_spatial_hash_grid_info info;
@@ -225,8 +247,8 @@ void test_runtime_cell_properties() {
             package->package.byte_swapped = true;
             lu_wp_spatial_hash_grid_info info;
             std::memset(&info, 0, sizeof(info));
-            CHECK(lu_package_decode_world_partition_spatial_hash_grid(
-                      package.get(), 0U, 1U, 104, &info, nullptr) == LU_OK);
+            CHECK(lu_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104,
+                                                                      &info, nullptr) == LU_OK);
             CHECK(info.has_grid_name == 1U && info.grid_name.index == 13 &&
                   info.cell_size == 6400 && info.loading_range == 3200.25 &&
                   info.block_on_slow_streaming == 1U && info.cvar_overrides_gate_active == 1U);
@@ -234,9 +256,117 @@ void test_runtime_cell_properties() {
     }
 }
 
+PackageOwner make_grid_cell_package(uint32_t type_index, const std::vector<uint8_t>& value,
+                                    bool swapped) {
+    std::vector<std::string> extra = {"GridName",      "CellSize",       "NameProperty",
+                                      "IntProperty",   "DoubleProperty", "UInt32Property",
+                                      "Int64Property", "Int16Property"};
+    std::vector<uint8_t> tags;
+    if (swapped) {
+        be_leaf(tags, 6U, type_index, static_cast<uint32_t>(value.size()), 0U);
+    } else {
+        tag_leaf(tags, 6U, type_index, static_cast<uint32_t>(value.size()), 0U);
+    }
+    tags.insert(tags.end(), value.begin(), value.end());
+    std::vector<uint8_t> empty_tail;
+    std::size_t script_end = 0U;
+    const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
+    PackageOwner package =
+        make_class_package("/Script/Engine", "WorldPartitionGrid", payload, script_end, extra);
+    if (package && swapped) {
+        package->package.byte_swapped = true;
+    }
+    return package;
+}
+
+void check_grid_cell_valid(int32_t value, bool swapped) {
+    std::vector<uint8_t> bytes;
+    if (swapped) {
+        be32(bytes, static_cast<uint32_t>(value));
+    } else {
+        put32(bytes, static_cast<uint32_t>(value));
+    }
+    PackageOwner package = make_grid_cell_package(8U, bytes, swapped);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    lu_wp_spatial_hash_grid_info info;
+    std::memset(&info, 0, sizeof(info));
+    CHECK(lu_package_decode_world_partition_spatial_hash_grid(package.get(), 0U, 1U, 104, &info,
+                                                              nullptr) == LU_OK);
+    CHECK(info.has_cell_size == 1U && info.cell_size == value);
+}
+
+void check_grid_cell_rejected(uint32_t type_index, const std::vector<uint8_t>& bytes) {
+    PackageOwner package = make_grid_cell_package(type_index, bytes, false);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    lu_wp_spatial_hash_grid_info info;
+    std::memset(&info, 0x5A, sizeof(info));
+    const lu_wp_spatial_hash_grid_info before = info;
+    CHECK(lu_package_decode_world_partition_spatial_hash_grid(
+              package.get(), 0U, 1U, 104, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(std::memcmp(&info, &before, sizeof(info)) == 0);
+}
+
+void test_grid_cell_size_validation() {
+    check_grid_cell_valid(std::numeric_limits<std::int32_t>::min(), false);
+    check_grid_cell_valid(std::numeric_limits<std::int32_t>::max(), false);
+    check_grid_cell_valid(std::numeric_limits<std::int32_t>::min(), true);
+    check_grid_cell_valid(std::numeric_limits<std::int32_t>::max(), true);
+    {
+        const std::vector<uint8_t> int16_bytes = {0x00U, 0x01U};
+        check_grid_cell_rejected(12U, int16_bytes);
+    }
+    {
+        std::vector<uint8_t> uint32_small;
+        put32(uint32_small, 25600U);
+        check_grid_cell_rejected(10U, uint32_small);
+    }
+    {
+        std::vector<uint8_t> int64_small;
+        put64(int64_small, 25600U);
+        check_grid_cell_rejected(11U, int64_small);
+    }
+    {
+        std::vector<uint8_t> nan_bytes;
+        putf64(nan_bytes, std::numeric_limits<double>::quiet_NaN());
+        check_grid_cell_rejected(9U, nan_bytes);
+    }
+    {
+        std::vector<uint8_t> range_bytes;
+        putf64(range_bytes, 1.0e300);
+        check_grid_cell_rejected(9U, range_bytes);
+    }
+    {
+        std::vector<uint8_t> double_integral;
+        putf64(double_integral, 25600.0);
+        check_grid_cell_rejected(9U, double_integral);
+    }
+    {
+        std::vector<uint8_t> double_out_of_int32;
+        putf64(double_out_of_int32, 2147483648.0);
+        check_grid_cell_rejected(9U, double_out_of_int32);
+    }
+    {
+        std::vector<uint8_t> uint32_bytes;
+        put32(uint32_bytes, 0x80000000U);
+        check_grid_cell_rejected(10U, uint32_bytes);
+    }
+    {
+        std::vector<uint8_t> int64_bytes;
+        put64(int64_bytes, static_cast<uint64_t>(std::numeric_limits<std::int64_t>::max()));
+        check_grid_cell_rejected(11U, int64_bytes);
+    }
+}
+
 } // namespace
 
 int main() {
     test_runtime_cell_properties();
+    test_grid_cell_size_validation();
     return GFailures == 0 ? 0 : 1;
 }

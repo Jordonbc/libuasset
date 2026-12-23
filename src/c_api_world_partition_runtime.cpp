@@ -1,7 +1,7 @@
-#include <libuasset/libuasset_world_partition_runtime.h>
 #include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_tagged.h>
 #include <libuasset/libuasset_values.h>
+#include <libuasset/libuasset_world_partition_runtime.h>
 
 #include <array>
 #include <cstring>
@@ -16,6 +16,7 @@
 #include "c_api_tagged_internal.h"
 #include "package.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 struct lu_wp_data_layer_names {
@@ -115,9 +116,9 @@ libuasset::Status read_guid(libuasset::BinaryReader& reader, std::uint32_t out[4
 }
 
 /** Reads FName or FTopLevelAssetPath into public name structs. */
-libuasset::Status read_class_path(libuasset::BinaryReader& reader, const libuasset::Package& package,
-                                  bool top_level, lu_name_ref& package_name,
-                                  lu_name_ref& asset_name) {
+libuasset::Status read_class_path(libuasset::BinaryReader& reader,
+                                  const libuasset::Package& package, bool top_level,
+                                  lu_name_ref& package_name, lu_name_ref& asset_name) {
     if (top_level) {
         libuasset::Status status = read_name(reader, package, package_name);
         status = status ? read_name(reader, package, asset_name) : status;
@@ -164,8 +165,8 @@ lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, s
 }
 
 lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                        lu_wp_data_layer_names** out_names,
-                                        size_t* out_consumed, lu_error* error) {
+                                        lu_wp_data_layer_names** out_names, size_t* out_consumed,
+                                        lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -187,12 +188,15 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
             handle->flag = flag ? 1U : 0U;
             std::int32_t count = 0;
             status = reader.read_i32(count);
-            if (!status || count < 0 || static_cast<std::uint32_t>(count) > GMaxEntries ||
+            const std::size_t max_entries = libuasset::bounded_limit(
+                libuasset::effective_max_entries(libuasset::ParseLimits{}), GMaxEntries);
+            if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_entries ||
                 static_cast<std::uint64_t>(count) * 8U > reader.remaining()) {
                 delete handle;
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "DataLayerInstanceNames array is invalid or truncated",
-                                    GWpRuntimeSection);
+                return set_error(error, libuasset::bounded_limit_error(
+                                            libuasset::ErrorCategory::malformed_structure,
+                                            "DataLayerInstanceNames array is invalid or truncated",
+                                            GWpRuntimeSection, "data_layer_names", max_entries));
             }
             handle->names.reserve(static_cast<std::size_t>(count));
             for (std::int32_t index = 0; index < count; ++index) {
@@ -201,7 +205,8 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
                 if (!status) {
                     delete handle;
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "DataLayerInstanceNames entry is truncated", GWpRuntimeSection);
+                                        "DataLayerInstanceNames entry is truncated",
+                                        GWpRuntimeSection);
                 }
                 handle->names.push_back(name);
             }
@@ -250,9 +255,9 @@ void lu_wp_data_layer_names_release(lu_wp_data_layer_names* names) {
 }
 
 lu_status lu_package_decode_wp_runtime_cell_object_mapping(
-    const lu_package* package, const uint8_t* data, size_t size,
-    lu_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
-    size_t* out_opaque_size, lu_error* error) {
+    const lu_package* package, const uint8_t* data, size_t size, lu_wp_cell_mapping_info* out_info,
+    size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
+    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -279,23 +284,23 @@ lu_status lu_package_decode_wp_runtime_cell_object_mapping(
             result.native_class_is_top_level = 1U;
             status = read_class_path(reader, source, true, result.base_class_package_name,
                                      result.base_class_name);
-            status = status ? read_class_path(reader, source, true,
-                                              result.native_class_package_name,
-                                              result.native_class_name)
-                            : status;
+            status = status
+                         ? read_class_path(reader, source, true, result.native_class_package_name,
+                                           result.native_class_name)
+                         : status;
             status = status ? read_guid(reader, result.container_id_words) : status;
             if (!status) {
                 return set_error(error, status.error());
             }
-            status = read_transform(reader, result.container_rotation,
-                                    result.container_translation, result.container_scale, lwc);
+            status = read_transform(reader, result.container_rotation, result.container_translation,
+                                    result.container_scale, lwc);
             if (!status) {
                 return set_error(error, status.error());
             }
             result.has_container_transform = 1U;
-            status = read_transform(reader, result.editor_parent_rotation,
-                                    result.editor_parent_translation, result.editor_parent_scale,
-                                    lwc);
+            status =
+                read_transform(reader, result.editor_parent_rotation,
+                               result.editor_parent_translation, result.editor_parent_scale, lwc);
             if (!status) {
                 return set_error(error, status.error());
             }
@@ -316,10 +321,14 @@ lu_status lu_package_decode_wp_runtime_cell_object_mapping(
             result.is_editor_only = editor_only ? 1U : 0U;
             std::int32_t override_count = 0;
             status = reader.read_i32(override_count);
+            const std::size_t max_entries = libuasset::bounded_limit(
+                libuasset::effective_max_entries(source.limits), GMaxEntries);
             if (!status || override_count < 0 ||
-                static_cast<std::uint32_t>(override_count) > GMaxEntries) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "PropertyOverrides array count is invalid", GWpRuntimeSection);
+                static_cast<std::uint32_t>(override_count) > max_entries) {
+                return set_error(error, libuasset::bounded_limit_error(
+                                            libuasset::ErrorCategory::malformed_structure,
+                                            "PropertyOverrides array count is invalid",
+                                            GWpRuntimeSection, "property_overrides", max_entries));
             }
             result.has_property_overrides = 1U;
             result.property_override_count = static_cast<std::uint32_t>(override_count);
@@ -338,8 +347,7 @@ lu_status lu_package_decode_wp_runtime_cell_object_mapping(
 
 namespace {
 
-using RuntimeValueOwner =
-    std::unique_ptr<lu_property_value, void (*)(lu_property_value*)>;
+using RuntimeValueOwner = std::unique_ptr<lu_property_value, void (*)(lu_property_value*)>;
 
 RuntimeValueOwner own_runtime_value(lu_property_value* value) noexcept {
     return RuntimeValueOwner(value, &lu_property_value_release);
@@ -367,8 +375,8 @@ lu_status decode_runtime_bool(PropertyAccessor& accessor, const char* field, std
 }
 
 lu_status decode_runtime_guid(PropertyAccessor& accessor, const lu_package* package,
-                              const char* field, std::uint8_t& has,
-                              std::uint32_t out_words[4], lu_error* error) {
+                              const char* field, std::uint8_t& has, std::uint32_t out_words[4],
+                              lu_error* error) {
     lu_property_value* raw = nullptr;
     bool found = false;
     const lu_status status = accessor.decode(field, &raw, found, error);
@@ -378,8 +386,8 @@ lu_status decode_runtime_guid(PropertyAccessor& accessor, const lu_package* pack
     const RuntimeValueOwner owner = own_runtime_value(raw);
     lu_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK ||
-        wire.data == nullptr || wire.size != GGuidBytes) {
+    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK || wire.data == nullptr ||
+        wire.size != GGuidBytes) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "FGuid property value is not sixteen wire bytes", GWpRuntimeSection);
     }
@@ -406,8 +414,8 @@ lu_status read_raw_property(const lu_package* package, uint32_t export_index, co
     const libuasset::Package& source = package->package;
     lu_object_property_frame frame{};
     lu_tagged_property_list* list = nullptr;
-    const lu_status status = lu_package_read_export_properties(
-        const_cast<lu_package*>(package), export_index, &frame, &list, error);
+    const lu_status status = lu_package_read_export_properties(const_cast<lu_package*>(package),
+                                                               export_index, &frame, &list, error);
     if (status != LU_OK) {
         return status;
     }
@@ -415,8 +423,8 @@ lu_status read_raw_property(const lu_package* package, uint32_t export_index, co
         owner(list, &lu_tagged_property_list_release);
     std::span<const std::uint8_t> payload;
     if (!source.get_export_payload(export_index, payload)) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                            "Export payload is unavailable", GWpRuntimeSection);
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable",
+                            GWpRuntimeSection);
     }
     const std::uint32_t count = lu_tagged_property_list_count(list);
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
@@ -425,8 +433,8 @@ lu_status read_raw_property(const lu_package* package, uint32_t export_index, co
         if (get_status != LU_OK) {
             return get_status;
         }
-        const libuasset::ValueResult<std::string> name = libuasset::resolve_name_ref(
-            source, {property.name.index, property.name.number});
+        const libuasset::ValueResult<std::string> name =
+            libuasset::resolve_name_ref(source, {property.name.index, property.name.number});
         if (!name) {
             return set_error(error, name.error());
         }
@@ -481,38 +489,34 @@ lu_status lu_package_decode_world_partition_runtime_cell(
             info.struct_size = sizeof(info);
             status = decode_runtime_bool(accessor, "bIsAlwaysLoaded", info.has_is_always_loaded,
                                          info.is_always_loaded, error);
-            status = status == LU_OK
-                         ? decode_runtime_bool(accessor, "bIsSpatiallyLoaded",
-                                               info.has_is_spatially_loaded,
-                                               info.is_spatially_loaded, error)
-                         : status;
-            status = status == LU_OK
-                         ? decode_runtime_bool(accessor, "bClientOnlyVisible",
-                                               info.has_client_only_visible,
-                                               info.client_only_visible, error)
-                         : status;
-            status = status == LU_OK
-                         ? decode_runtime_bool(accessor, "bIsHLOD", info.has_is_hlod,
-                                               info.is_hlod, error)
-                         : status;
+            status = status == LU_OK ? decode_runtime_bool(accessor, "bIsSpatiallyLoaded",
+                                                           info.has_is_spatially_loaded,
+                                                           info.is_spatially_loaded, error)
+                                     : status;
+            status = status == LU_OK ? decode_runtime_bool(accessor, "bClientOnlyVisible",
+                                                           info.has_client_only_visible,
+                                                           info.client_only_visible, error)
+                                     : status;
+            status = status == LU_OK ? decode_runtime_bool(accessor, "bIsHLOD", info.has_is_hlod,
+                                                           info.is_hlod, error)
+                                     : status;
             status = status == LU_OK
                          ? decode_runtime_bool(accessor, "bIsCustomHLODPlaceholderCell",
                                                info.has_is_custom_hlod_placeholder_cell,
                                                info.is_custom_hlod_placeholder_cell, error)
                          : status;
-            status = status == LU_OK
-                         ? decode_runtime_bool(accessor, "bBlockOnSlowLoading",
-                                               info.has_block_on_slow_loading,
-                                               info.block_on_slow_loading, error)
-                         : status;
+            status = status == LU_OK ? decode_runtime_bool(accessor, "bBlockOnSlowLoading",
+                                                           info.has_block_on_slow_loading,
+                                                           info.block_on_slow_loading, error)
+                                     : status;
             if (status != LU_OK) {
                 return status;
             }
             {
                 bool found = false;
                 std::span<const std::uint8_t> bytes;
-                status = read_raw_property(package, export_index, "DataLayers", found, bytes,
-                                           error);
+                status =
+                    read_raw_property(package, export_index, "DataLayers", found, bytes, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -533,12 +537,14 @@ lu_status lu_package_decode_world_partition_runtime_cell(
                     info.data_layers_flag = flag ? 1 : 0;
                     std::int32_t count = 0;
                     read = reader.read_i32(count);
-                    if (!read || count < 0 ||
-                        static_cast<std::uint32_t>(count) > GMaxEntries ||
+                    const std::size_t max_entries = libuasset::bounded_limit(
+                        libuasset::effective_max_entries(source.limits), GMaxEntries);
+                    if (!read || count < 0 || static_cast<std::uint32_t>(count) > max_entries ||
                         static_cast<std::uint64_t>(count) * GNameRefBytes > reader.remaining()) {
-                        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                            "DataLayers name array is invalid or truncated",
-                                            GWpRuntimeSection);
+                        return set_error(error, libuasset::bounded_limit_error(
+                                                    libuasset::ErrorCategory::malformed_structure,
+                                                    "DataLayers name array is invalid or truncated",
+                                                    GWpRuntimeSection, "data_layers", max_entries));
                     }
                     cell->data_layer_names.reserve(static_cast<std::size_t>(count));
                     for (std::int32_t index = 0; index < count; ++index) {
@@ -546,8 +552,7 @@ lu_status lu_package_decode_world_partition_runtime_cell(
                         read = reader.read_name_ref(name);
                         if (!read) {
                             return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                                "DataLayers name is truncated",
-                                                GWpRuntimeSection);
+                                                "DataLayers name is truncated", GWpRuntimeSection);
                         }
                         const libuasset::Status valid =
                             source.names.validate_reference(name, source.limits);
@@ -562,11 +567,11 @@ lu_status lu_package_decode_world_partition_runtime_cell(
                 }
             }
             status = decode_runtime_guid(accessor, package, "ContentBundleID",
-                                         info.has_content_bundle_id,
-                                         info.content_bundle_id_words, error);
+                                         info.has_content_bundle_id, info.content_bundle_id_words,
+                                         error);
             status = status == LU_OK
-                         ? decode_runtime_guid(accessor, package, "CellGuid",
-                                               info.has_cell_guid, info.cell_guid_words, error)
+                         ? decode_runtime_guid(accessor, package, "CellGuid", info.has_cell_guid,
+                                               info.cell_guid_words, error)
                          : status;
             if (status != LU_OK) {
                 return status;
@@ -574,16 +579,15 @@ lu_status lu_package_decode_world_partition_runtime_cell(
             {
                 bool found = false;
                 std::span<const std::uint8_t> bytes;
-                status = read_raw_property(package, export_index, "CellDebugColor", found, bytes,
-                                           error);
+                status =
+                    read_raw_property(package, export_index, "CellDebugColor", found, bytes, error);
                 if (status != LU_OK) {
                     return status;
                 }
                 if (found) {
                     if (bytes.size() > GMaxRawPropertyBytes) {
                         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                                            "CellDebugColor value is too large",
-                                            GWpRuntimeSection);
+                                            "CellDebugColor value is too large", GWpRuntimeSection);
                     }
                     cell->debug_color_raw.assign(bytes.begin(), bytes.end());
                     info.has_cell_debug_color = 1U;
@@ -598,8 +602,7 @@ lu_status lu_package_decode_world_partition_runtime_cell(
                     return status;
                 }
                 const bool gate_active =
-                    has_fortnite_main_version != 0U &&
-                    fortnite_main_version >= GSourceCellGuidGate;
+                    has_fortnite_main_version != 0U && fortnite_main_version >= GSourceCellGuidGate;
                 info.source_cell_guid_gate_active = gate_active ? 1U : 0U;
                 if (found) {
                     info.has_source_cell_guid_property = 1U;
@@ -617,13 +620,11 @@ lu_status lu_package_decode_world_partition_runtime_cell(
                                             GWpRuntimeSection);
                     }
                     libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(wire.data, GGuidBytes),
-                        source.byte_swapped);
+                        std::span<const std::uint8_t>(wire.data, GGuidBytes), source.byte_swapped);
                     libuasset::Guid guid;
                     if (!reader.read_guid(guid)) {
                         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                            "SourceCellGuid value is truncated",
-                                            GWpRuntimeSection);
+                                            "SourceCellGuid value is truncated", GWpRuntimeSection);
                     }
                     info.source_cell_guid_words[0] = guid.a;
                     info.source_cell_guid_words[1] = guid.b;
@@ -637,8 +638,8 @@ lu_status lu_package_decode_world_partition_runtime_cell(
         },
         GWpRuntimeSection, "Unexpected runtime cell property decode failure");
 }
-lu_status lu_wp_runtime_cell_get_info(const lu_wp_runtime_cell* cell,
-                                      lu_wp_runtime_cell_info* out, lu_error* error) {
+lu_status lu_wp_runtime_cell_get_info(const lu_wp_runtime_cell* cell, lu_wp_runtime_cell_info* out,
+                                      lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -652,8 +653,8 @@ lu_status lu_wp_runtime_cell_get_info(const lu_wp_runtime_cell* cell,
         },
         GWpRuntimeSection, "Unexpected runtime cell info read failure");
 }
-lu_status lu_wp_runtime_cell_get_data_layers_flag(const lu_wp_runtime_cell* cell,
-                                                  uint8_t* out_flag, lu_error* error) {
+lu_status lu_wp_runtime_cell_get_data_layers_flag(const lu_wp_runtime_cell* cell, uint8_t* out_flag,
+                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -702,5 +703,6 @@ lu_status lu_wp_runtime_cell_get_debug_color_raw(const lu_wp_runtime_cell* cell,
         GWpRuntimeSection, "Unexpected CellDebugColor raw read failure");
 }
 
-void lu_wp_runtime_cell_release(lu_wp_runtime_cell* cell) { delete cell; }
-
+void lu_wp_runtime_cell_release(lu_wp_runtime_cell* cell) {
+    delete cell;
+}

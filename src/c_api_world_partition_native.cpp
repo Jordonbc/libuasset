@@ -9,10 +9,11 @@
 #include "binary_io.h"
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "libuasset/libuasset_object_properties.h"
 #include "package.h"
 #include "package_object_class.h"
 #include "package_tables.h"
-#include "libuasset/libuasset_object_properties.h"
+#include "parse_limits.h"
 
 struct lu_wp_native_state {
     lu_wp_native_info info{};
@@ -48,10 +49,11 @@ libuasset::Status validate_ref(const libuasset::Package& package, std::int32_t i
 
 } // namespace
 
-lu_status lu_package_decode_world_partition_native(
-    const lu_package* package, const uint8_t* data, size_t size, uint32_t archive_mode,
-    uint8_t include_streaming_policy_on_cook_gate, lu_wp_native_state** out_state,
-    size_t* out_consumed, lu_error* error) {
+lu_status lu_package_decode_world_partition_native(const lu_package* package, const uint8_t* data,
+                                                   size_t size, uint32_t archive_mode,
+                                                   uint8_t include_streaming_policy_on_cook_gate,
+                                                   lu_wp_native_state** out_state,
+                                                   size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -113,24 +115,27 @@ lu_status lu_package_decode_world_partition_native(
                 decoded.info.streaming_policy_ref = policy_ref;
                 std::int32_t count = 0;
                 status = reader.read_i32(count);
-                if (!status || count < 0 || static_cast<std::uint32_t>(count) > GMaxGeneratedNames) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "GeneratedLevelStreamingPackageNames count is invalid",
-                                        GSection);
+                const std::size_t max_names = libuasset::bounded_limit(
+                    libuasset::effective_max_entries(source.limits), GMaxGeneratedNames);
+                if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_names) {
+                    return set_error(error,
+                                     libuasset::bounded_limit_error(
+                                         libuasset::ErrorCategory::malformed_structure,
+                                         "GeneratedLevelStreamingPackageNames count is invalid",
+                                         GSection, "generated_package_names", max_names));
                 }
                 const std::uint64_t name_bytes =
                     static_cast<std::uint64_t>(count) * GFStringMinimumWireBytes;
                 if (name_bytes > reader.remaining()) {
-                    return tagged_error(
-                        error, LU_ERROR_MALFORMED_STRUCTURE,
-                        "GeneratedLevelStreamingPackageNames array is truncated", GSection);
+                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                        "GeneratedLevelStreamingPackageNames array is truncated",
+                                        GSection);
                 }
                 decoded.info.has_generated_package_names = 1U;
                 decoded.info.generated_package_name_count = static_cast<std::uint32_t>(count);
                 decoded.generated_names.reserve(static_cast<std::size_t>(count));
                 for (std::int32_t index = 0; index < count; ++index) {
-                    ValueResult<libuasset::FString> name =
-                        reader.read_fstring(source.limits);
+                    ValueResult<libuasset::FString> name = reader.read_fstring(source.limits);
                     if (!name) {
                         return set_error(error, name.error());
                     }
@@ -174,7 +179,8 @@ lu_status lu_package_decode_world_partition_native_export(
             if (!class_path) {
                 return set_error(error, class_path.error());
             }
-            if (!libuasset::package_ascii_name_equal(*class_path, "/Script/Engine.WorldPartition")) {
+            if (!libuasset::package_ascii_name_equal(*class_path,
+                                                     "/Script/Engine.WorldPartition")) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                     "Export is not a documented UWorldPartition", GSection);
             }
@@ -245,8 +251,7 @@ lu_status lu_wp_native_state_get_generated_package_name(const lu_wp_native_state
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (state == nullptr || out_name == nullptr ||
-                index >= state->generated_names.size()) {
+            if (state == nullptr || out_name == nullptr || index >= state->generated_names.size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "State, index and output are required", GSection);
             }

@@ -8,6 +8,7 @@
 #include "blueprint_value_node.h"
 #include "package_object_class.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "properties.h"
 #include "property_values.h"
 #include "property_values_detail.h"
@@ -18,12 +19,14 @@ namespace {
 constexpr const char* GSection = "blueprint";
 constexpr std::int32_t kMaxVariableEntries = 65536;
 constexpr std::size_t kMinVariableStreamBytes = 8U;
+constexpr std::size_t kMinPropertyIdStreamBytes = 8U;
 constexpr std::string_view GInterfacePath = "/Script/CoreUObject.Interface";
 constexpr std::string_view GFunctionLibraryPath = "/Script/Engine.BlueprintFunctionLibrary";
 
 /** Parses an ArrayProperty of nested tagged FBPVariableDescription streams. */
-ValueResult<std::vector<blueprint_variable::DecodedVariable>> decode_variable_array(
-    const Package& package, std::span<const std::uint8_t> bytes, const BlueprintFormat& format) {
+ValueResult<std::vector<blueprint_variable::DecodedVariable>>
+decode_variable_array(const Package& package, std::span<const std::uint8_t> bytes,
+                      const BlueprintFormat& format) {
     BinaryReader reader(bytes, format.swapped);
     std::int32_t count = 0;
     const Status count_status = reader.read_i32(count);
@@ -31,9 +34,18 @@ ValueResult<std::vector<blueprint_variable::DecodedVariable>> decode_variable_ar
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Variable array count is truncated", GSection));
     }
-    if (count < 0 || count > kMaxVariableEntries) {
+    if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Variable array count is invalid", GSection));
+    }
+    const std::size_t max_entries =
+        libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
+                                 static_cast<std::size_t>(kMaxVariableEntries));
+    if (static_cast<std::uint32_t>(count) > max_entries) {
+        return std::unexpected(libuasset::bounded_limit_error(
+            ErrorCategory::malformed_property,
+            "Variable array count exceeds the configured entry limit", GSection, 0U, "variables",
+            max_entries));
     }
     const std::uint64_t unsigned_count = static_cast<std::uint64_t>(count);
     if (unsigned_count > reader.remaining() / kMinVariableStreamBytes) {
@@ -73,8 +85,8 @@ ValueResult<std::vector<blueprint_variable::DecodedVariable>> decode_variable_ar
 
 /** Decodes an optional variable collection reflected tag. */
 Status decode_collection(const Package& package, const BlueprintFormat& format,
-                         blueprint_reflected::ReflectedObject& reflected,
-                         std::uint32_t field_id, VariableCollection& out) {
+                         blueprint_reflected::ReflectedObject& reflected, std::uint32_t field_id,
+                         VariableCollection& out) {
     blueprint_reflected::ReflectedTag* record =
         blueprint_reflected::find_tag_mutable(reflected, field_id);
     if (record == nullptr) {
@@ -85,7 +97,8 @@ Status decode_collection(const Package& package, const BlueprintFormat& format,
     if (end > reflected.stream_bytes.size() ||
         record->tag.value_offset > reflected.stream_bytes.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "Variable array tag exceeds the reflected stream", GSection));
+                                          "Variable array tag exceeds the reflected stream",
+                                          GSection));
     }
     const std::span<const std::uint8_t> value_bytes(
         reflected.stream_bytes.data() + static_cast<std::size_t>(record->tag.value_offset),
@@ -224,14 +237,14 @@ void extract_display_names(const DecodedPropertyValue& document,
 }
 
 /** Reads a GUID struct field from a nested element byte slice. */
-ValueResult<Guid> parse_struct_guid_field(const Package& package,
-                                          const BlueprintFormat& format,
+ValueResult<Guid> parse_struct_guid_field(const Package& package, const BlueprintFormat& format,
                                           const TaggedPropertyTag& tag,
                                           std::span<const std::uint8_t> value) {
     const ValueResult<PropertyTypeSpec> type = value_detail::build_property_type_spec(package, tag);
     if (!type || type->name != "StructProperty" || type->children.empty()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "PropertyIDs GUID field is not a StructProperty", GSection));
+                                          "PropertyIDs GUID field is not a StructProperty",
+                                          GSection));
     }
     const std::string& struct_name = type->children[0].name;
     if (struct_name != "Guid" && struct_name != "FGuid") {
@@ -264,9 +277,22 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "PropertyIDs count is truncated", GSection));
     }
-    if (count < 0 || count > 65536) {
+    if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "PropertyIDs count is invalid", GSection));
+    }
+    const std::size_t max_entries =
+        libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
+                                 static_cast<std::size_t>(kMaxVariableEntries));
+    if (static_cast<std::uint32_t>(count) > max_entries) {
+        return std::unexpected(
+            libuasset::bounded_limit_error(ErrorCategory::malformed_property,
+                                           "PropertyIDs count exceeds the configured entry limit",
+                                           GSection, 0U, "property_ids", max_entries));
+    }
+    if (static_cast<std::uint64_t>(count) > reader.remaining() / kMinPropertyIdStreamBytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "PropertyIDs count exceeds remaining bytes", GSection));
     }
     out_entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
@@ -274,9 +300,9 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
             bytes.subspan(static_cast<std::size_t>(reader.position()));
         const VersionView versions(package.summary.versions, package.summary.custom_versions);
         Diagnostics diagnostics;
-        ValueResult<TaggedPropertyStream> element = parse_tagged_property_stream(
-            remaining, false, versions, package.names, package.limits, diagnostics,
-            format.swapped, true);
+        ValueResult<TaggedPropertyStream> element =
+            parse_tagged_property_stream(remaining, false, versions, package.names, package.limits,
+                                         diagnostics, format.swapped, true);
         if (!element) {
             return std::unexpected(element.error());
         }
@@ -293,9 +319,9 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
                                                   "PropertyIDs field exceeds element stream",
                                                   GSection));
             }
-            const std::span<const std::uint8_t> value = element_bytes.subspan(
-                static_cast<std::size_t>(tag.value_offset),
-                static_cast<std::size_t>(tag.value_size));
+            const std::span<const std::uint8_t> value =
+                element_bytes.subspan(static_cast<std::size_t>(tag.value_offset),
+                                      static_cast<std::size_t>(tag.value_size));
             if (tag.root_type_name == "StructProperty" && !entry.has_guid) {
                 ValueResult<Guid> guid = parse_struct_guid_field(package, format, tag, value);
                 if (!guid) {
@@ -317,8 +343,7 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
                                                       "PropertyIDs name field is malformed",
                                                       GSection));
                 }
-                const Status valid =
-                    package.names.validate_reference(name, package.limits);
+                const Status valid = package.names.validate_reference(name, package.limits);
                 if (!valid) {
                     return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                       "PropertyIDs name reference is out of range",
@@ -372,9 +397,9 @@ Status read_tail_ref(const Package& package, BinaryReader& reader, std::uint64_t
                                           std::string(field) + " is truncated", GSection,
                                           payload_offset));
     }
-    const PackageIndexClassification classified = classify_package_index(
-        value, static_cast<std::int32_t>(package.export_count()),
-        static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classified =
+        classify_package_index(value, static_cast<std::int32_t>(package.export_count()),
+                               static_cast<std::int32_t>(package.import_count()));
     if (!classified.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " package index is out of range",
@@ -393,8 +418,7 @@ bool is_generated_class_kind(std::uint32_t kind) {
 
 /** Returns true for UBlueprintCore-derived object kinds carrying legacy core fields. */
 bool has_blueprint_core_native_tail(std::uint32_t kind) {
-    return kind == LU_BLUEPRINT_OBJECT_BLUEPRINT ||
-           kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE ||
+    return kind == LU_BLUEPRINT_OBJECT_BLUEPRINT || kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE ||
            kind == LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT ||
            kind == LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT ||
            kind == LU_BLUEPRINT_OBJECT_INTERFACE_BLUEPRINT ||
@@ -526,10 +550,10 @@ Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateC
         decoded.reflected.frame.stream.offset + data->tag.value_offset;
     decoded.user_struct_data_size = data->tag.value_size;
     constexpr std::int32_t kUserStructDefaultInstanceFrameworkVersion = 32;
-    const bool gate = format.framework_object_version >=
-                          kUserStructDefaultInstanceFrameworkVersion &&
-                      context.user_defined_struct_status_up_to_date &&
-                      !context.user_defined_struct_cdo_or_duplicate;
+    const bool gate =
+        format.framework_object_version >= kUserStructDefaultInstanceFrameworkVersion &&
+        context.user_defined_struct_status_up_to_date &&
+        !context.user_defined_struct_cdo_or_duplicate;
     decoded.user_struct_data_gate_satisfied = gate;
     decoded.user_struct_data_skipped = !gate;
     if (!gate) {
@@ -538,14 +562,14 @@ Status process_user_struct_data(const BlueprintFormat& format, const ObjectGateC
         return {};
     }
     if (data->tag.root_type_name != "StructProperty") {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "UUserDefinedStruct Data default-instance field is not StructProperty", GSection,
-            decoded.user_struct_data_offset));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_property,
+                       "UUserDefinedStruct Data default-instance field is not StructProperty",
+                       GSection, decoded.user_struct_data_offset));
     }
-    decoded.user_struct_data_decoded =
-        data->decode_state == LU_BLUEPRINT_TAG_DECODED && !data->document.nodes.empty() &&
-        data->document.nodes[0].kind != LU_VALUE_UNKNOWN;
+    decoded.user_struct_data_decoded = data->decode_state == LU_BLUEPRINT_TAG_DECODED &&
+                                       !data->document.nodes.empty() &&
+                                       data->document.nodes[0].kind != LU_VALUE_UNKNOWN;
     return {};
 }
 
@@ -589,16 +613,16 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
                                                    const BlueprintFormat& format,
                                                    const ObjectGateContext& context) {
     if (export_index >= package.exports.entries().size()) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Export index is out of range", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = package.exports.entries()[export_index];
-    const std::uint32_t base_kind = blueprint_reflected::classify_object_path(package,
-                                                                               entry.class_index);
+    const std::uint32_t base_kind =
+        blueprint_reflected::classify_object_path(package, entry.class_index);
     if (base_kind == LU_BLUEPRINT_OBJECT_UNKNOWN) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Export class path is not a supported Blueprint-family object", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Export class path is not a supported Blueprint-family object", GSection));
     }
     const ValueResult<std::string> class_path = resolve_object_path(package, entry.class_index, {});
     if (!class_path) {
@@ -627,22 +651,18 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
     }
 
     Status status = decode_collection(package, format, decoded.reflected,
-                                      LU_BLUEPRINT_FIELD_NEW_VARIABLES,
-                                      decoded.new_variables);
+                                      LU_BLUEPRINT_FIELD_NEW_VARIABLES, decoded.new_variables);
     if (!status) {
         return std::unexpected(status.error());
     }
     status = decode_collection(package, format, decoded.reflected,
-                               LU_BLUEPRINT_FIELD_GENERATED_VARIABLES,
-                               decoded.generated_variables);
+                               LU_BLUEPRINT_FIELD_GENERATED_VARIABLES, decoded.generated_variables);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (blueprint_reflected::ReflectedTag* widget_map =
-            blueprint_reflected::find_tag_mutable(
-                decoded.reflected, LU_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP);
-        widget_map != nullptr &&
-        widget_map->decode_state == LU_BLUEPRINT_TAG_DECODED) {
+    if (blueprint_reflected::ReflectedTag* widget_map = blueprint_reflected::find_tag_mutable(
+            decoded.reflected, LU_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP);
+        widget_map != nullptr && widget_map->decode_state == LU_BLUEPRINT_TAG_DECODED) {
         const Status extracted = blueprint_reflected::extract_guid_map(
             widget_map->document, decoded.widget_variable_guids);
         if (!extracted) {
@@ -655,14 +675,12 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
         extract_anim_groups(groups->document, decoded.anim_groups);
     }
     if (const blueprint_reflected::ReflectedTag* names =
-            blueprint_reflected::find_tag(decoded.reflected,
-                                          LU_BLUEPRINT_FIELD_DISPLAY_NAME_MAP);
+            blueprint_reflected::find_tag(decoded.reflected, LU_BLUEPRINT_FIELD_DISPLAY_NAME_MAP);
         names != nullptr && names->decode_state == LU_BLUEPRINT_TAG_DECODED) {
         extract_display_names(names->document, decoded.display_names);
     }
-    if (blueprint_reflected::ReflectedTag* ids =
-            blueprint_reflected::find_tag_mutable(decoded.reflected,
-                                                  LU_BLUEPRINT_FIELD_PROPERTY_IDS);
+    if (blueprint_reflected::ReflectedTag* ids = blueprint_reflected::find_tag_mutable(
+            decoded.reflected, LU_BLUEPRINT_FIELD_PROPERTY_IDS);
         ids != nullptr) {
         const std::uint64_t end = ids->tag.value_offset + ids->tag.value_size;
         if (end > decoded.reflected.stream_bytes.size() ||
@@ -672,8 +690,7 @@ ValueResult<DecodedObject> decode_blueprint_object(const Package& package,
                                               GSection));
         }
         const std::span<const std::uint8_t> value_bytes(
-            decoded.reflected.stream_bytes.data() +
-                static_cast<std::size_t>(ids->tag.value_offset),
+            decoded.reflected.stream_bytes.data() + static_cast<std::size_t>(ids->tag.value_offset),
             static_cast<std::size_t>(ids->tag.value_size));
         const Status decoded_ids =
             decode_property_ids(package, format, value_bytes, decoded.property_ids);

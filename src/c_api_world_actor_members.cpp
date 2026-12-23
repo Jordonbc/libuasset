@@ -13,6 +13,7 @@
 #include "libuasset/libuasset_values.h"
 #include "package.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 
 /** Opaque decoded AActor array members. */
 struct lu_actor_member_arrays {
@@ -62,8 +63,7 @@ constexpr std::uint32_t GMaxActorMemberElements = 1U << 20;
 
 using PropertyListOwner =
     std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
-using PropertyValueOwner =
-    std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+using PropertyValueOwner = std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
 
 /** Owns a tagged-property list for the duration of one export read. */
 PropertyListOwner own_property_list(lu_tagged_property_list* list) noexcept {
@@ -147,10 +147,10 @@ lu_status validate_array_field_tag(const Package& package, const lu_tagged_prope
 }
 
 /** Finds one named array field and validates its property tag. */
-lu_status find_validated_array_field(const Package& package,
-                                     const lu_tagged_property_list* list, const char* wanted,
-                                     bool& found, bool& skipped, std::uint32_t& ordinal,
-                                     lu_tagged_property_info& out, lu_error* error) {
+lu_status find_validated_array_field(const Package& package, const lu_tagged_property_list* list,
+                                     const char* wanted, bool& found, bool& skipped,
+                                     std::uint32_t& ordinal, lu_tagged_property_info& out,
+                                     lu_error* error) {
     found = false;
     skipped = false;
     const lu_status lookup = find_named_field(package, list, wanted, found, ordinal, out, error);
@@ -161,12 +161,11 @@ lu_status find_validated_array_field(const Package& package,
 }
 
 /** Checks that a stored package index is classified by the package tables. */
-lu_status validate_package_reference(const lu_package* package, std::int32_t ref,
-                                     lu_error* error) {
+lu_status validate_package_reference(const lu_package* package, std::int32_t ref, lu_error* error) {
     lu_reference_kind kind = LU_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    const lu_status status = lu_package_classify_reference(
-        const_cast<lu_package*>(package), ref, &kind, &resolved_index, error);
+    const lu_status status = lu_package_classify_reference(const_cast<lu_package*>(package), ref,
+                                                           &kind, &resolved_index, error);
     if (status != LU_OK) {
         return status;
     }
@@ -197,9 +196,13 @@ lu_status decode_root_value(const lu_package* package, const lu_tagged_stream_ra
         return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                     "Actor member field value is not an ArrayProperty");
     }
-    if (root.element_count > GMaxActorMemberElements) {
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "Actor member array count exceeds supported bounds");
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxActorMemberElements);
+    if (root.element_count > max_entries) {
+        return set_error(error, libuasset::bounded_limit_error(
+                                    libuasset::ErrorCategory::malformed_property,
+                                    "Actor member array count exceeds configured bounds", GSection,
+                                    "actor.member_array", max_entries));
     }
     return LU_OK;
 }
@@ -207,10 +210,9 @@ lu_status decode_root_value(const lu_package* package, const lu_tagged_stream_ra
 /** Reads one array element node and checks its framing against the root count. */
 lu_status read_array_element(const lu_property_value* raw, std::uint32_t node_count,
                              const lu_value_node_info& root, std::uint64_t collected,
-                             std::uint32_t& child_index, lu_value_node_info& child,
-                             lu_error* error) {
-    if (collected >= root.element_count || collected >= GMaxActorMemberElements ||
-        child_index >= node_count) {
+                             std::size_t max_entries, std::uint32_t& child_index,
+                             lu_value_node_info& child, lu_error* error) {
+    if (collected >= root.element_count || collected >= max_entries || child_index >= node_count) {
         return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                     "Actor member array framing is inconsistent");
     }
@@ -240,14 +242,16 @@ lu_status decode_object_reference_array_value(const lu_package* package,
         return status;
     }
     std::vector<std::int32_t> refs;
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxActorMemberElements);
     refs.reserve(static_cast<std::size_t>(root.element_count));
     std::uint32_t child_index = root.first_child;
     std::uint64_t collected = 0U;
     const std::uint32_t node_count = lu_property_value_node_count(value.get());
     while (child_index != LU_VALUE_NO_INDEX) {
         lu_value_node_info child;
-        status = read_array_element(value.get(), node_count, root, collected, child_index, child,
-                                    error);
+        status = read_array_element(value.get(), node_count, root, collected, max_entries,
+                                    child_index, child, error);
         if (status != LU_OK) {
             return status;
         }
@@ -283,14 +287,16 @@ lu_status decode_name_array_value(const lu_package* package, const lu_tagged_str
         return status;
     }
     std::vector<NameRef> names;
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxActorMemberElements);
     names.reserve(static_cast<std::size_t>(root.element_count));
     std::uint32_t child_index = root.first_child;
     std::uint64_t collected = 0U;
     const std::uint32_t node_count = lu_property_value_node_count(value.get());
     while (child_index != LU_VALUE_NO_INDEX) {
         lu_value_node_info child;
-        status = read_array_element(value.get(), node_count, root, collected, child_index, child,
-                                    error);
+        status = read_array_element(value.get(), node_count, root, collected, max_entries,
+                                    child_index, child, error);
         if (status != LU_OK) {
             return status;
         }
@@ -314,8 +320,7 @@ lu_status decode_name_array_value(const lu_package* package, const lu_tagged_str
 lu_status read_soft_path_text(const lu_property_value* value, std::uint32_t node_index,
                               std::string& out_path, lu_error* error) {
     lu_string text{nullptr, 0U};
-    const lu_status status =
-        lu_property_value_get_reference_path(value, node_index, &text, error);
+    const lu_status status = lu_property_value_get_reference_path(value, node_index, &text, error);
     if (status != LU_OK) {
         return status;
     }
@@ -333,8 +338,8 @@ lu_status decode_soft_object_array_value(const lu_package* package,
                                          const lu_tagged_stream_range& stream,
                                          std::uint32_t ordinal,
                                          std::vector<lu_actor_soft_path_info>& out_paths,
-                                         std::vector<std::string>& out_rendered,
-                                         lu_error* error) {    out_paths.clear();
+                                         std::vector<std::string>& out_rendered, lu_error* error) {
+    out_paths.clear();
     out_rendered.clear();
     PropertyValueOwner value = own_property_value(nullptr);
     lu_value_node_info root;
@@ -344,6 +349,8 @@ lu_status decode_soft_object_array_value(const lu_package* package,
     }
     std::vector<lu_actor_soft_path_info> paths;
     std::vector<std::string> rendered;
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxActorMemberElements);
     paths.reserve(static_cast<std::size_t>(root.element_count));
     rendered.reserve(static_cast<std::size_t>(root.element_count));
     std::uint32_t child_index = root.first_child;
@@ -351,8 +358,8 @@ lu_status decode_soft_object_array_value(const lu_package* package,
     const std::uint32_t node_count = lu_property_value_node_count(value.get());
     while (child_index != LU_VALUE_NO_INDEX) {
         lu_value_node_info child;
-        status = read_array_element(value.get(), node_count, root, collected, child_index, child,
-                                    error);
+        status = read_array_element(value.get(), node_count, root, collected, max_entries,
+                                    child_index, child, error);
         if (status != LU_OK) {
             return status;
         }
@@ -395,8 +402,8 @@ lu_status open_export_properties(const lu_package* package, std::uint32_t export
         return fail(error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range");
     }
     lu_tagged_property_list* raw = nullptr;
-    const lu_status status = lu_package_read_export_properties(
-        const_cast<lu_package*>(package), export_index, &frame, &raw, error);
+    const lu_status status = lu_package_read_export_properties(const_cast<lu_package*>(package),
+                                                               export_index, &frame, &raw, error);
     if (status != LU_OK) {
         return status;
     }
@@ -409,11 +416,10 @@ lu_status open_export_properties(const lu_package* package, std::uint32_t export
 }
 
 /** Decodes one actor member object-reference array field into a handle. */
-lu_status decode_actor_object_field(const lu_package* package,
-                                    const lu_tagged_property_list* list,
+lu_status decode_actor_object_field(const lu_package* package, const lu_tagged_property_list* list,
                                     const lu_tagged_stream_range& stream, const char* field_name,
-                                    uint8_t& out_has,
-                                    std::vector<std::int32_t>& out_refs, lu_error* error) {
+                                    uint8_t& out_has, std::vector<std::int32_t>& out_refs,
+                                    lu_error* error) {
     bool found = false;
     bool skipped = false;
     std::uint32_t ordinal = 0U;
@@ -435,8 +441,7 @@ lu_status decode_actor_object_field(const lu_package* package,
 
 } // namespace
 
-lu_status lu_package_decode_actor_member_arrays(const lu_package* package,
-                                                uint32_t export_index,
+lu_status lu_package_decode_actor_member_arrays(const lu_package* package, uint32_t export_index,
                                                 lu_actor_member_arrays** out, lu_error* error) {
     return guard_tagged_operation(
         error,
@@ -462,10 +467,9 @@ lu_status lu_package_decode_actor_member_arrays(const lu_package* package,
             }
             decoded.info.children_count = static_cast<std::uint32_t>(decoded.children.size());
 
-            status = decode_actor_object_field(package, list.get(), frame.stream,
-                                               GInstanceComponentsField,
-                                               decoded.info.has_instance_components,
-                                               decoded.instance_components, error);
+            status = decode_actor_object_field(
+                package, list.get(), frame.stream, GInstanceComponentsField,
+                decoded.info.has_instance_components, decoded.instance_components, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -492,8 +496,8 @@ lu_status lu_package_decode_actor_member_arrays(const lu_package* package,
                 return status;
             }
             if (found && !skipped) {
-                status = decode_name_array_value(package, frame.stream, ordinal, decoded.layers,
-                                                 error);
+                status =
+                    decode_name_array_value(package, frame.stream, ordinal, decoded.layers, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -507,9 +511,9 @@ lu_status lu_package_decode_actor_member_arrays(const lu_package* package,
                 return status;
             }
             if (found && !skipped) {
-                status = decode_soft_object_array_value(
-                    package, frame.stream, ordinal, decoded.data_layer_assets,
-                    decoded.data_layer_asset_paths, error);
+                status = decode_soft_object_array_value(package, frame.stream, ordinal,
+                                                        decoded.data_layer_assets,
+                                                        decoded.data_layer_asset_paths, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -605,14 +609,14 @@ lu_status lu_actor_member_arrays_get_layer(const lu_actor_member_arrays* arrays,
         GSection, "Unexpected actor Layers reference read failure");
 }
 
-lu_status lu_actor_member_arrays_get_data_layer_asset_info(
-    const lu_actor_member_arrays* arrays, uint32_t index, lu_actor_soft_path_info* out,
-    lu_error* error) {
+lu_status lu_actor_member_arrays_get_data_layer_asset_info(const lu_actor_member_arrays* arrays,
+                                                           uint32_t index,
+                                                           lu_actor_soft_path_info* out,
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (arrays == nullptr || out == nullptr ||
-                index >= arrays->data_layer_assets.size()) {
+            if (arrays == nullptr || out == nullptr || index >= arrays->data_layer_assets.size()) {
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Actor member handle, index and output are required");
             }
@@ -623,8 +627,9 @@ lu_status lu_actor_member_arrays_get_data_layer_asset_info(
         GSection, "Unexpected DataLayerAssets soft path info read failure");
 }
 
-lu_status lu_actor_member_arrays_get_data_layer_asset_path(
-    const lu_actor_member_arrays* arrays, uint32_t index, lu_string* out_path, lu_error* error) {
+lu_status lu_actor_member_arrays_get_data_layer_asset_path(const lu_actor_member_arrays* arrays,
+                                                           uint32_t index, lu_string* out_path,
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -638,11 +643,14 @@ lu_status lu_actor_member_arrays_get_data_layer_asset_path(
         GSection, "Unexpected DataLayerAssets soft path text read failure");
 }
 
-void lu_actor_member_arrays_release(lu_actor_member_arrays* arrays) { delete arrays; }
+void lu_actor_member_arrays_release(lu_actor_member_arrays* arrays) {
+    delete arrays;
+}
 
-lu_status lu_package_decode_actor_component_member_arrays(
-    const lu_package* package, uint32_t export_index, lu_actor_component_member_arrays** out,
-    lu_error* error) {
+lu_status lu_package_decode_actor_component_member_arrays(const lu_package* package,
+                                                          uint32_t export_index,
+                                                          lu_actor_component_member_arrays** out,
+                                                          lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -688,9 +696,9 @@ lu_status lu_package_decode_actor_component_member_arrays(
         GSection, "Unexpected actor component member arrays decode failure");
 }
 
-lu_status lu_actor_component_member_arrays_get_info(
-    const lu_actor_component_member_arrays* arrays,
-    lu_actor_component_member_arrays_info* out, lu_error* error) {
+lu_status lu_actor_component_member_arrays_get_info(const lu_actor_component_member_arrays* arrays,
+                                                    lu_actor_component_member_arrays_info* out,
+                                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -705,9 +713,10 @@ lu_status lu_actor_component_member_arrays_get_info(
         GSection, "Unexpected actor component member arrays info read failure");
 }
 
-lu_status lu_actor_component_member_arrays_get_asset_user_data(
-    const lu_actor_component_member_arrays* arrays, uint32_t index, int32_t* out_ref,
-    lu_error* error) {
+lu_status
+lu_actor_component_member_arrays_get_asset_user_data(const lu_actor_component_member_arrays* arrays,
+                                                     uint32_t index, int32_t* out_ref,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

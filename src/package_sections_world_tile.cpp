@@ -22,11 +22,13 @@ constexpr std::uint64_t kWorldTileLodEntrySize = 20U;
 Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_offset,
                                   const PackageFileVersion& versions, std::uint64_t header_limit,
                                   const ParseLimits& limits, Diagnostics& diagnostics) {
-    present = section_offset != 0;
-    offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
-    end_offset = offset;
+    WorldTileInfoSection parsed;
+    parsed.present = section_offset != 0;
+    parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
+    parsed.end_offset = parsed.offset;
     (void)diagnostics;
-    if (!present) {
+    if (!parsed.present) {
+        *this = std::move(parsed);
         return {};
     }
     const Status offset_status = validate_section_field_offset(
@@ -44,30 +46,30 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
                 "legacy FIntPoint/WorldCompositionTile3DOffset path have no enumerated numeric "
                 "ordinals in the specification; only the current UE4=522 layout is specified. "
                 "PIE AbsolutePosition is not persisted in normal package files",
-            "world-tile-info", offset);
+            "world-tile-info", parsed.offset);
         error.path = "WorldTileInfoDataOffset";
         error.limit = "minimum-ue4=" + std::to_string(kCurrentUE4Version);
         return std::unexpected(std::move(error));
     }
     BinaryReader section_reader;
-    const Status reader_status = make_header_reader(reader, offset, header_limit, "world-tile-info",
-                                                    kWorldTileMinSize, section_reader);
+    const Status reader_status = make_header_reader(
+        reader, parsed.offset, header_limit, "world-tile-info", kWorldTileMinSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
-    Status status = section_reader.read_i32(info.position_x);
+    Status status = section_reader.read_i32(parsed.info.position_x);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(info.position_y);
+    status = section_reader.read_i32(parsed.info.position_y);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(info.position_z);
+    status = section_reader.read_i32(parsed.info.position_z);
     if (!status) {
         return status;
     }
-    for (float& value : info.bounds) {
+    for (float& value : parsed.info.bounds) {
         status = section_reader.read_f32(value);
         if (!status) {
             return status;
@@ -77,28 +79,28 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     if (!layer_name) {
         return std::unexpected(layer_name.error());
     }
-    info.layer.name = std::move(*layer_name);
-    status = section_reader.read_i32(info.layer.reserved0);
+    parsed.info.layer.name = std::move(*layer_name);
+    status = section_reader.read_i32(parsed.info.layer.reserved0);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(info.layer.reserved1_x);
+    status = section_reader.read_i32(parsed.info.layer.reserved1_x);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(info.layer.reserved1_y);
+    status = section_reader.read_i32(parsed.info.layer.reserved1_y);
     if (!status) {
         return status;
     }
-    status = section_reader.read_i32(info.layer.streaming_distance);
+    status = section_reader.read_i32(parsed.info.layer.streaming_distance);
     if (!status) {
         return status;
     }
-    status = section_reader.read_bool32(info.layer.distance_streaming_enabled);
+    status = section_reader.read_bool32(parsed.info.layer.distance_streaming_enabled);
     if (!status) {
         return status;
     }
-    status = section_reader.read_bool32(info.hide_in_tile_view);
+    status = section_reader.read_bool32(parsed.info.hide_in_tile_view);
     if (!status) {
         return status;
     }
@@ -106,15 +108,15 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
     if (!parent_name) {
         return std::unexpected(parent_name.error());
     }
-    info.parent_tile_package_name = std::move(*parent_name);
+    parsed.info.parent_tile_package_name = std::move(*parent_name);
     std::int32_t lod_count = 0;
     status = read_bounded_collection_count(section_reader, lod_count, kWorldTileLodEntrySize,
                                            limits.max_container_elements, "world-tile-info");
     if (!status) {
         return status;
     }
-    info.lod_info.resize(static_cast<std::size_t>(lod_count));
-    for (WorldTileLodInfo& lod : info.lod_info) {
+    parsed.info.lod_info.resize(static_cast<std::size_t>(lod_count));
+    for (WorldTileLodInfo& lod : parsed.info.lod_info) {
         status = section_reader.read_i32(lod.relative_streaming_distance);
         if (!status) {
             return status;
@@ -136,11 +138,12 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
             return status;
         }
     }
-    status = section_reader.read_i32(info.z_order);
+    status = section_reader.read_i32(parsed.info.z_order);
     if (!status) {
         return status;
     }
-    end_offset = offset + section_reader.position();
+    parsed.end_offset = parsed.offset + section_reader.position();
+    *this = std::move(parsed);
     return {};
 }
 

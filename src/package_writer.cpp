@@ -16,11 +16,11 @@
 #include "saved_hash.h"
 #include "versioning.h"
 
-#include "package_writer_layout.h"
 #include "package_writer_displacement.h"
+#include "package_writer_layout.h"
+#include "package_writer_slot.h"
 #include "package_writer_spot.h"
 #include "package_writer_spot_authoring.h"
-#include "package_writer_slot.h"
 
 namespace libuasset {
 
@@ -66,32 +66,39 @@ namespace {
 
 /** Both writer entry points use the same serializer; stationary preflight never falls back. */
 ValueResult<WriteResult> serialize_with_layout(const Package& package, const WriteOptions& options,
-                                              bool require_stationary_source_layout) {
+                                               bool require_stationary_source_layout) {
     const bool source = package.loaded_from_source;
     const bool swapped = package.byte_swapped;
     PackageSummary summary = package.summary;
     Diagnostics diagnostics = package.diagnostics;
 
     if ((summary.package_flags & package_flags::kUnversionedProperties) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_unversioned,
-            "Cannot serialize package with PKG_UnversionedProperties set"));
-    }
-    if ((summary.package_flags & package_flags::kForbiddenMask) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_cooked,
-            "Cannot serialize package with cooked/filtered package flags set"));
-    }
-    if (summary.versions.is_unversioned_native()) {
         return std::unexpected(
             make_error(ErrorCategory::unsupported_unversioned,
-                       "Cannot serialize package with zero global versions"));
+                       "Cannot serialize package with PKG_UnversionedProperties set"));
+    }
+    if ((summary.package_flags & package_flags::kForbiddenMask) != 0U) {
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_cooked,
+                       "Cannot serialize package with cooked/filtered package flags set"));
+    }
+    if (summary.versions.is_unversioned_native()) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_unversioned,
+                                          "Cannot serialize package with zero global versions"));
+    }
+    if (package.offset_table.present) {
+        const Status table_physical_status = validate_offset_table_physical_ranges(package);
+        if (!table_physical_status) {
+            Error table_error = table_physical_status.error();
+            table_error.category = ErrorCategory::preservation;
+            return std::unexpected(std::move(table_error));
+        }
     }
     if (!source) {
         if (!normalize_programmatic_package(package, summary, diagnostics)) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_compression,
-                "Cannot serialize programmatic package with compressed chunks/flags"));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_compression,
+                           "Cannot serialize programmatic package with compressed chunks/flags"));
         }
         const Status validation = validate_programmatic_package(package);
         if (!validation) {
@@ -99,9 +106,9 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         }
     }
     if (summary.compression_flags != 0U || !summary.compressed_chunks.empty()) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_compression,
-            "Cannot serialize package with legacy compression fields set"));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_compression,
+                       "Cannot serialize package with legacy compression fields set"));
     }
     if (!source) {
         summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
@@ -157,8 +164,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     }
     if (offsets.total_header_size >
         static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "TotalHeaderSize exceeds int32 maximum"));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "TotalHeaderSize exceeds int32 maximum"));
     }
 
     // Prepare export table entries and tail layout.
@@ -172,9 +179,9 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     }
     const std::uint64_t new_header_size = offsets.total_header_size;
     bool preserve_tail_positions = false;
-    bool can_preserve_tail = source && payloads.size() == package.original_export_offsets.size() &&
-                             new_header_size ==
-                                 static_cast<std::uint64_t>(package.summary.total_header_size);
+    bool can_preserve_tail =
+        source && payloads.size() == package.original_export_offsets.size() &&
+        new_header_size == static_cast<std::uint64_t>(package.summary.total_header_size);
     if (can_preserve_tail) {
         for (std::size_t index = 0; index < payloads.size(); ++index) {
             if (package.original_export_sizes[index] < 0 ||
@@ -187,10 +194,10 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     }
     if (source && require_stationary_source_layout &&
         (!using_original_layout || !can_preserve_tail)) {
-        return std::unexpected(make_error(
-            ErrorCategory::preservation,
-            "This edit requires the original source header, export and tail positions",
-            "package-writer"));
+        return std::unexpected(
+            make_error(ErrorCategory::preservation,
+                       "This edit requires the original source header, export and tail positions",
+                       "package-writer"));
     }
     // Use the first out-of-range export index as an explicit no-plan sentinel.
     const std::size_t no_pinned_shrink = payloads.size();
@@ -236,23 +243,21 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         if (package.has_trailer) {
             new_payload_toc_offset = package.summary.payload_toc_offset;
         } else {
-            new_payload_toc_offset =
-                package.summary.payload_toc_offset <= 0 ? package.summary.payload_toc_offset
-                                                        : kAbsentOffset;
+            new_payload_toc_offset = package.summary.payload_toc_offset <= 0
+                                         ? package.summary.payload_toc_offset
+                                         : kAbsentOffset;
         }
     } else {
         std::uint64_t cursor = new_header_size;
         for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
             const std::uint64_t new_offset = cursor;
             const std::uint64_t size = payloads[index].size();
-            const bool overridden =
-                index < package.export_payload_overrides.size() &&
-                package.export_payload_overrides[index].has_value();
+            const bool overridden = index < package.export_payload_overrides.size() &&
+                                    package.export_payload_overrides[index].has_value();
             if (source && !overridden && index < package.original_export_offsets.size()) {
                 const std::int64_t old_offset = package.original_export_offsets[index];
                 const std::int64_t old_size = package.original_export_sizes[index];
-                if (old_offset < 0 ||
-                    static_cast<std::uint64_t>(old_offset) != new_offset) {
+                if (old_offset < 0 || static_cast<std::uint64_t>(old_offset) != new_offset) {
                     if (!options.allow_opaque_export_relocation && !displacement &&
                         (old_size != 0 || size != 0)) {
                         ValueResult<ProvedObjectDisplacement> plan = prove_object_displacement(
@@ -269,8 +274,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                 }
             }
             if (cursor > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) ||
-                size > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) -
-                           cursor) {
+                size >
+                    static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) - cursor) {
                 return std::unexpected(
                     make_error(ErrorCategory::invalid_argument, "Export offsets exceed int64"));
             }
@@ -283,10 +288,10 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             const std::uint64_t old_header_size =
                 static_cast<std::uint64_t>(package.summary.total_header_size);
             const std::uint64_t old_end_tag = package.end_tag_offset;
-            const std::uint64_t old_bulk_start = package.summary.bulk_data_start_offset >= 0
-                                                     ? static_cast<std::uint64_t>(
-                                                           package.summary.bulk_data_start_offset)
-                                                     : 0;
+            const std::uint64_t old_bulk_start =
+                package.summary.bulk_data_start_offset >= 0
+                    ? static_cast<std::uint64_t>(package.summary.bulk_data_start_offset)
+                    : 0;
             std::uint64_t old_export_end = old_header_size;
             for (std::size_t index = 0; index < package.original_export_offsets.size(); ++index) {
                 const std::int64_t offset = package.original_export_offsets[index];
@@ -295,8 +300,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                     return std::unexpected(make_error(ErrorCategory::preservation,
                                                       "Original export range is invalid"));
                 }
-                const std::uint64_t end = static_cast<std::uint64_t>(offset) +
-                                          static_cast<std::uint64_t>(size);
+                const std::uint64_t end =
+                    static_cast<std::uint64_t>(offset) + static_cast<std::uint64_t>(size);
                 if (end > old_export_end) {
                     old_export_end = end;
                 }
@@ -359,14 +364,12 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     if (blobs.has_gatherable_field) {
         summary.gatherable_text_data_count =
             static_cast<std::int32_t>(package.gatherable_text.entries.size());
-        summary.gatherable_text_data_offset =
-            static_cast<std::int32_t>(offsets.gatherable_offset);
+        summary.gatherable_text_data_offset = static_cast<std::int32_t>(offsets.gatherable_offset);
     }
     if (blobs.has_metadata_field) {
         summary.metadata_offset = static_cast<std::int32_t>(offsets.metadata_offset);
     } else {
-        summary.metadata_offset =
-            source ? static_cast<std::int32_t>(offsets.metadata_offset) : 0;
+        summary.metadata_offset = source ? static_cast<std::int32_t>(offsets.metadata_offset) : 0;
     }
     summary.import_count = static_cast<std::int32_t>(package.imports.entries().size());
     summary.import_offset = static_cast<std::int32_t>(offsets.import_offset);
@@ -382,8 +385,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     if (summary.versions.ue4_at_least(ue4_version::kSoftPackageReferences)) {
         summary.soft_package_references_count =
             static_cast<std::int32_t>(package.soft_package_references.references.size());
-        summary.soft_package_references_offset =
-            static_cast<std::int32_t>(offsets.soft_ref_offset);
+        summary.soft_package_references_offset = static_cast<std::int32_t>(offsets.soft_ref_offset);
     }
     if (summary.versions.ue4_at_least(ue4_version::kSearchableNames)) {
         summary.searchable_names_offset = static_cast<std::int32_t>(offsets.searchable_offset);
@@ -392,9 +394,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         const std::uint64_t payload_bytes = thumbnail_payload_serialized_size(blobs.thumbnails);
         if (offsets.thumbnail_offset >
                 static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
-            payload_bytes >
-                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) -
-                    offsets.thumbnail_offset) {
+            payload_bytes > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) -
+                                offsets.thumbnail_offset) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Thumbnail table offset exceeds int32"));
         }
@@ -406,14 +407,12 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     if (summary.versions.ue5_at_least(ue5_version::kImportTypeHierarchies)) {
         summary.import_type_hierarchies_count =
             static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());
-        summary.import_type_hierarchies_offset =
-            static_cast<std::int32_t>(offsets.ith_offset);
+        summary.import_type_hierarchies_offset = static_cast<std::int32_t>(offsets.ith_offset);
     }
     summary.asset_registry_data_offset = static_cast<std::int32_t>(offsets.registry_offset);
     summary.bulk_data_start_offset = static_cast<std::int64_t>(new_bulk_start);
     if (summary.versions.ue4_at_least(ue4_version::kWorldLevelInfo)) {
-        summary.world_tile_info_data_offset =
-            static_cast<std::int32_t>(offsets.world_tile_offset);
+        summary.world_tile_info_data_offset = static_cast<std::int32_t>(offsets.world_tile_offset);
     }
     if (summary.versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
         if (!using_original_layout || summary.preload_dependency_count > 0) {
@@ -439,9 +438,9 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         summary_blob = writer.take_bytes();
     }
     if (summary_blob.size() != summary_length) {
-        return std::unexpected(make_error(
-            ErrorCategory::internal_error,
-            "Summary placeholder length does not match final summary length"));
+        return std::unexpected(
+            make_error(ErrorCategory::internal_error,
+                       "Summary placeholder length does not match final summary length"));
     }
     summary.saved_hash_offset = saved_hash_offset;
 
@@ -493,8 +492,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         if (package.summary.total_header_size <= 0 ||
             static_cast<std::size_t>(package.summary.total_header_size) >
                 package.original_bytes.size()) {
-            return std::unexpected(make_error(ErrorCategory::preservation,
-                                              "Original header range is invalid"));
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "Original header range is invalid"));
         }
         header.assign(package.original_bytes.begin(),
                       package.original_bytes.begin() +
@@ -520,8 +519,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         if (offset > header.size() || blob.size() > header.size() - offset) {
             return;
         }
-        std::copy(blob.begin(), blob.end(),
-                  header.begin() + static_cast<std::ptrdiff_t>(offset));
+        std::copy(blob.begin(), blob.end(), header.begin() + static_cast<std::ptrdiff_t>(offset));
     };
     write_at(offsets.name_offset, blobs.names);
     if (blobs.has_soft_paths_field) {
@@ -575,7 +573,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
 
     if (displacement) {
         status = verify_object_displacement_header(package, *displacement, final_exports,
-                                                    new_bulk_start, new_end_tag_offset, header);
+                                                   new_bulk_start, new_end_tag_offset, header);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -597,23 +595,38 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         const std::uint64_t old_end_tag = package.end_tag_offset;
         if (old_header_size > package.original_bytes.size() ||
             old_end_tag > package.original_bytes.size() || old_end_tag < old_header_size) {
-            return std::unexpected(make_error(ErrorCategory::preservation,
-                                              "Original tail range is invalid"));
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "Original tail range is invalid"));
         }
         output.insert(output.end(),
-                      package.original_bytes.begin() +
-                          static_cast<std::ptrdiff_t>(old_header_size),
-                      package.original_bytes.begin() +
-                          static_cast<std::ptrdiff_t>(old_end_tag));
+                      package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_header_size),
+                      package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_end_tag));
         for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
             const std::int64_t offset = final_exports.entries()[index].serial_offset;
             const std::int64_t size = final_exports.entries()[index].serial_size;
-            if (offset < 0 || size < 0 ||
-                static_cast<std::uint64_t>(offset) < new_header_size ||
+            if (offset < 0 || size < 0 || static_cast<std::uint64_t>(offset) < new_header_size ||
                 static_cast<std::uint64_t>(offset) + static_cast<std::uint64_t>(size) >
                     output.size()) {
                 return std::unexpected(
                     make_error(ErrorCategory::preservation, "Export payload range is invalid"));
+            }
+            const std::uint64_t payload_offset = static_cast<std::uint64_t>(offset);
+            const std::uint64_t payload_end = payload_offset + static_cast<std::uint64_t>(size);
+            for (std::size_t table_index = 0U;
+                 table_index < package.offset_table.table_ranges.size(); ++table_index) {
+                const OffsetTableRange& table_range =
+                    package.offset_table.table_ranges[table_index];
+                if (payload_offset < table_range.end && table_range.offset < payload_end) {
+                    return std::unexpected(make_error(
+                        ErrorCategory::preservation,
+                        "Export payload replacement would overwrite an offset table range",
+                        "package-writer", payload_offset,
+                        "offset-table.ranges[" + std::to_string(table_index) + "].Span",
+                        "offset-table=[" + std::to_string(table_range.offset) + ", " +
+                            std::to_string(table_range.end) + ")|export=[" +
+                            std::to_string(payload_offset) + ", " + std::to_string(payload_end) +
+                            ")"));
+                }
             }
             std::copy(payloads[index].begin(), payloads[index].end(),
                       output.begin() + static_cast<std::ptrdiff_t>(offset));
@@ -634,14 +647,13 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                                                   "Original trailer offset is inconsistent"));
             }
             output.insert(output.end(),
-                          package.original_bytes.begin() +
-                              static_cast<std::ptrdiff_t>(old_toc),
+                          package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_toc),
                           package.original_bytes.end());
         }
     } else {
         for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
-            const std::uint64_t expected = static_cast<std::uint64_t>(
-                final_exports.entries()[index].serial_offset);
+            const std::uint64_t expected =
+                static_cast<std::uint64_t>(final_exports.entries()[index].serial_offset);
             if (output.size() != expected) {
                 return std::unexpected(
                     make_error(ErrorCategory::internal_error, "Export offset assembly mismatch"));
@@ -649,8 +661,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             output.insert(output.end(), payloads[index].begin(), payloads[index].end());
         }
         if (output.size() != new_bulk_start - pre_bulk_gap.size()) {
-            return std::unexpected(make_error(ErrorCategory::internal_error,
-                                              "Bulk start assembly mismatch"));
+            return std::unexpected(
+                make_error(ErrorCategory::internal_error, "Bulk start assembly mismatch"));
         }
         output.insert(output.end(), pre_bulk_gap.begin(), pre_bulk_gap.end());
         if (output.size() != new_bulk_start) {
@@ -671,8 +683,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                     make_error(ErrorCategory::preservation, "Original trailer range is invalid"));
             }
             output.insert(output.end(),
-                          package.original_bytes.begin() +
-                              static_cast<std::ptrdiff_t>(old_toc),
+                          package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_toc),
                           package.original_bytes.end());
         }
     }
@@ -687,19 +698,18 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         const SavedHashCoverage coverage =
             compute_saved_hash_coverage(summary, static_cast<std::uint64_t>(output.size()));
         if (!coverage.valid) {
-            return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                              "SavedHash coverage range is invalid"));
+            return std::unexpected(
+                make_error(ErrorCategory::invalid_argument, "SavedHash coverage range is invalid"));
         }
-        const std::array<std::uint8_t, kSavedHashSize> digest = compute_saved_hash_digest(
-            std::span<const std::uint8_t>(output.data(), output.size()), saved_hash_offset,
-            coverage.coverage_end);
+        const std::array<std::uint8_t, kSavedHashSize> digest =
+            compute_saved_hash_digest(std::span<const std::uint8_t>(output.data(), output.size()),
+                                      saved_hash_offset, coverage.coverage_end);
         std::copy(digest.begin(), digest.end(),
                   output.begin() + static_cast<std::ptrdiff_t>(saved_hash_offset));
     }
 
     WriteResult result;
-    result.byte_identical_to_source =
-        source && output == package.original_bytes;
+    result.byte_identical_to_source = source && output == package.original_bytes;
     result.bytes = std::move(output);
 
     if (options.verify_after_write) {
@@ -708,11 +718,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         open_options.source_name = "<serialized-package>";
         ValueResult<Package> reparsed = load_package_from_memory(result.bytes, open_options);
         if (!reparsed) {
-            return std::unexpected(make_error(
-                ErrorCategory::internal_error,
-                "Serialized package failed self-validation (" +
-                    std::string(error_category_name(reparsed.error().category)) + "): " +
-                    reparsed.error().message));
+            return std::unexpected(
+                make_error(ErrorCategory::internal_error,
+                           "Serialized package failed self-validation (" +
+                               std::string(error_category_name(reparsed.error().category)) +
+                               "): " + reparsed.error().message));
         }
     }
     return result;

@@ -28,15 +28,15 @@ using libuasset::PropertyTypeSpec;
 using libuasset::Status;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::immutable_struct::FieldSchema;
 using libuasset::value_detail::build_property_type_spec;
-using libuasset::value_detail::DecodeState;
 using libuasset::value_detail::decode_typed_value;
+using libuasset::value_detail::DecodeState;
 using libuasset::value_detail::parse_value_type_descriptor;
 using libuasset::value_detail::struct_type_name;
 using libuasset::value_detail::validate_decoded_value;
@@ -69,58 +69,62 @@ bool read_field_name(const char* text, std::string& out) {
 
 /** Recursively parses caller field descriptors with bounds checks. */
 Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_count,
-                        std::size_t depth, std::uint64_t& total_values,
-                        const ParseLimits& limits, std::vector<FieldSchema>& out) {
+                        std::size_t depth, std::uint64_t& total_values, const ParseLimits& limits,
+                        std::vector<FieldSchema>& out) {
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
-    const std::size_t max_depth = configured_depth < GMaxSchemaDepth ? configured_depth
-                                                                     : GMaxSchemaDepth;
+    const std::size_t max_depth =
+        configured_depth < GMaxSchemaDepth ? configured_depth : GMaxSchemaDepth;
     const std::uint64_t configured_nodes =
         static_cast<std::uint64_t>(effective_max_value_nodes(limits));
     const std::uint64_t max_nodes =
         configured_nodes < GValueNodeBudget ? configured_nodes : GValueNodeBudget;
+    const std::size_t configured_fields =
+        libuasset::bounded_limit(effective_max_entries(limits), GMaxSchemaFields);
+    const std::size_t max_fields =
+        libuasset::bounded_limit(effective_max_type_tree_nodes(limits), configured_fields);
+    const std::size_t max_array_dim =
+        libuasset::bounded_limit(effective_max_entries(limits), GMaxFieldArrayDim);
     if (depth > max_depth) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::invalid_argument, "Immutable struct schema is too deep", GSection));
+        return std::unexpected(libuasset::bounded_limit_error(ErrorCategory::invalid_argument,
+                                                              "Immutable struct schema is too deep",
+                                                              GSection, "schema.depth", max_depth));
     }
-    if (field_count > GMaxSchemaFields) {
-        return std::unexpected(libuasset::make_error(
+    if (field_count > max_fields) {
+        return std::unexpected(libuasset::bounded_limit_error(
             ErrorCategory::invalid_argument, "Immutable struct schema has too many fields",
-            GSection));
+            GSection, "schema.fields", max_fields));
     }
     if (field_count != 0U && fields == nullptr) {
         return std::unexpected(libuasset::make_error(
-            ErrorCategory::invalid_argument, "Immutable struct schema fields are NULL",
-            GSection));
+            ErrorCategory::invalid_argument, "Immutable struct schema fields are NULL", GSection));
     }
     out.resize(field_count);
     for (std::uint32_t index = 0; index < field_count; ++index) {
         const lu_struct_field_desc& descriptor = fields[index];
-        if (descriptor.struct_size != 0U &&
-            descriptor.struct_size < sizeof(lu_struct_field_desc)) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument,
-                "lu_struct_field_desc.struct_size is too small", GSection));
+        if (descriptor.struct_size != 0U && descriptor.struct_size < sizeof(lu_struct_field_desc)) {
+            return std::unexpected(
+                libuasset::make_error(ErrorCategory::invalid_argument,
+                                      "lu_struct_field_desc.struct_size is too small", GSection));
         }
-        if (descriptor.array_dim == 0U || descriptor.array_dim > GMaxFieldArrayDim) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument,
-                "Immutable struct field array_dim is out of range", GSection));
+        if (descriptor.array_dim == 0U || descriptor.array_dim > max_array_dim) {
+            return std::unexpected(libuasset::bounded_limit_error(
+                ErrorCategory::invalid_argument, "Immutable struct field array_dim is out of range",
+                GSection, "schema.field.array_dim", max_array_dim));
         }
         total_values += descriptor.array_dim;
         if (total_values > max_nodes) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument,
-                "Immutable struct schema exceeds the node budget", GSection));
+            return std::unexpected(libuasset::bounded_limit_error(
+                ErrorCategory::invalid_argument, "Immutable struct schema exceeds the node budget",
+                GSection, "schema.nodes", max_nodes));
         }
         if (!read_field_name(descriptor.field_name, out[index].name)) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument, "Immutable struct field name is invalid",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::invalid_argument,
+                                                         "Immutable struct field name is invalid",
+                                                         GSection));
         }
         if (descriptor.type == nullptr) {
             return std::unexpected(libuasset::make_error(
-                ErrorCategory::invalid_argument, "Immutable struct field type is NULL",
-                GSection));
+                ErrorCategory::invalid_argument, "Immutable struct field type is NULL", GSection));
         }
         const ValueResult<PropertyTypeSpec> type =
             parse_value_type_descriptor(descriptor.type, limits);
@@ -131,9 +135,9 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
         out[index].array_dim = descriptor.array_dim;
         if (descriptor.nested_field_count != 0U) {
             if (descriptor.nested_fields == nullptr) {
-                return std::unexpected(libuasset::make_error(
-                    ErrorCategory::invalid_argument,
-                    "Immutable struct nested_fields is NULL", GSection));
+                return std::unexpected(
+                    libuasset::make_error(ErrorCategory::invalid_argument,
+                                          "Immutable struct nested_fields is NULL", GSection));
             }
             if (out[index].type.name != GStructPropertyName) {
                 return std::unexpected(libuasset::make_error(
@@ -160,9 +164,10 @@ Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t
                          const std::vector<FieldSchema>& fields, std::uint32_t parent_node,
                          std::uint32_t role, std::size_t depth) {
     if (depth > effective_max_value_depth(state.limits)) {
-        return std::unexpected(libuasset::make_error(
+        return std::unexpected(libuasset::bounded_limit_error(
             ErrorCategory::malformed_property,
-            "Immutable struct schema nesting exceeds the depth limit", GSection));
+            "Immutable struct schema nesting exceeds the depth limit", GSection,
+            "schema.value_depth", effective_max_value_depth(state.limits)));
     }
     for (const FieldSchema& field : fields) {
         for (std::uint32_t element = 0; element < field.array_dim; ++element) {
@@ -176,16 +181,14 @@ Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t
                         "Nested immutable struct field lacks a struct type identity", GSection,
                         start));
                 }
-                const ValueResult<std::uint32_t> node =
-                    state.create_node(parent_node, LU_VALUE_STRUCT, role,
-                                      LU_VALUE_FLAG_BINARY_OR_NATIVE);
+                const ValueResult<std::uint32_t> node = state.create_node(
+                    parent_node, LU_VALUE_STRUCT, role, LU_VALUE_FLAG_BINARY_OR_NATIVE);
                 if (!node) {
                     return std::unexpected(node.error());
                 }
                 child_index = *node;
                 DecodedValueNode& child = state.doc.nodes[child_index];
-                Status status =
-                    state.set_text(child.property_name_text, field.name);
+                Status status = state.set_text(child.property_name_text, field.name);
                 if (!status) {
                     return status;
                 }
@@ -193,14 +196,13 @@ Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t
                 if (!status) {
                     return status;
                 }
-                status = state.set_type_text(child_index,
-                                             libuasset::value_detail::render_property_type(
-                                                 field.type));
+                status = state.set_type_text(
+                    child_index, libuasset::value_detail::render_property_type(field.type));
                 if (!status) {
                     return status;
                 }
-                status = libuasset::value_detail::apply_struct_type_identity(
-                    state, child_index, field.type);
+                status = libuasset::value_detail::apply_struct_type_identity(state, child_index,
+                                                                             field.type);
                 if (!status) {
                     return status;
                 }
@@ -210,8 +212,7 @@ Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t
                 if (!nested) {
                     return nested;
                 }
-                state.finish_value(child_index, start,
-                                   base_offset + reader.position() - start);
+                state.finish_value(child_index, start, base_offset + reader.position() - start);
             } else {
                 const ValueResult<std::uint32_t> child =
                     decode_typed_value(state, reader, base_offset, field.type, parent_node, role,
@@ -237,10 +238,8 @@ Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t
 }
 
 /** Shared decoder for both explicit field lists and schema-list adapters. */
-lu_status decode_immutable_common(const lu_package* package,
-                                  const lu_tagged_stream_range* range,
-                                  uint32_t property_ordinal,
-                                  const std::vector<FieldSchema>& schema,
+lu_status decode_immutable_common(const lu_package* package, const lu_tagged_stream_range* range,
+                                  uint32_t property_ordinal, const std::vector<FieldSchema>& schema,
                                   lu_property_value** out_value, lu_error* error) {
     if (package == nullptr || range == nullptr || out_value == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -250,8 +249,7 @@ lu_status decode_immutable_common(const lu_package* package,
         return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Tagged stream exceeds the bounded decode stream size", GSection);
     }
-    const ValueResult<ParsedTaggedExport> parsed =
-        parse_tagged_export(package->package, *range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package->package, *range);
     if (!parsed) {
         return set_error(error, parsed.error());
     }
@@ -266,19 +264,17 @@ lu_status decode_immutable_common(const lu_package* package,
                             "Selected property is not a StructProperty", GSection);
     }
     if (tag.modern && !tag.has_binary_or_native_serialize) {
-        return tagged_error(
-            error, LU_ERROR_UNSUPPORTED_OPERATION,
-            "Modern StructProperty tag is not marked binary/native serialization", GSection);
+        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Modern StructProperty tag is not marked binary/native serialization",
+                            GSection);
     }
     if (tag.skipped_serialize) {
-        ValueResult<DecodedPropertyValue> skipped =
-            libuasset::decode_tagged_property_value(package->package, tag, {},
-                                                    package->package.limits);
+        ValueResult<DecodedPropertyValue> skipped = libuasset::decode_tagged_property_value(
+            package->package, tag, {}, package->package.limits);
         if (!skipped) {
             return set_error(error, skipped.error());
         }
-        std::unique_ptr<lu_property_value> result =
-            std::make_unique<lu_property_value>();
+        std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
         result->document = std::move(*skipped);
         *out_value = result.release();
         return LU_OK;
@@ -287,27 +283,23 @@ lu_status decode_immutable_common(const lu_package* package,
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "StructProperty tag has no value bytes", GSection);
     }
-    const std::uint64_t value_offset =
-        static_cast<std::uint64_t>(range->offset) + tag.value_offset;
+    const std::uint64_t value_offset = static_cast<std::uint64_t>(range->offset) + tag.value_offset;
     if (value_offset > parsed->payload.size() ||
         tag.value_size > parsed->payload.size() - value_offset) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "Selected property value exceeds its export payload", GSection);
     }
-    const std::span<const std::uint8_t> value_bytes =
-        parsed->payload.subspan(static_cast<std::size_t>(value_offset),
-                                static_cast<std::size_t>(tag.value_size));
-    const ValueResult<PropertyTypeSpec> stored =
-        build_property_type_spec(package->package, tag);
+    const std::span<const std::uint8_t> value_bytes = parsed->payload.subspan(
+        static_cast<std::size_t>(value_offset), static_cast<std::size_t>(tag.value_size));
+    const ValueResult<PropertyTypeSpec> stored = build_property_type_spec(package->package, tag);
     if (!stored) {
         return set_error(error, stored.error());
     }
     DecodeState state(package->package, package->package.limits);
     state.doc.byte_swapped = package->package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
-    const ValueResult<std::uint32_t> root_index =
-        state.create_node(LU_VALUE_NO_INDEX, LU_VALUE_STRUCT, LU_VALUE_ROLE_ROOT,
-                          LU_VALUE_FLAG_BINARY_OR_NATIVE);
+    const ValueResult<std::uint32_t> root_index = state.create_node(
+        LU_VALUE_NO_INDEX, LU_VALUE_STRUCT, LU_VALUE_ROLE_ROOT, LU_VALUE_FLAG_BINARY_OR_NATIVE);
     if (!root_index) {
         return set_error(error, root_index.error());
     }
@@ -322,23 +314,22 @@ lu_status decode_immutable_common(const lu_package* package,
         if (!named) {
             return set_error(error, named.error());
         }
-        const Status identity = libuasset::value_detail::apply_struct_type_identity(
-            state, root, *stored);
+        const Status identity =
+            libuasset::value_detail::apply_struct_type_identity(state, root, *stored);
         if (!identity) {
             return set_error(error, identity.error());
         }
     }
     BinaryReader reader(value_bytes, package->package.byte_swapped);
     const Status decoded =
-        decode_field_list(state, reader, 0U, schema, root, LU_VALUE_ROLE_FIELD,
-                          GFieldValueDepth);
+        decode_field_list(state, reader, 0U, schema, root, LU_VALUE_ROLE_FIELD, GFieldValueDepth);
     if (!decoded) {
         return set_error(error, decoded.error());
     }
     if (!reader.at_end()) {
-        return tagged_error(
-            error, LU_ERROR_MALFORMED_PROPERTY,
-            "Immutable struct schema did not consume its exact value Size", GSection);
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "Immutable struct schema did not consume its exact value Size",
+                            GSection);
     }
     state.finish_value(root, 0U, value_bytes.size());
     validate_decoded_value(state, root);
@@ -352,19 +343,17 @@ lu_status decode_immutable_common(const lu_package* package,
 } // namespace
 
 lu_status lu_package_decode_immutable_struct_value(const lu_package* package,
-                                                    const lu_tagged_stream_range* range,
-                                                    uint32_t property_ordinal,
-                                                    const lu_struct_field_desc* fields,
-                                                    uint32_t field_count,
-                                                    lu_property_value** out_value,
-                                                    lu_error* error) {
+                                                   const lu_tagged_stream_range* range,
+                                                   uint32_t property_ordinal,
+                                                   const lu_struct_field_desc* fields,
+                                                   uint32_t field_count,
+                                                   lu_property_value** out_value, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             std::vector<FieldSchema> schema;
             std::uint64_t total_values = 0U;
-            const ParseLimits limits =
-                package != nullptr ? package->package.limits : ParseLimits{};
+            const ParseLimits limits = package != nullptr ? package->package.limits : ParseLimits{};
             const Status parsed_fields =
                 parse_field_list(fields, field_count, 0U, total_values, limits, schema);
             if (!parsed_fields) {
@@ -378,8 +367,8 @@ lu_status lu_package_decode_immutable_struct_value(const lu_package* package,
 
 lu_status lu_package_decode_immutable_struct_value_from_schema(
     const lu_package* package, const lu_schema_list* schema, uint32_t struct_node_index,
-    const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    lu_property_value** out_value, lu_error* error) {
+    const lu_tagged_stream_range* range, uint32_t property_ordinal, lu_property_value** out_value,
+    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -402,8 +391,8 @@ lu_status lu_package_decode_immutable_struct_value_from_schema(
 
 lu_status lu_package_decode_immutable_struct_value_from_native_schema(
     const lu_package* package, const lu_native_object* schema_object,
-    const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    lu_property_value** out_value, lu_error* error) {
+    const lu_tagged_stream_range* range, uint32_t property_ordinal, lu_property_value** out_value,
+    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

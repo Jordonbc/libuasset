@@ -11,6 +11,7 @@
 
 #include "package.h"
 #include "support/golden_packages.h"
+#include "support/metadata_fixture.h"
 
 namespace {
 
@@ -48,9 +49,11 @@ void patch_u32_le(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uin
 }
 
 libuasset::ValueResult<libuasset::Package>
-load_with_source(const std::vector<std::uint8_t>& bytes, const char* source_name) {
+load_with_source(const std::vector<std::uint8_t>& bytes, const char* source_name,
+                 libuasset::ValidationMode validation_mode = libuasset::ValidationMode::lenient) {
     libuasset::OpenOptions options;
     options.source_name = source_name;
+    options.validation_mode = validation_mode;
     return libuasset::load_package_from_memory(bytes, options);
 }
 
@@ -199,6 +202,45 @@ void test_early_rejection_order() {
             check_early_error(loaded.error(), libuasset::ErrorCategory::unsupported_version,
                               "custom-versions/FCoreObjectVersion", "latest_supported=4",
                               "FCoreObjectVersion is 5");
+        }
+    }
+    {
+        // Specifications/27 §2 step 7 rejects non-negative DataResourceOffset
+        // in strict mode, while lenient/suppress keep the documented 0 absent
+        // compatibility exception.
+        std::vector<std::uint8_t> bytes = golden;
+        patch_u32_le(bytes, kDataResourceOffset, 0U);
+        const libuasset::ValueResult<libuasset::Package> lenient =
+            load_with_source(bytes, "early-rejection.pkg", libuasset::ValidationMode::lenient);
+        CHECK(lenient.has_value());
+        if (lenient) {
+            CHECK(lenient->summary.data_resource_offset == 0);
+        }
+        const libuasset::ValueResult<libuasset::Package> suppressed = load_with_source(
+            bytes, "early-rejection.pkg", libuasset::ValidationMode::suppress_warnings);
+        CHECK(suppressed.has_value());
+        if (suppressed) {
+            CHECK(suppressed->summary.data_resource_offset == 0);
+        }
+        const libuasset::ValueResult<libuasset::Package> strict =
+            load_with_source(bytes, "early-rejection.pkg", libuasset::ValidationMode::strict);
+        CHECK(!strict.has_value());
+        if (!strict) {
+            check_early_error(strict.error(), libuasset::ErrorCategory::unsupported_cooked,
+                              "summary.DataResourceOffset", "strict-required=-1",
+                              "DataResourceOffset is non-negative (0)");
+            CHECK(strict.error().section == "summary");
+            CHECK(strict.error().has_offset && strict.error().offset == kDataResourceOffset);
+        }
+    }
+    {
+        // Unrelated clean package with the absent -1 sentinel still passes strict.
+        const std::vector<std::uint8_t> clean = test_fixtures::build_metadata_rich_package();
+        const libuasset::ValueResult<libuasset::Package> strict =
+            load_with_source(clean, "strict-default.pkg", libuasset::ValidationMode::strict);
+        CHECK(strict.has_value());
+        if (strict) {
+            CHECK(strict->summary.data_resource_offset == -1);
         }
     }
     {

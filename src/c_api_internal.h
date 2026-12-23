@@ -135,6 +135,14 @@ lu_status set_error(lu_error* error, const Error& source);
 lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory category,
                             std::string message, std::string section = {});
 /**
+ * Parses a public lu_validation_mode value into the internal policy enum.
+ *
+ * @param raw Raw public enum value from an options structure.
+ * @param out Receives the corresponding internal validation mode on success.
+ * @return True for a defined lu_validation_mode value, false otherwise.
+ */
+bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept;
+/**
  * Validates and converts public open options into internal OpenOptions.
  *
  * A NULL options pointer or zero struct_size uses defaults; a nonzero
@@ -179,8 +187,8 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
 /**
  * Allocates multiple lu_string outputs from a list of string/output pairs.
  *
- * Outputs are initialized and partially allocated results are released if a
- * later allocation or NULL output fails.
+ * Outputs remain unchanged until every allocation succeeds. Any allocation
+ * failure or exception releases all staged buffers and leaves outputs untouched.
  *
  * @param outputs Ordered list of source strings and destination outputs.
  * @param error Optional error output.

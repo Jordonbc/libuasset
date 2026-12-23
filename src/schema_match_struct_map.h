@@ -96,8 +96,8 @@ class StructMapIndex {
      *
      * @return False when an existing selector names a different expected path.
      */
-    bool add(std::uint32_t kind, std::string_view stored_text,
-             std::string_view expected_path, const std::uint8_t* legacy_guid);
+    bool add(std::uint32_t kind, std::string_view stored_text, std::string_view expected_path,
+             const std::uint8_t* legacy_guid);
 
     /**
      * Adds an expected schema custom-GUID identity for implicit GUID equality.
@@ -128,10 +128,10 @@ class StructMapIndex {
 /**
  * Validates public mapping/expected-GUID entries and builds the lookup index.
  *
- * Accepts the current entry size and the legacy 48-byte entry size for entries
- * that do not use the appended expected GUID fields.
+ * Every entry must use the current lu_schema_match_struct_map_entry size so
+ * array element indexing always matches the declared C structure stride.
  */
 Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
-                              StructMapIndex& out);
+                              const ParseLimits& limits, StructMapIndex& out);
 
 } // namespace libuasset::schema_match_detail

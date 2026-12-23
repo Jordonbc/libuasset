@@ -4,6 +4,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <libuasset/libuasset_validation_policy.h>
+
 /**
  * Shared-library symbol visibility/export macro for the public C ABI.
  */
@@ -140,56 +142,6 @@ typedef struct lu_error {
      */
     int32_t custom_version_bound;
 } lu_error;
-
-/**
- * Options controlling how a package is opened.
- *
- * Initialize with lu_open_options_init; zero-initialization is also accepted.
- * struct_size may be 0 or at least sizeof(lu_open_options).
- */
-typedef struct lu_open_options {
-    /** Size of this structure in bytes. */
-    uint32_t struct_size;
-    /** Nonzero requests verification of the stored SavedHash while opening. */
-    uint8_t verify_saved_hash;
-    /** Nonzero enables the target-engine compatibility gate. */
-    uint8_t require_compatible_engine;
-    /** Reserved padding; must be zero when the compatibility gate is enabled. */
-    uint8_t reserved[2];
-    /** Target engine major version. */
-    uint16_t target_engine_major;
-    /** Target engine minor version. */
-    uint16_t target_engine_minor;
-    /** Target engine patch version. */
-    uint16_t target_engine_patch;
-    /** Reserved padding; must be zero when the compatibility gate is enabled. */
-    uint16_t reserved2;
-    /** Target engine changelist including any licensee high bit. */
-    uint32_t target_engine_changelist;
-    /**
-     * Optional NUL-terminated UTF-8 target branch; NULL means empty.
-     * The documented engine compatibility predicate compares numeric version
-     * fields and changelist ordering, not the branch string.
-     */
-    const char* target_engine_branch;
-} lu_open_options;
-
-/**
- * Options controlling package serialization.
- *
- * Initialize with lu_write_options_init; zero-initialization is also accepted.
- * struct_size may be 0 or at least sizeof(lu_write_options).
- */
-typedef struct lu_write_options {
-    /** Size of this structure in bytes. */
-    uint32_t struct_size;
-    /** Nonzero re-parses and validates the serialized bytes before returning. */
-    uint8_t verify_after_write;
-    /** Nonzero also verifies the stored SavedHash during self-validation. */
-    uint8_t verify_saved_hash;
-    /** Reserved padding; must be zero. */
-    uint8_t reserved[6];
-} lu_write_options;
 
 /**
  * UTF-8 string whose data buffer is owned by the library.
@@ -736,8 +688,7 @@ LU_API lu_status lu_package_set_export_payload(lu_package* package, uint32_t exp
  * @return LU_OK, LU_ERROR_UNSUPPORTED_UNVERSIONED,
  *         LU_ERROR_UNSUPPORTED_COOKED, or an argument error.
  */
-LU_API lu_status lu_package_set_package_flags(lu_package* package, uint32_t flags,
-                                              lu_error* error);
+LU_API lu_status lu_package_set_package_flags(lu_package* package, uint32_t flags, lu_error* error);
 
 /* Programmatic package creation helpers. */
 /**

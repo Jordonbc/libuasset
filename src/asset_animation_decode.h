@@ -8,6 +8,7 @@
 #include "binary_types.h"
 #include "bulk_data.h"
 #include "error.h"
+#include "parse_limits.h"
 
 namespace libuasset {
 
@@ -77,10 +78,12 @@ struct AnimCompressedFraming {
  * @param bytes Caller-owned input buffer.
  * @param ddc_curve_names True for lowercased FString names, false for indexed FNames.
  * @param has_bulk_flag_gate True when bUseBulkDataForLoad follows NumBytes.
+ * @param limits Configured parsing limits for list counts and FString values.
  * @return Decoded framing and owned semantic entries, or a parse error.
  */
-ValueResult<AnimCompressedFraming> decode_anim_compressed_framing(
-    bool swapped, std::span<const std::uint8_t> bytes, bool ddc_curve_names,
-    bool has_bulk_flag_gate);
+ValueResult<AnimCompressedFraming>
+decode_anim_compressed_framing(bool swapped, std::span<const std::uint8_t> bytes,
+                               bool ddc_curve_names, bool has_bulk_flag_gate,
+                               const ParseLimits& limits = ParseLimits{});
 
 } // namespace libuasset

@@ -9,13 +9,15 @@
 #include <utility>
 #include <vector>
 
+#include "blueprint_reflected.h"
+#include "libuasset/libuasset_values.h"
 #include "package_script_span.h"
 #include "package_section_validation.h"
 #include "package_util.h"
 #include "properties.h"
 #include "property_values.h"
 #include "section_util.h"
-#include "libuasset/libuasset_values.h"
+#include "semantic_consistency_validation.h"
 
 namespace libuasset {
 
@@ -84,12 +86,11 @@ Status validate_preload_dependencies(const Package& package) {
         const Range& previous = ranges[index - 1];
         const Range& current = ranges[index];
         if (current.begin < previous.end) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Preload dependency ranges for export indices " +
-                    std::to_string(previous.export_index) + " and " +
-                    std::to_string(current.export_index) + " overlap",
-                "export-table"));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Preload dependency ranges for export indices " +
+                                                  std::to_string(previous.export_index) + " and " +
+                                                  std::to_string(current.export_index) + " overlap",
+                                              "export-table"));
         }
     }
     return {};
@@ -133,18 +134,18 @@ Status validate_header_section_ranges(const Package& package,
     for (const RangeSource& source : sources) {
         const SectionRange& range = *source.range;
         if (range.end < range.offset) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                std::string(source.name) + " range is inverted", "header-sections", range.offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              std::string(source.name) + " range is inverted",
+                                              "header-sections", range.offset));
         }
         if (range.end == range.offset) {
             continue;
         }
         if (range.offset < package.summary.summary_end_offset || range.end > header_limit) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                std::string(source.name) + " range extends outside header section bounds",
-                "header-sections", range.offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              std::string(source.name) +
+                                                  " range extends outside header section bounds",
+                                              "header-sections", range.offset));
         }
         intervals.push_back(NamedRange{source.name, range.offset, range.end});
     }
@@ -158,20 +159,21 @@ Status validate_header_section_ranges(const Package& package,
             continue;
         }
         if (range.offset < package.summary.summary_end_offset || range.end > header_limit) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "thumbnail payload range extends outside header section bounds",
-                "header-sections", range.offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "thumbnail payload range extends outside header section bounds",
+                           "header-sections", range.offset));
         }
         intervals.push_back(NamedRange{"thumbnail payload", range.offset, range.end});
     }
-    if (package.offset_table.present && package.offset_table.end_offset > package.offset_table.offset) {
+    if (package.offset_table.present &&
+        package.offset_table.end_offset > package.offset_table.offset) {
         if (package.offset_table.offset < package.summary.summary_end_offset ||
             package.offset_table.end_offset > header_limit) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Primary offset table extends outside header section bounds", "header-sections",
-                package.offset_table.offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Primary offset table extends outside header section bounds",
+                           "header-sections", package.offset_table.offset));
         }
         intervals.push_back(NamedRange{"primary offset table", package.offset_table.offset,
                                        package.offset_table.end_offset});
@@ -181,21 +183,26 @@ Status validate_header_section_ranges(const Package& package,
                                           "Summary extends beyond header section bounds",
                                           "header-sections"));
     }
-    std::sort(intervals.begin(), intervals.end(), [](const NamedRange& left, const NamedRange& right) {
-        if (left.offset != right.offset) {
-            return left.offset < right.offset;
-        }
-        return left.end < right.end;
-    });
+    std::sort(intervals.begin(), intervals.end(),
+              [](const NamedRange& left, const NamedRange& right) {
+                  if (left.offset != right.offset) {
+                      return left.offset < right.offset;
+                  }
+                  return left.end < right.end;
+              });
     for (std::size_t index = 1; index < intervals.size(); ++index) {
         if (intervals[index].offset < intervals[index - 1].end &&
             intervals[index - 1].end > intervals[index - 1].offset) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                std::string("Header sections overlap: ") + intervals[index - 1].name + " and " +
-                    intervals[index].name,
-                "header-sections", intervals[index].offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              std::string("Header sections overlap: ") +
+                                                  intervals[index - 1].name + " and " +
+                                                  intervals[index].name,
+                                              "header-sections", intervals[index].offset));
         }
+    }
+    const Status table_physical_status = validate_offset_table_physical_ranges(package);
+    if (!table_physical_status) {
+        return table_physical_status;
     }
     return validate_offset_table_row_spans(package, scope);
 }
@@ -262,12 +269,12 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size) {
         }
         const bool stores_offsets =
             package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-        if (const char* problem = export_script_span_error(
-                stores_offsets, entry.script_serialization_start_offset,
-                entry.script_serialization_end_offset, size)) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + ": " + problem, "export-table"));
+        if (const char* problem =
+                export_script_span_error(stores_offsets, entry.script_serialization_start_offset,
+                                         entry.script_serialization_end_offset, size)) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) + ": " + problem,
+                                              "export-table"));
         }
         if (size > 0) {
             ranges.push_back(Range{offset, end, index});
@@ -356,18 +363,42 @@ constexpr std::uint64_t kMaxSemanticScriptBytesPerPackage = 4U * 1024U * 1024U;
 constexpr std::size_t kMaxSemanticValueTagsPerPackage = 4096U;
 constexpr std::uint64_t kMaxSemanticDecodedValueBytesPerPackage = 4U * 1024U * 1024U;
 constexpr std::uint32_t kClassDefaultObjectFlag = 0x00000010U;
-
-/** Serialized canonical bytes of a GUID used as a duplicate-detection key. */
-std::array<std::uint8_t, 16U> guid_bytes(const Guid& guid) noexcept {
-    std::array<std::uint8_t, 16U> out{};
-    const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
-    for (std::size_t word = 0; word < 4U; ++word) {
-        for (std::size_t byte = 0; byte < 4U; ++byte) {
-            out[word * 4U + byte] =
-                static_cast<std::uint8_t>((words[word] >> (byte * 8U)) & 0xFFU);
+/** Default ArrayIndex used when a property tag omits the optional field. */
+constexpr std::int32_t kDefaultPropertyArrayIndex = 0;
+/** Field identity of a serialized property tag, independent of array slot. */
+struct PropertyFieldIdentity {
+    /** Name table index of the property name. */
+    std::int32_t name_index = 0;
+    /** FName instance number of the property name. */
+    std::int32_t name_number = 0;
+    /** Returns true when both name components match. */
+    bool operator==(const PropertyFieldIdentity& other) const noexcept = default;
+};
+/** Serialized property slot identity: field plus static array index. */
+struct PropertySlotIdentity {
+    /** Property field identity. */
+    PropertyFieldIdentity field;
+    /** Effective static array index (zero when the tag omits ArrayIndex). */
+    std::int32_t array_index = kDefaultPropertyArrayIndex;
+    /** Orders slots deterministically by field name and array index. */
+    bool operator<(const PropertySlotIdentity& other) const noexcept {
+        if (field.name_index != other.field.name_index) {
+            return field.name_index < other.field.name_index;
         }
+        if (field.name_number != other.field.name_number) {
+            return field.name_number < other.field.name_number;
+        }
+        return array_index < other.array_index;
     }
-    return out;
+};
+/** Returns the export-local property path for a parsed tag. */
+std::string property_tag_path(std::size_t export_index, const TaggedPropertyTag& tag) {
+    return "export[" + std::to_string(export_index) + "]." + tag.name_text;
+}
+
+/** Returns the effective static array index for a parsed tag. */
+std::int32_t effective_array_index(const TaggedPropertyTag& tag) noexcept {
+    return tag.has_array_index ? tag.array_index : kDefaultPropertyArrayIndex;
 }
 
 /** Builds a conservative equality key for one decoded value node. */
@@ -389,10 +420,32 @@ std::string value_node_key(const DecodedPropertyValue& decoded, const DecodedVal
     return key;
 }
 
+/**
+ * Records one semantic property anomaly through the shared validation policy.
+ *
+ * Lenient mode publishes a warning, strict mode returns a structured
+ * no_output error, and suppress mode retains the warning internally for later
+ * strict or lenient layered reports.
+ */
+Status record_property_anomaly(Package& package, ValidationMode mode, const char* section,
+                               ErrorCategory category, std::string message, bool has_offset,
+                               std::uint64_t offset, std::string path, std::string limit) {
+    Diagnostic diagnostic;
+    diagnostic.severity = Severity::warning;
+    diagnostic.category = category;
+    diagnostic.message = std::move(message);
+    diagnostic.section = section;
+    diagnostic.has_offset = has_offset;
+    diagnostic.offset = offset;
+    diagnostic.path = std::move(path);
+    diagnostic.limit = std::move(limit);
+    return retain_semantic_warning(package, mode, std::move(diagnostic));
+}
+
 /** Finds and reports duplicate keys/elements inside decoded map/set nodes. */
-void check_container_duplicates(Package& package, const DecodedPropertyValue& decoded,
-                                std::uint32_t export_index, const TaggedPropertyTag& tag,
-                                std::uint64_t script_start) {
+Status check_container_duplicates(Package& package, ValidationMode mode,
+                                  const DecodedPropertyValue& decoded, std::uint32_t export_index,
+                                  const TaggedPropertyTag& tag, std::uint64_t script_start) {
     const std::string path = "export[" + std::to_string(export_index) + "]." + tag.name_text;
     const std::uint64_t wire_offset = script_start + tag.value_offset;
     for (std::uint32_t node_index = 0U; node_index < decoded.nodes.size(); ++node_index) {
@@ -404,11 +457,13 @@ void check_container_duplicates(Package& package, const DecodedPropertyValue& de
                 if (element.role == LU_VALUE_ROLE_SET_ELEMENT) {
                     const std::string key = value_node_key(decoded, element);
                     if (!seen_set.insert(key).second) {
-                        package.diagnostics.add(Severity::warning,
-                                                ErrorCategory::malformed_property,
-                                                "Duplicate set element preserved in property '" +
-                                                    tag.name_text + "'",
-                                                "property-values", true, wire_offset, path);
+                        const Status status = record_property_anomaly(
+                            package, mode, "property-values", ErrorCategory::malformed_property,
+                            "Duplicate set element preserved in property '" + tag.name_text + "'",
+                            true, wire_offset, path, "unique-set-element");
+                        if (!status) {
+                            return status;
+                        }
                     }
                 }
                 child = element.next_sibling;
@@ -422,24 +477,48 @@ void check_container_duplicates(Package& package, const DecodedPropertyValue& de
                     const DecodedValueNode& key_node = decoded.nodes[pair.first_child];
                     const std::string key = value_node_key(decoded, key_node);
                     if (!seen_keys.insert(key).second) {
-                        package.diagnostics.add(Severity::warning,
-                                                ErrorCategory::malformed_property,
-                                                "Duplicate map key preserved in property '" +
-                                                    tag.name_text + "'",
-                                                "property-values", true, wire_offset, path);
+                        const Status status = record_property_anomaly(
+                            package, mode, "property-values", ErrorCategory::malformed_property,
+                            "Duplicate map key preserved in property '" + tag.name_text + "'", true,
+                            wire_offset, path, "unique-map-key");
+                        if (!status) {
+                            return status;
+                        }
                     }
                 }
                 child = pair.next_sibling;
             }
         }
     }
+    return {};
 }
 
 } // namespace
 
-Status validate_semantic_property_constraints(Package& package, const ParseLimits& limits) {
+Status validate_strict_data_resource_offset(const PackageSummary& summary) {
+    if (summary.data_resource_offset < 0) {
+        return {};
+    }
+    Error error = make_error(
+        ErrorCategory::unsupported_cooked,
+        "DataResourceOffset is non-negative (" + std::to_string(summary.data_resource_offset) +
+            "), indicating a cooked-only data resource table; strict validation requires the "
+            "-1 absent sentinel",
+        "summary");
+    error.path = "summary.DataResourceOffset";
+    error.limit = "strict-required=-1";
+    if (summary.summary_end_offset >= kInt32Size) {
+        error.offset = summary.summary_end_offset - kInt32Size;
+        error.has_offset = true;
+    }
+    return std::unexpected(std::move(error));
+}
+
+Status validate_semantic_property_constraints(Package& package, const ParseLimits& limits,
+                                              ValidationMode mode) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    std::map<std::array<std::uint8_t, 16U>, std::string> seen_property_guids;
+    std::map<std::size_t, PropertySchemaEvidence> schema_by_owner;
+    std::vector<PropertyGuidObservation> guid_observations;
     std::map<std::array<std::uint8_t, 16U>, std::string> seen_lazy_guids;
     std::uint64_t package_script_bytes = 0U;
     std::size_t package_decoded_tags = 0U;
@@ -447,51 +526,64 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
     const std::vector<ExportEntry>& exports = package.exports.entries();
     for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
         const ExportEntry& entry = exports[export_index];
+        const std::optional<std::size_t> schema_owner =
+            generated_class_schema_owner(package, export_index);
+        const bool owns_schema = schema_owner.has_value() && *schema_owner == export_index;
         if (!entry.has_script_offsets || entry.script_serialization_start_offset < 0 ||
             entry.script_serialization_end_offset <= entry.script_serialization_start_offset) {
             continue;
         }
         bool script_validated = false;
-        const std::uint64_t start = static_cast<std::uint64_t>(
-            entry.script_serialization_start_offset);
-        const std::uint64_t end = static_cast<std::uint64_t>(
-            entry.script_serialization_end_offset);
+        const std::uint64_t start =
+            static_cast<std::uint64_t>(entry.script_serialization_start_offset);
+        const std::uint64_t end = static_cast<std::uint64_t>(entry.script_serialization_end_offset);
         std::span<const std::uint8_t> payload;
         if (!package.get_export_payload(static_cast<std::uint32_t>(export_index), payload) ||
             end > payload.size()) {
             continue;
         }
-        const std::span<const std::uint8_t> script = payload.subspan(
-            static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+        const std::span<const std::uint8_t> script =
+            payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
         const std::uint64_t script_size = static_cast<std::uint64_t>(script.size());
         if (script_size <= kMaxSemanticScriptBytes &&
             package_script_bytes <= kMaxSemanticScriptBytesPerPackage - script_size) {
             package_script_bytes += script_size;
             Diagnostics parse_diagnostics;
-            ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-                script, true, versions, package.names, limits, parse_diagnostics,
-                package.byte_swapped, false);
+            ValueResult<TaggedPropertyStream> parsed =
+                parse_tagged_property_stream(script, true, versions, package.names, limits,
+                                             parse_diagnostics, package.byte_swapped, false);
             if (parsed && parsed->consumed_size == script.size()) {
                 script_validated = true;
                 std::size_t decoded_tags = 0U;
                 std::uint64_t decoded_bytes = 0U;
+                std::set<PropertySlotIdentity> seen_slots;
                 for (const TaggedPropertyTag& tag : parsed->properties) {
                     if (tag.terminator) {
                         continue;
                     }
-                    if (tag.has_property_guid && !tag.property_guid.is_zero()) {
-                        const std::array<std::uint8_t, 16U> key = guid_bytes(tag.property_guid);
-                        const std::string path =
-                            "export[" + std::to_string(export_index) + "]." + tag.name_text;
-                        if (seen_property_guids.find(key) != seen_property_guids.end()) {
-                            package.diagnostics.add(
-                                Severity::warning, ErrorCategory::malformed_property,
-                                "Duplicate property GUID preserved for property '" + tag.name_text +
-                                    "' (also used at " + seen_property_guids[key] + ")",
-                                "property-values", true, start + tag.tag_offset, path);
-                        } else {
-                            seen_property_guids.emplace(key, path);
+                    const std::string path = property_tag_path(export_index, tag);
+                    const PropertyFieldIdentity field{tag.name.index, tag.name.number};
+                    const PropertySlotIdentity slot{field, effective_array_index(tag)};
+                    if (!seen_slots.insert(slot).second) {
+                        const Status status = record_property_anomaly(
+                            package, mode, "property-values", ErrorCategory::malformed_property,
+                            "Duplicate serialized property slot preserved for property '" +
+                                tag.name_text + "' array index " + std::to_string(slot.array_index),
+                            true, start + tag.tag_offset, path, "unique-property-slot");
+                        if (!status) {
+                            return status;
                         }
+                    }
+                    if (tag.has_property_guid && !tag.property_guid.is_zero() &&
+                        schema_owner.has_value()) {
+                        PropertyGuidObservation observation;
+                        observation.owner_class = schema_owner;
+                        observation.guid_key = serialized_guid_bytes(tag.property_guid);
+                        observation.field_key = fold_property_field_name(tag.name_text);
+                        observation.name_text = tag.name_text;
+                        observation.path = path;
+                        observation.offset = start + tag.tag_offset;
+                        guid_observations.push_back(std::move(observation));
                     }
                     if (!tag.has_value_bytes || tag.value_offset > script.size() ||
                         tag.value_size > script.size() - tag.value_offset) {
@@ -512,28 +604,40 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
                     ++package_decoded_tags;
                     decoded_bytes += tag.value_size;
                     package_decoded_bytes += tag.value_size;
-                    const std::span<const std::uint8_t> value = script.subspan(
-                        static_cast<std::size_t>(tag.value_offset),
-                        static_cast<std::size_t>(tag.value_size));
+                    const std::span<const std::uint8_t> value =
+                        script.subspan(static_cast<std::size_t>(tag.value_offset),
+                                       static_cast<std::size_t>(tag.value_size));
                     ValueResult<DecodedPropertyValue> decoded =
                         decode_tagged_property_value(package, tag, value, limits);
                     if (!decoded) {
                         if (decoded.error().category == ErrorCategory::malformed_property ||
                             decoded.error().category == ErrorCategory::schema_unresolved) {
-                            const std::string path = "export[" +
-                                                     std::to_string(export_index) + "]." +
-                                                     tag.name_text;
-                            package.diagnostics.add(
-                                Severity::warning, ErrorCategory::malformed_property,
+                            const Status status = record_property_anomaly(
+                                package, mode, "property-values", ErrorCategory::malformed_property,
                                 "Property value semantic decode failed (" +
                                     decoded.error().message + "); raw bytes preserved",
-                                "property-values", true, start + tag.value_offset, path);
+                                true, start + tag.value_offset, path, "semantic-decode");
+                            if (!status) {
+                                return status;
+                            }
                         }
                         continue;
                     }
-                    check_container_duplicates(package, *decoded,
-                                               static_cast<std::uint32_t>(export_index), tag,
-                                               start);
+                    if (owns_schema && tag.name_text == "PropertyGuids" &&
+                        tag.root_type_name == "MapProperty") {
+                        PropertySchemaEvidence& schema = schema_by_owner[export_index];
+                        const Status schema_status = collect_property_schema_map(
+                            package, mode, path, start + tag.tag_offset, *decoded, schema);
+                        if (!schema_status) {
+                            return schema_status;
+                        }
+                    }
+                    const Status duplicate_status = check_container_duplicates(
+                        package, mode, *decoded, static_cast<std::uint32_t>(export_index), tag,
+                        start);
+                    if (!duplicate_status) {
+                        return duplicate_status;
+                    }
                 }
             }
         }
@@ -547,15 +651,18 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
             if (marker_reader.read_bool32(has_guid) && has_guid) {
                 Guid guid;
                 if (marker_reader.read_guid(guid) && !guid.is_zero()) {
-                    const std::array<std::uint8_t, 16U> key = guid_bytes(guid);
+                    const std::array<std::uint8_t, 16U> key = serialized_guid_bytes(guid);
                     const std::string path =
                         "export[" + std::to_string(export_index) + "].lazy-guid";
                     if (seen_lazy_guids.find(key) != seen_lazy_guids.end()) {
-                        package.diagnostics.add(
-                            Severity::warning, ErrorCategory::malformed_property,
+                        const Status status = record_property_anomaly(
+                            package, mode, "object-graph", ErrorCategory::malformed_property,
                             "Duplicate lazy-object GUID annotation preserved (also used at " +
                                 seen_lazy_guids[key] + ")",
-                            "object-graph", true, end, path);
+                            true, end, path, "unique-lazy-guid");
+                        if (!status) {
+                            return status;
+                        }
                     } else {
                         seen_lazy_guids.emplace(key, path);
                     }
@@ -563,7 +670,8 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
             }
         }
     }
-    return {};
+    return validate_property_guid_observations(package, mode, schema_by_owner,
+                                               guid_observations);
 }
 
 } // namespace libuasset

@@ -6,6 +6,7 @@
 #include "binary_io.h"
 #include "blueprint_value_node.h"
 #include "blueprint_wire.h"
+#include "parse_limits.h"
 #include "properties.h"
 #include "property_values_detail.h"
 
@@ -25,6 +26,7 @@ constexpr const char* kRepNotifyFunc = "RepNotifyFunc";
 constexpr const char* kReplicationCondition = "ReplicationCondition";
 constexpr const char* kMetaDataArray = "MetaDataArray";
 constexpr const char* kDefaultValue = "DefaultValue";
+constexpr std::size_t kMinMetadataElementBytes = 8U;
 
 /** Context carried through variable field decoders. */
 struct ParseContext {
@@ -41,8 +43,8 @@ struct ParseContext {
 };
 
 /** Returns value bytes for a tag from the supplied stream slice. */
-ValueResult<std::span<const std::uint8_t>> tag_value_bytes(
-    const TaggedPropertyTag& tag, std::span<const std::uint8_t> stream_bytes) {
+ValueResult<std::span<const std::uint8_t>>
+tag_value_bytes(const TaggedPropertyTag& tag, std::span<const std::uint8_t> stream_bytes) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Terminator has no value bytes", GSection));
@@ -68,9 +70,9 @@ Error normalize_stream_error(Error source) {
 
 /** Parses one standard FString value into UTF-8 text. */
 ValueResult<std::string> parse_fstring(std::span<const std::uint8_t> bytes, bool swapped,
-                                       const char* field) {
+                                       const ParseLimits& limits, const char* field) {
     BinaryReader reader(bytes, swapped);
-    const ValueResult<FString> parsed = reader.read_fstring(ParseLimits{});
+    const ValueResult<FString> parsed = reader.read_fstring(limits);
     if (!parsed) {
         return std::unexpected(reader_error(parsed.error(), field));
     }
@@ -86,9 +88,8 @@ ValueResult<std::string> parse_fstring(std::span<const std::uint8_t> bytes, bool
 }
 
 /** Parses and validates one FName value, resolving its text. */
-ValueResult<NameRef> parse_name_value(const Package& package,
-                                      std::span<const std::uint8_t> bytes, bool swapped,
-                                      const char* field, std::string& out_text) {
+ValueResult<NameRef> parse_name_value(const Package& package, std::span<const std::uint8_t> bytes,
+                                      bool swapped, const char* field, std::string& out_text) {
     BinaryReader reader(bytes, swapped);
     NameRef reference{};
     const Status read = reader.read_name_ref(reference);
@@ -135,8 +136,7 @@ bool struct_is_pin_type(const PropertyTypeSpec& type) {
     if (type.name != "StructProperty" || type.children.empty()) {
         return false;
     }
-    return type.children[0].name == "EdGraphPinType" ||
-           type.children[0].name == "FEdGraphPinType";
+    return type.children[0].name == "EdGraphPinType" || type.children[0].name == "FEdGraphPinType";
 }
 
 /** Matches a property type root name exactly. */
@@ -151,8 +151,7 @@ bool scalar_field_index_ok(const TaggedPropertyTag& tag) {
 
 /** Decodes one MetaDataArray element nested tagged stream. */
 Status decode_metadata_element(const Package& package, const BlueprintFormat& format,
-                               std::span<const std::uint8_t> bytes,
-                               MetadataEntry& entry) {
+                               std::span<const std::uint8_t> bytes, MetadataEntry& entry) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
@@ -161,9 +160,9 @@ Status decode_metadata_element(const Package& package, const BlueprintFormat& fo
         return std::unexpected(normalize_stream_error(parsed.error()));
     }
     if (parsed->consumed_size != bytes.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "Metadata element stream does not consume its exact array extent",
-                          GSection));
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_property,
+            "Metadata element stream does not consume its exact array extent", GSection));
     }
     bool found_key = false;
     bool found_value = false;
@@ -171,8 +170,7 @@ Status decode_metadata_element(const Package& package, const BlueprintFormat& fo
         if (tag.terminator) {
             continue;
         }
-        const ValueResult<std::span<const std::uint8_t>> value =
-            tag_value_bytes(tag, bytes);
+        const ValueResult<std::span<const std::uint8_t>> value = tag_value_bytes(tag, bytes);
         if (!value) {
             return std::unexpected(value.error());
         }
@@ -188,7 +186,7 @@ Status decode_metadata_element(const Package& package, const BlueprintFormat& fo
             found_key = true;
         } else if (root_is(tag, "StrProperty") && !found_value) {
             ValueResult<std::string> text =
-                parse_fstring(*value, format.swapped, "metadata value");
+                parse_fstring(*value, format.swapped, package.limits, "metadata value");
             if (!text) {
                 return std::unexpected(text.error());
             }
@@ -197,9 +195,9 @@ Status decode_metadata_element(const Package& package, const BlueprintFormat& fo
         }
     }
     if (!found_key || !found_value) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "Metadata element requires one NameProperty key and one StrProperty value",
-                          GSection));
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_property,
+            "Metadata element requires one NameProperty key and one StrProperty value", GSection));
     }
     return {};
 }
@@ -216,12 +214,21 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
     }
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "MetaDataArray count is negative", GSection));
+                                          "MetaDataArray count is negative", GSection));
     }
-    constexpr std::int32_t kMaxEntries = 4096;
-    if (count > kMaxEntries) {
+    constexpr std::int32_t kMaxMetadataEntries = 4096;
+    const std::size_t max_entries =
+        libuasset::bounded_limit(libuasset::effective_max_metadata_entries(package.limits),
+                                 static_cast<std::size_t>(kMaxMetadataEntries));
+    if (static_cast<std::size_t>(count) > max_entries) {
+        return std::unexpected(
+            libuasset::bounded_limit_error(ErrorCategory::malformed_property,
+                                           "MetaDataArray count exceeds the configured entry limit",
+                                           GSection, 0U, "metadata_array", max_entries));
+    }
+    if (static_cast<std::uint64_t>(count) > reader.remaining() / kMinMetadataElementBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "MetaDataArray count exceeds the entry cap", GSection));
+                                          "MetaDataArray count exceeds remaining bytes", GSection));
     }
     out_entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
@@ -229,9 +236,9 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
             bytes.subspan(static_cast<std::size_t>(reader.position()));
         const VersionView versions(package.summary.versions, package.summary.custom_versions);
         Diagnostics diagnostics;
-        ValueResult<TaggedPropertyStream> element = parse_tagged_property_stream(
-            remaining, false, versions, package.names, package.limits, diagnostics,
-            format.swapped, true);
+        ValueResult<TaggedPropertyStream> element =
+            parse_tagged_property_stream(remaining, false, versions, package.names, package.limits,
+                                         diagnostics, format.swapped, true);
         if (!element) {
             return std::unexpected(normalize_stream_error(element.error()));
         }
@@ -245,13 +252,14 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
         const Status skipped = reader.skip(element->consumed_size);
         if (!skipped) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "Metadata element extends beyond MetaDataArray", GSection));
+                                              "Metadata element extends beyond MetaDataArray",
+                                              GSection));
         }
         out_entries.push_back(std::move(entry));
     }
     if (!reader.at_end()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                          "MetaDataArray has trailing bytes", GSection));
+                                          "MetaDataArray has trailing bytes", GSection));
     }
     return {};
 }
@@ -268,8 +276,7 @@ ValueResult<bool> decode_category_text(const Package& package, const BlueprintFo
         }
         return std::unexpected(document.error());
     }
-    ValueResult<std::string> materialized =
-        blueprint_value::materialize_text_node(*document, 0U);
+    ValueResult<std::string> materialized = blueprint_value::materialize_text_node(*document, 0U);
     if (!materialized) {
         if (materialized.error().category == ErrorCategory::unsupported_operation) {
             return false;
@@ -285,8 +292,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
                              DecodedVariable& out) {
     const Package& package = context.package;
     const BlueprintFormat& format = context.format;
-    const ValueResult<std::span<const std::uint8_t>> value =
-        tag_value_bytes(tag, context.bytes);
+    const ValueResult<std::span<const std::uint8_t>> value = tag_value_bytes(tag, context.bytes);
     if (!value) {
         return std::unexpected(value.error());
     }
@@ -329,14 +335,14 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         if (value->size() != 16U) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "VarGuid value is not sixteen bytes", GSection));
+                                              "VarGuid value is not sixteen bytes", GSection));
         }
         BinaryReader reader(*value, format.swapped);
         Guid guid;
         const Status read = reader.read_guid(guid);
         if (!read || !reader.at_end()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "VarGuid value is truncated", GSection));
+                                              "VarGuid value is truncated", GSection));
         }
         out.var_guid = guid;
         out.has_var_guid = true;
@@ -360,8 +366,8 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         if (consumed != value->size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "VarType custom record did not consume its tag Size", GSection,
-                              tag.value_offset));
+                                              "VarType custom record did not consume its tag Size",
+                                              GSection, tag.value_offset));
         }
         out.var_type = std::move(*decoded);
         out.has_var_type = true;
@@ -373,7 +379,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             return {};
         }
         ValueResult<std::string> text =
-            parse_fstring(*value, format.swapped, kFriendlyName);
+            parse_fstring(*value, format.swapped, package.limits, kFriendlyName);
         if (!text) {
             return std::unexpected(text.error());
         }
@@ -387,8 +393,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             return {};
         }
         std::string text;
-        ValueResult<bool> materialized =
-            decode_category_text(package, format, *value, text);
+        ValueResult<bool> materialized = decode_category_text(package, format, *value, text);
         if (!materialized) {
             return std::unexpected(materialized.error());
         }
@@ -406,14 +411,14 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
         }
         if (value->size() != 8U) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "PropertyFlags value is not eight bytes", GSection));
+                                              "PropertyFlags value is not eight bytes", GSection));
         }
         BinaryReader reader(*value, format.swapped);
         std::uint64_t flags = 0U;
         const Status read = reader.read_u64(flags);
         if (!read || !reader.at_end()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                              "PropertyFlags value is malformed", GSection));
+                                              "PropertyFlags value is malformed", GSection));
         }
         out.property_flags = flags;
         out.has_property_flags = true;
@@ -456,7 +461,8 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             }
             if (value->size() != 1U) {
                 return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                  "ReplicationCondition byte is not one byte", GSection));
+                                                  "ReplicationCondition byte is not one byte",
+                                                  GSection));
             }
             out.replication_condition = (*value)[0];
             out.has_replication_condition = true;
@@ -470,8 +476,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             mark_unknown();
             return {};
         }
-        const Status decoded =
-            decode_metadata_array(package, format, *value, out.metadata);
+        const Status decoded = decode_metadata_array(package, format, *value, out.metadata);
         if (!decoded) {
             return decoded;
         }
@@ -483,7 +488,7 @@ Status decode_variable_field(const ParseContext& context, const TaggedPropertyTa
             return {};
         }
         ValueResult<std::string> text =
-            parse_fstring(*value, format.swapped, kDefaultValue);
+            parse_fstring(*value, format.swapped, package.limits, kDefaultValue);
         if (!text) {
             return std::unexpected(text.error());
         }

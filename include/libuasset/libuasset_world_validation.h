@@ -12,6 +12,8 @@ extern "C" {
 #define LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_ACTOR_INSTANCE_GUID 0x00000002U
 #define LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID 0x00000004U
 #define LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY 0x00000008U
+/** Native LevelInstanceActorGuid boundary could not be proven from package data. */
+#define LU_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY 0x00000010U
 
 /** One level-instance GUID validation finding. */
 typedef struct lu_level_instance_guid_finding_info {
@@ -37,7 +39,7 @@ typedef struct lu_level_instance_validation_summary {
     uint32_t export_count;
     /** Exports resolving to /Script/Engine.LevelInstance. */
     uint32_t level_instance_export_count;
-    /** LevelInstanceActorGuid property occurrences decoded. */
+    /** Native LevelInstanceActorGuid values decoded from proven boundaries. */
     uint32_t level_instance_actor_guid_count;
     /** FActorInstanceGuid property occurrences decoded. */
     uint32_t actor_instance_guid_count;
@@ -47,6 +49,8 @@ typedef struct lu_level_instance_validation_summary {
     uint32_t issue_flags;
     /** Reserved padding; zero. */
     uint8_t reserved[4];
+    /** LevelInstance exports whose native GUID boundary was inconclusive. */
+    uint32_t unverified_level_instance_export_count;
 } lu_level_instance_validation_summary;
 
 /** Opaque read-only level-instance GUID validation report. */
@@ -55,22 +59,25 @@ typedef struct lu_level_instance_validation_report lu_level_instance_validation_
 /**
  * Validates in-package uniqueness of level-instance GUID properties.
  *
- * Walks every export property frame. LevelInstanceActorGuid (FGuid struct) on
- * /Script/Engine.LevelInstance exports must be present, well formed and
- * unique; ActorInstanceGuid (FActorInstanceGuid: two consecutive FGuid values)
- * occurrences must be well formed and unique. Duplicates and malformed values
- * are findings in a successful report; values are never regenerated. Exports
- * without a discoverable property frame are skipped except that a LevelInstance
- * export is reported as missing its GUID property. Release success with
- * lu_level_instance_validation_report_release.
+ * Decodes ALevelInstance::LevelInstanceActorGuid from the proven native
+ * position after the export's script/lazy-GUID boundary. Per spec 20.2 §1 the
+ * GUID is native data, not a tagged property; a tagged property with that name
+ * is ignored. When the native tail after the boundary is exactly 16 bytes the
+ * GUID is decoded and checked for uniqueness. When the export property frame
+ * cannot be established or the native tail size is not exactly 16 bytes the
+ * export is reported as unverified/inconclusive rather than missing.
+ * Tagged ActorInstanceGuid (FActorInstanceGuid: two consecutive FGuid values)
+ * occurrences are validated when present. Duplicates and malformed tagged
+ * values are findings in a successful report; values are never regenerated.
+ * Release success with lu_level_instance_validation_report_release.
  */
 LU_API lu_status lu_package_validate_level_instance_guids(
     const lu_package* package, lu_level_instance_validation_report** out_report, lu_error* error);
 
 /** Copies the fixed validation summary. */
 LU_API lu_status lu_level_instance_validation_report_get_summary(
-    const lu_level_instance_validation_report* report,
-    lu_level_instance_validation_summary* out, lu_error* error);
+    const lu_level_instance_validation_report* report, lu_level_instance_validation_summary* out,
+    lu_error* error);
 
 /** Returns the number of findings (0 for NULL report). */
 LU_API uint32_t lu_level_instance_validation_report_finding_count(
@@ -82,8 +89,8 @@ LU_API lu_status lu_level_instance_validation_report_get_finding(
     lu_level_instance_guid_finding_info* out_info, lu_error* error);
 
 /** Releases a level-instance validation report. NULL is accepted. */
-LU_API void lu_level_instance_validation_report_release(
-    lu_level_instance_validation_report* report);
+LU_API void
+lu_level_instance_validation_report_release(lu_level_instance_validation_report* report);
 
 /** World-composition consistency issue flags. */
 #define LU_WORLD_COMPOSITION_ISSUE_WORLD_TILE_WITHOUT_COMPOSITION 0x00000001U

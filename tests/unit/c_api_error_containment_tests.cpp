@@ -45,9 +45,8 @@ void set_stale_error(lu_error& error) {
 }
 
 void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO &&
-          error.category[0] == '\0' && error.message[0] == '\0' &&
-          error.section[0] == '\0' && error.no_output == 0U);
+    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+          error.message[0] == '\0' && error.section[0] == '\0' && error.no_output == 0U);
 }
 
 void check_structured_failure(const lu_error& error, lu_status expected) {
@@ -75,13 +74,11 @@ void test_summary_and_verse_cells() {
     CHECK(cells.struct_size == sizeof(cells));
 
     set_stale_error(error);
-    CHECK(lu_package_get_summary_metadata(nullptr, &metadata, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_summary_metadata(nullptr, &metadata, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
 
     set_stale_error(error);
-    CHECK(lu_package_get_verse_cell_summary(nullptr, &cells, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_verse_cell_summary(nullptr, &cells, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
 }
 
@@ -112,8 +109,8 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
     lu_string tag_key{};
     lu_string tag_value{};
     set_stale_error(error);
-    CHECK(lu_package_get_metadata_object_tag(package.get(), 0U, 0U, &tag_key, &tag_value,
-                                             &error) == LU_OK);
+    CHECK(lu_package_get_metadata_object_tag(package.get(), 0U, 0U, &tag_key, &tag_value, &error) ==
+          LU_OK);
     check_error_cleared(error);
     lu_string_release(&tag_key);
     lu_string_release(&tag_value);
@@ -134,8 +131,7 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
     CHECK(std::memcmp(&sentinel_key, &before_key, sizeof(sentinel_key)) == 0);
 
     lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        bytes.data(), bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_ALL), nullptr,
-        &error);
+        bytes.data(), bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_ALL), nullptr, &error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         lu_string name{};
@@ -188,9 +184,9 @@ void test_metadata_and_section_inspection(const std::vector<std::uint8_t>& bytes
         lu_string registry_class{};
         uint32_t registry_tags = 0U;
         set_stale_error(error);
-        CHECK(lu_package_inspection_get_asset_registry_object(
-                  inspection, 0U, &registry_path, &registry_class, &registry_tags, &error) ==
-              LU_OK);
+        CHECK(lu_package_inspection_get_asset_registry_object(inspection, 0U, &registry_path,
+                                                              &registry_class, &registry_tags,
+                                                              &error) == LU_OK);
         check_error_cleared(error);
         lu_string_release(&registry_path);
         lu_string_release(&registry_class);
@@ -395,8 +391,8 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
                                         &version, &text, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
-    CHECK(lu_package_get_guid(package.get(), static_cast<lu_guid_kind>(99), &guid, &text,
-                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_guid(package.get(), static_cast<lu_guid_kind>(99), &guid, &text, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
     lu_custom_version_info custom_info{};
@@ -404,8 +400,8 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
     lu_string custom_friendly{};
     lu_string custom_registered{};
     CHECK(lu_package_get_custom_version(package.get(), 99U, &custom_info, &custom_key,
-                                        &custom_friendly, &custom_registered, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                        &custom_friendly, &custom_registered,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
 }
 
@@ -505,19 +501,39 @@ void test_metadata_section_getters(const std::vector<std::uint8_t>& bytes) {
         lu_string_release(&first);
         lu_string_release(&second);
     }
-    lu_diagnostic_info diagnostic{};
-    lu_string category{};
-    lu_string section{};
-    lu_string message{};
+    lu_diagnostic_info diagnostic;
+    std::memset(&diagnostic, 0x5A, sizeof(diagnostic));
+    const lu_diagnostic_info before_diagnostic = diagnostic;
+    char category_text[] = "category-sentinel";
+    char section_text[] = "section-sentinel";
+    char message_text[] = "message-sentinel";
+    lu_string category{category_text, sizeof(category_text) - 1U};
+    lu_string section{section_text, sizeof(section_text) - 1U};
+    lu_string message{message_text, sizeof(message_text) - 1U};
+    const lu_string before_category = category;
+    const lu_string before_section = section;
+    const lu_string before_message = message;
     set_stale_error(error);
     CHECK(lu_package_get_diagnostic_detail(package.get(), UINT32_MAX, &diagnostic, &category,
-                                           &section, &message, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                           &section, &message,
+                                           &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&diagnostic, &before_diagnostic, sizeof(diagnostic)) == 0);
+    CHECK(category.data == before_category.data && category.length == before_category.length);
+    CHECK(section.data == before_section.data && section.length == before_section.length);
+    CHECK(message.data == before_message.data && message.length == before_message.length);
+    set_stale_error(error);
+    CHECK(lu_package_get_diagnostic_detail(package.get(), 0U, &diagnostic, &category, &section,
+                                           nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&diagnostic, &before_diagnostic, sizeof(diagnostic)) == 0);
+    CHECK(category.data == before_category.data && category.length == before_category.length);
+    CHECK(section.data == before_section.data && section.length == before_section.length);
+    CHECK(message.data == before_message.data && message.length == before_message.length);
     lu_thumbnail_info thumbnail_info{};
     set_stale_error(error);
-    CHECK(lu_package_get_thumbnail(package.get(), UINT32_MAX, &thumbnail_info,
-                                   nullptr, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_thumbnail(package.get(), UINT32_MAX, &thumbnail_info, nullptr, nullptr,
+                                   &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
 }
 
@@ -614,8 +630,8 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
     if (lu_package_asset_registry_extra_dependency_count(package.get()) > 0U) {
         uint32_t flags = 0U;
         set_stale_error(error);
-        CHECK(lu_package_get_asset_registry_extra_dependency_views(package.get(), 0U, &view,
-                                                                   &flags, &error) == LU_OK);
+        CHECK(lu_package_get_asset_registry_extra_dependency_views(package.get(), 0U, &view, &flags,
+                                                                   &error) == LU_OK);
         check_error_cleared(error);
     }
     if (lu_package_custom_version_count(package.get()) > 0U) {
@@ -640,8 +656,8 @@ void test_metadata_views(const std::vector<std::uint8_t>& bytes) {
     lu_loc_metadata_value_info metadata{};
     set_stale_error(error);
     CHECK(lu_package_get_gatherable_text_metadata_views(
-              package.get(), 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 1U, &metadata, &view,
-              &second, &error) == LU_ERROR_INVALID_ARGUMENT);
+              package.get(), 0U, 0U, LU_LOC_METADATA_SOURCE, nullptr, 1U, &metadata, &view, &second,
+              &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
 }
 

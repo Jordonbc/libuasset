@@ -12,6 +12,7 @@
 #include "c_api_tagged_internal.h"
 #include "modern_container_field_wire.h"
 #include "numeric_types.h"
+#include "parse_limits.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -96,13 +97,20 @@ using FieldIdentity = std::tuple<std::string, int32_t, int32_t>;
 class Encoder {
   public:
     Encoder(const lu_package& handle, NameRef none, lu_error* out_error)
-        : package_handle(handle), package(handle.package), writer(package.byte_swapped),
-          terminator(none), error(out_error) {}
+        : package_handle(handle), package(handle.package),
+          max_depth(bounded_limit(effective_max_nesting_depth(handle.package.limits), GMaxDepth)),
+          max_fields(bounded_limit(effective_max_value_nodes(handle.package.limits), GMaxFields)),
+          writer(package.byte_swapped), terminator(none), error(out_error) {}
 
     lu_status fields(const lu_tagged_struct_field* input, size_t count, size_t depth) {
-        if (depth > GMaxDepth || count > GMaxFields - used_fields)
-            return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                        "Tagged struct exceeds nesting or field limit");
+        if (depth > max_depth)
+            return set_error(error, bounded_limit_error(ErrorCategory::invalid_argument,
+                                                        "Tagged struct exceeds nesting limit",
+                                                        GSection, "struct.depth", max_depth));
+        if (count > max_fields - used_fields)
+            return set_error(error, bounded_limit_error(ErrorCategory::invalid_argument,
+                                                        "Tagged struct exceeds field limit",
+                                                        GSection, "struct.fields", max_fields));
         if (count != 0 && input == nullptr)
             return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing tagged struct field records");
 
@@ -147,21 +155,25 @@ class Encoder {
     lu_status prepare_container(const lu_tagged_struct_field& field, size_t depth, size_t extra,
                                 ModernContainerFieldWire& wire) {
         const lu_tagged_struct_container* descriptor = field.value.container;
-        const size_t remaining_types = GMaxDepth - depth + 1U;
-        const size_t remaining_nodes = GMaxFields - used_fields;
+        const size_t remaining_types = max_depth - depth + 1U;
+        const size_t remaining_nodes = max_fields - used_fields;
         if (!descriptor || !descriptor->schema || !descriptor->type_names || !descriptor->nodes ||
             descriptor->schema_count < 2U || descriptor->node_count == 0U) {
-            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing typed container field descriptor");
+            return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        "Missing typed container field descriptor");
         }
-        if (descriptor->schema_count > remaining_types || descriptor->node_count > remaining_nodes ||
-            !within_budget(GTagFixedBytes + extra)) {
-            return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                        "Typed container field exceeds the enclosing struct budget");
+        if (descriptor->schema_count > remaining_types ||
+            descriptor->node_count > remaining_nodes || !within_budget(GTagFixedBytes + extra)) {
+            return set_error(error, bounded_limit_error(
+                                        ErrorCategory::unsupported_operation,
+                                        "Typed container field exceeds the enclosing struct budget",
+                                        GSection, "container.nodes", remaining_nodes));
         }
 
         const lu_name_ref root = descriptor->type_names[0];
         if (root.index != field.type_name.index || root.number != field.type_name.number)
-            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Container root type FName disagrees with field");
+            return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                        "Container root type FName disagrees with field");
         const size_t remaining_wire =
             GMaxBytes - static_cast<size_t>(writer.size()) - GTagFixedBytes - extra;
         const lu_status status = prepare_modern_container_field(
@@ -214,7 +226,7 @@ class Encoder {
                             "Nested field requires StructProperty");
             nested = &field.value.children;
             if (!metadata_name(package, nested->struct_name) || nested->outer_count == 0 ||
-                nested->outer_count > GMaxDepth || nested->outers == nullptr ||
+                nested->outer_count > max_depth || nested->outers == nullptr ||
                 (nested->type_guid && !type_guid_name(package, *nested->type_guid)))
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Invalid explicit struct identity or type GUID");
@@ -223,7 +235,7 @@ class Encoder {
                     return fail(error, LU_ERROR_INVALID_ARGUMENT,
                                 "Invalid explicit struct outer path");
             type_nodes = 2 + nested->outer_count + (nested->type_guid ? 1 : 0);
-            if (depth == GMaxDepth ||
+            if (depth == max_depth ||
                 std::find(active.begin(), active.begin() + static_cast<ptrdiff_t>(depth), &field) !=
                     active.begin() + static_cast<ptrdiff_t>(depth))
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
@@ -301,6 +313,8 @@ class Encoder {
 
     const lu_package& package_handle;
     const Package& package;
+    const size_t max_depth;
+    const size_t max_fields;
     BinaryWriter writer;
     const NameRef terminator;
     lu_error* const error;

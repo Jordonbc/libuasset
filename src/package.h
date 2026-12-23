@@ -13,10 +13,10 @@
 
 #include "binary_types.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace libuasset {
@@ -29,7 +29,7 @@ namespace libuasset {
  * a shared lifetime token, so memory-mapped opens avoid copying the file.
  */
 class ByteStorage {
-public:
+  public:
     /** Constructs empty owned storage. */
     ByteStorage() = default;
 
@@ -58,7 +58,9 @@ public:
     }
 
     /** True when storage is backed by a mapped region. */
-    bool is_mapped() const noexcept { return mapped_owner_ != nullptr; }
+    bool is_mapped() const noexcept {
+        return mapped_owner_ != nullptr;
+    }
 
     /** Returns the number of stored bytes. */
     std::size_t size() const noexcept {
@@ -66,7 +68,9 @@ public:
     }
 
     /** Returns true when no bytes are stored. */
-    bool empty() const noexcept { return size() == 0U; }
+    bool empty() const noexcept {
+        return size() == 0U;
+    }
 
     /** Returns a pointer to stored bytes, or nullptr when empty. */
     const std::uint8_t* data() const noexcept {
@@ -77,13 +81,19 @@ public:
     }
 
     /** Returns the byte at index; index must be in range. */
-    std::uint8_t operator[](std::size_t index) const noexcept { return data()[index]; }
+    std::uint8_t operator[](std::size_t index) const noexcept {
+        return data()[index];
+    }
 
     /** Returns the first byte pointer. */
-    const std::uint8_t* begin() const noexcept { return data(); }
+    const std::uint8_t* begin() const noexcept {
+        return data();
+    }
 
     /** Returns the one-past-last byte pointer. */
-    const std::uint8_t* end() const noexcept { return data() + size(); }
+    const std::uint8_t* end() const noexcept {
+        return data() + size();
+    }
 
     /**
      * Replaces contents with an owned copy of [first, last).
@@ -127,7 +137,9 @@ public:
     }
 
     /** Implicit copy conversion for existing vector-typed consumers. */
-    operator std::vector<std::uint8_t>() const { return copy(); }
+    operator std::vector<std::uint8_t>() const {
+        return copy();
+    }
 
     friend bool operator==(const std::vector<std::uint8_t>& left, const ByteStorage& right) {
         return left == right.copy();
@@ -136,7 +148,7 @@ public:
         return left.copy() == right;
     }
 
-private:
+  private:
     std::shared_ptr<const std::vector<std::uint8_t>> owned_;
     std::shared_ptr<const void> mapped_owner_;
     const std::uint8_t* mapped_data_ = nullptr;
@@ -155,7 +167,19 @@ struct SectionRange {
     bool present = false;
 
     /** Returns the range length, or 0 when end precedes offset. */
-    std::uint64_t size() const noexcept { return end >= offset ? end - offset : 0; }
+    std::uint64_t size() const noexcept {
+        return end >= offset ? end - offset : 0;
+    }
+};
+
+/** Policy for semantic validation findings during load and report generation. */
+enum class ValidationMode : std::uint8_t {
+    /** Keep semantic anomalies as warning diagnostics. */
+    lenient = 0,
+    /** Escalate semantic anomalies to errors and reject package load. */
+    strict = 1,
+    /** Drop semantic warning diagnostics without failing. */
+    suppress_warnings = 2,
 };
 
 /**
@@ -166,6 +190,8 @@ struct OpenOptions {
     bool verify_saved_hash = false;
     /** True to enforce target-engine compatibility while loading. */
     bool require_compatible_engine = false;
+    /** Semantic validation policy applied to load-time semantic findings. */
+    ValidationMode validation_mode = ValidationMode::lenient;
     /** Requested target engine version for the compatibility predicate. */
     EngineVersion target_engine{};
     /** Bounded parsing limits applied to untrusted input. */
@@ -185,6 +211,8 @@ struct OpenOptions {
 struct Package {
     /** Effective parsing limits applied when the package was opened. */
     ParseLimits limits{};
+    /** Semantic validation policy applied when the package was opened. */
+    ValidationMode validation_mode = ValidationMode::lenient;
     /** True when the package was parsed from a file or memory buffer. */
     bool loaded_from_source = false;
     /** True for packages created by create_empty_package. */
@@ -238,6 +266,11 @@ struct Package {
     std::uint64_t end_tag_offset = 0;
     /** Diagnostics collected during load/validation. */
     Diagnostics diagnostics;
+    /**
+     * Semantic warning findings hidden from public diagnostics by suppress
+     * mode but retained for later lenient or strict layered validation reports.
+     */
+    Diagnostics suppressed_diagnostics;
     /** True when the stored SavedHash was verified and matched. */
     bool saved_hash_verified = false;
 
@@ -287,11 +320,17 @@ struct Package {
     std::vector<std::int64_t> original_export_sizes;
 
     /** Returns the number of export table entries. */
-    std::size_t export_count() const noexcept { return exports.entries().size(); }
+    std::size_t export_count() const noexcept {
+        return exports.entries().size();
+    }
     /** Returns the number of import table entries. */
-    std::size_t import_count() const noexcept { return imports.entries().size(); }
+    std::size_t import_count() const noexcept {
+        return imports.entries().size();
+    }
     /** Returns the number of name table entries. */
-    std::size_t name_count() const noexcept { return names.entries().size(); }
+    std::size_t name_count() const noexcept {
+        return names.entries().size();
+    }
 
     /**
      * Obtains a borrowed view of an export payload.

@@ -1,5 +1,9 @@
 #include "metadata_section_fixture.h"
 
+#include <libuasset/libuasset_summary_metadata.h>
+
+#include "c_api_internal.h"
+
 namespace {
 
 std::vector<std::uint8_t> build_exports(std::int64_t serial_offset) {
@@ -313,10 +317,12 @@ BuiltFixture build_fixture(const FixtureOptions& options) {
     return built;
 }
 
-libuasset::ValueResult<libuasset::Package> load_package(const std::vector<std::uint8_t>& bytes,
-                                                        bool verify_saved_hash) {
+libuasset::ValueResult<libuasset::Package>
+load_package(const std::vector<std::uint8_t>& bytes, bool verify_saved_hash = false,
+             libuasset::ValidationMode mode = libuasset::ValidationMode::lenient) {
     libuasset::OpenOptions options;
     options.verify_saved_hash = verify_saved_hash;
+    options.validation_mode = mode;
     return libuasset::load_package_from_memory(bytes, options);
 }
 
@@ -684,6 +690,33 @@ void test_data_resource_offset_zero_absent() {
         libuasset::Package reloaded;
         CHECK(roundtrip_package(*loaded, fixture.bytes, reloaded));
         CHECK(reloaded.summary.data_resource_offset == 0);
+        lu_package handle{};
+        handle.package = *loaded;
+        lu_package_summary_metadata metadata{};
+        CHECK(lu_package_get_summary_metadata(&handle, &metadata, nullptr) == LU_OK);
+        CHECK(metadata.data_resource_offset == 0);
+        lu_package_info info{};
+        CHECK(lu_package_get_info(&handle, &info, nullptr) == LU_OK);
+        CHECK(info.data_resource_offset == 0);
+
+        libuasset::ValueResult<libuasset::Package> suppressed =
+            load_package(fixture.bytes, false, libuasset::ValidationMode::suppress_warnings);
+        CHECK(suppressed.has_value());
+        if (suppressed) {
+            CHECK(suppressed->summary.data_resource_offset == 0);
+        }
+
+        libuasset::ValueResult<libuasset::Package> strict =
+            load_package(fixture.bytes, false, libuasset::ValidationMode::strict);
+        CHECK(!strict.has_value());
+        if (!strict) {
+            CHECK(strict.error().category == libuasset::ErrorCategory::unsupported_cooked);
+            CHECK(strict.error().section == "summary");
+            CHECK(strict.error().path == "summary.DataResourceOffset");
+            CHECK(strict.error().limit == "strict-required=-1");
+            CHECK(strict.error().no_output);
+            CHECK(strict.error().has_offset);
+        }
     }
     {
         const FixtureOptions options{kUe4Version, false, false, SoftPathFixture::none, 4};

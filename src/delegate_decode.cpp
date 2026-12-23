@@ -1,6 +1,5 @@
 #include "libuasset/libuasset_delegates.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -66,8 +65,7 @@ lu_status decode_payload(const lu_delegate_payload_hook* hook, BinaryReader& rea
                             GSection);
     const std::uint64_t payload_position = reader.position();
     const std::size_t available = static_cast<std::size_t>(reader.remaining());
-    const std::uint8_t* wire =
-        available == 0U ? nullptr : reader.data() + reader.position();
+    const std::uint8_t* wire = available == 0U ? nullptr : reader.data() + reader.position();
     lu_delegate_payload_value payload{};
     payload.struct_size = sizeof(payload);
     size_t consumed = 0;
@@ -76,8 +74,8 @@ lu_status decode_payload(const lu_delegate_payload_hook* hook, BinaryReader& rea
         hook->decode(hook->user_data, wire, available, &payload, &consumed, &hook_error);
     if (hook_status != LU_OK) {
         lu_string_release(&payload.text);
-        return set_error(error, hook_error_from_status(hook_status, hook_error, GSection,
-                                                       reader.position()));
+        return set_error(
+            error, hook_error_from_status(hook_status, hook_error, GSection, reader.position()));
     }
     if (consumed > available || (payload.text.length != 0U && payload.text.data == nullptr)) {
         lu_string_release(&payload.text);
@@ -154,8 +152,7 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
         result.has_payload_marker = 1U;
         result.payload_marker = has_payload ? 1U : 0U;
         if (has_payload) {
-            const lu_status decoded =
-                decode_payload(hook, reader, record_start, result, error);
+            const lu_status decoded = decode_payload(hook, reader, record_start, result, error);
             if (decoded != LU_OK)
                 return decoded;
         }
@@ -168,8 +165,7 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
             base.compare(base.size() - GPayloadSuffix.size(), GPayloadSuffix.size(),
                          GPayloadSuffix) == 0) {
             result.compact_payload_suffix = 1U;
-            const lu_status decoded =
-                decode_payload(hook, reader, record_start, result, error);
+            const lu_status decoded = decode_payload(hook, reader, record_start, result, error);
             if (decoded != LU_OK)
                 return decoded;
         }
@@ -197,6 +193,22 @@ lu_status decode_single(const lu_package* package, std::span<const std::uint8_t>
     return LU_OK;
 }
 
+/** Releases removed compactable records while preserving survivor order. */
+void compact_multicast_entries(std::vector<lu_script_delegate_value>& entries) {
+    std::size_t kept = 0U;
+    for (std::size_t index = 0U; index < entries.size(); ++index) {
+        if (entries[index].is_compactable != 0U) {
+            lu_script_delegate_value_release(&entries[index]);
+            continue;
+        }
+        if (kept != index) {
+            entries[kept] = entries[index];
+        }
+        ++kept;
+    }
+    entries.resize(kept);
+}
+
 lu_status decode_multicast(const lu_package* package, std::span<const std::uint8_t> bytes,
                            const lu_delegate_payload_hook* hook, lu_delegate_list_value& out,
                            lu_error* error) {
@@ -208,10 +220,9 @@ lu_status decode_multicast(const lu_package* package, std::span<const std::uint8
     if (count < 0)
         return malformed(error, "Multicast delegate invocation count is negative");
     const VersionView versions(source.summary.versions, source.summary.custom_versions);
-    const std::size_t minimum_record =
-        versions.delegate_payload_version() == GPayloadMarkerVersion
-            ? GMinDelegateBytes + GPayloadMarkerBytes
-            : GMinDelegateBytes;
+    const std::size_t minimum_record = versions.delegate_payload_version() == GPayloadMarkerVersion
+                                           ? GMinDelegateBytes + GPayloadMarkerBytes
+                                           : GMinDelegateBytes;
     if (static_cast<std::uint64_t>(count) > source.limits.max_container_elements ||
         static_cast<std::uint64_t>(count) > reader.remaining() / minimum_record)
         return malformed(error, "Multicast delegate count exceeds remaining wire bounds");
@@ -225,11 +236,7 @@ lu_status decode_multicast(const lu_package* package, std::span<const std::uint8
     }
     if (!reader.at_end())
         return malformed(error, "Trailing bytes after multicast delegate records");
-    out.entries.erase(std::remove_if(out.entries.begin(), out.entries.end(),
-                                     [](const lu_script_delegate_value& entry) {
-                                         return entry.is_compactable != 0U;
-                                     }),
-                      out.entries.end());
+    compact_multicast_entries(out.entries);
     return LU_OK;
 }
 
@@ -268,8 +275,7 @@ lu_status locate_delegate(const Package& package, const lu_tagged_stream_range& 
     if (!type_ok)
         return unsupported(error, "Tag type does not match the requested delegate property");
     const std::uint64_t absolute = range.offset + tag.value_offset;
-    if (absolute > parsed->payload.size() ||
-        tag.value_size > parsed->payload.size() - absolute)
+    if (absolute > parsed->payload.size() || tag.value_size > parsed->payload.size() - absolute)
         return malformed(error, "Delegate value exceeds the parsed payload");
     value_out = parsed->payload.subspan(static_cast<std::size_t>(absolute),
                                         static_cast<std::size_t>(tag.value_size));
@@ -285,9 +291,9 @@ void lu_script_delegate_value_release(lu_script_delegate_value* value) {
 }
 
 lu_status lu_package_decode_script_delegate(lu_package* package, const uint8_t* data, size_t size,
-                                             const lu_delegate_payload_hook* payload_hook,
-                                             lu_script_delegate_value* out, size_t* consumed,
-                                             lu_error* error) {
+                                            const lu_delegate_payload_hook* payload_hook,
+                                            lu_script_delegate_value* out, size_t* consumed,
+                                            lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -341,8 +347,7 @@ lu_status lu_package_get_delegate_property(lu_package* package, const lu_tagged_
 lu_status lu_package_decode_multicast_delegate(lu_package* package, const uint8_t* data,
                                                size_t size,
                                                const lu_delegate_payload_hook* payload_hook,
-                                               lu_delegate_list_value** out_list,
-                                               lu_error* error) {
+                                               lu_delegate_list_value** out_list, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -363,10 +368,12 @@ lu_status lu_package_decode_multicast_delegate(lu_package* package, const uint8_
         GSection, "Unexpected multicast delegate error");
 }
 
-lu_status lu_package_get_multicast_delegate_property(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    const lu_delegate_payload_hook* payload_hook, lu_delegate_list_value** out_list,
-    lu_error* error) {
+lu_status lu_package_get_multicast_delegate_property(lu_package* package,
+                                                     const lu_tagged_stream_range* range,
+                                                     uint32_t ordinal,
+                                                     const lu_delegate_payload_hook* payload_hook,
+                                                     lu_delegate_list_value** out_list,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -382,8 +389,7 @@ lu_status lu_package_get_multicast_delegate_property(
                 return located;
             std::unique_ptr<lu_delegate_list_value> list =
                 std::make_unique<lu_delegate_list_value>();
-            const lu_status status =
-                decode_multicast(package, value, payload_hook, *list, error);
+            const lu_status status = decode_multicast(package, value, payload_hook, *list, error);
             if (status != LU_OK)
                 return status;
             *out_list = list.release();

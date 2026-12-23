@@ -56,6 +56,7 @@ constexpr std::uint32_t GCompatibilityLayer = LU_VALIDATION_LAYER_COMPATIBILITY_
 constexpr std::size_t GLayerCount = 3U;
 
 using BucketArray = std::array<std::vector<Diagnostic>, GLayerCount>;
+using libuasset::ValidationMode;
 
 bool is_compatibility_category(ErrorCategory category) noexcept {
     switch (category) {
@@ -73,23 +74,30 @@ bool is_compatibility_category(ErrorCategory category) noexcept {
     }
 }
 
-bool is_semantic_section(const std::string& section) noexcept {
-    return section == "property-values" || section == "property-convert" ||
-           section == "object-graph" || section == "package-metadata" ||
-           section == "asset-registry" || section == "gatherable-text" ||
-           section == "searchable-names" || section == "thumbnails" ||
-           section == "semantic-consistency" || section == "soft-dependencies";
-}
-
 std::uint32_t classify_diagnostic(const Diagnostic& diagnostic) noexcept {
-    if (is_compatibility_category(diagnostic.category) ||
-        diagnostic.section == "custom-versions") {
+    if (is_compatibility_category(diagnostic.category) || diagnostic.section == "custom-versions") {
         return GCompatibilityLayer;
     }
-    if (is_semantic_section(diagnostic.section)) {
+    if (libuasset::is_semantic_validation_section(diagnostic.section)) {
         return GSemanticLayer;
     }
     return GStructuralLayer;
+}
+
+/**
+ * Appends one diagnostic after applying the semantic validation policy.
+ *
+ * Semantic warning findings are escalated to errors in strict mode and dropped
+ * in suppress-warnings mode. Structural and compatibility diagnostics keep
+ * their severity and presence unchanged.
+ */
+void append_diagnostic(BucketArray& buckets, const Diagnostic& diagnostic, ValidationMode mode) {
+    const std::optional<Diagnostic> adjusted =
+        libuasset::apply_semantic_validation_policy(diagnostic, mode);
+    if (!adjusted.has_value()) {
+        return;
+    }
+    buckets[classify_diagnostic(*adjusted)].push_back(*adjusted);
 }
 
 Diagnostic diagnostic_from_error(const Error& error) {
@@ -108,24 +116,35 @@ Diagnostic diagnostic_from_error(const Error& error) {
 
 struct ReportOptions {
     bool verify_saved_hash = false;
+    ValidationMode validation_mode = ValidationMode::lenient;
 };
 
 bool parse_report_options(const lu_validation_report_options* options, ReportOptions& out,
                           std::string& error_message) {
     if (options == nullptr) {
+        out.validation_mode = ValidationMode::lenient;
         return true;
     }
-    if (options->struct_size != 0U &&
-        options->struct_size < static_cast<std::uint32_t>(sizeof(lu_validation_report_options))) {
+    if (options->struct_size != 0U && options->struct_size < sizeof(lu_validation_report_options)) {
         error_message = "lu_validation_report_options.struct_size is too small";
         return false;
     }
-    if (options->reserved[0] != 0U || options->reserved[1] != 0U ||
-        options->reserved[2] != 0U) {
+    if (options->reserved[0] != 0U || options->reserved[1] != 0U || options->reserved[2] != 0U) {
         error_message = "lu_validation_report_options reserved padding must be zero";
         return false;
     }
     out.verify_saved_hash = options->verify_saved_hash != 0U;
+    out.validation_mode = ValidationMode::lenient;
+    if (!libuasset::c_api_detail::parse_validation_mode_value(options->validation_mode,
+                                                              out.validation_mode)) {
+        error_message =
+            "lu_validation_report_options.validation_mode is not a valid lu_validation_mode";
+        return false;
+    }
+    if (options->reserved2[0] != 0U || options->reserved2[1] != 0U || options->reserved2[2] != 0U) {
+        error_message = "lu_validation_report_options reserved padding must be zero";
+        return false;
+    }
     return true;
 }
 
@@ -134,7 +153,7 @@ void add_error(BucketArray& buckets, std::uint32_t layer, const Error& error) {
 }
 
 lu_validation_saved_hash_info append_saved_hash_check(const Package& package, bool verify,
-                                                       BucketArray& buckets) {
+                                                      BucketArray& buckets) {
     lu_validation_saved_hash_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     const PackageSummary& summary = package.summary;
@@ -145,12 +164,11 @@ lu_validation_saved_hash_info append_saved_hash_check(const Package& package, bo
     info.field_offset = summary.saved_hash_offset;
     std::memcpy(info.stored_hash, summary.saved_hash.data(), sizeof(info.stored_hash));
     const std::span<const std::uint8_t> bytes =
-        package.loaded_from_source
-            ? std::span<const std::uint8_t>(package.original_bytes.data(),
-                                            package.original_bytes.size())
-            : std::span<const std::uint8_t>();
-    const libuasset::SavedHashCoverage coverage = libuasset::compute_saved_hash_coverage(
-        summary, static_cast<std::uint64_t>(bytes.size()));
+        package.loaded_from_source ? std::span<const std::uint8_t>(package.original_bytes.data(),
+                                                                   package.original_bytes.size())
+                                   : std::span<const std::uint8_t>();
+    const libuasset::SavedHashCoverage coverage =
+        libuasset::compute_saved_hash_coverage(summary, static_cast<std::uint64_t>(bytes.size()));
     if (coverage.valid) {
         info.coverage_offset = 0U;
         info.coverage_size = coverage.coverage_end;
@@ -183,10 +201,10 @@ lu_validation_saved_hash_info append_saved_hash_check(const Package& package, bo
     }
     info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_INVALID);
     info.coverage_size = 0U;
-    Error error = libuasset::make_error(
-        ErrorCategory::malformed_structure,
-        "SavedHash coverage range or hash field is outside package bounds", "saved-hash",
-        summary.saved_hash_offset);
+    Error error =
+        libuasset::make_error(ErrorCategory::malformed_structure,
+                              "SavedHash coverage range or hash field is outside package bounds",
+                              "saved-hash", summary.saved_hash_offset);
     error.path = "summary.SavedHash";
     error.limit = "coverage=[0,PayloadTocOffset)|[0,fileSize)";
     add_error(buckets, GStructuralLayer, error);
@@ -197,8 +215,7 @@ void append_structural_checks(const Package& package, BucketArray& buckets) {
     if (!package.loaded_from_source) {
         return;
     }
-    const std::uint64_t file_size =
-        static_cast<std::uint64_t>(package.original_bytes.size());
+    const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
     libuasset::Diagnostics summary_diagnostics;
     const Status summary_status = libuasset::validate_package_summary(
         package.summary, file_size, libuasset::ParseLimits{}, summary_diagnostics);
@@ -226,11 +243,11 @@ void append_structural_checks(const Package& package, BucketArray& buckets) {
     }
 }
 
-void append_semantic_checks(const Package& package, BucketArray& buckets) {
+void append_semantic_checks(const Package& package, BucketArray& buckets, ValidationMode mode) {
     libuasset::Diagnostics consistency;
     libuasset::validate_editor_metadata_consistency(package, consistency);
     for (const Diagnostic& diagnostic : consistency.items()) {
-        buckets[GSemanticLayer].push_back(diagnostic);
+        append_diagnostic(buckets, diagnostic, mode);
     }
 
     const libuasset::ValueResult<std::vector<libuasset::SoftDependencyFinding>> findings =
@@ -249,19 +266,19 @@ void append_semantic_checks(const Package& package, BucketArray& buckets) {
             diagnostic.message += " (" + finding.package_name + ")";
         }
         diagnostic.no_output = false;
-        buckets[GSemanticLayer].push_back(std::move(diagnostic));
+        append_diagnostic(buckets, diagnostic, mode);
     }
 }
 
-void append_compatibility_checks(const Package& package, BucketArray& buckets) {
+void append_compatibility_checks(const Package& package, BucketArray& buckets,
+                                 ValidationMode mode) {
     const PackageSummary& summary = package.summary;
     const PackageFileVersion& versions = summary.versions;
 
-    const auto add_compatibility_error = [&buckets](ErrorCategory category,
-                                                    std::string message, std::string path,
-                                                    std::string limit) {
-        Error error = libuasset::make_error(category, std::move(message),
-                                            "validation.compatibility");
+    const auto add_compatibility_error = [&buckets](ErrorCategory category, std::string message,
+                                                    std::string path, std::string limit) {
+        Error error =
+            libuasset::make_error(category, std::move(message), "validation.compatibility");
         error.path = std::move(path);
         error.limit = std::move(limit);
         add_error(buckets, GCompatibilityLayer, error);
@@ -269,11 +286,11 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets) {
 
     if (versions.legacy_file_version >= 0 ||
         versions.legacy_file_version < libuasset::kOldestSupportedLegacyFileVersion) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_version,
-            "LegacyFileVersion " + std::to_string(versions.legacy_file_version) +
-                " is outside supported format generations -9..-1",
-            "summary.LegacyFileVersion", "supported=-9..-1");
+        add_compatibility_error(ErrorCategory::unsupported_version,
+                                "LegacyFileVersion " +
+                                    std::to_string(versions.legacy_file_version) +
+                                    " is outside supported format generations -9..-1",
+                                "summary.LegacyFileVersion", "supported=-9..-1");
     }
     if (versions.is_unversioned_native()) {
         add_compatibility_error(ErrorCategory::unsupported_unversioned,
@@ -282,32 +299,30 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets) {
     }
     if (versions.ue4 < libuasset::ue4_version::kOldestLoadable ||
         versions.ue4 > libuasset::kMaxSupportedUE4Version) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_version,
-            "FileVersionUE4 " + std::to_string(versions.ue4) +
-                " is outside supported range " +
-                std::to_string(libuasset::ue4_version::kOldestLoadable) + ".." +
-                std::to_string(libuasset::kMaxSupportedUE4Version),
-            "summary.FileVersionUE4", "214..522");
+        add_compatibility_error(ErrorCategory::unsupported_version,
+                                "FileVersionUE4 " + std::to_string(versions.ue4) +
+                                    " is outside supported range " +
+                                    std::to_string(libuasset::ue4_version::kOldestLoadable) + ".." +
+                                    std::to_string(libuasset::kMaxSupportedUE4Version),
+                                "summary.FileVersionUE4", "214..522");
     }
     if ((versions.ue5 != 0 && versions.ue5 < libuasset::kFirstUE5Version) ||
         versions.ue5 > libuasset::kMaxSupportedUE5Version) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_version,
-            "FileVersionUE5 " + std::to_string(versions.ue5) +
-                " is outside supported range 0/1000..1018",
-            "summary.FileVersionUE5", "range=0/1000..1018");
+        add_compatibility_error(ErrorCategory::unsupported_version,
+                                "FileVersionUE5 " + std::to_string(versions.ue5) +
+                                    " is outside supported range 0/1000..1018",
+                                "summary.FileVersionUE5", "range=0/1000..1018");
     }
     if (versions.licensee > libuasset::kMaxSupportedLicenseeVersion) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_version,
-            "FileVersionLicenseeUE " + std::to_string(versions.licensee) +
-                " is newer than supported stock version " +
-                std::to_string(libuasset::kMaxSupportedLicenseeVersion),
-            "summary.FileVersionLicenseeUE", "maximum=0");
+        add_compatibility_error(ErrorCategory::unsupported_version,
+                                "FileVersionLicenseeUE " + std::to_string(versions.licensee) +
+                                    " is newer than supported stock version " +
+                                    std::to_string(libuasset::kMaxSupportedLicenseeVersion),
+                                "summary.FileVersionLicenseeUE", "maximum=0");
     }
 
-    const std::uint32_t forbidden = summary.package_flags & libuasset::package_flags::kForbiddenMask;
+    const std::uint32_t forbidden =
+        summary.package_flags & libuasset::package_flags::kForbiddenMask;
     if (forbidden != 0U) {
         const std::string flag_names = libuasset::describe_unsupported_package_flags(forbidden);
         if ((forbidden & libuasset::package_flags::kUnversionedProperties) != 0U) {
@@ -328,22 +343,26 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets) {
             "summary.CompressionFlags", "required=0|empty-chunks");
     }
     if (summary.data_resource_offset > 0) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_cooked,
-            "DataResourceOffset is positive (" + std::to_string(summary.data_resource_offset) +
-                "), indicating a cooked-only data resource table",
-            "summary.DataResourceOffset", "absent-sentinel=-1|0");
+        add_compatibility_error(ErrorCategory::unsupported_cooked,
+                                "DataResourceOffset is positive (" +
+                                    std::to_string(summary.data_resource_offset) +
+                                    "), indicating a cooked-only data resource table",
+                                "summary.DataResourceOffset", "absent-sentinel=-1|0");
+    } else if (mode == ValidationMode::strict && summary.data_resource_offset == 0) {
+        const Status strict_status = libuasset::validate_strict_data_resource_offset(summary);
+        if (!strict_status) {
+            add_error(buckets, GCompatibilityLayer, strict_status.error());
+        }
     }
     if (summary.cell_export_count != 0 || summary.cell_import_count != 0) {
-        add_compatibility_error(
-            ErrorCategory::unsupported_operation,
-            "Non-empty Verse cell import/export tables are unsupported",
-            "summary.CellExportCount", "required=0");
+        add_compatibility_error(ErrorCategory::unsupported_operation,
+                                "Non-empty Verse cell import/export tables are unsupported",
+                                "summary.CellExportCount", "required=0");
     }
 
     libuasset::Diagnostics custom_diagnostics;
-    const Status custom_status = libuasset::validate_custom_version_container(
-        summary.custom_versions, custom_diagnostics);
+    const Status custom_status =
+        libuasset::validate_custom_version_container(summary.custom_versions, custom_diagnostics);
     for (const Diagnostic& diagnostic : custom_diagnostics.items()) {
         buckets[GCompatibilityLayer].push_back(diagnostic);
     }
@@ -352,21 +371,24 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets) {
     }
 }
 
-void build_report(const Package& package, const lu_property_value* value,
-                  bool verify_saved_hash, lu_validation_report& report) {
+void build_report(const Package& package, const lu_property_value* value, bool verify_saved_hash,
+                  ValidationMode mode, lu_validation_report& report) {
     BucketArray buckets;
     for (const Diagnostic& diagnostic : package.diagnostics.items()) {
-        buckets[classify_diagnostic(diagnostic)].push_back(diagnostic);
+        append_diagnostic(buckets, diagnostic, mode);
+    }
+    for (const Diagnostic& diagnostic : package.suppressed_diagnostics.items()) {
+        append_diagnostic(buckets, diagnostic, mode);
     }
     append_structural_checks(package, buckets);
     report.saved_hash = append_saved_hash_check(package, verify_saved_hash, buckets);
-    append_semantic_checks(package, buckets);
+    append_semantic_checks(package, buckets, mode);
     if (value != nullptr) {
         for (const Diagnostic& diagnostic : value->document.diagnostics) {
-            buckets[classify_diagnostic(diagnostic)].push_back(diagnostic);
+            append_diagnostic(buckets, diagnostic, mode);
         }
     }
-    append_compatibility_checks(package, buckets);
+    append_compatibility_checks(package, buckets, mode);
 
     std::size_t total = 0U;
     for (const std::vector<Diagnostic>& bucket : buckets) {
@@ -406,8 +428,8 @@ void lu_validation_report_options_init(lu_validation_report_options* options) {
     options->struct_size = static_cast<std::uint32_t>(sizeof(lu_validation_report_options));
 }
 
-lu_status lu_package_validate_layers(const lu_package* package,
-                                     lu_validation_report** out_report, lu_error* error) {
+lu_status lu_package_validate_layers(const lu_package* package, lu_validation_report** out_report,
+                                     lu_error* error) {
     return lu_package_validate_layers_with_options(package, nullptr, nullptr, out_report, error);
 }
 
@@ -418,10 +440,11 @@ lu_status lu_package_validate_layers_with_value(const lu_package* package,
     return lu_package_validate_layers_with_options(package, value, nullptr, out_report, error);
 }
 
-lu_status lu_package_validate_layers_with_options(
-    const lu_package* package, const lu_property_value* value,
-    const lu_validation_report_options* options, lu_validation_report** out_report,
-    lu_error* error) {
+lu_status lu_package_validate_layers_with_options(const lu_package* package,
+                                                  const lu_property_value* value,
+                                                  const lu_validation_report_options* options,
+                                                  lu_validation_report** out_report,
+                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -436,7 +459,8 @@ lu_status lu_package_validate_layers_with_options(
                                     GSection);
             }
             std::unique_ptr<lu_validation_report> report = std::make_unique<lu_validation_report>();
-            build_report(package->package, value, parsed.verify_saved_hash, *report);
+            build_report(package->package, value, parsed.verify_saved_hash, parsed.validation_mode,
+                         *report);
             *out_report = report.release();
             return LU_OK;
         },
@@ -538,4 +562,6 @@ lu_status lu_validation_report_get(const lu_validation_report* report, std::uint
         GSection, "Unexpected validation finding access failure");
 }
 
-void lu_validation_report_release(lu_validation_report* report) { delete report; }
+void lu_validation_report_release(lu_validation_report* report) {
+    delete report;
+}

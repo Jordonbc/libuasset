@@ -2,6 +2,10 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "error.h"
 
 namespace libuasset {
 
@@ -51,7 +55,7 @@ struct ParseLimits {
 /** Clamps configured value-node budget to the absolute safety ceiling. */
 inline std::size_t effective_max_value_nodes(const ParseLimits& limits) noexcept {
     return limits.max_value_nodes < GAbsoluteMaxValueNodes ? limits.max_value_nodes
-                                                            : GAbsoluteMaxValueNodes;
+                                                           : GAbsoluteMaxValueNodes;
 }
 
 /** Clamps configured value-depth budget to the absolute safety ceiling. */
@@ -70,6 +74,56 @@ inline std::size_t effective_max_nesting_depth(const ParseLimits& limits) noexce
 inline std::size_t effective_max_type_tree_nodes(const ParseLimits& limits) noexcept {
     return limits.max_type_tree_nodes < GAbsoluteMaxTypeTreeNodes ? limits.max_type_tree_nodes
                                                                   : GAbsoluteMaxTypeTreeNodes;
+}
+
+/** Returns the smaller of a configured budget and an absolute safety cap. */
+inline std::size_t bounded_limit(std::size_t configured, std::size_t absolute) noexcept {
+    return configured < absolute ? configured : absolute;
+}
+
+/** Clamps configured array/table entry budget to the container and section limits. */
+inline std::size_t effective_max_entries(const ParseLimits& limits) noexcept {
+    return limits.max_container_elements < limits.max_section_entries
+               ? limits.max_container_elements
+               : limits.max_section_entries;
+}
+
+/** Clamps configured array/table entry budget to a reader's safety cap. */
+inline std::size_t effective_max_entries(const ParseLimits& limits, std::size_t absolute) noexcept {
+    return bounded_limit(effective_max_entries(limits), absolute);
+}
+
+/** Clamps configured metadata entry budget to the container and section limits. */
+inline std::size_t effective_max_metadata_entries(const ParseLimits& limits) noexcept {
+    const std::size_t configured = effective_max_entries(limits);
+    const std::uint64_t metadata = limits.max_metadata_entries;
+    return metadata < static_cast<std::uint64_t>(configured) ? static_cast<std::size_t>(metadata)
+                                                             : configured;
+}
+
+/** Clamps configured metadata entry budget to a reader's safety cap. */
+inline std::size_t effective_max_metadata_entries(const ParseLimits& limits,
+                                                  std::size_t absolute) noexcept {
+    return bounded_limit(effective_max_metadata_entries(limits), absolute);
+}
+
+/** Builds a no-offset error carrying a configured maximum budget. */
+inline Error bounded_limit_error(ErrorCategory category, std::string_view message,
+                                 const char* section, const char* path, std::uint64_t maximum) {
+    Error error = make_error(category, std::string(message), section);
+    error.path = path;
+    error.limit = "maximum=" + std::to_string(maximum);
+    return error;
+}
+
+/** Builds a positioned error carrying a configured maximum budget. */
+inline Error bounded_limit_error(ErrorCategory category, std::string_view message,
+                                 const char* section, std::uint64_t offset, const char* path,
+                                 std::uint64_t maximum) {
+    Error error = bounded_limit_error(category, message, section, path, maximum);
+    error.offset = offset;
+    error.has_offset = true;
+    return error;
 }
 
 } // namespace libuasset

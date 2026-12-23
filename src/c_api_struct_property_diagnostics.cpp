@@ -15,6 +15,7 @@
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "parse_limits.h"
 #include "schema_match_struct_map.h"
 #include "versioning.h"
 
@@ -92,14 +93,17 @@ bool add_mapping(StructMapIndex& index, const lu_schema_match_struct_map_entry& 
 
 /** Validates and builds the explicit mapping index. */
 lu_status build_struct_map(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
-                           StructMapIndex& index, lu_error* error) {
+                           const libuasset::ParseLimits& limits, StructMapIndex& index,
+                           lu_error* error) {
     if (count != 0U && entries == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Struct map entries are required when count is nonzero", GSection);
     }
-    if (count > GMaxStructMapEntries) {
+    const std::size_t max_entries =
+        libuasset::bounded_limit(libuasset::effective_max_entries(limits), GMaxStructMapEntries);
+    if (count > max_entries) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct map entry count exceeds the supported limit", GSection);
+                            "Struct map entry count exceeds the configured limit", GSection);
     }
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
         if (!add_mapping(index, entries[ordinal])) {
@@ -127,8 +131,7 @@ ExpectedStructIdentity expected_identity(const char* path) {
     }
     result.path = path;
     const std::size_t separator = result.path.find_last_of("/.:");
-    result.leaf = separator == std::string::npos ? result.path
-                                                 : result.path.substr(separator + 1U);
+    result.leaf = separator == std::string::npos ? result.path : result.path.substr(separator + 1U);
     result.present = !result.leaf.empty();
     if (!result.present) {
         result.path.clear();
@@ -180,8 +183,7 @@ lu_status copy_raw_value(const ParsedTaggedExport& parsed, const lu_tagged_strea
     }
     const std::uint64_t absolute =
         static_cast<std::uint64_t>(range.offset) + static_cast<std::uint64_t>(tag.value_offset);
-    if (absolute > parsed.payload.size() ||
-        tag.value_size > parsed.payload.size() - absolute) {
+    if (absolute > parsed.payload.size() || tag.value_size > parsed.payload.size() - absolute) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "Struct property value region exceeds the export payload", GSection);
     }
@@ -201,8 +203,7 @@ struct ConversionProbe {
 
 /** Probes only the existing documented converter; never guesses custom layouts. */
 ConversionProbe probe_conversion(const lu_package* package, const lu_tagged_stream_range* range,
-                                 std::uint32_t property_ordinal,
-                                 const std::string& expected_leaf) {
+                                 std::uint32_t property_ordinal, const std::string& expected_leaf) {
     ConversionProbe probe;
     lu_value_type_desc child{};
     child.struct_size = static_cast<std::uint32_t>(sizeof(child));
@@ -214,7 +215,7 @@ ConversionProbe probe_conversion(const lu_package* package, const lu_tagged_stre
     destination.children = &child;
     lu_property_value* value = nullptr;
     probe.status = lu_package_decode_property_value_as(package, range, property_ordinal,
-                                                        &destination, &value, nullptr);
+                                                       &destination, &value, nullptr);
     if (probe.status != LU_OK || value == nullptr) {
         return probe;
     }
@@ -230,8 +231,7 @@ ConversionProbe probe_conversion(const lu_package* package, const lu_tagged_stre
 /** Classifies serialization mode for a StructProperty tag. */
 lu_struct_serialization_info classify_mode(const lu_package* package,
                                            const lu_tagged_stream_range* range,
-                                           std::uint32_t property_ordinal,
-                                           bool caller_immutable) {
+                                           std::uint32_t property_ordinal, bool caller_immutable) {
     lu_struct_serialization_info serial{};
     serial.struct_size = static_cast<std::uint32_t>(sizeof(serial));
     const lu_status status = lu_package_classify_struct_property(
@@ -260,11 +260,10 @@ void resolve_without_expected(const TaggedPropertyTag& tag,
             report.info.resolution = LU_STRUCT_PROPERTY_RESOLUTION_KNOWN_TAGGED;
             report.reason = "Recognized stock struct uses documented tagged serialization";
         } else {
-            report.info.resolution =
-                LU_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_TAGGED_SKIP_BY_SIZE;
+            report.info.resolution = LU_STRUCT_PROPERTY_RESOLUTION_UNKNOWN_TAGGED_SKIP_BY_SIZE;
             report.info.flags |= LU_STRUCT_PROPERTY_FLAG_SKIP_BY_TAG_SIZE;
-            report.reason =
-                "Unknown ordinary tagged struct skips its value by tag Size with raw bytes preserved";
+            report.reason = "Unknown ordinary tagged struct skips its value by tag Size with raw "
+                            "bytes preserved";
         }
         return;
     }
@@ -336,8 +335,7 @@ void resolve_with_expected(const lu_package* package, const lu_tagged_stream_ran
             "Struct mismatch requires destination schema and conversion rules; raw bytes preserved";
         return;
     }
-    const ConversionProbe probe =
-        probe_conversion(package, range, property_ordinal, expected.leaf);
+    const ConversionProbe probe = probe_conversion(package, range, property_ordinal, expected.leaf);
     report.info.flags |= LU_STRUCT_PROPERTY_FLAG_CONVERSION_ATTEMPTED;
     report.info.conversion_status = static_cast<std::uint32_t>(probe.status);
     if (probe.status == LU_OK) {
@@ -480,8 +478,8 @@ lu_status analyze_impl(const lu_package* package, const lu_tagged_stream_range* 
                                     "Expected struct path must be NULL or nonempty", GSection);
             }
             StructMapIndex struct_map_index;
-            const lu_status map_status =
-                build_struct_map(struct_map, struct_map_count, struct_map_index, error);
+            const lu_status map_status = build_struct_map(
+                struct_map, struct_map_count, package->package.limits, struct_map_index, error);
             if (map_status != LU_OK) {
                 return map_status;
             }
@@ -505,10 +503,9 @@ lu_status analyze_impl(const lu_package* package, const lu_tagged_stream_range* 
             }
             std::unique_ptr<lu_struct_property_report> report =
                 std::make_unique<lu_struct_property_report>();
-            const lu_status fill_status =
-                fill_report(package, package->package, *parsed, *range, tag, property_ordinal,
-                            expected_struct_path, struct_map_index, caller_immutable, *report,
-                            error);
+            const lu_status fill_status = fill_report(
+                package, package->package, *parsed, *range, tag, property_ordinal,
+                expected_struct_path, struct_map_index, caller_immutable, *report, error);
             if (fill_status != LU_OK) {
                 return fill_status;
             }
@@ -533,8 +530,8 @@ lu_status lu_package_analyze_struct_property(
 lu_status lu_struct_property_report_get_info(const lu_struct_property_report* report,
                                              lu_struct_property_info* out, lu_error* error) {
     if (report == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Report and info output are required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Report and info output are required",
+                            GSection);
     }
     *out = report->info;
     out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
@@ -547,56 +544,54 @@ lu_status lu_struct_property_report_get_info(const lu_struct_property_report* re
 lu_status lu_struct_property_report_get_stored_path(const lu_struct_property_report* report,
                                                     lu_string* out, lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Stored path output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Stored path output is required",
+                            GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct property report is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct property report is required",
+                            GSection);
     }
     if (report->stored_path.empty()) {
         return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Property has no stored struct path", GSection);
     }
     return guard_tagged_operation(
-        error,
-        [&]() -> lu_status { return make_lu_string(report->stored_path, out, error); }, GSection,
-        "Unexpected stored struct path copy failure");
+        error, [&]() -> lu_status { return make_lu_string(report->stored_path, out, error); },
+        GSection, "Unexpected stored struct path copy failure");
 }
 
-lu_status lu_struct_property_report_get_stored_guid_name(
-    const lu_struct_property_report* report, lu_string* out, lu_error* error) {
+lu_status lu_struct_property_report_get_stored_guid_name(const lu_struct_property_report* report,
+                                                         lu_string* out, lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Stored GUID name output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Stored GUID name output is required",
+                            GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct property report is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct property report is required",
+                            GSection);
     }
     if (report->stored_guid_name.empty()) {
         return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                             "Property has no modern stored struct GUID name", GSection);
     }
     return guard_tagged_operation(
-        error,
-        [&]() -> lu_status { return make_lu_string(report->stored_guid_name, out, error); },
+        error, [&]() -> lu_status { return make_lu_string(report->stored_guid_name, out, error); },
         GSection, "Unexpected stored struct GUID name copy failure");
 }
 
 lu_status lu_struct_property_report_get_reason(const lu_struct_property_report* report,
                                                lu_string* out, lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Reason output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Reason output is required",
+                            GSection);
     }
     if (report == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct property report is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct property report is required",
+                            GSection);
     }
     return guard_tagged_operation(
-        error, [&]() -> lu_status { return make_lu_string(report->reason, out, error); },
-        GSection, "Unexpected struct diagnostic reason copy failure");
+        error, [&]() -> lu_status { return make_lu_string(report->reason, out, error); }, GSection,
+        "Unexpected struct diagnostic reason copy failure");
 }
 
 lu_status lu_struct_property_report_get_raw_value(const lu_struct_property_report* report,
@@ -614,4 +609,6 @@ lu_status lu_struct_property_report_get_raw_value(const lu_struct_property_repor
     return LU_OK;
 }
 
-void lu_struct_property_report_release(lu_struct_property_report* report) { delete report; }
+void lu_struct_property_report_release(lu_struct_property_report* report) {
+    delete report;
+}

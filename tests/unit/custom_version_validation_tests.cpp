@@ -1,8 +1,13 @@
+#include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata.h>
+
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <limits>
 #include <string>
 
+#include "c_api_internal.h"
 #include "versioning.h"
 
 namespace {
@@ -84,8 +89,7 @@ void test_builtin_custom_version_bounds() {
             libuasset::CustomVersionContainer signed_values;
             signed_values.set(descriptor.key, kNegativeRevision);
             libuasset::Diagnostics negative_diagnostics;
-            CHECK(libuasset::validate_custom_version_container(signed_values,
-                                                               negative_diagnostics)
+            CHECK(libuasset::validate_custom_version_container(signed_values, negative_diagnostics)
                       .has_value());
             CHECK(!negative_diagnostics.has_warnings());
 
@@ -170,12 +174,115 @@ void test_unknown_custom_version_negative_preserved() {
     }
 }
 
+void test_public_diagnostic_context_conversion() {
+    const libuasset::Guid unknown{0x13572468U, 0x24681357U, 0x10203040U, 0x50607080U};
+    libuasset::Diagnostics diagnostics;
+    CHECK(libuasset::validate_custom_version(unknown, -7, &diagnostics).has_value());
+
+    lu_package handle{};
+    handle.package.diagnostics = diagnostics;
+    lu_diagnostic_info info;
+    std::memset(&info, 0x5A, sizeof(info));
+    lu_string category{};
+    lu_string section{};
+    lu_string message{};
+    lu_error error{};
+    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
+                                           &error) == LU_OK);
+    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(lu_diagnostic_info)));
+    CHECK(info.severity == LU_SEVERITY_WARNING);
+    CHECK(info.has_custom_version == 1U);
+    CHECK(info.has_custom_version_bound == 0U);
+    CHECK(info.custom_version_key_words[0] == unknown.a &&
+          info.custom_version_key_words[1] == unknown.b &&
+          info.custom_version_key_words[2] == unknown.c &&
+          info.custom_version_key_words[3] == unknown.d);
+    CHECK(info.custom_version_stored == -7);
+    CHECK(info.custom_version_bound == 0);
+    CHECK(info.custom_version_reserved[0] == 0U && info.custom_version_reserved[1] == 0U);
+    lu_string_release(&category);
+    lu_string_release(&section);
+    lu_string_release(&message);
+
+    libuasset::Diagnostics unrelated;
+    unrelated.warning(libuasset::ErrorCategory::malformed_structure, "unrelated warning",
+                      "some-section");
+    handle.package.diagnostics = unrelated;
+    std::memset(&info, 0xA5, sizeof(info));
+    category = {};
+    section = {};
+    message = {};
+    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, &message,
+                                           &error) == LU_OK);
+    CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(lu_diagnostic_info)));
+    CHECK(info.has_custom_version == 0U);
+    CHECK(info.has_custom_version_bound == 0U);
+    CHECK(info.custom_version_key_words[0] == 0U);
+    CHECK(info.custom_version_key_words[1] == 0U);
+    CHECK(info.custom_version_key_words[2] == 0U);
+    CHECK(info.custom_version_key_words[3] == 0U);
+    CHECK(info.custom_version_stored == 0);
+    CHECK(info.custom_version_bound == 0);
+    CHECK(info.custom_version_reserved[0] == 0U && info.custom_version_reserved[1] == 0U);
+    lu_string_release(&category);
+    lu_string_release(&section);
+    lu_string_release(&message);
+}
+
+void test_diagnostic_detail_failure_atomicity() {
+    const libuasset::Guid unknown{0x13572468U, 0x24681357U, 0x10203040U, 0x50607080U};
+    libuasset::Diagnostics diagnostics;
+    CHECK(libuasset::validate_custom_version(unknown, -7, &diagnostics).has_value());
+
+    lu_package handle{};
+    handle.package.diagnostics = diagnostics;
+    lu_diagnostic_info info;
+    std::memset(&info, 0x5A, sizeof(info));
+    const lu_diagnostic_info before_info = info;
+    char category_text[] = "category-sentinel";
+    char section_text[] = "section-sentinel";
+    char message_text[] = "message-sentinel";
+    lu_string category{category_text, sizeof(category_text) - 1U};
+    lu_string section{section_text, sizeof(section_text) - 1U};
+    lu_string message{message_text, sizeof(message_text) - 1U};
+    const lu_string before_category = category;
+    const lu_string before_section = section;
+    const lu_string before_message = message;
+    lu_error error{};
+
+    CHECK(lu_package_get_diagnostic_detail(&handle, 0U, &info, &category, &section, nullptr,
+                                           &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
+    CHECK(category.data == before_category.data && category.length == before_category.length);
+    CHECK(section.data == before_section.data && section.length == before_section.length);
+    CHECK(message.data == before_message.data && message.length == before_message.length);
+
+    CHECK(lu_package_get_diagnostic_detail(&handle, 1U, &info, &category, &section, &message,
+                                           &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
+    CHECK(category.data == before_category.data && category.length == before_category.length);
+    CHECK(section.data == before_section.data && section.length == before_section.length);
+    CHECK(message.data == before_message.data && message.length == before_message.length);
+
+    CHECK(lu_package_get_diagnostic_detail(nullptr, 0U, &info, &category, &section, &message,
+                                           &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
+    CHECK(category.data == before_category.data && category.length == before_category.length);
+    CHECK(section.data == before_section.data && section.length == before_section.length);
+    CHECK(message.data == before_message.data && message.length == before_message.length);
+}
+
 } // namespace
 
 int main() {
     test_builtin_custom_version_bounds();
     test_dynamic_registration_bounds();
     test_unknown_custom_version_negative_preserved();
+    test_public_diagnostic_context_conversion();
+    test_diagnostic_detail_failure_atomicity();
     if (GFailures == 0) {
         std::printf("[PASS] unit.custom_version_validation\n");
         return 0;

@@ -4,9 +4,9 @@
 
 #include "binary_io.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package.h"
 #include "package_section_validation.h"
+#include "parse_limits.h"
 
 namespace libuasset {
 
@@ -39,8 +39,8 @@ Status validate_preload_dependencies(const Package& package);
  * @param scope Selects offset-table row families with decoded ranges available.
  * @return Empty Status when valid, or malformed_structure Error.
  */
-Status validate_header_section_ranges(
-    const Package& package, const OffsetTableValidationScope& scope = {});
+Status validate_header_section_ranges(const Package& package,
+                                      const OffsetTableValidationScope& scope = {});
 /**
  * Validates export payload ranges, script offsets, header/bulk boundaries, and
  * non-overlap within the package data region.
@@ -62,26 +62,57 @@ Status validate_export_ranges(const Package& package, std::uint64_t file_size);
  * @param limits Parsing limits.
  * @return Empty Status on success or malformed_structure Error.
  */
-Status load_preload_dependencies(Package& package, BinaryReader& reader,
-                                 std::uint64_t header_limit, const ParseLimits& limits);
+Status load_preload_dependencies(Package& package, BinaryReader& reader, std::uint64_t header_limit,
+                                 const ParseLimits& limits);
 /**
  * Runs bounded semantic validation over serialized export property streams.
  *
- * Reports duplicate map keys, duplicate set elements, duplicate property-tag
- * GUIDs and duplicate non-zero lazy-object GUID annotations as warning
- * diagnostics without modifying or rejecting the package. Unsupported or
- * unparsable script streams are skipped; malformed known property values are
- * reported as warnings while raw bytes remain preserved. Validation is bounded
- * (scripts over 256 KiB and per-stream value decoding over 256 tags / 64 KiB
- * are skipped for value checks) so package open remains fast on hostile or
- * very large property streams.
+ * Detects duplicate map keys, duplicate set elements, duplicate serialized
+ * property slots (property Name + effective ArrayIndex within one export),
+ * schema-conflicting property-tag GUID mappings, duplicate non-zero lazy-object
+ * GUID annotations and malformed known property values without modifying or
+ * rejecting the package in lenient mode. Property GUID conflict detection is
+ * schema-scoped through an authoritative PropertyGuids map when present: a GUID
+ * shared by current and historically renamed property names is allowed when it
+ * resolves to one schema field, and repeated CDO/instance or static-array slots
+ * are allowed. Without authoritative schema evidence, different stored names
+ * sharing a GUID are not treated as a proven collision. Lenient mode publishes
+ * warning diagnostics in package.diagnostics, strict mode returns the first
+ * anomaly as a structured error with no_output guaranteed, and suppress-warnings
+ * mode retains findings in package.suppressed_diagnostics for later reports
+ * while hiding them from public package diagnostics. Unsupported or unparsable
+ * script streams are skipped while raw bytes remain preserved. Validation is
+ * bounded (scripts over 256 KiB and per-stream value decoding over 256 tags /
+ * 64 KiB are skipped for value checks) so package open remains fast on hostile
+ * or very large property streams.
  *
  * @param package Package whose export script streams are inspected.
  * @param limits Parsing limits applied to semantic scans; a package-wide budget
  *               also bounds total scanned scripts, tags and decoded value bytes.
- * @return Empty Status; findings are recorded in package.diagnostics.
+ * @param mode Validation policy controlling warning publication or escalation.
+ * @return Empty Status in lenient/suppress modes (lenient findings recorded in
+ *         package.diagnostics, suppress findings retained internally), or
+ *         malformed_property Error in strict mode.
  */
 Status validate_semantic_property_constraints(Package& package,
-                                              const ParseLimits& limits = ParseLimits{});
+                                              const ParseLimits& limits = ParseLimits{},
+                                              ValidationMode mode = ValidationMode::lenient);
+
+/**
+ * Applies strict-mode DataResourceOffset enforcement from Specifications/27
+ * section 2 step 7.
+ *
+ * Lenient and suppress-warnings loading preserve the documented compatibility
+ * exception that treats DataResourceOffset 0 as an absent table; positive
+ * values remain rejected by the baseline summary validator. In strict mode any
+ * non-negative DataResourceOffset indicates cooked-only data resources and is
+ * rejected as unsupported_cooked with structured path, section, limit, offset
+ * when the summary end offset is known, and no_output=true.
+ *
+ * @param summary Parsed package summary to inspect.
+ * @return Empty Status when DataResourceOffset is negative, or
+ *         unsupported_cooked Error for a non-negative offset.
+ */
+Status validate_strict_data_resource_offset(const PackageSummary& summary);
 
 } // namespace libuasset

@@ -16,6 +16,7 @@
 #include "package_validation.h"
 #include "saved_hash.h"
 #include "section_util.h"
+#include "semantic_consistency_validation.h"
 
 namespace libuasset {
 
@@ -297,6 +298,7 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
     Package package;
     package.limits = effective.limits;
+    package.validation_mode = effective.validation_mode;
     package.loaded_from_source = true;
     package.original_bytes = std::move(storage);
     const Status early_custom_versions =
@@ -325,6 +327,12 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
                                       effective.limits, package.diagnostics);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
+    }
+    if (effective.validation_mode == ValidationMode::strict) {
+        status = validate_strict_data_resource_offset(package.summary);
+        if (!status) {
+            return std::unexpected(add_source_context(status.error(), effective.source_name));
+        }
     }
     if (effective.require_compatible_engine) {
         const EngineVersion compatible_version =
@@ -628,17 +636,38 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
-    status = validate_semantic_property_constraints(package, effective.limits);
+    if (effective.validation_mode == ValidationMode::suppress_warnings) {
+        suppress_published_semantic_warnings(package);
+    }
+    status = validate_semantic_property_constraints(package, effective.limits,
+                                                    effective.validation_mode);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
+    }
+    if (effective.validation_mode == ValidationMode::strict) {
+        for (const Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (is_semantic_warning(diagnostic)) {
+                return std::unexpected(add_source_context(
+                    error_from_semantic_diagnostic(diagnostic), effective.source_name));
+            }
+        }
+        Diagnostics consistency;
+        validate_editor_metadata_consistency(package, consistency);
+        for (const Diagnostic& diagnostic : consistency.items()) {
+            if (is_semantic_warning(diagnostic)) {
+                return std::unexpected(add_source_context(
+                    error_from_semantic_diagnostic(diagnostic), effective.source_name));
+            }
+        }
+    } else if (effective.validation_mode == ValidationMode::suppress_warnings) {
+        suppress_published_semantic_warnings(package);
     }
 
     package.export_payload_overrides.resize(package.exports.entries().size());
 
     if (effective.verify_saved_hash && package.summary.has_saved_hash) {
-        const SavedHashCheck hash_check =
-            check_saved_hash(package.summary,
-                             std::span<const std::uint8_t>(package.original_bytes.data(),
+        const SavedHashCheck hash_check = check_saved_hash(
+            package.summary, std::span<const std::uint8_t>(package.original_bytes.data(),
                                                            package.original_bytes.size()));
         if (hash_check.status == SavedHashCheckStatus::invalid_range) {
             return std::unexpected(add_source_context(

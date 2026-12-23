@@ -302,9 +302,10 @@ ValueResult<DecodedBlueprintPinList> decode_blueprint_pin_array(const Package& p
                                                                 std::size_t& out_consumed) {
     using namespace blueprint_wire;
     if (format.blueprints_object_version < kEdGraphPinOptimizedBlueprintsVersion) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "UEdGraphNode Pins array before EdGraphPinOptimized is unsupported", GBlueprintSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "UEdGraphNode Pins array before EdGraphPinOptimized is unsupported",
+                       GBlueprintSection));
     }
     BinaryReader reader(data, format.swapped);
     std::int32_t count = 0;
@@ -317,11 +318,13 @@ ValueResult<DecodedBlueprintPinList> decode_blueprint_pin_array(const Package& p
                                           "Pin array count is negative", GBlueprintSection));
     }
     const std::uint64_t count64 = static_cast<std::uint64_t>(count);
-    if (count64 > kMaxPinEntries) {
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_operation,
-                       "Pin array count " + std::to_string(count) + " exceeds the 65536-entry cap",
-                       GBlueprintSection));
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package.limits), static_cast<std::size_t>(kMaxPinEntries));
+    if (count64 > max_entries) {
+        return std::unexpected(libuasset::bounded_limit_error(
+            ErrorCategory::unsupported_operation,
+            "Pin array count " + std::to_string(count) + " exceeds the configured entry cap",
+            GBlueprintSection, reader.position(), "pin_array", max_entries));
     }
     if (count64 > reader.remaining() / kMinPinEntryBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,

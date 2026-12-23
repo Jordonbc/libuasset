@@ -72,7 +72,7 @@ Status validate_nonnegative_section_count(std::int32_t count, std::string_view s
  * rejected; otherwise bounds are checked like validate_section_field_offset.
  */
 Status validate_section_unsigned_field_offset(std::uint64_t offset, std::uint64_t header_limit,
-                                             std::string_view section, std::string_view field);
+                                              std::string_view section, std::string_view field);
 
 /**
  * Validates a signed section count against zero and a configured maximum.
@@ -117,6 +117,20 @@ Status validate_loc_metadata_value_type(std::int32_t type, std::uint64_t offset)
 Status validate_thumbnail_section_structure(const ThumbnailSection& section);
 
 /**
+ * Validates all physical primary/overflow offset-table block spans.
+ *
+ * Each block must be a non-inverted, in-bounds span that does not overlap the
+ * package summary, decoded header sections, thumbnail payloads, export payload
+ * spans (current or preserved original offsets), package end tag, trailer, or
+ * another offset-table block. Zero-length blocks are ignored.
+ *
+ * @param package Package supplying decoded offset-table blocks and package layout.
+ * @return Empty Status when consistent, or malformed_structure Error with
+ *         offset-table range path, conflict limit and file offset.
+ */
+Status validate_offset_table_physical_ranges(const Package& package);
+
+/**
  * Validates decoded offset-table row spans against decoded package ranges.
  *
  * Known FourCC rows must match their corresponding decoded header section,
@@ -130,7 +144,7 @@ Status validate_thumbnail_section_structure(const ThumbnailSection& section);
  * @param scope Selects the row families whose decoded ranges are available.
  * @return Empty Status when consistent, or malformed_structure Error.
  */
-Status validate_offset_table_row_spans(
-    const Package& package, const OffsetTableValidationScope& scope = {});
+Status validate_offset_table_row_spans(const Package& package,
+                                       const OffsetTableValidationScope& scope = {});
 
 } // namespace libuasset

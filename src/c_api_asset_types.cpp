@@ -5,6 +5,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "binary_io.h"
 #include "c_api_internal.h"
@@ -12,6 +13,7 @@
 #include "libuasset/libuasset_object_properties.h"
 #include "package.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 
 namespace {
 
@@ -25,6 +27,7 @@ constexpr const char* GSection = "asset-types";
 constexpr const char* GDataTableClassPath = "/Script/Engine.DataTable";
 constexpr std::size_t GExpressionMaskCount = 5U;
 constexpr std::uint32_t GMaxListEntries = 1U << 20;
+constexpr std::uint64_t GMinShaderMapEntryBytes = 4U;
 constexpr std::uint32_t GSoundFlagCooked = 0x1U;
 constexpr std::uint32_t GSoundFlagOwnerLoading = 0x2U;
 constexpr unsigned GSoundLoadingShift = 2U;
@@ -60,11 +63,11 @@ struct AssetClassRow {
 
 constexpr std::array<AssetClassRow, 40> GAssetClasses = {{
     {"/Script/Engine.DataAsset", LU_ASSET_FAMILY_DATA_ASSET, true, false, false, false, false},
-    {"/Script/Engine.PrimaryDataAsset", LU_ASSET_FAMILY_PRIMARY_DATA_ASSET, true, false, false, false,
-     false},
+    {"/Script/Engine.PrimaryDataAsset", LU_ASSET_FAMILY_PRIMARY_DATA_ASSET, true, false, false,
+     false, false},
     {"/Script/Engine.DataTable", LU_ASSET_FAMILY_DATA_TABLE, true, true, true, true, false},
-    {"/Script/Engine.MaterialInterface", LU_ASSET_FAMILY_MATERIAL_INTERFACE, true, true, true, false,
-     false},
+    {"/Script/Engine.MaterialInterface", LU_ASSET_FAMILY_MATERIAL_INTERFACE, true, true, true,
+     false, false},
     {"/Script/Engine.Material", LU_ASSET_FAMILY_MATERIAL, true, true, true, false, false},
     {"/Script/Engine.MaterialFunction", LU_ASSET_FAMILY_MATERIAL_FUNCTION, true, true, true, false,
      false},
@@ -97,8 +100,8 @@ constexpr std::array<AssetClassRow, 40> GAssetClasses = {{
      false},
     {"/Script/AIModule.BlackboardData", LU_ASSET_FAMILY_BLACKBOARD_DATA, true, false, false, false,
      false},
-    {"/Script/EnhancedInput.InputMappingContext", LU_ASSET_FAMILY_INPUT_MAPPING_CONTEXT, true, false,
-     true, false, false},
+    {"/Script/EnhancedInput.InputMappingContext", LU_ASSET_FAMILY_INPUT_MAPPING_CONTEXT, true,
+     false, true, false, false},
     {"/Script/EnhancedInput.InputAction", LU_ASSET_FAMILY_INPUT_ACTION, true, false, false, false,
      false},
     {"/Script/Engine.World", LU_ASSET_FAMILY_WORLD, true, true, true, false, false},
@@ -176,8 +179,7 @@ lu_status lu_asset_import_data_decode(uint8_t swapped, const uint8_t* data, size
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (out_json == nullptr || out_consumed == nullptr ||
-                (data == nullptr && size != 0U)) {
+            if (out_json == nullptr || out_consumed == nullptr || (data == nullptr && size != 0U)) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Input and outputs are required", GSection);
             }
@@ -223,9 +225,23 @@ lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, s
                                            swapped != 0U);
             std::int32_t count = 0;
             libuasset::Status status = reader.read_i32(count);
-            if (!status || count < 0 || static_cast<std::uint32_t>(count) > GMaxListEntries) {
+            const std::size_t max_entries = libuasset::bounded_limit(
+                libuasset::effective_max_entries(libuasset::ParseLimits{}), GMaxListEntries);
+            if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_entries) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "Shader map resource count is invalid", GSection);
+            }
+            if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinShaderMapEntryBytes) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Shader map resource count exceeds remaining bytes", GSection);
+            }
+            std::vector<lu_byte_range> staged_blocks;
+            if (out_blocks != nullptr && capacity != 0U) {
+                std::size_t staged_count = static_cast<std::size_t>(count);
+                if (staged_count > static_cast<std::size_t>(capacity)) {
+                    staged_count = static_cast<std::size_t>(capacity);
+                }
+                staged_blocks.reserve(staged_count);
             }
             for (std::int32_t index = 0; index < count; ++index) {
                 std::int32_t byte_length = 0;
@@ -246,8 +262,15 @@ lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* data, s
                                         "Shader map resource bytes are truncated", GSection);
                 }
                 if (out_blocks != nullptr && static_cast<std::uint32_t>(index) < capacity) {
-                    out_blocks[index].offset = offset;
-                    out_blocks[index].size = length;
+                    lu_byte_range range{};
+                    range.offset = offset;
+                    range.size = length;
+                    staged_blocks.push_back(range);
+                }
+            }
+            if (out_blocks != nullptr) {
+                for (std::size_t index = 0U; index < staged_blocks.size(); ++index) {
+                    out_blocks[index] = staged_blocks[index];
                 }
             }
             *out_count = static_cast<uint32_t>(count);
@@ -307,9 +330,9 @@ lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data, size_
                 bool use_constant = false;
                 status = reader.read_bool32(use_constant);
                 if (!status) {
-                    return tagged_error(
-                        error, LU_ERROR_MALFORMED_STRUCTURE,
-                        "ExpressionInput UseConstant bool is truncated or invalid", GSection);
+                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                        "ExpressionInput UseConstant bool is truncated or invalid",
+                                        GSection);
                 }
                 result.has_use_constant = 1U;
                 result.use_constant = use_constant ? 1U : 0U;
@@ -355,8 +378,8 @@ lu_status lu_texture2d_prefix_decode(uint8_t swapped, const uint8_t* data, size_
             result.class_strip_flags = class_flags;
             classify_strip_flags(global_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             result.b_cooked = cooked ? 1U : 0U;
             result.has_cooked_platform_block = cooked ? 1U : 0U;
             result.platform_block_offset = reader.position();
@@ -411,8 +434,7 @@ lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size
             result.unknown_flags = flags & ~GSoundKnownFlagsMask;
             result.has_unknown_flags = result.unknown_flags != 0U ? 1U : 0U;
             result.is_cooked = (flags & GSoundFlagCooked) != 0U ? 1U : 0U;
-            result.has_owner_loading_behavior =
-                (flags & GSoundFlagOwnerLoading) != 0U ? 1U : 0U;
+            result.has_owner_loading_behavior = (flags & GSoundFlagOwnerLoading) != 0U ? 1U : 0U;
             result.loading_behavior =
                 static_cast<uint8_t>((flags >> GSoundLoadingShift) & GSoundLoadingMask);
             if (has_legacy_compression_name != 0U) {
@@ -435,9 +457,9 @@ lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size
 }
 
 lu_status lu_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                               uint8_t has_saved_cached_data_gate,
-                                               lu_material_interface_prefix_info* out,
-                                               size_t* out_consumed, lu_error* error) {
+                                              uint8_t has_saved_cached_data_gate,
+                                              lu_material_interface_prefix_info* out,
+                                              size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -495,8 +517,8 @@ lu_status lu_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, siz
             }
             classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             bool cooked = false;
             status = reader.read_bool32(cooked);
             if (!status) {
@@ -536,9 +558,8 @@ lu_status lu_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, siz
 }
 
 lu_status lu_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t has_strip_and_graph,
-                                     lu_sound_cue_prefix_info* out, size_t* out_consumed,
-                                     lu_error* error) {
+                                     uint8_t has_strip_and_graph, lu_sound_cue_prefix_info* out,
+                                     size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -565,8 +586,8 @@ lu_status lu_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_
             }
             classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             status = reader.read_i32(result.sound_cue_graph_ref);
             if (!status) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -633,10 +654,13 @@ lu_status lu_package_decode_data_table_header(const lu_package* package, uint32_
             }
             std::int32_t num_rows = 0;
             const libuasset::Status read = reader.read_i32(num_rows);
-            if (!read || num_rows < 0 ||
-                static_cast<std::uint32_t>(num_rows) > GMaxListEntries) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "DataTable NumRows is invalid or truncated", GSection);
+            const std::size_t max_rows = libuasset::bounded_limit(
+                libuasset::effective_max_entries(source.limits), GMaxListEntries);
+            if (!read || num_rows < 0 || static_cast<std::uint32_t>(num_rows) > max_rows) {
+                return set_error(error, libuasset::bounded_limit_error(
+                                            libuasset::ErrorCategory::malformed_structure,
+                                            "DataTable NumRows is invalid or truncated", GSection,
+                                            "data_table.num_rows", max_rows));
             }
             *out_num_rows = num_rows;
             *out_data_offset = frame.native_tail_offset;

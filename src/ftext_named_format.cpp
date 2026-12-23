@@ -8,6 +8,12 @@
 
 namespace libuasset::ftext_detail {
 
+namespace {
+
+constexpr std::uint64_t GMinNamedFormatPairBytes = 3U;
+
+} // namespace
+
 Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
                                      std::uint64_t base_offset, std::uint32_t root,
                                      std::size_t depth, const DecodeGates& gates) {
@@ -19,18 +25,20 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
     if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments ||
         static_cast<std::uint64_t>(count) > state.limits.max_container_elements)
         return std::unexpected(malformed("NamedFormat argument count is invalid", count_start));
-
-    const ValueResult<std::uint32_t> args =
-        create_named_node(state, root, LU_VALUE_ARRAY, LU_VALUE_ROLE_TEXT_FIELD, "Arguments",
-                          "Array");
-    if (!args)
-        return std::unexpected(args.error());
-    state.doc.nodes[*args].element_count = static_cast<std::uint64_t>(count);
-    if (count != 0 && (gates.named_format_hook == nullptr ||
-                       gates.named_format_hook->decode == nullptr)) {
+    if (count != 0 &&
+        (gates.named_format_hook == nullptr || gates.named_format_hook->decode == nullptr)) {
         return std::unexpected(unresolved(
             "NamedFormat argument key string encoding is unresolved (U-001)", count_start));
     }
+    if (static_cast<std::uint64_t>(count) > reader.remaining() / GMinNamedFormatPairBytes)
+        return std::unexpected(
+            malformed("NamedFormat argument count exceeds remaining bytes", count_start));
+
+    const ValueResult<std::uint32_t> args = create_named_node(
+        state, root, LU_VALUE_ARRAY, LU_VALUE_ROLE_TEXT_FIELD, "Arguments", "Array");
+    if (!args)
+        return std::unexpected(args.error());
+    state.doc.nodes[*args].element_count = static_cast<std::uint64_t>(count);
     for (std::int32_t index = 0; index < count; ++index) {
         if (gates.named_format_hook->struct_size != 0U &&
             gates.named_format_hook->struct_size < sizeof(lu_ftext_named_format_hook))
@@ -50,7 +58,9 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
         lu_string key_text{};
         struct KeyTextGuard {
             lu_string* value;
-            ~KeyTextGuard() { lu_string_release(value); }
+            ~KeyTextGuard() {
+                lu_string_release(value);
+            }
         } key_guard{&key_text};
         lu_error hook_error{};
         size_t consumed = 0;
@@ -60,8 +70,8 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
             &key_text, &hook_error);
         if (hook_status != LU_OK) {
             lu_string_release(&key_text);
-            return std::unexpected(c_api_detail::hook_error_from_status(
-                hook_status, hook_error, GTextSection, key_start));
+            return std::unexpected(c_api_detail::hook_error_from_status(hook_status, hook_error,
+                                                                        GTextSection, key_start));
         }
         if (consumed == 0U || consumed > available ||
             (key_text.length != 0U && key_text.data == nullptr)) {
@@ -95,9 +105,8 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
         state.finish_value(*key_node, key_start, consumed);
         state.attach_child(*pair, *key_node);
 
-        const ValueResult<std::uint32_t> value =
-            decode_format_argument_value(state, reader, base_offset, *pair, LU_VALUE_ROLE_FIELD,
-                                         depth, gates);
+        const ValueResult<std::uint32_t> value = decode_format_argument_value(
+            state, reader, base_offset, *pair, LU_VALUE_ROLE_FIELD, depth, gates);
         if (!value)
             return std::unexpected(value.error());
         const Status value_name =

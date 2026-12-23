@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_schema.h>
 #include <libuasset/libuasset_schema_match.h>
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,7 +13,9 @@ typedef struct wire {
     size_t pos;
 } wire;
 
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_u16(wire* w, uint16_t value) {
     w->bytes[w->pos++] = (uint8_t)(value & 0xFFU);
     w->bytes[w->pos++] = (uint8_t)((value >> 8U) & 0xFFU);
@@ -32,8 +35,7 @@ static void put_name(wire* w, uint32_t index, uint32_t number) {
     put_u32(w, number);
 }
 
-static void schema_field(wire* w, uint32_t type_index, uint32_t name_index,
-                         int32_t array_dim) {
+static void schema_field(wire* w, uint32_t type_index, uint32_t name_index, int32_t array_dim) {
     put_name(w, type_index, 0U);
     put_name(w, name_index, 0U);
     put_u32(w, 0U);
@@ -69,9 +71,9 @@ static int string_matches(lu_string* text, const char* expected) {
 }
 
 static int test_struct_mapping(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                           "Asset", "StructProperty", "FieldA", "OldStruct", "NewStruct",
-                           "MyGame", "/Script/MyGame", "TypeGuid"};
+    const char* names[] = {"None",   "/Script/CoreUObject", "Package", "Class",     "Object",
+                           "Asset",  "StructProperty",      "FieldA",  "OldStruct", "NewStruct",
+                           "MyGame", "/Script/MyGame",      "TypeGuid"};
     uint32_t ni[13];
     size_t i = 0U;
     lu_error error;
@@ -193,8 +195,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_PATH;
         mapping[0].stored_text = "oldstruct(mygame)";
         mapping[0].expected_path = "/script/mygame.newstruct";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
@@ -216,8 +218,8 @@ static int test_struct_mapping(void) {
             if (lu_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     LU_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
-                                                                &error) != LU_OK ||
+                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
+                    LU_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "path mapping replaced original struct identity\n");
                 goto fail;
@@ -234,8 +236,8 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID;
         mapping[0].stored_text = "typeguid";
         mapping[0].expected_path = "newstruct";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
@@ -256,8 +258,8 @@ static int test_struct_mapping(void) {
             if (lu_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     LU_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
-                                                                &error) != LU_OK ||
+                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
+                    LU_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "GUID mapping replaced original struct identity\n");
                 goto fail;
@@ -274,15 +276,14 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID;
         mapping[0].stored_text = "TypeGuid";
         mapping[0].expected_path = "DifferentStruct";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
         memset(&tag, 0, sizeof(tag));
         if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
-            (tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH |
-                                LU_SCHEMA_MATCH_STRUCT_GUID)) != 0U) {
+            (tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) != 0U) {
             fprintf(stderr, "wrong expected path mapping unexpectedly matched\n");
             goto fail;
         }
@@ -297,19 +298,18 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
         mapping[0].expected_path = "newstruct";
         mapping[0].expected_modern_guid = "typeguid";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
         memset(&tag, 0, sizeof(tag));
         if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
             tag.schema_node_index != 1U ||
-            (tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE |
-                                LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) !=
+            (tag.match_flags &
+             (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) !=
                 (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID) ||
-            (tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) !=
-                0U ||
+            (tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
             tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
             tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
             fprintf(stderr, "expected GUID identity match failed\n");
@@ -321,8 +321,8 @@ static int test_struct_mapping(void) {
             if (lu_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
                     LU_OK ||
                 !string_matches(&path_text, "OldStruct(MyGame)") ||
-                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
-                                                                &error) != LU_OK ||
+                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text, &error) !=
+                    LU_OK ||
                 !string_matches(&guid_text, "TypeGuid")) {
                 fprintf(stderr, "expected GUID match replaced original identity\n");
                 goto fail;
@@ -339,15 +339,14 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
         mapping[0].expected_path = "newstruct";
         mapping[0].expected_modern_guid = "OtherGuid";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
         memset(&tag, 0, sizeof(tag));
         if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
-            (tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE |
-                                LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
+            (tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
                                 LU_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
             tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
             fprintf(stderr, "expected GUID mismatch was not preserved\n");
@@ -370,8 +369,8 @@ static int test_struct_mapping(void) {
         mapping[1].stored_text = "oldstruct";
         mapping[1].expected_path = "DifferentStruct";
         report = sentinel;
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               2U, &report, &error) !=
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
+                                                               &report, &error) !=
                 LU_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "conflicting duplicate struct selector was not rejected\n");
@@ -379,8 +378,8 @@ static int test_struct_mapping(void) {
         }
         report = NULL;
         mapping[1].expected_path = "newstruct";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               2U, &report, &error) != LU_OK ||
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
+                                                               &report, &error) != LU_OK ||
             report == NULL) {
             goto fail;
         }
@@ -402,8 +401,8 @@ static int test_struct_mapping(void) {
         mapping[1].stored_text = "TypeGuid";
         mapping[1].expected_path = "DifferentStruct";
         report = sentinel;
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               2U, &report, &error) !=
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 2U,
+                                                               &report, &error) !=
                 LU_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "conflicting path/GUID mappings were not rejected\n");
@@ -421,19 +420,32 @@ static int test_struct_mapping(void) {
         mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_PATH;
         mapping[0].stored_text = "OldStruct";
         mapping[0].expected_path = "NewStruct";
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
-                                                               1U, &report, &error) !=
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) !=
                 LU_ERROR_INVALID_ARGUMENT ||
             report != sentinel) {
             fprintf(stderr, "invalid struct map entry was not rejected\n");
             goto fail;
         }
         report = NULL;
-        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, NULL,
-                                                               1U, &report, &error) !=
-            LU_ERROR_INVALID_ARGUMENT) {
+        if (lu_package_match_schema_properties_with_struct_map(
+                package, schema, &range, NULL, 1U, &report, &error) != LU_ERROR_INVALID_ARGUMENT) {
             goto fail;
         }
+        report = sentinel;
+        mapping[0].struct_size =
+            (uint32_t)offsetof(lu_schema_match_struct_map_entry, expected_modern_guid);
+        mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_PATH;
+        mapping[0].stored_text = "OldStruct";
+        mapping[0].expected_path = "NewStruct";
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping, 1U,
+                                                               &report, &error) !=
+                LU_ERROR_INVALID_ARGUMENT ||
+            report != sentinel) {
+            fprintf(stderr, "legacy-sized struct map entry was not rejected\n");
+            goto fail;
+        }
+        report = NULL;
     }
 
     lu_schema_match_report_release(report);
@@ -449,8 +461,8 @@ fail:
 }
 
 static int test_match(void) {
-    const char* names[] = {"None", "FieldA", "FieldB", "IntProperty", "StrProperty",
-                           "UnknownProp", "Asset"};
+    const char* names[] = {"None",        "FieldA",      "FieldB", "IntProperty",
+                           "StrProperty", "UnknownProp", "Asset"};
     uint32_t ni[7];
     size_t i = 0U;
     lu_error error;
@@ -502,8 +514,8 @@ static int test_match(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream.pos;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
-                              &error) != LU_OK ||
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index, &error) !=
+            LU_OK ||
         table_index != 0U) {
         goto fail;
     }
@@ -550,8 +562,7 @@ static int test_match(void) {
     memset(&omitted, 0, sizeof(omitted));
     if (lu_schema_match_report_get_omitted(report, 0U, &omitted, &error) != LU_OK ||
         omitted.schema_node_index != 2U || omitted.property_kind != LU_SCHEMA_PROPERTY_STR ||
-        omitted.array_dim != 1 || omitted.name.index != ni[2] ||
-        omitted.type_name.index != ni[4]) {
+        omitted.array_dim != 1 || omitted.name.index != ni[2] || omitted.type_name.index != ni[4]) {
         fprintf(stderr, "omitted mismatch\n");
         goto fail;
     }
@@ -632,8 +643,8 @@ static int check_array_dim_case(uint32_t property_index, int has_index, int32_t 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)stream.pos;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
-                              &error) != LU_OK) {
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index, &error) !=
+        LU_OK) {
         goto fail;
     }
     range.offset = 0U;

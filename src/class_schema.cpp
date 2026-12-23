@@ -10,6 +10,7 @@
 #include "object_payload.h"
 #include "package_object_class.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 
 namespace libuasset {
 namespace {
@@ -39,13 +40,9 @@ class LayoutDecoder {
     LayoutDecoder(const Package& package, const ClassSchemaRegistry& registry,
                   std::span<const std::uint8_t> payload, const ObjectPayloadSnapshot& frame,
                   bool allow_opaque_prefix, bool allow_opaque_tail, std::uint32_t export_index)
-        : package_(package),
-          registry_(registry),
-          payload_(payload),
-          reader_(payload, package.byte_swapped),
-          frame_(frame),
-          allow_opaque_prefix_(allow_opaque_prefix),
-          allow_opaque_tail_(allow_opaque_tail),
+        : package_(package), registry_(registry), payload_(payload),
+          reader_(payload, package.byte_swapped), frame_(frame),
+          allow_opaque_prefix_(allow_opaque_prefix), allow_opaque_tail_(allow_opaque_tail),
           export_index_(export_index) {}
 
     ValueResult<ClassDecodeSnapshot> decode(const ClassLayoutSpec& layout,
@@ -95,8 +92,8 @@ class LayoutDecoder {
         snapshot.info.opaque_tail_offset = end_position;
         snapshot.info.opaque_tail_size = remaining;
         if (remaining != 0U && !allow_opaque_tail_) {
-            return std::unexpected(malformed("Layout does not consume trailing payload bytes",
-                                             end_position));
+            return std::unexpected(
+                malformed("Layout does not consume trailing payload bytes", end_position));
         }
         snapshot.info.field_count = static_cast<std::uint32_t>(snapshot.fields.size());
         result_ = nullptr;
@@ -109,14 +106,18 @@ class LayoutDecoder {
         if (!status && status.error().has_offset) {
             offset = status.error().offset;
         }
-        return std::unexpected(malformed(std::string(field) + " is truncated or malformed", offset));
+        return std::unexpected(
+            malformed(std::string(field) + " is truncated or malformed", offset));
     }
 
     Status add_node(lu_class_decoded_field_info info, const std::string& name,
                     const std::string& string_value) {
-        if (result_->fields.size() >= GClassMaxDecodedNodes) {
-            return std::unexpected(malformed("Decoded class field node budget exceeded",
-                                             reader_.position()));
+        const std::size_t max_nodes =
+            bounded_limit(effective_max_value_nodes(package_.limits), GClassMaxDecodedNodes);
+        if (result_->fields.size() >= max_nodes) {
+            return std::unexpected(libuasset::bounded_limit_error(
+                ErrorCategory::malformed_property, "Decoded class field node budget exceeded",
+                GSection, reader_.position(), "class.layout", max_nodes));
         }
         result_->fields.push_back(info);
         result_->field_names.push_back(name);
@@ -126,41 +127,43 @@ class LayoutDecoder {
 
     Status decode_layout(const ClassLayoutSpec& layout, std::uint32_t depth,
                          std::uint32_t parent_node) {
-        if (depth > GClassMaxNestedDepth) {
-            return std::unexpected(malformed("Nested class layout depth exceeds limit",
-                                             reader_.position()));
+        const std::size_t max_depth =
+            bounded_limit(effective_max_nesting_depth(package_.limits), GClassMaxNestedDepth);
+        if (depth > max_depth) {
+            return std::unexpected(libuasset::bounded_limit_error(
+                ErrorCategory::malformed_property, "Nested class layout depth exceeds limit",
+                GSection, reader_.position(), "class.layout", max_depth));
         }
         for (std::uint32_t field_index = 0U; field_index < layout.fields.size(); ++field_index) {
             const ClassFieldSpec& field = layout.fields[field_index];
             if (field.kind == LU_CLASS_FIELD_TAGGED_STREAM_BOUNDARY) {
                 if (depth != 0U || boundary_seen_) {
-                    return std::unexpected(malformed("Tagged stream boundary is invalid here",
-                                                     reader_.position()));
+                    return std::unexpected(
+                        malformed("Tagged stream boundary is invalid here", reader_.position()));
                 }
                 const std::uint64_t position = reader_.position();
                 if (position > frame_.info.prefix_size) {
-                    return std::unexpected(malformed(
-                        "Native prefix fields consumed beyond prefix size", position));
+                    return std::unexpected(
+                        malformed("Native prefix fields consumed beyond prefix size", position));
                 }
                 const std::uint64_t gap = frame_.info.prefix_size - position;
                 if (gap != 0U && !allow_opaque_prefix_) {
-                    return std::unexpected(malformed("Unexplained native prefix bytes",
-                                                     position));
+                    return std::unexpected(malformed("Unexplained native prefix bytes", position));
                 }
                 result_->info.opaque_prefix_offset = position;
                 result_->info.opaque_prefix_size = gap;
                 const Status seek = reader_.seek(frame_.info.native_tail_offset);
                 if (!seek) {
-                    return std::unexpected(malformed("Frame native tail offset is invalid",
-                                                     position));
+                    return std::unexpected(
+                        malformed("Frame native tail offset is invalid", position));
                 }
                 boundary_seen_ = true;
                 limit_ = payload_.size();
                 continue;
             }
             if (!is_supported_kind(field.kind)) {
-                return std::unexpected(malformed("Unsupported class field kind",
-                                                 reader_.position()));
+                return std::unexpected(
+                    malformed("Unsupported class field kind", reader_.position()));
             }
             for (std::uint32_t repeat = 0U; repeat < field.repeat_count; ++repeat) {
                 const Status status = decode_field(field, field_index, repeat, depth, parent_node);
@@ -259,8 +262,8 @@ class LayoutDecoder {
             status = reader_.read_name_ref(reference);
             if (status) {
                 if (package_.names.get(reference.index) == nullptr) {
-                    return std::unexpected(malformed("FName field index is out of range",
-                                                     reader_.position() - 8U));
+                    return std::unexpected(
+                        malformed("FName field index is out of range", reader_.position() - 8U));
                 }
                 info.name_ref = {reference.index, reference.number};
                 info.has_name_ref = 1U;
@@ -289,8 +292,8 @@ class LayoutDecoder {
                     reference, static_cast<std::int32_t>(package_.export_count()),
                     static_cast<std::int32_t>(package_.import_count()));
                 if (!classified.valid) {
-                    return std::unexpected(malformed("Package reference is out of range",
-                                                     reader_.position() - 4U));
+                    return std::unexpected(
+                        malformed("Package reference is out of range", reader_.position() - 4U));
                 }
                 info.package_ref = reference;
                 info.signed_value = reference;
@@ -302,8 +305,8 @@ class LayoutDecoder {
             const ClassLayoutSpec* nested = registry_.find_layout(field.nested_layout_name);
             if (nested == nullptr) {
                 return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                                  "Nested class layout is not registered",
-                                                  GSection, start));
+                                                  "Nested class layout is not registered", GSection,
+                                                  start));
             }
             const Status parent = add_node(info, field.name, string_value);
             if (!parent) {
@@ -317,8 +320,8 @@ class LayoutDecoder {
             }
             result_->fields[node_index].size = reader_.position() - start;
             if (reader_.position() > limit_) {
-                return std::unexpected(malformed("Nested layout exceeded field region",
-                                                 reader_.position()));
+                return std::unexpected(
+                    malformed("Nested layout exceeded field region", reader_.position()));
             }
             return {};
         }
@@ -329,8 +332,8 @@ class LayoutDecoder {
             return read_failure(status, "Class layout field");
         }
         if (reader_.position() > limit_) {
-            return std::unexpected(malformed("Class layout field exceeds region limit",
-                                             reader_.position()));
+            return std::unexpected(
+                malformed("Class layout field exceeds region limit", reader_.position()));
         }
         info.size = reader_.position() - start;
         return add_node(info, field.name, string_value);
@@ -365,8 +368,8 @@ ValueResult<ClassDecodeSnapshot> decode_class_layout(const Package& package,
                                                      std::uint32_t export_index) {
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Export index is out of range", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = exports[export_index];
     std::string class_path;

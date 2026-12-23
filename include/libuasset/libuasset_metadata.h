@@ -497,6 +497,18 @@ struct lu_diagnostic_info {
     char path[256];
     /** Offending value/limit description when known; NUL-terminated. */
     char limit[128];
+    /** Nonzero when custom-version context fields are populated. */
+    uint8_t has_custom_version;
+    /** Nonzero when custom_version_bound is meaningful. */
+    uint8_t has_custom_version_bound;
+    /** Reserved padding; must be zero. */
+    uint8_t custom_version_reserved[2];
+    /** Custom-version GUID key words A..D when has_custom_version is nonzero. */
+    uint32_t custom_version_key_words[4];
+    /** Stored custom-version revision when has_custom_version is nonzero. */
+    int32_t custom_version_stored;
+    /** Allowed custom-version bound when has_custom_version_bound is nonzero. */
+    int32_t custom_version_bound;
 };
 
 /* Extended summary and section queries. */
@@ -678,8 +690,7 @@ typedef struct lu_dependency_edge_info {
 /**
  * Returns the number of aggregated dependency names for a class, or 0.
  */
-LU_API uint32_t lu_package_dependency_count(const lu_package* package,
-                                            lu_dependency_class kind);
+LU_API uint32_t lu_package_dependency_count(const lu_package* package, lu_dependency_class kind);
 /**
  * Copies one aggregated dependency package name for a class.
  *
@@ -745,8 +756,7 @@ LU_API uint32_t lu_package_unknown_range_count(const lu_package* package);
  * are preserved on rewrite.
  */
 LU_API lu_status lu_package_get_unknown_range(const lu_package* package, uint32_t index,
-                                              lu_unknown_range_info* out_info,
-                                              lu_error* error);
+                                              lu_unknown_range_info* out_info, lu_error* error);
 
 /**
  * Returns the number of asset registry objects, or 0 for a NULL package.

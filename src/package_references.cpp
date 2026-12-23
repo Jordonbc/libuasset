@@ -54,9 +54,9 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
         return std::unexpected(status.error());
     }
     CompatibleSubPath result;
-    const bool trim_trailing_nuls =
-        !versions.custom_at_least(kFortniteMainBranchObjectVersionKey,
-                                  custom_version::kFortniteMainSoftObjectPathTrailingNulsMaintained);
+    const bool trim_trailing_nuls = !versions.custom_at_least(
+        kFortniteMainBranchObjectVersionKey,
+        custom_version::kFortniteMainSoftObjectPathTrailingNulsMaintained);
     if (length == 0) {
         result.raw_wire.assign(reader.data() + start, reader.data() + reader.position());
         return result;
@@ -64,11 +64,11 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
     if (length > 0) {
         const std::uint64_t count = static_cast<std::uint64_t>(length);
         if (count > limits.max_string_characters || count > reader.remaining()) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Compatible soft object subpath length " + std::to_string(count) +
-                    " exceeds configured or remaining bounds",
-                "soft-object-path", reader.position() - kInt32Size));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Compatible soft object subpath length " +
+                                                  std::to_string(count) +
+                                                  " exceeds configured or remaining bounds",
+                                              "soft-object-path", reader.position() - kInt32Size));
         }
         const ValueResult<std::span<const std::uint8_t>> bytes = reader.read_span(count);
         if (!bytes) {
@@ -90,11 +90,11 @@ ValueResult<CompatibleSubPath> read_legacy_modern_subpath(BinaryReader& reader,
     }
     const std::uint64_t units = static_cast<std::uint64_t>(-static_cast<std::int64_t>(length));
     if (units > limits.max_string_characters || units > reader.remaining() / kUtf16UnitSize) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Compatible wide soft object subpath length " + std::to_string(units) +
-                " exceeds configured or remaining bounds",
-            "soft-object-path", reader.position() - kInt32Size));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Compatible wide soft object subpath length " +
+                                              std::to_string(units) +
+                                              " exceeds configured or remaining bounds",
+                                          "soft-object-path", reader.position() - kInt32Size));
     }
     std::u16string wide;
     wide.reserve(static_cast<std::size_t>(units));
@@ -122,39 +122,43 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
                         std::int32_t import_count, std::uint64_t header_limit,
                         const ParseLimits& limits, Diagnostics& diagnostics,
                         std::uint64_t& end_offset) {
-    export_dependencies.clear();
-    present = offset != 0;
-    if (!present) {
+    DependsMap parsed;
+    parsed.present = offset != 0;
+    if (!parsed.present) {
         end_offset = 0;
+        *this = std::move(parsed);
         return {};
     }
-    Status count_status = validate_nonnegative_section_count(
-        export_count, "depends-map", "ExportCount");
+    Status count_status = validate_section_count_limit(export_count, limits.max_section_entries,
+                                                       "depends-map", "ExportCount");
     if (!count_status) {
         return count_status;
     }
-    count_status = validate_nonnegative_section_count(
-        import_count, "depends-map", "ImportCount");
+    count_status = validate_section_count_limit(import_count, limits.max_section_entries,
+                                                "depends-map", "ImportCount");
     if (!count_status) {
         return count_status;
     }
-    const Status offset_status = validate_section_field_offset(
-        offset, header_limit, "depends-map", "DependsOffset");
+    const Status offset_status =
+        validate_section_field_offset(offset, header_limit, "depends-map", "DependsOffset");
     if (!offset_status) {
         return offset_status;
     }
     if (export_count == 0) {
         end_offset = static_cast<std::uint64_t>(offset);
+        *this = std::move(parsed);
         return {};
     }
+    const std::uint64_t minimum_table_size = static_cast<std::uint64_t>(export_count) * kInt32Size;
     BinaryReader table_reader;
-    const Status reader_status = read_header_limited_reader(
-        reader, static_cast<std::uint64_t>(offset), header_limit, "depends-map", kInt32Size,
-        table_reader);
+    const Status reader_status =
+        read_header_limited_reader(reader, static_cast<std::uint64_t>(offset), header_limit,
+                                   "depends-map", minimum_table_size, table_reader);
     if (!reader_status) {
         return reader_status;
     }
-    export_dependencies.resize(static_cast<std::size_t>(export_count));
+    parsed.export_dependencies.resize(static_cast<std::size_t>(export_count));
+    Diagnostics parsed_diagnostics;
     for (std::int32_t export_index = 0; export_index < export_count; ++export_index) {
         std::int32_t count = 0;
         Status status = table_reader.read_i32(count);
@@ -173,27 +177,29 @@ Status DependsMap::read(BinaryReader& reader, std::int32_t export_count, std::in
                                               "depends-map", table_reader.position() - kInt32Size));
         }
         std::vector<std::int32_t>& dependencies =
-            export_dependencies[static_cast<std::size_t>(export_index)];
+            parsed.export_dependencies[static_cast<std::size_t>(export_index)];
         dependencies.resize(static_cast<std::size_t>(count));
         for (std::int32_t& dependency : dependencies) {
             status = table_reader.read_i32(dependency);
             if (!status) {
                 return std::unexpected(status.error());
             }
-            status = validate_package_index(dependency, export_count, import_count,
-                                            "depends-map entry",
-                                            table_reader.position() - kInt32Size);
+            status =
+                validate_package_index(dependency, export_count, import_count, "depends-map entry",
+                                       table_reader.position() - kInt32Size);
             if (!status) {
                 return std::unexpected(status.error());
             }
             if (dependency == 0) {
-                diagnostics.warning(ErrorCategory::none,
-                                    "DependsMap contains a null package index", "depends-map",
-                                    true, table_reader.position() - kInt32Size);
+                parsed_diagnostics.warning(
+                    ErrorCategory::none, "DependsMap contains a null package index", "depends-map",
+                    true, table_reader.position() - kInt32Size);
             }
         }
     }
     end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    *this = std::move(parsed);
+    diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
@@ -213,8 +219,7 @@ Status DependsMap::write(BinaryWriter& writer) const {
 }
 
 ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const VersionView& versions,
-                                                  const NameTable& names,
-                                                  const ParseLimits& limits,
+                                                  const NameTable& names, const ParseLimits& limits,
                                                   Diagnostics& diagnostics) {
     SoftObjectPath path;
     if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
@@ -288,8 +293,7 @@ Status write_soft_object_path(BinaryWriter& writer, const SoftObjectPath& path,
     if (versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
         writer.write_name_ref(path.package_name);
         writer.write_name_ref(path.asset_name);
-        if (!versions.soft_object_path_utf8_subpaths() &&
-            !path.legacy_raw_sub_path_wire.empty()) {
+        if (!versions.soft_object_path_utf8_subpaths() && !path.legacy_raw_sub_path_wire.empty()) {
             writer.write_bytes(std::span<const std::uint8_t>(path.legacy_raw_sub_path_wire.data(),
                                                              path.legacy_raw_sub_path_wire.size()));
             return {};
@@ -307,7 +311,6 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
                                  const VersionView& versions, const NameTable& names,
                                  std::uint64_t header_limit, const ParseLimits& limits,
                                  Diagnostics& diagnostics, std::uint64_t& end_offset) {
-    entries.clear();
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "SoftObjectPathsCount is negative",
@@ -324,6 +327,7 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
         return offset_status;
     }
     if (count == 0) {
+        entries.clear();
         end_offset = static_cast<std::uint64_t>(offset);
         return {};
     }
@@ -344,23 +348,25 @@ Status SoftObjectPathTable::read(BinaryReader& reader, std::int32_t count, std::
             ? kModernSoftPathMinSize
             : (versions.ue4_at_least(ue4_version::kSoftObjectPath) ? kLegacySoftPathMinSize
                                                                    : kLegacyStaticSoftPathMinSize);
-    if (static_cast<std::uint64_t>(count) >
-        table_reader.remaining() / minimum_path_size) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Soft object path count exceeds remaining input", "soft-object-path-list",
-            table_reader.position()));
+    if (static_cast<std::uint64_t>(count) > table_reader.remaining() / minimum_path_size) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Soft object path count exceeds remaining input",
+                                          "soft-object-path-list", table_reader.position()));
     }
-    entries.reserve(static_cast<std::size_t>(count));
+    std::vector<SoftObjectPath> parsed_entries;
+    parsed_entries.reserve(static_cast<std::size_t>(count));
+    Diagnostics parsed_diagnostics;
     for (std::int32_t index = 0; index < count; ++index) {
         ValueResult<SoftObjectPath> path =
-            read_soft_object_path(table_reader, versions, names, limits, diagnostics);
+            read_soft_object_path(table_reader, versions, names, limits, parsed_diagnostics);
         if (!path) {
             return std::unexpected(path.error());
         }
-        entries.push_back(std::move(*path));
+        parsed_entries.push_back(std::move(*path));
     }
     end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    entries = std::move(parsed_entries);
+    diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
@@ -488,15 +494,13 @@ Status resolve_soft_path_package(const Package& package, const SoftObjectPath& p
 ValueResult<PackageDependencySet> collect_package_dependencies(const Package& package) {
     PackageDependencySet result;
     const std::string self_name = package.summary.package_name.to_utf8();
-    const std::int32_t import_count =
-        static_cast<std::int32_t>(package.imports.entries().size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
 
     // Hard imports: resolve each import's containing package and its class
     // package name.
     for (std::int32_t import_index = 0; import_index < import_count; ++import_index) {
         std::string containing;
-        const Status status =
-            resolve_import_containing_package(package, import_index, containing);
+        const Status status = resolve_import_containing_package(package, import_index, containing);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -504,8 +508,7 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
         const ImportEntry& entry =
             package.imports.entries()[static_cast<std::size_t>(import_index)];
         if (!package.names.is_none(entry.class_package)) {
-            ValueResult<std::string> class_package =
-                resolve_name_ref(package, entry.class_package);
+            ValueResult<std::string> class_package = resolve_name_ref(package, entry.class_package);
             if (!class_package) {
                 return std::unexpected(class_package.error());
             }
@@ -514,8 +517,7 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
     }
 
     // Export-local DependsMap entries: imports contribute their package.
-    for (const std::vector<std::int32_t>& dependencies :
-         package.depends_map.export_dependencies) {
+    for (const std::vector<std::int32_t>& dependencies : package.depends_map.export_dependencies) {
         for (std::int32_t dependency : dependencies) {
             if (dependency >= 0) {
                 continue;
@@ -569,17 +571,16 @@ ValueResult<PackageDependencySet> collect_package_dependencies(const Package& pa
         }
         add_dependency_name(result.registry_used_import_packages, containing, self_name);
     }
-    const BitArray& soft_bits =
-        package.asset_registry.dependency.soft_package_used_in_game;
+    const BitArray& soft_bits = package.asset_registry.dependency.soft_package_used_in_game;
     const std::size_t soft_declaration_count = package.soft_package_references.references.size();
-    for (std::int32_t bit = 0; bit < soft_bits.num_bits &&
-                                static_cast<std::size_t>(bit) < soft_declaration_count;
+    for (std::int32_t bit = 0;
+         bit < soft_bits.num_bits && static_cast<std::size_t>(bit) < soft_declaration_count;
          ++bit) {
         if (!soft_bits.get(bit)) {
             continue;
         }
-        const NameRef reference = package.soft_package_references.references[
-            static_cast<std::size_t>(bit)];
+        const NameRef reference =
+            package.soft_package_references.references[static_cast<std::size_t>(bit)];
         if (package.names.is_none(reference)) {
             continue;
         }

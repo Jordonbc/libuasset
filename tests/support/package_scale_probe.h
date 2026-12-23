@@ -14,9 +14,31 @@
 #include <string>
 #include <vector>
 
+#if !defined(_WIN32)
+#include <sys/resource.h>
+#endif
+
 namespace test_fixtures {
 
 inline constexpr std::uint64_t kScaleEndTagBytes = 4U;
+inline constexpr std::uint64_t kKiBPerMiB = 1024U;
+
+/** Returns process peak resident set size in KiB, or zero when unavailable. */
+inline std::uint64_t peak_resident_kib() {
+#if defined(_WIN32)
+    return 0U;
+#else
+    struct rusage usage{};
+    if (getrusage(RUSAGE_SELF, &usage) != 0) {
+        return 0U;
+    }
+#if defined(__APPLE__)
+    return static_cast<std::uint64_t>(usage.ru_maxrss) / kKiBPerMiB;
+#else
+    return static_cast<std::uint64_t>(usage.ru_maxrss);
+#endif
+#endif
+}
 
 /** Scale and assertion bounds for one synthetic package probe. */
 struct PackageScaleConfig {
@@ -34,6 +56,8 @@ struct PackageScaleConfig {
     std::uint64_t maximum_package_bytes = 0U;
     /** Generous elapsed-time bound in milliseconds to detect pathological blowups. */
     std::uint64_t maximum_elapsed_milliseconds = 0U;
+    /** Generous peak resident memory bound in KiB; zero disables the check. */
+    std::uint64_t maximum_resident_kib = 0U;
     /** Verify byte-identical reserialization after reopening. */
     bool verify_byte_identical_roundtrip = false;
 };
@@ -47,6 +71,10 @@ struct PackageScaleResult {
     std::size_t package_bytes = 0U;
     /** Total elapsed time in milliseconds. */
     long long elapsed_milliseconds = 0;
+    /** Peak resident set size in KiB before the probe. */
+    std::uint64_t rss_before_kib = 0U;
+    /** Peak resident set size in KiB after the probe. */
+    std::uint64_t rss_after_kib = 0U;
 };
 
 /** Records one failed scale assertion without aborting the probe. */
@@ -63,6 +91,8 @@ inline bool scale_check(bool condition, const char* expression, int line, const 
 inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& config,
                                                   const char* label) {
     PackageScaleResult result{};
+    const std::uint64_t rss_before = peak_resident_kib();
+    result.rss_before_kib = rss_before;
     const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
 
     lu_error error{};
@@ -153,8 +183,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
                      "lu_package_get_info(created)", __LINE__, label, result.failures) ||
         !scale_check(info.name_count == base_names.size() + config.extra_name_count,
                      "created name_count", __LINE__, label, result.failures) ||
-        !scale_check(info.import_count == 2U + config.extra_import_count,
-                     "created import_count", __LINE__, label, result.failures) ||
+        !scale_check(info.import_count == 2U + config.extra_import_count, "created import_count",
+                     __LINE__, label, result.failures) ||
         !scale_check(info.export_count == config.export_count, "created export_count", __LINE__,
                      label, result.failures)) {
         lu_package_release(package);
@@ -200,8 +230,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
     lu_open_options open_options{};
     lu_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
-    lu_package* reopened = lu_package_open_memory(serialized.data(), serialized.size(),
-                                                  &open_options, &error);
+    lu_package* reopened =
+        lu_package_open_memory(serialized.data(), serialized.size(), &open_options, &error);
     if (!scale_check(reopened != nullptr, "lu_package_open_memory(reopen)", __LINE__, label,
                      result.failures)) {
         return result;
@@ -220,8 +250,8 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
                          details.file_size == serialized.size() &&
                          details.end_tag_offset == serialized.size() - kScaleEndTagBytes,
                      "reopened details", __LINE__, label, result.failures) ||
-        !scale_check(lu_package_section_count(reopened) > 0U, "reopened section_count",
-                     __LINE__, label, result.failures) ||
+        !scale_check(lu_package_section_count(reopened) > 0U, "reopened section_count", __LINE__,
+                     label, result.failures) ||
         !scale_check(lu_package_validate(reopened, 1U, &error) == LU_OK,
                      "lu_package_validate(reopened hash)", __LINE__, label, result.failures)) {
         lu_package_release(reopened);
@@ -263,8 +293,7 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
         std::size_t export_size = 0U;
         if (!scale_check(lu_package_get_export_payload(reopened, export_index, &export_bytes,
                                                        &export_size, &error) == LU_OK &&
-                             export_size == config.export_payload_bytes &&
-                             export_bytes != nullptr,
+                             export_size == config.export_payload_bytes && export_bytes != nullptr,
                          "reopened export payload", __LINE__, label, result.failures)) {
             lu_package_release(reopened);
             return result;
@@ -300,16 +329,21 @@ inline PackageScaleResult run_package_scale_probe(const PackageScaleConfig& conf
     const std::chrono::steady_clock::time_point finished = std::chrono::steady_clock::now();
     result.elapsed_milliseconds =
         std::chrono::duration_cast<std::chrono::milliseconds>(finished - started).count();
-    if (!scale_check(static_cast<std::uint64_t>(result.elapsed_milliseconds) <=
-                         config.maximum_elapsed_milliseconds,
-                     "elapsed time bound", __LINE__, label, result.failures)) {
-        result.passed = false;
-        return result;
+    result.rss_after_kib = peak_resident_kib();
+    scale_check(static_cast<std::uint64_t>(result.elapsed_milliseconds) <=
+                    config.maximum_elapsed_milliseconds,
+                "elapsed time bound", __LINE__, label, result.failures);
+    if (config.maximum_resident_kib > 0U && result.rss_after_kib > 0U) {
+        scale_check(result.rss_after_kib <= config.maximum_resident_kib,
+                    "peak resident memory bound", __LINE__, label, result.failures);
     }
-    std::printf("[INFO] %s: bytes=%zu names=%u imports=%u exports=%u elapsed_ms=%lld\n", label,
-                serialized.size(), static_cast<unsigned int>(info.name_count),
+    std::printf("[INFO] %s: bytes=%zu names=%u imports=%u exports=%u elapsed_ms=%lld "
+                "rss_before_kib=%llu rss_after_kib=%llu\n",
+                label, serialized.size(), static_cast<unsigned int>(info.name_count),
                 static_cast<unsigned int>(info.import_count),
-                static_cast<unsigned int>(info.export_count), result.elapsed_milliseconds);
+                static_cast<unsigned int>(info.export_count), result.elapsed_milliseconds,
+                static_cast<unsigned long long>(result.rss_before_kib),
+                static_cast<unsigned long long>(result.rss_after_kib));
     result.passed = result.failures == 0;
     return result;
 }

@@ -36,9 +36,10 @@ typedef struct lu_delegate_payload_value {
  * on error it is also released by the library. The callback must not throw.
  * error may be NULL.
  */
-typedef lu_status (*lu_delegate_payload_decoder)(
-    void* user_data, const uint8_t* data, size_t available_size,
-    lu_delegate_payload_value* out_value, size_t* consumed, lu_error* error);
+typedef lu_status (*lu_delegate_payload_decoder)(void* user_data, const uint8_t* data,
+                                                 size_t available_size,
+                                                 lu_delegate_payload_value* out_value,
+                                                 size_t* consumed, lu_error* error);
 
 /** Caller-supplied dynamic delegate payload schema hook. */
 typedef struct lu_delegate_payload_hook {
@@ -121,8 +122,8 @@ typedef struct lu_delegate_list_value lu_delegate_list_value;
 LU_API lu_status lu_package_decode_script_delegate(lu_package* package, const uint8_t* data,
                                                    size_t size,
                                                    const lu_delegate_payload_hook* payload_hook,
-                                                   lu_script_delegate_value* out,
-                                                   size_t* consumed, lu_error* error);
+                                                   lu_script_delegate_value* out, size_t* consumed,
+                                                   lu_error* error);
 
 /** Read one plain DelegateProperty record by ordinal in a caller-verified
  * tagged stream. Modern and legacy tag generations are accepted. */
@@ -140,15 +141,17 @@ LU_API lu_status lu_package_get_delegate_property(lu_package* package,
  * counts, trailing bytes and schema-dependent payload records without a hook
  * are rejected. After reading, compactable records (no function name or a
  * null target) are removed while preserving the order of the remaining
- * records per the load-time multicast compaction rule. A zero count or a list
+ * records per the load-time multicast compaction rule; removed records'
+ * hook-owned payload text is released before erasure. A zero count or a list
  * containing only compactable records yields an empty list. On success release
  * the returned list with lu_delegate_list_release; out_list is unchanged on
  * error.
  */
-LU_API lu_status lu_package_decode_multicast_delegate(
-    lu_package* package, const uint8_t* data, size_t size,
-    const lu_delegate_payload_hook* payload_hook, lu_delegate_list_value** out_list,
-    lu_error* error);
+LU_API lu_status lu_package_decode_multicast_delegate(lu_package* package, const uint8_t* data,
+                                                      size_t size,
+                                                      const lu_delegate_payload_hook* payload_hook,
+                                                      lu_delegate_list_value** out_list,
+                                                      lu_error* error);
 
 /** Read one plain MulticastInline/InlineSparse delegate property value by
  * ordinal in a caller-verified tagged stream. */

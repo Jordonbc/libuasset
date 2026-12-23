@@ -38,6 +38,9 @@ constexpr std::uint64_t kScriptSerializationOffsetsFieldSize = 2U * kInt64FieldS
 /** Minimum bytes required before reading a name table entry. */
 constexpr std::uint64_t kNameEntryMinimumSize = 4U;
 
+/** Serialized size of the two name hash fields when present. */
+constexpr std::uint64_t kNameHashesFieldSize = 4U;
+
 /** Package index bias converting zero-based array indices to package indices. */
 constexpr std::int64_t kPackageIndexBias = 1;
 
@@ -92,11 +95,11 @@ const NameEntry* NameTable::get(std::int32_t index) const noexcept {
 Status NameTable::validate_reference(const NameRef& reference, const ParseLimits& limits) const {
     (void)limits;
     if (reference.index < 0 || static_cast<std::size_t>(reference.index) >= entries_.size()) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "FName index " + std::to_string(reference.index) + " is outside name table of " +
-                std::to_string(entries_.size()) + " entries",
-            "name-table"));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "FName index " + std::to_string(reference.index) +
+                                              " is outside name table of " +
+                                              std::to_string(entries_.size()) + " entries",
+                                          "name-table"));
     }
     return {};
 }
@@ -114,8 +117,7 @@ ValueResult<std::string> NameTable::resolve_utf8(const NameRef& reference) const
     if (entry == nullptr) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure,
-            "FName index " + std::to_string(reference.index) + " is out of range",
-            "name-table"));
+            "FName index " + std::to_string(reference.index) + " is out of range", "name-table"));
     }
     std::string text = entry->name.to_utf8();
     if (reference.number != 0) {
@@ -129,16 +131,16 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
                        const PackageFileVersion& versions, std::uint64_t header_limit,
                        const ParseLimits& limits, Diagnostics& diagnostics,
                        std::uint64_t& end_offset) {
-    entries_.clear();
     if (name_count < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "NameCount is negative", "name-table"));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure, "NameCount is negative", "name-table"));
     }
     if (static_cast<std::uint64_t>(name_count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "NameCount exceeds configured limit", "name-table"));
     }
     if (name_count == 0) {
+        entries_.clear();
         end_offset = static_cast<std::uint64_t>(name_offset);
         return {};
     }
@@ -154,20 +156,22 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
     if (!reader_status) {
         return reader_status;
     }
-    if (static_cast<std::uint64_t>(name_count) >
-        table_reader.remaining() / kNameEntryMinimumSize) {
+    const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
+    const std::uint64_t minimum_entry_size =
+        kNameEntryMinimumSize + (has_hashes ? kNameHashesFieldSize : 0U);
+    if (static_cast<std::uint64_t>(name_count) > table_reader.remaining() / minimum_entry_size) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Name table count exceeds remaining input", "name-table",
                                           table_reader.position()));
     }
-    const bool has_hashes = versions.ue4_at_least(ue4_version::kNameHashesSerialized);
     const bool case_preserving = versions.ue4_at_least(ue4_version::kCasePreservingName);
-    entries_.reserve(static_cast<std::size_t>(name_count));
+    std::vector<NameEntry> parsed_entries;
+    parsed_entries.reserve(static_cast<std::size_t>(name_count));
+    Diagnostics parsed_diagnostics;
     std::map<std::string, std::int32_t> seen_names;
     for (std::int32_t index = 0; index < name_count; ++index) {
         NameEntry entry;
-        ValueResult<FString> name =
-            table_reader.read_fstring(limits, limits.max_name_characters);
+        ValueResult<FString> name = table_reader.read_fstring(limits, limits.max_name_characters);
         if (!name) {
             return std::unexpected(name.error());
         }
@@ -180,12 +184,11 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
         const std::map<std::string, std::int32_t>::const_iterator existing =
             seen_names.find(duplicate_key);
         if (existing != seen_names.end()) {
-            diagnostics.warning(
-                ErrorCategory::none,
-                "Duplicate name table entry '" + text + "' at index " +
-                    std::to_string(index) + " (first at index " +
-                    std::to_string(existing->second) + ")",
-                "name-table");
+            parsed_diagnostics.warning(ErrorCategory::none,
+                                       "Duplicate name table entry '" + text + "' at index " +
+                                           std::to_string(index) + " (first at index " +
+                                           std::to_string(existing->second) + ")",
+                                       "name-table");
         } else {
             seen_names.emplace(duplicate_key, index);
         }
@@ -200,12 +203,15 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
                 return std::unexpected(status.error());
             }
         }
-        entries_.push_back(std::move(entry));
+        parsed_entries.push_back(std::move(entry));
     }
     end_offset = static_cast<std::uint64_t>(name_offset) + table_reader.position();
-    if (name_count > 0 && !is_none_string(entries_[0].name)) {
-        diagnostics.info("Name table entry 0 is not 'None' (allowed but unusual)", "name-table");
+    if (name_count > 0 && !is_none_string(parsed_entries[0].name)) {
+        parsed_diagnostics.info("Name table entry 0 is not 'None' (allowed but unusual)",
+                                "name-table");
     }
+    entries_ = std::move(parsed_entries);
+    diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
@@ -217,8 +223,7 @@ Status NameTable::write(BinaryWriter& writer, const PackageFileVersion& versions
             return name_status;
         }
         if (has_hashes) {
-            const std::uint16_t non_case =
-                entry.has_hashes ? entry.non_case_preserving_hash : 0U;
+            const std::uint16_t non_case = entry.has_hashes ? entry.non_case_preserving_hash : 0U;
             const std::uint16_t case_preserving =
                 entry.has_hashes ? entry.case_preserving_hash : 0U;
             writer.write_u16(non_case);
@@ -233,16 +238,16 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                          std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics, std::uint64_t& end_offset,
                          bool filter_editor_only) {
-    entries_.clear();
     if (count < 0) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_structure, "ImportCount is negative", "import-table"));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "ImportCount is negative", "import-table"));
     }
     if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ImportCount exceeds configured limit", "import-table"));
     }
     if (count == 0) {
+        entries_.clear();
         end_offset = static_cast<std::uint64_t>(offset);
         return {};
     }
@@ -251,8 +256,8 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ImportCount has zero/negative ImportOffset",
                                           "import-table"));
     }
-    std::uint64_t min_entry_size = kNameRefFieldSize + kNameRefFieldSize + kInt32FieldSize +
-                                   kNameRefFieldSize;
+    std::uint64_t min_entry_size =
+        kNameRefFieldSize + kNameRefFieldSize + kInt32FieldSize + kNameRefFieldSize;
     if (versions.ue4_at_least(ue4_version::kNonOuterPackageImport)) {
         min_entry_size += kNameRefFieldSize;
     }
@@ -266,7 +271,9 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
     if (!reader_status) {
         return reader_status;
     }
-    entries_.reserve(static_cast<std::size_t>(count));
+    std::vector<ImportEntry> parsed_entries;
+    parsed_entries.reserve(static_cast<std::size_t>(count));
+    Diagnostics parsed_diagnostics;
     for (std::int32_t index = 0; index < count; ++index) {
         ImportEntry entry;
         Status status = table_reader.read_name_ref(entry.class_package);
@@ -319,7 +326,7 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                 // Specifications/06-Import-Table.md section 3.2: a filtered save
                 // may substitute ObjectName for a None PackageName; normalize
                 // defensively when filtering is active.
-                diagnostics.info(
+                parsed_diagnostics.info(
                     "Import PackageName equals ObjectName (filtered-save workaround); "
                     "PackageName normalized to None when filtering is active",
                     "import-table");
@@ -328,9 +335,11 @@ Status ImportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                 }
             }
         }
-        entries_.push_back(entry);
+        parsed_entries.push_back(entry);
     }
     end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    entries_ = std::move(parsed_entries);
+    diagnostics.merge(parsed_diagnostics);
     return {};
 }
 
@@ -355,16 +364,16 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                          std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics, std::uint64_t& end_offset) {
     (void)diagnostics;
-    entries_.clear();
     if (count < 0) {
-        return std::unexpected(
-            make_error(ErrorCategory::malformed_structure, "ExportCount is negative", "export-table"));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "ExportCount is negative", "export-table"));
     }
     if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ExportCount exceeds configured limit", "export-table"));
     }
     if (count == 0) {
+        entries_.clear();
         end_offset = static_cast<std::uint64_t>(offset);
         return {};
     }
@@ -373,16 +382,13 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
                                           "Nonzero ExportCount has zero/negative ExportOffset",
                                           "export-table"));
     }
-    std::uint64_t min_entry_size = kInt32FieldSize + kInt32FieldSize + kInt32FieldSize +
-                                   kNameRefFieldSize + kInt32FieldSize +
-                                   (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)
-                                        ? kInt64FieldSize
-                                        : kInt32FieldSize) +
-                                   (versions.ue4_at_least(ue4_version::k64BitExportMapSizes)
-                                        ? kInt64FieldSize
-                                        : kInt32FieldSize) +
-                                   kBool32FieldSize + kBool32FieldSize +
-                                   kBool32FieldSize;
+    std::uint64_t min_entry_size =
+        kInt32FieldSize + kInt32FieldSize + kInt32FieldSize + kNameRefFieldSize + kInt32FieldSize +
+        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? kInt64FieldSize
+                                                                  : kInt32FieldSize) +
+        (versions.ue4_at_least(ue4_version::k64BitExportMapSizes) ? kInt64FieldSize
+                                                                  : kInt32FieldSize) +
+        kBool32FieldSize + kBool32FieldSize + kBool32FieldSize + kInt32FieldSize;
     if (versions.ue4_at_least(ue4_version::kTemplateIndex)) {
         min_entry_size += kInt32FieldSize;
     }
@@ -414,7 +420,8 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
     if (!reader_status) {
         return reader_status;
     }
-    entries_.reserve(static_cast<std::size_t>(count));
+    std::vector<ExportEntry> parsed_entries;
+    parsed_entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         ExportEntry entry;
         Status status = table_reader.read_i32(entry.class_index);
@@ -550,9 +557,10 @@ Status ExportTable::read(BinaryReader& reader, std::int32_t count, std::int32_t 
         if (!status) {
             return std::unexpected(status.error());
         }
-        entries_.push_back(entry);
+        parsed_entries.push_back(entry);
     }
     end_offset = static_cast<std::uint64_t>(offset) + table_reader.position();
+    entries_ = std::move(parsed_entries);
     return {};
 }
 
@@ -576,8 +584,7 @@ Status ExportTable::write(BinaryWriter& writer, const PackageFileVersion& versio
                 entry.serial_offset > std::numeric_limits<std::int32_t>::max()) {
                 return std::unexpected(make_error(
                     ErrorCategory::invalid_argument,
-                    "Export serial size/offset does not fit legacy 32-bit fields",
-                    "export-table"));
+                    "Export serial size/offset does not fit legacy 32-bit fields", "export-table"));
             }
             writer.write_i32(static_cast<std::int32_t>(entry.serial_size));
             writer.write_i32(static_cast<std::int32_t>(entry.serial_offset));
@@ -616,8 +623,7 @@ Status ExportTable::write(BinaryWriter& writer, const PackageFileVersion& versio
     return {};
 }
 
-PackageIndexClassification classify_package_index(std::int32_t raw_index,
-                                                  std::int32_t export_count,
+PackageIndexClassification classify_package_index(std::int32_t raw_index, std::int32_t export_count,
                                                   std::int32_t import_count) noexcept {
     PackageIndexClassification result;
     result.raw = raw_index;
@@ -627,8 +633,7 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index,
         return result;
     }
     if (raw_index > 0) {
-        const std::int64_t export_index =
-            static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
+        const std::int64_t export_index = static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
         if (export_index >= 0 && export_index < static_cast<std::int64_t>(export_count)) {
             result.kind = PackageIndexKind::local_export;
             result.resolved_index = static_cast<std::int32_t>(export_index);
@@ -639,8 +644,7 @@ PackageIndexClassification classify_package_index(std::int32_t raw_index,
         }
         return result;
     }
-    const std::int64_t import_index =
-        -static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
+    const std::int64_t import_index = -static_cast<std::int64_t>(raw_index) - kPackageIndexBias;
     if (import_index >= 0 && import_index < static_cast<std::int64_t>(import_count)) {
         result.kind = PackageIndexKind::imported_reference;
         result.resolved_index = static_cast<std::int32_t>(import_index);
@@ -659,12 +663,12 @@ Status validate_package_index(std::int32_t raw_index, std::int32_t export_count,
     const PackageIndexClassification result =
         classify_package_index(raw_index, export_count, import_count);
     if (!result.valid) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(field) + " package index " + std::to_string(raw_index) +
-                " is out of range for " + std::to_string(export_count) + " exports and " +
-                std::to_string(import_count) + " imports",
-            std::string(field), offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          std::string(field) + " package index " +
+                                              std::to_string(raw_index) + " is out of range for " +
+                                              std::to_string(export_count) + " exports and " +
+                                              std::to_string(import_count) + " imports",
+                                          std::string(field), offset));
     }
     return {};
 }

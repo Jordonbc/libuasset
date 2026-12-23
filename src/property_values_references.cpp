@@ -35,8 +35,7 @@ Status fill_soft_path_node(DecodeState& state, DecodedValueNode& node, const Sof
             rendered = *part;
         }
         if (!asset_none) {
-            const ValueResult<std::string> part =
-                state.package.names.resolve_utf8(path.asset_name);
+            const ValueResult<std::string> part = state.package.names.resolve_utf8(path.asset_name);
             if (!part) {
                 return std::unexpected(value_error(part.error()));
             }
@@ -86,7 +85,8 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
                                                   std::uint64_t base_offset, std::uint32_t parent,
                                                   std::uint32_t role) {
     const std::uint64_t start = base_offset + reader.position();
-    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_DELEGATE, role, 0);
+    const ValueResult<std::uint32_t> created =
+        state.create_node(parent, LU_VALUE_DELEGATE, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -101,8 +101,7 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
         return std::unexpected(value_error(object_read.error()));
     }
     std::string path;
-    const Status object_status =
-        decode_package_reference(state, object_index, start, node, path);
+    const Status object_status = decode_package_reference(state, object_index, start, node, path);
     if (!object_status) {
         return std::unexpected(object_status.error());
     }
@@ -128,24 +127,23 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
             return std::unexpected(value_error(marker.error()));
         }
         if (has_payload) {
-            return std::unexpected(unresolved_error(
-                "Delegate payload bytes require the delegate signature schema",
-                base_offset + reader.position()));
+            return std::unexpected(
+                unresolved_error("Delegate payload bytes require the delegate signature schema",
+                                 base_offset + reader.position()));
         }
     } else if (version >= GDelegateCompactVersion) {
         const NameEntry* entry = state.package.names.get(node.name_ref.index);
         if (entry == nullptr) {
-            return std::unexpected(
-                state.malformed("Delegate function FName entry is missing",
-                                base_offset + reader.position()));
+            return std::unexpected(state.malformed("Delegate function FName entry is missing",
+                                                   base_offset + reader.position()));
         }
         const std::string base = entry->name.to_utf8();
         if (base.size() >= GDelegatePayloadSuffix.size() &&
             base.compare(base.size() - GDelegatePayloadSuffix.size(), GDelegatePayloadSuffix.size(),
                          GDelegatePayloadSuffix) == 0) {
-            return std::unexpected(unresolved_error(
-                "Delegate payload bytes require the delegate signature schema",
-                base_offset + reader.position()));
+            return std::unexpected(
+                unresolved_error("Delegate payload bytes require the delegate signature schema",
+                                 base_offset + reader.position()));
         }
     }
     const std::uint64_t end = base_offset + reader.position();
@@ -162,14 +160,14 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
  * not re-apply a separate FileVersionUE5 gate. */
 ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryReader& reader,
                                                   std::uint64_t base_offset,
-                                                  std::uint32_t node_kind,
-                                                  std::uint32_t parent, std::uint32_t role) {
+                                                  std::uint32_t node_kind, std::uint32_t parent,
+                                                  std::uint32_t role) {
     const std::uint64_t start = base_offset + reader.position();
     const int32_t declared = state.package.summary.soft_object_paths_count;
     const std::vector<SoftObjectPath>& entries = state.package.soft_object_paths.entries;
     if (declared < 0 || static_cast<std::size_t>(declared) != entries.size()) {
-        return std::unexpected(state.malformed("Soft object path table count is inconsistent",
-                                                start));
+        return std::unexpected(
+            state.malformed("Soft object path table count is inconsistent", start));
     }
     SoftObjectPath path;
     int32_t table_index = -1;
@@ -185,9 +183,8 @@ ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryRead
         path = entries[static_cast<std::size_t>(index)];
         table_index = index;
     } else {
-        const ValueResult<SoftObjectPath> inline_path =
-            read_soft_object_path(reader, state.versions, state.package.names, state.limits,
-                                  state.diagnostics);
+        const ValueResult<SoftObjectPath> inline_path = read_soft_object_path(
+            reader, state.versions, state.package.names, state.limits, state.diagnostics);
         if (!inline_path) {
             return std::unexpected(value_error(inline_path.error()));
         }
@@ -206,9 +203,8 @@ ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryRead
 
 ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReader& reader,
                                                  std::uint64_t base_offset,
-                                                 const PropertyTypeSpec& type,
-                                                 std::uint32_t parent, std::uint32_t role,
-                                                 std::size_t depth) {
+                                                 const PropertyTypeSpec& type, std::uint32_t parent,
+                                                 std::uint32_t role, std::size_t depth) {
     if (type.name == "DelegateProperty") {
         return decode_delegate_record(state, reader, base_offset, parent, role);
     }
@@ -222,13 +218,12 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
         return std::unexpected(value_error(count_status.error()));
     }
     if (count < 0) {
-        return std::unexpected(state.malformed("Multicast delegate count is negative",
-                                                start));
+        return std::unexpected(state.malformed("Multicast delegate count is negative", start));
     }
     if (static_cast<std::uint64_t>(count) > state.limits.max_container_elements ||
         static_cast<std::uint64_t>(count) > reader.remaining() / GDelegateMinWireBytes) {
-        return std::unexpected(state.malformed("Multicast delegate count exceeds remaining bytes",
-                                                start));
+        return std::unexpected(
+            state.malformed("Multicast delegate count exceeds remaining bytes", start));
     }
     const ValueResult<std::uint32_t> created = state.create_node(parent, node_kind, role, 0);
     if (!created) {
@@ -250,8 +245,8 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
 }
 
 ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryReader& reader,
-                                                   std::uint64_t base_offset,
-                                                   std::uint32_t parent, std::uint32_t role) {
+                                                   std::uint64_t base_offset, std::uint32_t parent,
+                                                   std::uint32_t role) {
     const std::uint64_t start = base_offset + reader.position();
     std::int32_t count = 0;
     const Status count_status = reader.read_i32(count);
@@ -297,6 +292,12 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
         segments.clear();
         flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
     }
+    const std::uint64_t required_nodes =
+        1U + static_cast<std::uint64_t>(segments.size());
+    if (required_nodes > effective_max_value_nodes(state.limits)) {
+        return std::unexpected(value_node_limit_error(
+            "FieldPath segment count exceeds the decoded value node budget", "property-value"));
+    }
     const ValueResult<std::uint32_t> created =
         state.create_node(parent, LU_VALUE_FIELD_PATH, role, flags);
     if (!created) {
@@ -312,8 +313,7 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
         const PackageIndexClassification classified =
             classify_package_index(owner, export_count, import_count);
         if (!classified.valid) {
-            return std::unexpected(state.malformed("FieldPath owner index is out of range",
-                                                    start));
+            return std::unexpected(state.malformed("FieldPath owner index is out of range", start));
         }
         root.has_package_index = true;
         root.package_index = owner;

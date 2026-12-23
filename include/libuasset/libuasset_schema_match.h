@@ -129,15 +129,15 @@ typedef enum lu_schema_match_struct_map_kind {
 /**
  * Explicit caller-provided struct mapping or expected GUID identity entry.
  *
- * struct_size is sizeof(lu_schema_match_struct_map_entry) for entries using the
- * appended expected GUID fields, or the legacy 48-byte size when those fields
- * are absent. The expected_path field is always required. PATH/MODERN_GUID
- * require stored_text; LEGACY_GUID requires a nonzero stored_legacy_guid.
- * EXPECTED_GUID requires the full structure size and at least one of
+ * struct_size must equal sizeof(lu_schema_match_struct_map_entry). Older
+ * smaller structure sizes are rejected rather than indexed with a mismatched
+ * element stride. The expected_path field is always required.
+ * PATH/MODERN_GUID require stored_text; LEGACY_GUID requires a nonzero
+ * stored_legacy_guid. EXPECTED_GUID requires at least one of
  * expected_modern_guid (nonempty text) or expected_legacy_guid (nonzero bytes).
  */
 typedef struct lu_schema_match_struct_map_entry {
-    /** Must be sizeof(this type) or the legacy 48-byte structure size. */
+    /** Must be sizeof(lu_schema_match_struct_map_entry). */
     uint32_t struct_size;
     /** lu_schema_match_struct_map_kind. */
     uint32_t kind;
@@ -203,8 +203,7 @@ LU_API lu_status lu_package_match_schema_properties(const lu_package* package,
  * lu_package_match_schema_properties.
  */
 LU_API lu_status lu_package_match_schema_properties_with_struct_map(
-    const lu_package* package, const lu_schema_list* schema,
-    const lu_tagged_stream_range* stream,
+    const lu_package* package, const lu_schema_list* schema, const lu_tagged_stream_range* stream,
     const lu_schema_match_struct_map_entry* struct_map, uint32_t struct_map_count,
     lu_schema_match_report** out_report, lu_error* error);
 
@@ -213,8 +212,8 @@ LU_API uint32_t lu_schema_match_report_tag_count(const lu_schema_match_report* r
 
 /** Copies one tag match record. out is unchanged on error. */
 LU_API lu_status lu_schema_match_report_get_tag(const lu_schema_match_report* report,
-                                                uint32_t ordinal,
-                                                lu_schema_match_tag_info* out, lu_error* error);
+                                                uint32_t ordinal, lu_schema_match_tag_info* out,
+                                                lu_error* error);
 
 /**
  * Copies the original stored struct path text for one reported tag.
@@ -226,8 +225,9 @@ LU_API lu_status lu_schema_match_report_get_tag(const lu_schema_match_report* re
  * INVALID_ARGUMENT for an invalid report, ordinal or output. Output is
  * unchanged on error; release success with lu_string_release.
  */
-LU_API lu_status lu_schema_match_report_get_tag_struct_path(
-    const lu_schema_match_report* report, uint32_t ordinal, lu_string* out, lu_error* error);
+LU_API lu_status lu_schema_match_report_get_tag_struct_path(const lu_schema_match_report* report,
+                                                            uint32_t ordinal, lu_string* out,
+                                                            lu_error* error);
 
 /**
  * Copies the original stored modern struct type-tree GUID child FName text.

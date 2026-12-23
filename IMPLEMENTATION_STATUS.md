@@ -1,6 +1,6 @@
 # libuasset implementation status
 
-Audit: `bb1082c` · 23 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
+Audit: working tree on `0008fb9` · 23 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
 
 ## Coverage
 
@@ -9,26 +9,26 @@ shared capabilities once. These figures measure requirements, not effort or code
 
 | Dimension | Applicable | Yes | Partial | No | Unverified | Complete | N/A | Unsupported |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Deser | 1405 | 1248 | 15 | 131 | 11 | 88.8% | 606 | 53 |
-| Ser | 1021 | 557 | 61 | 392 | 11 | 54.6% | 1011 | 32 |
-| ABI | 1937 | 1563 | 17 | 351 | 6 | 80.7% | 105 | 22 |
-| Tests | 2032 | 1570 | 9 | 445 | 8 | 77.3% | 32 | 0 |
+| Deser | 1401 | 1276 | 21 | 100 | 4 | 91.1% | 610 | 53 |
+| Ser | 1021 | 563 | 66 | 387 | 5 | 55.1% | 1011 | 32 |
+| ABI | 1937 | 1586 | 20 | 328 | 3 | 81.9% | 105 | 22 |
+| Tests | 2032 | 1596 | 13 | 415 | 8 | 78.5% | 32 | 0 |
 
 | Area | Reporting category | Rows | Deser Yes/applicable (%) | Ser Yes/applicable (%) | ABI Yes/applicable (%) | Tests Yes/applicable (%) |
 |---|---|---:|---|---|---|---|
-| PKG | Package-level structures | 467 | 297/325 (91.4%) | 233/337 (69.1%) | 355/427 (83.1%) | 375/456 (82.2%) |
-| PROP | Property values | 128 | 102/108 (94.4%) | 28/103 (27.2%) | 115/126 (91.3%) | 117/128 (91.4%) |
-| NSTRUCT | Native structures | 91 | 62/69 (89.9%) | 15/39 (38.5%) | 71/91 (78.0%) | 69/91 (75.8%) |
-| OBJ | Generic object serialization | 82 | 53/59 (89.8%) | 17/37 (45.9%) | 62/82 (75.6%) | 62/82 (75.6%) |
-| SCHEMA | Reflection and automatic schema resolution | 39 | 30/35 (85.7%) | 0/5 (0.0%) | 29/39 (74.4%) | 29/39 (74.4%) |
+| PKG | Package-level structures | 467 | 300/322 (93.2%) | 233/337 (69.1%) | 355/427 (83.1%) | 376/456 (82.5%) |
+| PROP | Property values | 128 | 105/108 (97.2%) | 28/103 (27.2%) | 115/126 (91.3%) | 118/128 (92.2%) |
+| NSTRUCT | Native structures | 91 | 64/69 (92.8%) | 16/39 (41.0%) | 73/91 (80.2%) | 71/91 (78.0%) |
+| OBJ | Generic object serialization | 82 | 54/59 (91.5%) | 17/37 (45.9%) | 64/82 (78.0%) | 63/82 (76.8%) |
+| SCHEMA | Reflection and automatic schema resolution | 39 | 31/35 (88.6%) | 0/5 (0.0%) | 31/39 (79.5%) | 31/39 (79.5%) |
 | BP | Blueprint serialization | 116 | 89/96 (92.7%) | 0/21 (0.0%) | 89/115 (77.4%) | 83/116 (71.6%) |
 | KISMET | Kismet bytecode | 9 | 5/8 (62.5%) | 0/3 (0.0%) | 5/9 (55.6%) | 6/9 (66.7%) |
-| WORLD | World and World Partition | 120 | 63/78 (80.8%) | 15/82 (18.3%) | 79/118 (66.9%) | 74/118 (62.7%) |
+| WORLD | World and World Partition | 120 | 67/78 (85.9%) | 15/82 (18.3%) | 86/118 (72.9%) | 81/118 (68.6%) |
 | ASSET | Individual asset families | 184 | 103/142 (72.5%) | 3/47 (6.4%) | 103/180 (57.2%) | 101/181 (55.8%) |
 | BULK | Bulk data and payloads | 30 | 18/21 (85.7%) | 1/12 (8.3%) | 19/28 (67.9%) | 19/29 (65.5%) |
-| VALID | Validation and diagnostics | 390 | 264/298 (88.6%) | 84/104 (80.8%) | 325/348 (93.4%) | 330/388 (85.1%) |
+| VALID | Validation and diagnostics | 390 | 276/297 (92.9%) | 88/104 (84.6%) | 334/348 (96.0%) | 340/388 (87.6%) |
 | PRES | Preservation and reconstruction | 185 | 58/59 (98.3%) | 115/159 (72.3%) | 139/182 (76.4%) | 123/182 (67.6%) |
-| META | Cross-cutting engineering/API/reliability/verification | 223 | 104/107 (97.2%) | 46/72 (63.9%) | 172/192 (89.6%) | 182/213 (85.4%) |
+| META | Cross-cutting engineering/API/reliability/verification | 223 | 106/107 (99.1%) | 47/72 (65.3%) | 173/192 (90.1%) | 184/213 (86.4%) |
 
 ## Scope
 
@@ -48,50 +48,47 @@ VCS, application tooling or Blueprint execution.
   packages, split cooked segments, packaged containers, text structured archives, legacy package compression,
   positive data-resource offsets, non-empty Verse cell tables, world tile info on UE4 below 522, and trailer
   version 0 are rejected rather than partially decoded.
+- **Validation policy:** lenient is the default (warning-only semantic diagnostics, dual `DataResourceOffset`
+  `-1`/`0` compatibility); strict escalates spec-classified semantic anomalies and rejects any non-negative
+  `DataResourceOffset` including `0`; suppress-warnings hides semantic warnings while retaining findings for
+  later reports. Physical offset-table ranges, row spans, `ClassIndex == 0` non-UClass exports and `.bin`
+  sidecars are rejected with structured diagnostics.
 
 ## Work order
 
-Target/base: 1,405 applicable Deser capabilities (excluding 606 N/A and 53 Unsupported by design). Current
-status: 1,248 Yes (88.8%), 157 remaining = 79 exclusively spec-blocked, 11 mixed spec+other, 63 with no-spec
-blocker, 4 unclassified; 1,248 are already implemented with existing specifications. Use the §12.3 area table
-and the the gap register gap register. This ordering expresses dependencies, not time or effort estimates;
-unsupported and excluded items are not targets.
-- D0 — Close accounting/unclassified gaps: resolve the 4 unclassified Deser rows (VALID-007.010,
-  COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) and verify the 11 Unverified capabilities; ensure every
-  applicable non-Yes row has a canonical blocker; preserve current behaviour and add missing test evidence
-  where applicable.
-- D1 — Resolve P0 specification gaps: DESGAP-003 (FText NamedFormat/delegate payload schemas) and DESGAP-004
-  (named custom-version ordinals/GUID words/minima), plus any P0/P1 umbrellas in the gap register. Exit
-  criteria: clean-room answers, version/gate tables, KAT/fixtures, and updated child affected IDs. These
-  unlock broad property/text/asset families.
-- D2 — Complete spec-sufficient Deser capabilities: implement the 63 remaining Deser capabilities with no
-  Missing-specification blocker (and the 4 unclassified rows once confirmed spec-sufficient), following
-  dependencies. Prioritise shared foundations and high-defect areas from §12.3: SCHEMA 30/35 (85.7%), KISMET
-  5/8 (62.5%), ASSET 103/142 (72.5%), WORLD 63/78 (80.8%), PROP 102/108 (94.4%), NSTRUCT 62/69 (89.9%), OBJ
-  53/59 (89.8%), PKG 297/325 (91.4%), VALID 264/298 (88.6%), PRES 58/59 (98.3%), META 104/107 (97.2%), BULK
-  18/21 (85.7%), BP 89/96 (92.7%). Close all automated-test gaps for these rows. Exit: 1,311 Yes/1,405
-  applicable (93.3%) if all 63 complete; up to 1,315/1,405 (93.6%) only if the 4 unclassified rows are
-  spec-sufficient; remaining gaps are spec-blocked.
-- D3 — Resolve P1 specification gaps: cover all P1 entries in the gap register, notably DESGAP-001
-  (pre-FProperties UProperty), 002 (Kismet opcodes), 010 (WP descriptor property/component map), 011 (WP
-  hash-set inputs), 015 (asset-native blocks bundle), 017 (UWorld/ULevel layouts), 021
-  (GameplayTag/asset-reference layouts), and any additional P1 entries. Respect dependencies (e.g., 004 before
-  gate-dependent entries). Exit: each gap closed in docs/vectors; implement affected children and tests;
-  re-count.
-- D4 — Resolve P2/P3 and residual gaps: finish remaining DESGAP-005..009, 012..014, 016, 018..020, 022..040
-  (and any newer entries), implement/verify affected children, add both-endian synthetic fixtures and
-  permitted real-package verification; ensure every missing-spec child is closed or reclassified as a
-  deliberate exclusion with justification. Keep unsupported-by-design and out-of-scope comparison/merge parent
-  rows excluded.
-- D5 — Final verification: all 1,405 applicable Deser capabilities Yes (or explicit verified Unsupported
-  reclassification), no applicable Unverified/Partial/No; independent recount; tests present; no regressions;
-  historical/backward read-compatibility preserved.
+Target/base: 1,401 applicable Deser capabilities after resolving the four unclassified writer-only rows
+(VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as Deser N/A with specification/code evidence;
+the original ledger denominator was 1,405. Current: 1,276 Yes (91.1% of 1,401; 90.8% on the original 1,405
+basis), 125 remaining = 21 Partial, 100 No, 4 Unverified. Remaining blockers: 86 Missing specification only,
+3 mixed Missing specification plus implementation/documentation, and 36 non-specification (implementation,
+caller-schema, architectural/cross-package, deliberate-scope or documentation; includes the 4 Unverified).
+Use the §12.3 area table and gap register. Unsupported and excluded items are not targets.
+- D0 — Complete: four unclassified rows resolved to writer-only N/A; the 11 Unverified rows were investigated
+  (2 verified, 5 Partial, 4 environmental Unverified). Every non-Yes row retains a concrete blocker.
+- D1/D2 — Completed implementation wave: 28 Deser capabilities moved to Yes across property/struct/schema
+  (tagged native core/float edits, pre-LWC widening, expected struct GUID matching, ArrayDim fail-closed,
+  multicast compaction), validation/diagnostics (custom-version context, ClassIndex 0 rejection, `.bin`
+  rejection, validation ordering, strict/suppress policy, diagnostic atomicity), package bounds/offset-table
+  physical span validation, CDO/property-delta resolution and save-context filtering, world/level/WP
+  reflected/runtime/grid/identity validation, per-codec configured limits, and scale/memory/real-package
+  verification. Added comprehensive synthetic, swap-endian, malformed/boundary, C ABI and allocation-failure
+  tests; 418/418 normal, 4/4 extended.
+- D3/D4 — Remaining blockers are clean-room specification gaps and documented non-spec limitations: legacy
+  pre-FProperties UProperty, Kismet opcode streams, FText NamedFormat/delegate payloads, named-only
+  custom-version ordinals/GUIDs, asset-native blocks/codecs, WP descriptor/hash-set payloads, GameplayTag and
+  asset-reference layouts, older world-tile/world/level ordinals, split-segment markers, metadata extent,
+  legacy name hashes/RF_Load mask and pre-dependency registry details. Also retained Partial/No for
+  caller-schema/architectural/cross-package limits, deliberate out-of-scope helpers, writer-side gaps, and
+  platform/runtime-only verification (Windows mapped-file, big-endian host, editor lazy-loading). Do not
+  guess undocumented fields/ordinals; implement when the clean-room specs supply exact facts.
+- D5 — Final verification: implemented paths pass normal/extended/sanitizer/shared/Clang/Release suites;
+  independent correctness and compliance reviews cleared after corrections; no known regressions. Full 100%
+  remains blocked by the specification facts listed above.
 ### 15.2 Serialization to 100% of applicable capabilities (subsequent)
 Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design). Current status:
-557 Yes (54.6%), 464 remaining = 392 No + 61 Partial + 11 Unverified; 33 spec-only, 11 mixed, 419 no-spec, 1
-unclassified (ENG-WRITE-019.003). Area deficits (Yes/applicable from §12.3): SCHEMA 0/5, BP 0/21, KISMET 0/3,
-ASSET 3/47, BULK 1/12, WORLD 15/82, PROP 28/103, NSTRUCT 15/39, OBJ 17/37, PKG 233/337, PRES 115/159, VALID
-84/104, META 46/72.
+563 Yes (55.1%), 458 remaining = 387 No + 66 Partial + 5 Unverified; see the gap register for specification
+blockers and §12.3 area deficits. Serialization is not the focus of this audit; writer paths were only changed
+where needed for read/write compatibility, validation or preservation.
 - S0 — Close unclassified/verification gaps and inventory: resolve ENG-WRITE-019.003; add missing tests for
   existing writer paths; ensure every remaining Ser row has a blocker classification.
 - S1 — Core spec-sufficient writer foundation (largest 419 no-spec pool): complete foundational encoders in
@@ -377,9 +374,12 @@ enumerator display data, and post-load migration/preservation behavior.
   as narrow residual `DESGAP-037`). U-011 merge policy is out of scope. These items are not counted as missing
   specification layouts except where explicitly cross-referenced.
 
-Reported Linux synthetic runs: 384/384 normal tests across GCC Debug, Release, shared, Clang and GCC sanitizer
-configurations; 2/2 extended. Clang sanitizers blocked by missing compiler-rt. No native Windows or editor
-interoperability inference.
+Reported Linux synthetic runs: 418/418 normal tests across GCC Debug, Release, shared, Clang and GCC sanitizer
+(ASan+UBSan) configurations; 4/4 extended. Clang sanitizers remain blocked by missing compiler-rt. Manual
+read-only validation of 74 local editor-authored uncooked packages (UE 4.24 / UE 5.4-5.9) passed `validate
+--verify-hash` and byte-identical round-trip; that corpus is not part of automated tests or build configuration.
+No native Windows or editor runtime interoperability inference. Remaining Unverified rows require Windows
+mapped-file execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and missing tests separately from
 format gaps. Opaque preservation is not semantic support.

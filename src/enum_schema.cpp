@@ -16,8 +16,8 @@ constexpr uint64_t GMaxUnsigned64 = UINT64_MAX;
 
 /** Validates a caller schema message as an invalid-argument error. */
 Status schema_invalid(const char* message, const char* section) {
-    return std::unexpected(make_error(ErrorCategory::invalid_argument, message,
-                                      section == nullptr ? "" : section));
+    return std::unexpected(
+        make_error(ErrorCategory::invalid_argument, message, section == nullptr ? "" : section));
 }
 
 /** Returns the low-bit mask for one unsigned storage width. */
@@ -64,8 +64,8 @@ Status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& 
         return schema_invalid("lu_enum_schema.underlying_width must be 0, 1, 2, 4 or 8", section);
     if (schema->members == nullptr || schema->member_count == 0U)
         return schema_invalid("Enum schema requires at least one member", section);
-    if (schema->member_count > GMaxEnumSchemaMembers)
-        return schema_invalid("Enum schema member count exceeds supported bounds", section);
+    if (schema->member_count > effective_max_entries(limits, GMaxEnumSchemaMembers))
+        return schema_invalid("Enum schema member count exceeds configured bounds", section);
     index = EnumSchemaIndex{};
     index.is_flags = schema->is_flags != 0U;
     index.storage_width = storage_width;
@@ -200,8 +200,8 @@ bool enum_bits_fit_storage(uint64_t bits, uint32_t width, bool is_unsigned) noex
 Status validate_conversion_schema(const EnumSchemaIndex& index, const char* section) {
     for (const std::pair<const std::string_view, int64_t>& member : index.members) {
         if (!enum_value_fits_storage(member.second, index.storage_width, index.storage_unsigned)) {
-            return schema_invalid(
-                "Enum schema member value does not fit destination storage width", section);
+            return schema_invalid("Enum schema member value does not fit destination storage width",
+                                  section);
         }
     }
     if (index.is_flags) {
@@ -219,9 +219,10 @@ Status validate_conversion_schema(const EnumSchemaIndex& index, const char* sect
     return {};
 }
 
-lu_enum_numeric_conversion_result
-convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t stored_value,
-                      bool stored_unsigned, bool stored_negative) noexcept {
+lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
+                                                        uint64_t raw_bits, int64_t stored_value,
+                                                        bool stored_unsigned,
+                                                        bool stored_negative) noexcept {
     lu_enum_numeric_conversion_result result{};
     result.struct_size = static_cast<uint32_t>(sizeof(result));
     result.destination_width = index.storage_width;
@@ -231,8 +232,7 @@ convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t s
             raw_bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
         const int64_t candidate =
             stored_unsigned && representable ? static_cast<int64_t>(raw_bits) : stored_value;
-        if (representable && candidate >= index.minimum_value &&
-            candidate <= index.maximum_value) {
+        if (representable && candidate >= index.minimum_value && candidate <= index.maximum_value) {
             result.resolution = LU_ENUM_RESOLUTION_MEMBER;
             result.warning = LU_ENUM_CONVERSION_WARNING_NONE;
             result.value = candidate;
@@ -246,9 +246,8 @@ convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t s
     const bool representable =
         raw_bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
     const bool within_mask = (raw_bits & ~index.allowed_mask) == 0U;
-    const bool valid =
-        !stored_negative && representable && within_mask &&
-        enum_bits_fit_storage(raw_bits, index.storage_width, index.storage_unsigned);
+    const bool valid = !stored_negative && representable && within_mask &&
+                       enum_bits_fit_storage(raw_bits, index.storage_width, index.storage_unsigned);
     if (!valid) {
         result.resolution = LU_ENUM_RESOLUTION_FALLBACK;
         result.warning = LU_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO;
@@ -268,8 +267,7 @@ convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t s
             break;
         }
     }
-    result.resolution =
-        exact_member ? LU_ENUM_RESOLUTION_MEMBER : LU_ENUM_RESOLUTION_BITFIELD;
+    result.resolution = exact_member ? LU_ENUM_RESOLUTION_MEMBER : LU_ENUM_RESOLUTION_BITFIELD;
     return result;
 }
 

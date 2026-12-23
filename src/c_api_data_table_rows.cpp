@@ -18,6 +18,7 @@
 #include "libuasset/libuasset_schema_match.h"
 #include "libuasset/libuasset_values.h"
 #include "package.h"
+#include "parse_limits.h"
 #include "properties.h"
 #include "property_values.h"
 #include "struct_schema_resolution.h"
@@ -62,9 +63,9 @@ constexpr std::uint32_t GMaxRows = 1U << 20;
 constexpr std::uint64_t GRowNameBytes = 8U;
 constexpr std::uint64_t GRowTerminatorBytes = 8U;
 constexpr std::uint64_t GMinRowBytes = GRowNameBytes + GRowTerminatorBytes;
-constexpr std::uint32_t GRequiredRowMatchFlags =
-    LU_SCHEMA_MATCH_NAME | LU_SCHEMA_MATCH_TYPE | LU_SCHEMA_MATCH_TYPE_TREE |
-    LU_SCHEMA_MATCH_ARRAY_INDEX;
+constexpr std::uint32_t GRequiredRowMatchFlags = LU_SCHEMA_MATCH_NAME | LU_SCHEMA_MATCH_TYPE |
+                                                 LU_SCHEMA_MATCH_TYPE_TREE |
+                                                 LU_SCHEMA_MATCH_ARRAY_INDEX;
 
 /** Returns true for object-reference value kinds accepted for RowStruct. */
 bool is_row_struct_reference_kind(std::uint32_t kind) {
@@ -74,11 +75,10 @@ bool is_row_struct_reference_kind(std::uint32_t kind) {
 }
 
 /** Decodes the optional top-level RowStruct tagged object reference. */
-lu_status decode_row_struct_property(const lu_package* package,
-                                     const libuasset::Package& source,
+lu_status decode_row_struct_property(const lu_package* package, const libuasset::Package& source,
                                      const lu_object_property_frame& frame,
-                                     lu_tagged_property_list* list,
-                                     lu_data_table_rows& out, lu_error* error) {
+                                     lu_tagged_property_list* list, lu_data_table_rows& out,
+                                     lu_error* error) {
     const std::uint32_t count = lu_tagged_property_list_count(list);
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
         lu_tagged_property_info info;
@@ -104,8 +104,8 @@ lu_status decode_row_struct_property(const lu_package* package,
             lu_property_value_release(value);
             return node_status;
         }
-        const bool is_reference = is_row_struct_reference_kind(node.kind) &&
-                                  node.has_package_index != 0U;
+        const bool is_reference =
+            is_row_struct_reference_kind(node.kind) && node.has_package_index != 0U;
         lu_property_value_release(value);
         if (!is_reference) {
             return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
@@ -130,22 +130,21 @@ lu_status validate_row_request(const lu_package* package, const lu_data_table_ro
                             "Row table does not belong to the supplied package", GSection);
     }
     if (row_index >= rows->rows.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Row index is outside the row table", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Row index is outside the row table",
+                            GSection);
     }
     return LU_OK;
 }
 
 /** Decodes one validated row using an already-resolved schema list. */
 lu_status decode_row_values_with_schema(const lu_package* package, const lu_data_table_rows* rows,
-                                        uint32_t row_index,
-                                        const lu_schema_list* row_struct_schema,
+                                        uint32_t row_index, const lu_schema_list* row_struct_schema,
                                         lu_data_table_row_values** out_values, lu_error* error) {
     const libuasset::Package& source = package->package;
     std::span<const std::uint8_t> payload;
     if (!source.get_export_payload(rows->export_index, payload)) {
-        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                            "Export payload is unavailable", GSection);
+        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE, "Export payload is unavailable",
+                            GSection);
     }
     const lu_data_table_rows::Row& row = rows->rows[row_index];
     if (row.stream_offset > payload.size() ||
@@ -153,16 +152,16 @@ lu_status decode_row_values_with_schema(const lu_package* package, const lu_data
         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                             "DataTable row stream exceeds export payload", GSection);
     }
-    const lu_tagged_stream_range range{row.stream_offset, row.stream_length,
-                                       rows->export_index, 0U};
+    const lu_tagged_stream_range range{row.stream_offset, row.stream_length, rows->export_index,
+                                       0U};
     lu_schema_match_report* raw_report = nullptr;
     const lu_status match_status =
         lu_package_match_schema_properties(package, row_struct_schema, &range, &raw_report, error);
     if (match_status != LU_OK) {
         return match_status;
     }
-    std::unique_ptr<lu_schema_match_report, decltype(&lu_schema_match_report_release)>
-        report(raw_report, lu_schema_match_report_release);
+    std::unique_ptr<lu_schema_match_report, decltype(&lu_schema_match_report_release)> report(
+        raw_report, lu_schema_match_report_release);
 
     const ValueResult<libuasset::c_api_detail::ParsedTaggedExport> parsed =
         libuasset::c_api_detail::parse_tagged_export(source, range);
@@ -191,9 +190,8 @@ lu_status decode_row_values_with_schema(const lu_package* package, const lu_data
         }
         if (match_info.schema_node_index == LU_SCHEMA_NO_INDEX ||
             (match_info.match_flags & GRequiredRowMatchFlags) != GRequiredRowMatchFlags) {
-            const std::string message =
-                "DataTable row field at ordinal " + std::to_string(index) +
-                " does not match the supplied RowStruct schema";
+            const std::string message = "DataTable row field at ordinal " + std::to_string(index) +
+                                        " does not match the supplied RowStruct schema";
             return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED, message.c_str(), GSection);
         }
         const std::int32_t effective_index =
@@ -206,11 +204,9 @@ lu_status decode_row_values_with_schema(const lu_package* package, const lu_data
         }
         schema_nodes[index] = match_info.schema_node_index;
     }
-    const std::span<const std::uint8_t> row_bytes =
-        payload.subspan(static_cast<std::size_t>(row.stream_offset),
-                        static_cast<std::size_t>(row.stream_length));
-    std::unique_ptr<lu_data_table_row_values> values =
-        std::make_unique<lu_data_table_row_values>();
+    const std::span<const std::uint8_t> row_bytes = payload.subspan(
+        static_cast<std::size_t>(row.stream_offset), static_cast<std::size_t>(row.stream_length));
+    std::unique_ptr<lu_data_table_row_values> values = std::make_unique<lu_data_table_row_values>();
     values->fields.reserve(property_count);
     for (std::size_t index = 0U; index < property_count; ++index) {
         const libuasset::TaggedPropertyTag& tag = tags[index];
@@ -297,14 +293,13 @@ lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t 
             std::int32_t num_rows = 0;
             const libuasset::Status row_count_status = reader.read_i32(num_rows);
             const std::uint64_t configured_rows =
-                source.limits.max_container_elements < source.limits.max_section_entries
-                    ? source.limits.max_container_elements
-                    : source.limits.max_section_entries;
+                libuasset::effective_max_entries(source.limits, static_cast<std::size_t>(GMaxRows));
             if (!seek || !row_count_status || num_rows < 0 ||
-                static_cast<std::uint64_t>(num_rows) > GMaxRows ||
                 static_cast<std::uint64_t>(num_rows) > configured_rows) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "DataTable NumRows is invalid or truncated", GSection);
+                return set_error(error, libuasset::bounded_limit_error(
+                                            libuasset::ErrorCategory::malformed_structure,
+                                            "DataTable NumRows is invalid or truncated", GSection,
+                                            "data_table.num_rows", configured_rows));
             }
             const std::uint64_t minimum_row_bytes =
                 static_cast<std::uint64_t>(num_rows) * GMinRowBytes;
@@ -321,8 +316,8 @@ lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t 
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "DataTable row name is truncated", GSection);
                 }
-                libuasset::BinaryReader name_reader(
-                    payload.subspan(offset, 8U), source.byte_swapped);
+                libuasset::BinaryReader name_reader(payload.subspan(offset, 8U),
+                                                    source.byte_swapped);
                 libuasset::NameRef row_name;
                 if (!name_reader.read_name_ref(row_name)) {
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -345,8 +340,7 @@ lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t 
                 if (stream->consumed_size == 0U ||
                     stream->consumed_size > payload.size() - offset) {
                     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                                        "DataTable row tagged stream has invalid extent",
-                                        GSection);
+                                        "DataTable row tagged stream has invalid extent", GSection);
                 }
                 lu_data_table_rows::Row row;
                 row.name = row_name;
@@ -366,18 +360,17 @@ lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t 
         GSection, "Unexpected DataTable rows decode failure");
 }
 
-lu_status lu_package_decode_data_table_row_values(
-    const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
-    const lu_schema_list* row_struct_schema, lu_data_table_row_values** out_values,
-    lu_error* error) {
+lu_status
+lu_package_decode_data_table_row_values(const lu_package* package, const lu_data_table_rows* rows,
+                                        uint32_t row_index, const lu_schema_list* row_struct_schema,
+                                        lu_data_table_row_values** out_values, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || rows == nullptr || row_struct_schema == nullptr ||
                 out_values == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package, rows, row schema and output are required",
-                                    GSection);
+                                    "Package, rows, row schema and output are required", GSection);
             }
             const lu_status request = validate_row_request(package, rows, row_index, error);
             if (request != LU_OK) {
@@ -389,9 +382,11 @@ lu_status lu_package_decode_data_table_row_values(
         GSection, "Unexpected DataTable row value decode failure");
 }
 
-lu_status lu_package_decode_data_table_row_values_resolved(
-    const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
-    lu_data_table_row_values** out_values, lu_error* error) {
+lu_status lu_package_decode_data_table_row_values_resolved(const lu_package* package,
+                                                           const lu_data_table_rows* rows,
+                                                           uint32_t row_index,
+                                                           lu_data_table_row_values** out_values,
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -433,9 +428,8 @@ uint32_t lu_data_table_row_values_count(const lu_data_table_row_values* values) 
 }
 
 lu_status lu_data_table_row_values_get(const lu_data_table_row_values* values, uint32_t index,
-                                        uint32_t* out_schema_node_index,
-                                        uint32_t* out_tag_ordinal,
-                                        lu_property_value** out_value, lu_error* error) {
+                                       uint32_t* out_schema_node_index, uint32_t* out_tag_ordinal,
+                                       lu_property_value** out_value, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -443,8 +437,7 @@ lu_status lu_data_table_row_values_get(const lu_data_table_row_values* values, u
                 out_tag_ordinal == nullptr || out_value == nullptr ||
                 index >= values->fields.size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Row values, field index and outputs are required",
-                                    GSection);
+                                    "Row values, field index and outputs are required", GSection);
             }
             const lu_data_table_row_values::Field& field = values->fields[index];
             std::unique_ptr<lu_property_value> result = std::make_unique<lu_property_value>();
@@ -487,8 +480,7 @@ lu_status lu_data_table_rows_get(const lu_data_table_rows* rows, uint32_t index,
 }
 
 lu_status lu_data_table_rows_get_row_struct(const lu_data_table_rows* rows,
-                                            lu_data_table_row_struct_info* out,
-                                            lu_error* error) {
+                                            lu_data_table_row_struct_info* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

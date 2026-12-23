@@ -9,6 +9,7 @@ constexpr std::size_t GPayloadBytes = 4096U;
 constexpr std::uint64_t GMinimumPackageBytes = 512U * 1024U;
 constexpr std::uint64_t GMaximumPackageBytes = 4U * 1024U * 1024U;
 constexpr std::uint64_t GMaximumElapsedMilliseconds = 30000U;
+constexpr std::uint64_t GMaximumResidentKiB = 128ULL * 1024ULL;
 
 } // namespace
 
@@ -21,6 +22,7 @@ int main() {
     config.minimum_package_bytes = GMinimumPackageBytes;
     config.maximum_package_bytes = GMaximumPackageBytes;
     config.maximum_elapsed_milliseconds = GMaximumElapsedMilliseconds;
+    config.maximum_resident_kib = GMaximumResidentKiB;
     config.verify_byte_identical_roundtrip = true;
     const test_fixtures::PackageScaleResult result =
         test_fixtures::run_package_scale_probe(config, "unit.package_scale");

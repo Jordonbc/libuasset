@@ -106,7 +106,12 @@ typedef struct lu_validation_finding_info {
 /** Owned read-only layered validation report for one package. */
 typedef struct lu_validation_report lu_validation_report;
 
-/** Options controlling optional checks in a layered validation report. */
+/**
+ * Options controlling optional checks in a layered validation report.
+ *
+ * Initialize with lu_validation_report_options_init. struct_size may be 0 or
+ * at least sizeof(lu_validation_report_options).
+ */
 typedef struct lu_validation_report_options {
     /** Size of this structure in bytes, set by lu_validation_report_options_init. */
     uint32_t struct_size;
@@ -114,6 +119,10 @@ typedef struct lu_validation_report_options {
     uint8_t verify_saved_hash;
     /** Reserved padding; must be zero. */
     uint8_t reserved[3];
+    /** lu_validation_mode value controlling semantic findings; zero is lenient. */
+    uint8_t validation_mode;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved2[3];
 } lu_validation_report_options;
 
 /** Initializes validation report options with SavedHash verification disabled. */
@@ -173,10 +182,10 @@ LU_API lu_status lu_package_validate_layers_with_value(const lu_package* package
  * lu_validation_report_release. On failure *out_report is unchanged;
  * error may be NULL.
  */
-LU_API lu_status lu_package_validate_layers_with_options(
-    const lu_package* package, const lu_property_value* value,
-    const lu_validation_report_options* options, lu_validation_report** out_report,
-    lu_error* error);
+LU_API lu_status
+lu_package_validate_layers_with_options(const lu_package* package, const lu_property_value* value,
+                                        const lu_validation_report_options* options,
+                                        lu_validation_report** out_report, lu_error* error);
 
 /** Returns the total number of findings, or 0 for NULL. */
 LU_API uint32_t lu_validation_report_count(const lu_validation_report* report);
@@ -187,8 +196,7 @@ LU_API uint32_t lu_validation_report_count(const lu_validation_report* report);
  * Output remains unchanged on invalid arguments or layer values.
  * error may be NULL.
  */
-LU_API lu_status lu_validation_report_layer_info(const lu_validation_report* report,
-                                                 uint32_t layer,
+LU_API lu_status lu_validation_report_layer_info(const lu_validation_report* report, uint32_t layer,
                                                  lu_validation_layer_info* out_info,
                                                  lu_error* error);
 
@@ -199,8 +207,9 @@ LU_API lu_status lu_validation_report_layer_info(const lu_validation_report* rep
  * present and verification was not requested. Output remains unchanged on
  * invalid arguments; error may be NULL.
  */
-LU_API lu_status lu_validation_report_saved_hash_info(
-    const lu_validation_report* report, lu_validation_saved_hash_info* out_info, lu_error* error);
+LU_API lu_status lu_validation_report_saved_hash_info(const lu_validation_report* report,
+                                                      lu_validation_saved_hash_info* out_info,
+                                                      lu_error* error);
 
 /**
  * Copies one finding in layer-ordered report order.

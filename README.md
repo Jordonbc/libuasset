@@ -443,17 +443,34 @@ uses synthetic packages, not an Unreal Editor interoperability test.
 
 ### Public C ABI
 
-`<libuasset/libuasset.h>` is the base installed C header. It includes the
-metadata headers and declares the opaque `lu_package` handle. The installed
-`<libuasset/libuasset_metadata.h>` also works as the first include in C11 or
-C++. Include the feature-specific headers explicitly for codecs and property
-discovery. Internal C++ headers and the
-development CLI are not consumer interfaces. The API includes:
+`<libuasset/libuasset.h>` is the base installed C header. It includes
+`<libuasset/libuasset_validation_policy.h>` (validation mode and open/write
+options), the metadata headers and declares the opaque `lu_package` handle.
+The installed `<libuasset/libuasset_metadata.h>` also works as the first
+include in C11 or C++. Include the feature-specific headers explicitly for
+codecs and property discovery. Internal C++ headers and the development CLI
+are not consumer interfaces. The API includes:
 
 - Version/error helpers, struct-size-tagged options and error records:
   `lu_project_name`, `lu_version_string`, `lu_status_name`, `lu_error_clear`,
   `lu_string_release`, `lu_buffer_release`, `lu_open_options_init`,
-  `lu_write_options_init` (write verification defaults to on).
+  `lu_write_options_init` (write verification defaults to on). Custom-version
+  failures populate appended `lu_error` key-word/stored/bound fields; package
+  diagnostics expose the same context through appended `lu_diagnostic_info`
+  fields.
+- Validation policy (`<libuasset/libuasset_validation_policy.h>`):
+  `lu_validation_mode` selects lenient (default), strict or warning-suppression
+  semantic validation on `lu_open_options` and `lu_validation_report_options`.
+  Strict mode escalates semantic anomalies to structured errors, rejects
+  non-negative `DataResourceOffset` (including `0`, documented as a lenient
+  compatibility exception), and runs consistency checks during open; suppress
+  mode retains findings internally while hiding semantic warnings from
+  diagnostics and reports.
+- Offset-table row and physical-range validation rejects inconsistent row
+  spans and primary/overflow table ranges overlapping header sections,
+  exports, the end tag, trailer or each other on open, layered validation and
+  write. Export `ClassIndex == 0` is accepted only for a resolved UClass object
+  class; `.bin` asset-registry sidecars are rejected by extension.
 - Open/create/release: `lu_package_open_file`, `lu_package_open_memory`,
   `lu_package_create`, `lu_package_release`.
 - Summary and table queries: `lu_package_get_info`, name/import/export counts,
@@ -477,8 +494,17 @@ development CLI are not consumer interfaces. The API includes:
   mutating or releasing the package. Do not free the borrowed pointers.
 - `<libuasset/libuasset_capabilities.h>` exposes `lu_library_get_capabilities`
   with package, section, property-type and structure feature masks (including
-  `LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION`, `LU_CAP_PACKAGE_VALIDATION_SAVED_HASH`
-  and `LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION`), compiled default limits
+  `LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION`, `LU_CAP_PACKAGE_VALIDATION_SAVED_HASH`,
+  `LU_CAP_PACKAGE_VALIDATION_MODES`,
+  `LU_CAP_PACKAGE_OFFSET_TABLE_SPAN_VALIDATION`,
+  `LU_CAP_PACKAGE_CDO_PROPERTY_RESOLUTION`,
+  `LU_CAP_PACKAGE_PROPERTY_DELTA_SAVE_CONTEXT`,
+  `LU_CAP_PACKAGE_CUSTOM_VERSION_DIAGNOSTICS`,
+  `LU_CAP_PACKAGE_WORLD_VALIDATION`, `LU_CAP_PROPERTY_MULTICAST_COMPACTION`,
+  `LU_CAP_PROPERTY_ARRAY_INDEX_VALIDATION`,
+  `LU_CAP_PROPERTY_EXPECTED_STRUCT_GUID`,
+  `LU_CAP_PROPERTY_LWC_VALUE_WIDENING`, and the extended
+  `LU_CAP_STRUCT_*` world/level/identity bits), compiled default limits
   (`max_name_characters`, `max_section_entries`, `max_metadata_entries`,
   `max_property_depth`) and version ranges. The `lu_capabilities` structure
   grew, so positional initializers need recompiling. `LU_ABI_VERSION` and
@@ -487,9 +513,29 @@ development CLI are not consumer interfaces. The API includes:
 - `<libuasset/libuasset_limits.h>` adds `max_value_nodes` and `max_value_depth`
   to `lu_parse_limits` (defaults 65,536 and 64). Limits are copied into the
   opened package and remain active for package-bound parsing/decoding,
-  including property values, FText, schema and DataTable readers; legacy
-  `struct_size` values through `max_metadata_entries` are accepted with the
-  appended fields defaulted, and oversized values are clamped safely.
+  including property values, FText, schema, DataTable, Blueprint, animation,
+  world and asset readers; legacy `struct_size` values through
+  `max_metadata_entries` are accepted with the appended fields defaulted, and
+  oversized values are clamped safely.
+- `<libuasset/libuasset_cdo_properties.h>` resolves CDO tagged bodies against a
+  caller schema/default context (`lu_package_resolve_cdo_properties`) and
+  exposes frame boundaries; `<libuasset/libuasset_property_delta.h>` adds
+  save-context filtering/classification and filtered-tag conflict reporting.
+  `<libuasset/libuasset_object_graph.h>` adds duplicate-archive UFunction graph
+  scanning with `FirstPropertyToInit` edges.
+- Extended world/level readers: `<libuasset/libuasset_world_levels.h>` adds
+  ULevel reflected members and `UWorld::Layers`; `<libuasset/libuasset_world_partition.h>`
+  adds `AActor::IsMainPackageActor`, packaging-scheme policy and structured
+  `FLevelInstanceID`; `<libuasset/libuasset_world_partition_runtime.h>` adds
+  named runtime-cell properties and spatial-hash grid configuration;
+  `<libuasset/libuasset_world_validation.h>` adds in-package level-instance
+  GUID uniqueness and world-composition consistency reports.
+- Property/struct additions: tagged native float/core reads and same-width edits
+  cover Vector2D/2f, Vector4/4f, LinearColor, IntPoint/IntVector/IntVector4 and
+  Rotator aliases; pre-LWC float core struct fields widen to double semantic
+  leaves; schema matching supports expected custom struct GUIDs and enforces
+  `ArrayIndex < ArrayDim`; multicast delegate decoding applies load-time
+  compaction and releases removed payload text.
 - Additional read-only metadata and diagnostics headers include
   `<libuasset/libuasset_summary_metadata.h>` (raw stored summary metadata),
   `<libuasset/libuasset_name_table.h>` (version-gated duplicate groups, stored

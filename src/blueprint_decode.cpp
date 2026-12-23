@@ -415,11 +415,15 @@ decode_blueprint_pin_ref_array(const Package& package, std::span<const std::uint
                                           GBlueprintSection));
     }
     const std::uint64_t count64 = static_cast<std::uint64_t>(count);
-    if (count64 > kMaxPinRefEntries) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Pin reference array count " + std::to_string(count) +
-                                              " exceeds the 65536-entry cap",
-                                          GBlueprintSection));
+    const std::size_t max_entries =
+        libuasset::bounded_limit(libuasset::effective_max_entries(package.limits),
+                                 static_cast<std::size_t>(kMaxPinRefEntries));
+    if (count64 > max_entries) {
+        return std::unexpected(libuasset::bounded_limit_error(
+            ErrorCategory::unsupported_operation,
+            "Pin reference array count " + std::to_string(count) +
+                " exceeds the configured entry cap",
+            GBlueprintSection, reader.position(), "pin_ref_array", max_entries));
     }
     if (count64 > reader.remaining() / kMinPinRefEntryBytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,

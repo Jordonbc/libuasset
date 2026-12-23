@@ -23,6 +23,46 @@
 
 namespace libuasset::c_api_detail {
 
+namespace {
+
+/**
+ * Owns staged string allocations until make_lu_strings commits them.
+ *
+ * The destructor releases every still-owned buffer, so allocation failures or
+ * exceptions during staging cannot leak previously allocated strings.
+ */
+class StagedLuStrings {
+  public:
+    /** Allocates staging slots before any string buffer is allocated. */
+    explicit StagedLuStrings(std::size_t count) : values_(count) {}
+    StagedLuStrings(const StagedLuStrings&) = delete;
+    StagedLuStrings& operator=(const StagedLuStrings&) = delete;
+
+    /** Releases all uncommitted string buffers. */
+    ~StagedLuStrings() {
+        for (lu_string& value : values_) {
+            lu_string_release(&value);
+        }
+    }
+
+    /** Returns the staging slot for one output. */
+    lu_string* slot(std::size_t index) noexcept {
+        return &values_[index];
+    }
+
+    /** Transfers ownership of one staged buffer to the caller. */
+    lu_string take(std::size_t index) noexcept {
+        lu_string value = values_[index];
+        values_[index] = lu_string{};
+        return value;
+    }
+
+  private:
+    std::vector<lu_string> values_;
+};
+
+} // namespace
+
 void copy_c_string(char* destination, std::size_t capacity, std::string_view source) {
     if (destination == nullptr || capacity == 0) {
         return;
@@ -48,8 +88,7 @@ void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexce
     out_info.not_for_client = entry.not_for_client ? 1U : 0U;
     out_info.not_for_server = entry.not_for_server ? 1U : 0U;
     out_info.is_inherited_instance = entry.is_inherited_instance ? 1U : 0U;
-    out_info.not_always_loaded_for_editor_game =
-        entry.not_always_loaded_for_editor_game ? 1U : 0U;
+    out_info.not_always_loaded_for_editor_game = entry.not_always_loaded_for_editor_game ? 1U : 0U;
     out_info.is_asset = entry.is_asset ? 1U : 0U;
     out_info.generate_public_hash = entry.generate_public_hash ? 1U : 0U;
     out_info.has_script_offsets = entry.has_script_offsets ? 1U : 0U;
@@ -158,9 +197,25 @@ lu_status make_error_status(lu_error* error, lu_status status, ErrorCategory cat
     return result;
 }
 
-bool parse_open_options(const lu_open_options* options, OpenOptions& out,
-                        const char** out_error) {
+bool parse_validation_mode_value(std::uint8_t raw, ValidationMode& out) noexcept {
+    switch (raw) {
+    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_LENIENT):
+        out = ValidationMode::lenient;
+        return true;
+    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_STRICT):
+        out = ValidationMode::strict;
+        return true;
+    case static_cast<std::uint8_t>(LU_VALIDATION_MODE_SUPPRESS_WARNINGS):
+        out = ValidationMode::suppress_warnings;
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool parse_open_options(const lu_open_options* options, OpenOptions& out, const char** out_error) {
     if (options == nullptr) {
+        out.validation_mode = ValidationMode::lenient;
         return true;
     }
     if (options->struct_size != 0U && options->struct_size < sizeof(lu_open_options)) {
@@ -172,11 +227,25 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out,
     out.verify_saved_hash = options->verify_saved_hash != 0U;
     out.require_compatible_engine = false;
     out.target_engine = EngineVersion{};
+    out.validation_mode = ValidationMode::lenient;
+    if (!parse_validation_mode_value(options->validation_mode, out.validation_mode)) {
+        if (out_error != nullptr) {
+            *out_error = "lu_open_options.validation_mode is not a valid lu_validation_mode";
+        }
+        return false;
+    }
+    for (std::size_t index = 0U; index < sizeof(options->reserved3); ++index) {
+        if (options->reserved3[index] != 0U) {
+            if (out_error != nullptr) {
+                *out_error = "lu_open_options reserved padding must be zero";
+            }
+            return false;
+        }
+    }
     if (options->require_compatible_engine == 0U) {
         return true;
     }
-    if (options->reserved[0] != 0U || options->reserved[1] != 0U ||
-        options->reserved2 != 0U) {
+    if (options->reserved[0] != 0U || options->reserved[1] != 0U || options->reserved2 != 0U) {
         if (out_error != nullptr) {
             *out_error = "lu_open_options reserved padding must be zero";
         }
@@ -222,14 +291,14 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
     const int wide_length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8,
                                                 static_cast<int>(length), nullptr, 0);
     if (wide_length <= 0) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
     }
     std::wstring wide(static_cast<std::size_t>(wide_length), L'\0');
-    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8,
-                            static_cast<int>(length), wide.data(), wide_length) <= 0) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path_utf8, static_cast<int>(length),
+                            wide.data(), wide_length) <= 0) {
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::invalid_argument, "Path is not valid UTF-8"));
     }
     return std::filesystem::path(wide);
 #else
@@ -239,8 +308,8 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
 
 lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error) {
     if (out == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument, "Output lu_string is NULL");
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Output lu_string is NULL");
     }
     char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
     if (buffer == nullptr) {
@@ -258,25 +327,25 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
 
 lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
                           lu_error* error) {
-    std::vector<lu_string*> allocated;
     for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
         if (entry.second == nullptr) {
-            for (lu_string* string : allocated) {
-                lu_string_release(string);
-            }
             return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                      ErrorCategory::invalid_argument, "Output lu_string is NULL");
         }
-        entry.second->data = nullptr;
-        entry.second->length = 0;
-        const lu_status status = make_lu_string(*entry.first, entry.second, error);
+    }
+    StagedLuStrings staged(outputs.size());
+    std::size_t index = 0U;
+    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+        const lu_status status = make_lu_string(*entry.first, staged.slot(index), error);
         if (status != LU_OK) {
-            for (lu_string* string : allocated) {
-                lu_string_release(string);
-            }
             return status;
         }
-        allocated.push_back(entry.second);
+        ++index;
+    }
+    index = 0U;
+    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+        *entry.second = staged.take(index);
+        ++index;
     }
     return LU_OK;
 }

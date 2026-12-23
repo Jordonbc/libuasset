@@ -20,6 +20,7 @@
 #include "package_summary.h"
 #include "package_writer.h"
 #include "support/golden_packages.h"
+#include "support/package_matrix_fixture.h"
 #include "versioning.h"
 
 namespace {
@@ -42,129 +43,13 @@ void check(bool condition, const char* expression, int line) {
         }                                                                                          \
     } while (false)
 
-// Current-layout F1 package summary field offsets (Specifications/03).
-constexpr std::size_t kTagOffset = 0;
-constexpr std::size_t kLegacyVersionOffset = 4, kUe3VersionOffset = 8;
-constexpr std::size_t kUe4VersionOffset = 12, kUe5VersionOffset = 16;
-constexpr std::size_t kLicenseeVersionOffset = 20, kSavedHashOffset = 24;
-constexpr std::size_t kSavedHashSize = 20, kTotalHeaderSizeOffset = 44;
-constexpr std::size_t kCustomVersionCountOffset = 48, kCustomVersionEntryOffset = 52;
-constexpr std::size_t kCustomVersionEntrySize = 20, kCustomVersionEntryWords = 5;
-constexpr std::size_t kPackageNameLengthOffset = 92, kPackageFlagsOffset = 96;
-constexpr std::size_t kSummaryScalarWordsEnd = 220;
-constexpr std::size_t kSavedEngineVersionOffset = 220, kCompatibleEngineVersionOffset = 234;
-constexpr std::size_t kEngineVersionSize = 14;
-constexpr std::size_t kCompressionFlagsOffset = 248, kCompressedChunksCountOffset = 252;
-constexpr std::size_t kPackageSourceOffset = 256, kAdditionalCookCountOffset = 260;
-constexpr std::size_t kAssetRegistryFieldOffset = 264, kBulkDataStartFieldOffset = 268;
-constexpr std::size_t kWorldTileFieldOffset = 276, kChunkIdsCountFieldOffset = 280;
-constexpr std::size_t kPreloadCountFieldOffset = 284, kPreloadOffsetFieldOffset = 288;
-constexpr std::size_t kNamesRefCountFieldOffset = 292, kPayloadTocFieldOffset = 296;
-constexpr std::size_t kDataResourceFieldOffset = 304;
-
-// Package table layout constants used by the F1-like fixtures.
-constexpr std::size_t kU16Size = 2, kU32Size = 4, kU64Size = 8;
-constexpr std::size_t kGuidSize = 16, kBitsPerByte = 8;
-constexpr std::uint32_t kU32Bits = 32, kU64Bits = 64, kByteMask = 0xFFU;
-constexpr std::size_t kF1NameCount = 6, kF1ImportCount = 2, kF1ExportCount = 1;
-constexpr std::size_t kCustomVersionCount = 2;
-constexpr std::size_t kImportEntrySize = 40, kExportEntrySize = 112;
-constexpr std::size_t kNameTableMetadataSize = 8;
-constexpr std::size_t kRegistryWordCount = 5;
-constexpr std::size_t kExportScalarWordsBeforeSizes = 7;
-constexpr std::size_t kExportSerialSizeOffset = 28, kExportSerialOffsetOffset = 36;
-constexpr std::size_t kExportFlagsAndDepsOffset = 44, kExportFlagsAndDepsWords = 13;
-constexpr std::size_t kExportScriptStartOffset = 96, kExportScriptEndOffset = 104;
-constexpr std::size_t kFnameSize = 8, kFnameNumberOffset = 4, kPayloadRootSize = 1;
-constexpr std::size_t kRegistryDependencyWords = 5;
-
-// Synthetic summary/version test values.
-constexpr std::int32_t kLegacyMinus4 = -4, kLegacyTexture = -6;
-constexpr std::int32_t kLegacyNoTexture = -7, kLegacyWithUe5 = -8;
-constexpr std::int32_t kLegacyTestUe4 = 400;
-constexpr std::uint32_t kHistoricalLegacyZeroOffsetRaw = 0x000000F7U;
-constexpr std::int32_t kInvalidLegacyGeneration = -10;
-constexpr std::int32_t kCoreCustomVersion = 4, kEditorCustomVersion = 3;
-constexpr std::int32_t kLegacyAssetRegistryOffset = 0x1234;
-constexpr std::int32_t kLoopAssetRegistryOffset = 0x2345;
-constexpr std::uint32_t kLegacyPackageSource = 0xDEADBEEFU;
-constexpr std::int64_t kLegacyBulkStart = 0x0102030405060708LL;
-constexpr std::int64_t kLegacyAltBulkStart = 0x1122334455667788LL;
-constexpr std::int32_t kTextureAllocationsValue = 0x55;
-constexpr std::int64_t kPackedOffsetTableLocation = 0x40;
-constexpr std::uint32_t kHistoricalChangelistThreshold = 12740027U;
-constexpr std::uint32_t kHistoricalChangelistBelow = 12740026U;
-constexpr std::uint32_t kLicenseeFlag = 0x80000000U;
-constexpr std::uint32_t kChangelistNumberMask = 0x7FFFFFFFU;
-constexpr std::uint16_t kHistoricalEngineMajor = 4, kHistoricalEngineMinor = 26;
-constexpr std::int32_t kPreCorrectionUe4 = libuasset::ue4_version::kCorrectLicenseeFlag - 1;
-constexpr std::size_t kF2HeaderSize = 867, kF2NameCount = 9;
-constexpr std::size_t kF2SoftPathOffset = 471, kF2ImportOffset = 479;
-constexpr std::size_t kF2ExportOffset = 599, kF2MapSectionOffset = 823;
-constexpr std::size_t kF2SoftRefOffset = 831, kF2IthOffset = 835;
-constexpr std::size_t kF2RegistryOffset = 839, kF2ImportCount = 3, kF2ExportCount = 2;
-constexpr std::size_t kF2GenerationExportCount = 2, kF2GenerationNameCount = 9;
-constexpr std::size_t kAdvisoryMinimumPackageSize = 32;
-constexpr std::size_t kTruncatedSummaryBytes = 100;
+using namespace test_fixtures::package_matrix;
 
 libuasset::ValueResult<libuasset::PackageSummary>
 parse_summary(const std::vector<std::uint8_t>& bytes) {
     libuasset::BinaryReader reader(bytes);
     return libuasset::read_package_summary(reader, libuasset::ParseLimits{},
                                            libuasset::SummaryReadOptions{});
-}
-
-void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (unsigned int shift = 0; shift < kU32Bits; shift += kBitsPerByte) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & kByteMask));
-    }
-}
-
-void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
-    append_u32(out, static_cast<std::uint32_t>(value));
-}
-
-void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
-    for (unsigned int shift = 0; shift < kU64Bits; shift += kBitsPerByte) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & kByteMask));
-    }
-}
-
-void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
-    out.insert(out.end(), count, 0);
-}
-
-void append_fstring_ascii(std::vector<std::uint8_t>& out, const std::string& text) {
-    if (text.empty()) {
-        append_i32(out, 0);
-        return;
-    }
-    append_i32(out, static_cast<std::int32_t>(text.size() + 1U));
-    for (char value : text) {
-        out.push_back(static_cast<std::uint8_t>(static_cast<unsigned char>(value)));
-    }
-    out.push_back(0);
-}
-
-void append_guid(std::vector<std::uint8_t>& out, const libuasset::Guid& guid) {
-    append_u32(out, guid.a);
-    append_u32(out, guid.b);
-    append_u32(out, guid.c);
-    append_u32(out, guid.d);
-}
-
-std::uint32_t read_u32_le(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
-    if (offset + kU32Size > bytes.size()) {
-        return 0;
-    }
-    return static_cast<std::uint32_t>(bytes[offset]) |
-           (static_cast<std::uint32_t>(bytes[offset + 1U]) << kBitsPerByte) |
-           (static_cast<std::uint32_t>(bytes[offset + kU16Size]) << (kU16Size * kBitsPerByte)) |
-           (static_cast<std::uint32_t>(bytes[offset + 3U]) << (3U * kBitsPerByte));
-}
-
-std::int32_t read_i32_le(const std::vector<std::uint8_t>& bytes, std::size_t offset) {
-    return static_cast<std::int32_t>(read_u32_le(bytes, offset));
 }
 
 void patch_u32_le(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
@@ -363,16 +248,18 @@ void test_world_setting_custom_version() {
                 bytes = convert_f1_to_swapped(bytes);
             }
             lu_error error{};
-            lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+            lu_package* package =
+                lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
             if (version < 0 || version > 1) {
                 CHECK(package == nullptr);
-                CHECK(error.code == (version < 0 ? LU_ERROR_MALFORMED_STRUCTURE
-                                                 : LU_ERROR_UNSUPPORTED_VERSION));
+                CHECK(error.code ==
+                      (version < 0 ? LU_ERROR_MALFORMED_STRUCTURE : LU_ERROR_UNSUPPORTED_VERSION));
             } else {
                 CHECK(package != nullptr);
                 std::uint8_t found = 0;
                 std::int32_t stored = -99;
-                CHECK(lu_package_find_custom_version(package, world, &found, &stored, &error) == LU_OK);
+                CHECK(lu_package_find_custom_version(package, world, &found, &stored, &error) ==
+                      LU_OK);
                 CHECK(found == 1 && stored == version);
                 std::uint8_t* written = nullptr;
                 std::size_t size = 0;
@@ -619,8 +506,7 @@ void test_version_and_flag_rejections() {
                 *parsed, bytes.size(), libuasset::ParseLimits{}, diagnostics);
             CHECK(!validated.has_value());
             if (!validated) {
-                CHECK(validated.error().category ==
-                      libuasset::ErrorCategory::unsupported_cooked);
+                CHECK(validated.error().category == libuasset::ErrorCategory::unsupported_cooked);
                 CHECK(validated.error().path == "summary.PackageFlags");
             }
         }
@@ -652,13 +538,12 @@ void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
 
     lu_engine_version_info untouched{};
     untouched.major = 123U;
-    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED,
-                                        &untouched, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED, &untouched, nullptr,
+                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(untouched.major == 123U);
     lu_string untouched_branch{};
-    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED,
-                                        nullptr, &untouched_branch, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED, nullptr,
+                                        &untouched_branch, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(untouched_branch.data == nullptr && untouched_branch.length == 0U);
 
     for (const auto kind : {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE}) {
@@ -680,9 +565,9 @@ void check_legacy_engine_metadata(lu_package* package, std::uint32_t changelist,
 
 void test_legacy_engine_metadata_view() {
     for (const bool swapped : {false, true}) {
-        for (const auto& [ue4, changelist] : {
-                 std::pair{335, 0U}, std::pair{335, 123456U}, std::pair{335, 0x81234567U},
-                 std::pair{336, 234567U}}) {
+        for (const auto& [ue4, changelist] :
+             {std::pair{335, 0U}, std::pair{335, 123456U}, std::pair{335, 0x81234567U},
+              std::pair{336, 234567U}}) {
             auto original = libuasset::create_empty_package();
             CHECK(original.has_value());
             if (!original) {
@@ -703,8 +588,8 @@ void test_legacy_engine_metadata_view() {
                 continue;
             }
             lu_error error{};
-            lu_package* package =
-                lu_package_open_memory(encoded->bytes.data(), encoded->bytes.size(), nullptr, &error);
+            lu_package* package = lu_package_open_memory(encoded->bytes.data(),
+                                                         encoded->bytes.size(), nullptr, &error);
             CHECK(package != nullptr);
             if (!package) {
                 continue;
@@ -761,186 +646,15 @@ void test_historical_engine_version_correction() {
     }
 }
 
-std::vector<std::uint8_t> build_f2_header_skeleton() {
-    libuasset::PackageSummary summary = libuasset::make_default_summary();
-    summary.package_flags = libuasset::package_flags::kContainsMap;
-    summary.total_header_size = kF2HeaderSize;
-    summary.name_count = kF2NameCount;
-    summary.name_offset = test_fixtures::kF1SummarySize;
-    summary.soft_object_paths_offset = kF2SoftPathOffset;
-    summary.gatherable_text_data_offset = kF2SoftPathOffset;
-    summary.export_count = kF2ExportCount;
-    summary.export_offset = kF2ExportOffset;
-    summary.import_count = kF2ImportCount;
-    summary.import_offset = kF2ImportOffset;
-    summary.cell_export_offset = kF2MapSectionOffset;
-    summary.cell_import_offset = kF2MapSectionOffset;
-    summary.metadata_offset = kF2SoftPathOffset;
-    summary.depends_offset = kF2MapSectionOffset;
-    summary.soft_package_references_offset = kF2SoftRefOffset;
-    summary.searchable_names_offset = kF2SoftRefOffset;
-    summary.import_type_hierarchies_offset = kF2IthOffset;
-    summary.asset_registry_data_offset = kF2RegistryOffset;
-    summary.preload_dependency_count = -1;
-    summary.preload_dependency_offset = kF2HeaderSize;
-    summary.names_referenced_from_export_data_count = 1;
-    summary.custom_versions.set(libuasset::kCoreObjectVersionKey, kCoreCustomVersion);
-    summary.custom_versions.set(libuasset::kEditorObjectVersionKey, kEditorCustomVersion);
-    summary.generations.push_back(
-        libuasset::GenerationInfo{kF2GenerationExportCount, kF2GenerationNameCount});
-    std::vector<std::uint8_t> out = write_summary_bytes(summary);
-    CHECK(out.size() == test_fixtures::kF1SummarySize);
-    const char* names[] = {
-        "None",    "/Script/CoreUObject", "/Script/Engine", "Class", "Level", "MapWorld",
-        "Package", "PersistentLevel",     "World"};
-    for (const char* name : names) {
-        append_fstring_ascii(out, name);
-        append_zeros(out, kU32Size);
-    }
-    append_zeros(out, kNameTableMetadataSize);
-    append_zeros(out, kF2ImportCount * kImportEntrySize);
-    append_zeros(out, kF2ExportCount * kExportEntrySize);
-    append_zeros(out, 2U * kU32Size); // Depends map: two zero-count arrays.
-    append_zeros(out, kU32Size);      // Searchable names.
-    append_zeros(out, kU32Size);      // Import type hierarchies.
-    append_u64(out, kF2HeaderSize);
-    append_zeros(out, kRegistryDependencyWords * kU32Size);
-    CHECK(out.size() == kF2HeaderSize);
-    return out;
-}
-void test_f2_map_header_skeleton() {
-    const std::vector<std::uint8_t> f2 = build_f2_header_skeleton();
-    CHECK(f2.size() == kF2HeaderSize);
-    CHECK(read_u32_le(f2, kTagOffset) == libuasset::kPackageFileTag);
-    CHECK(read_u32_le(f2, kPackageFlagsOffset) == libuasset::package_flags::kContainsMap);
-    libuasset::BinaryReader reader(f2);
-    libuasset::ValueResult<libuasset::PackageSummary> parsed = libuasset::read_package_summary(
-        reader, libuasset::ParseLimits{}, libuasset::SummaryReadOptions{});
-    CHECK(parsed.has_value());
-    if (parsed) {
-        CHECK(parsed->package_flags == libuasset::package_flags::kContainsMap);
-        CHECK(parsed->name_count == kF2NameCount &&
-              parsed->name_offset == test_fixtures::kF1SummarySize &&
-              parsed->soft_object_paths_offset == kF2SoftPathOffset &&
-              parsed->gatherable_text_data_offset == kF2SoftPathOffset &&
-              parsed->metadata_offset == kF2SoftPathOffset &&
-              parsed->total_header_size == kF2HeaderSize);
-        CHECK(parsed->export_count == kF2ExportCount && parsed->export_offset == kF2ExportOffset &&
-              parsed->import_count == kF2ImportCount && parsed->import_offset == kF2ImportOffset &&
-              parsed->preload_dependency_count == -1 &&
-              parsed->preload_dependency_offset == kF2HeaderSize &&
-              parsed->names_referenced_from_export_data_count == 1 &&
-              parsed->payload_toc_offset == -1 && parsed->data_resource_offset == -1);
-        CHECK(parsed->generations.size() == 1U);
-        if (parsed->generations.size() == 1U) {
-            const libuasset::GenerationInfo expected_generation{kF2GenerationExportCount,
-                                                                kF2GenerationNameCount};
-            CHECK(parsed->generations[0] == expected_generation);
-        }
-    }
-    libuasset::ValueResult<libuasset::Package> loaded =
-        libuasset::load_package_from_memory(f2, libuasset::OpenOptions{});
-    CHECK_FAIL(loaded, libuasset::ErrorCategory::malformed_structure);
-}
-void test_path_classification_and_split_segments(const std::filesystem::path& work_dir) {
-    CHECK(libuasset::classify_package_path(std::filesystem::path("asset.uasset")).has_value());
-    CHECK(libuasset::classify_package_path(std::filesystem::path("asset.umap")).has_value());
-    const char* segments[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk", "ASSET.UEXP"};
-    for (const char* suffix : segments) {
-        const std::filesystem::path path = std::string("asset") + suffix;
-        const libuasset::Status status = libuasset::classify_package_path(path);
-        CHECK_FAIL(status, libuasset::ErrorCategory::unsupported_segment);
-    }
-    const char* containers[] = {".pak", ".utoc", ".ucas", ".upayload"};
-    for (const char* suffix : containers) {
-        const std::filesystem::path path = std::string("asset") + suffix;
-        const libuasset::Status status = libuasset::classify_package_path(path);
-        CHECK_FAIL(status, libuasset::ErrorCategory::unsupported_container);
-    }
-    const char* texts[] = {".utxt", ".utxtmap", "ASSET.UTXTMAP"};
-    for (const char* suffix : texts) {
-        const std::filesystem::path path = std::string("asset") + suffix;
-        const libuasset::Status status = libuasset::classify_package_path(path);
-        CHECK_FAIL(status, libuasset::ErrorCategory::unsupported_text_format);
-    }
-    std::error_code error;
-    std::filesystem::remove_all(work_dir, error);
-    std::filesystem::create_directories(work_dir, error);
-    CHECK(!error);
-    const std::filesystem::path base = work_dir / "sample.uasset";
-    const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
-    {
-        std::ofstream stream(base, std::ios::binary | std::ios::trunc);
-        stream.write(reinterpret_cast<const char*>(golden.data()),
-                     static_cast<std::streamsize>(golden.size()));
-        CHECK(static_cast<bool>(stream));
-    }
-    CHECK(libuasset::check_split_segments(base).has_value());
-    libuasset::OpenOptions open_options;
-    libuasset::ValueResult<libuasset::Package> base_loaded =
-        libuasset::load_package_from_file(base, open_options);
-    CHECK(base_loaded.has_value());
-    if (base_loaded) {
-        CHECK(base_loaded->summary.name_count == kF1NameCount);
-    }
-    const char* suffixes[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk"};
-    for (const char* suffix : suffixes) {
-        std::filesystem::path sibling = work_dir / "sample";
-        sibling += suffix;
-        {
-            std::ofstream stream(sibling, std::ios::binary | std::ios::trunc);
-            stream.put('x');
-            CHECK(static_cast<bool>(stream));
-        }
-        const libuasset::Status sibling_status = libuasset::check_split_segments(base);
-        CHECK_FAIL(sibling_status, libuasset::ErrorCategory::unsupported_segment);
-        libuasset::ValueResult<libuasset::Package> loaded =
-            libuasset::load_package_from_file(base, open_options);
-        CHECK_FAIL(loaded, libuasset::ErrorCategory::unsupported_segment);
-        std::filesystem::remove(sibling, error);
-    }
-    libuasset::ValueResult<libuasset::Package> missing_loaded =
-        libuasset::load_package_from_file(work_dir / "missing.uasset", open_options);
-    CHECK_FAIL(missing_loaded, libuasset::ErrorCategory::io_error);
-    libuasset::ValueResult<libuasset::Package> missing_pak =
-        libuasset::load_package_from_file(work_dir / "missing.pak", open_options);
-    CHECK_FAIL(missing_pak, libuasset::ErrorCategory::unsupported_container);
-    std::filesystem::remove_all(work_dir, error);
-}
-void test_truncated_summaries() {
-    libuasset::OpenOptions options;
-    const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
-    const std::vector<std::vector<std::uint8_t>> inputs = {
-        {},
-        std::vector<std::uint8_t>(kAdvisoryMinimumPackageSize - 1U, 0),
-        std::vector<std::uint8_t>(golden.begin(), golden.begin() + kTruncatedSummaryBytes),
-        std::vector<std::uint8_t>(golden.begin(),
-                                  golden.begin() +
-                                      static_cast<std::ptrdiff_t>(test_fixtures::kF1EndTagOffset)),
-    };
-    for (const std::vector<std::uint8_t>& input : inputs) {
-        libuasset::ValueResult<libuasset::Package> loaded =
-            libuasset::load_package_from_memory(input, options);
-        CHECK_FAIL(loaded, libuasset::ErrorCategory::malformed_structure);
-    }
-}
-
 } // namespace
 
-int main(int argc, char** argv) {
-    std::filesystem::path work_dir =
-        argc > 1 ? std::filesystem::path(argv[1])
-                 : std::filesystem::temp_directory_path() / "libuasset_package_format_matrix";
-    work_dir += ".d";
+int main() {
     test_swapped_package();
     test_world_setting_custom_version();
     test_legacy_summary_variants();
     test_legacy_engine_metadata_view();
     test_version_and_flag_rejections();
     test_historical_engine_version_correction();
-    test_f2_map_header_skeleton();
-    test_path_classification_and_split_segments(work_dir);
-    test_truncated_summaries();
     if (GFailures == 0) {
         std::cout << "[PASS] unit.package_format_matrix\n";
         return 0;

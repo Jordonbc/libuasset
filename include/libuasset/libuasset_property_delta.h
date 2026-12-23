@@ -49,8 +49,11 @@ typedef enum lu_property_delta_result_flag {
     LU_PROPERTY_DELTA_SKIPPED_SERIALIZE = 1U << 5,
     /** No tag matched and no default was supplied; value is unresolved. */
     LU_PROPERTY_DELTA_UNRESOLVED = 1U << 6,
-    /** Property eligibility filtering omitted this field from the save stream. */
+    /** Field is omitted from tag matching/value resolution by active save-context eligibility
+       rules. */
     LU_PROPERTY_DELTA_FILTERED = 1U << 7,
+    /** A tag matching a filtered field was present and was not bound to it. */
+    LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT = 1U << 16,
     /** Caller classification marks the property transient. */
     LU_PROPERTY_DELTA_CLASSIFIED_TRANSIENT = 1U << 8,
     /** Caller classification marks the property duplicate-transient. */
@@ -72,8 +75,11 @@ typedef enum lu_property_delta_result_flag {
 /**
  * Caller-supplied save-context flags controlling eligibility filtering.
  *
- * Filtering is opt-in through LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER so legacy
- * callers that leave appended fields zero retain value-only resolution.
+ * Filtering is opt-in through LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER so callers
+ * that leave appended fields zero retain value-only resolution. Filtered
+ * fields are excluded from serialized tag matching; a matching tag that names
+ * a filtered field is reported by LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT and
+ * is never bound as PRESENT.
  * Transient properties are omitted from persistent delta saves unless
  * SERIALIZING_DEFAULTS is set. Duplicate-transient properties are omitted only
  * in a DUPLICATE_ARCHIVE context; non-PIE duplicate-transient properties are
@@ -171,8 +177,10 @@ typedef struct lu_property_delta_filter_summary {
     uint32_t save_context_flags;
     /** Fields carrying at least one property classification bit. */
     uint32_t classified_count;
-    /** Fields omitted by active save-context eligibility rules. */
+    /** Fields actually omitted by active save-context eligibility rules. */
     uint32_t filtered_count;
+    /** Filtered fields that also had a matching serialized tag (tag not bound). */
+    uint32_t filtered_tag_present_count;
     /** Fields classified transient. */
     uint32_t transient_count;
     /** Fields classified duplicate-transient. */
@@ -219,7 +227,7 @@ typedef struct lu_property_delta_field {
 
 /** Caller-supplied logical field set context (schema is passed separately). */
 typedef struct lu_property_delta_context {
-    /** Must be sizeof(lu_property_delta_context), or the legacy 16-byte size. */
+    /** Must be sizeof(lu_property_delta_context). */
     uint32_t struct_size;
     /** Number of field records. */
     uint32_t field_count;
@@ -322,20 +330,24 @@ typedef struct lu_property_delta_field_result {
  * with LU_ERROR_SCHEMA_UNRESOLVED because its logical value cannot be
  * reconstructed from the stream alone. Optional save-context flags and
  * property classifications report filtered/classified fields through result
- * flags and lu_property_delta_result_get_filter_summary; filtered fields
- * without values do not count as unresolved. The export frame and tagged
- * stream are validated as in property lookup. On failure *out_result is
- * unchanged. Release with lu_property_delta_result_release. error may be NULL.
+ * flags and lu_property_delta_result_get_filter_summary; filtered fields are
+ * excluded from tag matching, matching tags are reported as filtered-tag
+ * conflicts, and filtered fields without values do not count as unresolved.
+ * A tag bound to a schema field must also carry 0 <= ArrayIndex < ArrayDim.
+ * The export frame and tagged stream are validated as in property lookup. On
+ * failure *out_result is unchanged. Release with
+ * lu_property_delta_result_release. error may be NULL.
  */
-LU_API lu_status lu_package_resolve_property_delta(
-    const lu_package* package, uint32_t export_index, const lu_schema_list* schema,
-    const lu_property_delta_context* context, lu_property_delta_result** out_result,
-    lu_error* error);
+LU_API lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t export_index,
+                                                   const lu_schema_list* schema,
+                                                   const lu_property_delta_context* context,
+                                                   lu_property_delta_result** out_result,
+                                                   lu_error* error);
 
 /** Copies the result summary. */
-LU_API lu_status lu_property_delta_result_get_summary(
-    const lu_property_delta_result* result, lu_property_delta_summary* out_summary,
-    lu_error* error);
+LU_API lu_status lu_property_delta_result_get_summary(const lu_property_delta_result* result,
+                                                      lu_property_delta_summary* out_summary,
+                                                      lu_error* error);
 
 /**
  * Copies save-context classification and filtering counters.
@@ -352,18 +364,20 @@ LU_API lu_status lu_property_delta_result_get_filter_summary(
 LU_API uint32_t lu_property_delta_result_field_count(const lu_property_delta_result* result);
 
 /** Copies one logical field result by input field ordinal. */
-LU_API lu_status lu_property_delta_result_get_field(
-    const lu_property_delta_result* result, uint32_t field_index,
-    lu_property_delta_field_result* out, lu_error* error);
+LU_API lu_status lu_property_delta_result_get_field(const lu_property_delta_result* result,
+                                                    uint32_t field_index,
+                                                    lu_property_delta_field_result* out,
+                                                    lu_error* error);
 
 /**
  * Borrows the semantic value snapshot of one field. The borrowed pointer is
  * valid until the delta result is released; NULL means no value was available.
  * The caller must not release the borrowed snapshot.
  */
-LU_API lu_status lu_property_delta_result_get_value(
-    const lu_property_delta_result* result, uint32_t field_index,
-    const lu_property_value** out_value, lu_error* error);
+LU_API lu_status lu_property_delta_result_get_value(const lu_property_delta_result* result,
+                                                    uint32_t field_index,
+                                                    const lu_property_value** out_value,
+                                                    lu_error* error);
 
 /** Releases a delta result and all owned value snapshots. NULL is accepted. */
 LU_API void lu_property_delta_result_release(lu_property_delta_result* result);

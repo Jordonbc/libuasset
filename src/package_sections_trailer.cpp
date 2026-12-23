@@ -93,9 +93,9 @@ PackageTrailerInfo::local_payload_view(std::span<const std::uint8_t> original,
 Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offset,
                                 std::uint64_t file_size, const ParseLimits& limits,
                                 Diagnostics& diagnostics) {
-    entries.clear();
-    present = true;
-    offset = trailer_offset;
+    PackageTrailerInfo parsed;
+    parsed.present = true;
+    parsed.offset = trailer_offset;
     if (trailer_offset >= file_size || file_size - trailer_offset < kTrailerMinSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer is too short or outside file bounds",
@@ -141,7 +141,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 std::to_string(file_size - trailer_offset),
             "trailer-footer", footer_start + kTrailerFooterTrailerLengthOffset));
     }
-    trailer_length = footer_trailer_length;
+    parsed.trailer_length = footer_trailer_length;
 
     BinaryReader header_reader;
     const Status header_status =
@@ -160,23 +160,23 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                           "Package trailer header magic mismatch", "trailer-header",
                                           trailer_offset));
     }
-    status = header_reader.read_i32(version);
+    status = header_reader.read_i32(parsed.version);
     if (!status) {
         return status;
     }
-    status = header_reader.read_u32(header_length);
+    status = header_reader.read_u32(parsed.header_length);
     if (!status) {
         return status;
     }
-    status = header_reader.read_u64(payloads_data_length);
+    status = header_reader.read_u64(parsed.payloads_data_length);
     if (!status) {
         return status;
     }
-    status = header_reader.read_i32(num_payloads);
+    status = header_reader.read_i32(parsed.num_payloads);
     if (!status) {
         return status;
     }
-    if (version == kTrailerVersionZero) {
+    if (parsed.version == kTrailerVersionZero) {
         Error error = make_error(
             ErrorCategory::unsupported_operation,
             "Package trailer version 0 layout is not fully verified in the specification; "
@@ -186,53 +186,54 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         error.limit = "supported=1|2";
         return std::unexpected(std::move(error));
     }
-    if (version != kTrailerVersionOne && version != kTrailerVersionTwo) {
-        return std::unexpected(
-            make_error(ErrorCategory::unsupported_version,
-                       "Package trailer version " + std::to_string(version) + " is unsupported",
-                       "trailer-header", trailer_offset));
+    if (parsed.version != kTrailerVersionOne && parsed.version != kTrailerVersionTwo) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_version,
+                                          "Package trailer version " +
+                                              std::to_string(parsed.version) + " is unsupported",
+                                          "trailer-header", trailer_offset));
     }
-    if (num_payloads < 0) {
+    if (parsed.num_payloads < 0) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Package trailer NumPayloads is negative",
             "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
     }
-    if (static_cast<std::uint64_t>(num_payloads) > limits.max_section_entries) {
+    if (static_cast<std::uint64_t>(parsed.num_payloads) > limits.max_section_entries) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Package trailer NumPayloads exceeds limit",
             "trailer-header", trailer_offset + kTrailerNumPayloadsOffset));
     }
     const std::uint64_t entry_width =
-        version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
+        parsed.version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
     // The stored version selects the serialized entry width. Version 1 is
     // tightly packed as 28 + 45 * NumPayloads, even when that is smaller than
     // the loose 49 * NumPayloads allowance for older formats; version 2 uses
     // 49-byte entries, for which the loose bound is implied by this check.
-    if (header_length < kTrailerHeaderSize ||
-        static_cast<std::uint64_t>(num_payloads) >
-            (header_length - kTrailerHeaderSize) / entry_width) {
+    if (parsed.header_length < kTrailerHeaderSize ||
+        static_cast<std::uint64_t>(parsed.num_payloads) >
+            (parsed.header_length - kTrailerHeaderSize) / entry_width) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer HeaderLength cannot contain entries",
                                           "trailer-header",
                                           trailer_offset + kTrailerHeaderLengthOffset));
     }
-    if (trailer_length < kTrailerFooterSize ||
-        static_cast<std::uint64_t>(header_length) > trailer_length - kTrailerFooterSize ||
-        payloads_data_length !=
-            trailer_length - kTrailerFooterSize - static_cast<std::uint64_t>(header_length)) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Package trailer HeaderLength + PayloadsDataLength + footer does not equal "
-            "TrailerLength",
-            "trailer-header", trailer_offset + kTrailerHeaderLengthOffset));
+    if (parsed.trailer_length < kTrailerFooterSize ||
+        static_cast<std::uint64_t>(parsed.header_length) >
+            parsed.trailer_length - kTrailerFooterSize ||
+        parsed.payloads_data_length != parsed.trailer_length - kTrailerFooterSize -
+                                           static_cast<std::uint64_t>(parsed.header_length)) {
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Package trailer HeaderLength + PayloadsDataLength + footer does not equal "
+                       "TrailerLength",
+                       "trailer-header", trailer_offset + kTrailerHeaderLengthOffset));
     }
-    entries.resize(static_cast<std::size_t>(num_payloads));
+    parsed.entries.resize(static_cast<std::size_t>(parsed.num_payloads));
+    Diagnostics parsed_diagnostics;
     std::vector<std::pair<std::uint64_t, std::uint64_t>> local_ranges;
-    for (std::size_t entry_index = 0; entry_index < entries.size(); ++entry_index) {
-        TrailerLookupEntry& entry = entries[entry_index];
+    for (std::size_t entry_index = 0; entry_index < parsed.entries.size(); ++entry_index) {
+        TrailerLookupEntry& entry = parsed.entries[entry_index];
         const std::uint64_t entry_wire_offset = trailer_offset + header_reader.position();
-        const std::string entry_path =
-            "trailer.entries[" + std::to_string(entry_index) + "]";
+        const std::string entry_path = "trailer.entries[" + std::to_string(entry_index) + "]";
         const ValueResult<std::span<const std::uint8_t>> identifier =
             header_reader.read_span(kTrailerIdentifierSize);
         if (!identifier) {
@@ -253,7 +254,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         if (!status) {
             return status;
         }
-        if (version == kTrailerVersionTwo) {
+        if (parsed.version == kTrailerVersionTwo) {
             status = header_reader.read_u16(entry.flags);
             if (!status) {
                 return status;
@@ -274,13 +275,13 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                               "trailer-entry", trailer_offset));
         }
         if (entry.access_mode != kTrailerAccessModeVirtualized && entry.offset_in_file < 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Package trailer non-virtualized entry has negative OffsetInFile", "trailer-entry",
-                trailer_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_structure,
+                           "Package trailer non-virtualized entry has negative OffsetInFile",
+                           "trailer-entry", trailer_offset));
         }
         if (entry.is_local()) {
-            if (!local_payload_fits(entry, payloads_data_length)) {
+            if (!local_payload_fits(entry, parsed.payloads_data_length)) {
                 return std::unexpected(
                     make_error(ErrorCategory::malformed_structure,
                                "Package trailer local payload range exceeds PayloadsDataLength",
@@ -303,7 +304,8 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 }
             }
             local_ranges.emplace_back(local_start, local_end);
-            const std::uint64_t header_length_u64 = static_cast<std::uint64_t>(header_length);
+            const std::uint64_t header_length_u64 =
+                static_cast<std::uint64_t>(parsed.header_length);
             const std::uint64_t payload_file_offset =
                 trailer_offset + header_length_u64 + local_start;
             BinaryReader buffer_reader;
@@ -320,10 +322,10 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             }
             const std::uint32_t magic = read_big_u32(*header_bytes, kCompressedBufferMagicOffset);
             if (magic != kCompressedBufferMagic) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Trailer local payload FCompressedBuffer magic mismatch", "trailer-payload",
-                    payload_file_offset));
+                return std::unexpected(
+                    make_error(ErrorCategory::malformed_structure,
+                               "Trailer local payload FCompressedBuffer magic mismatch",
+                               "trailer-payload", payload_file_offset));
             }
             const std::uint64_t total_compressed =
                 read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
@@ -337,41 +339,44 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             }
         }
         if (entry.access_mode == kTrailerAccessModeReferenced) {
-            diagnostics.add(Severity::warning, ErrorCategory::none,
-                            "Referenced trailer payload requires an external source; "
-                            "unresolvable from this package (not a structural error)",
-                            "trailer-entry", true, entry_wire_offset, entry_path);
+            parsed_diagnostics.add(Severity::warning, ErrorCategory::none,
+                                   "Referenced trailer payload requires an external source; "
+                                   "unresolvable from this package (not a structural error)",
+                                   "trailer-entry", true, entry_wire_offset, entry_path);
         }
         if (entry.access_mode == kTrailerAccessModeVirtualized) {
-            diagnostics.add(Severity::info, ErrorCategory::none,
-                            "Virtualized trailer payload has no local bytes; unresolvable without "
-                            "external storage (not a structural error)",
-                            "trailer-entry", false, 0U, entry_path);
+            parsed_diagnostics.add(Severity::info, ErrorCategory::none,
+                                   "Virtualized trailer payload has no local bytes; unresolvable "
+                                   "without external storage (not a structural error)",
+                                   "trailer-entry", false, 0U, entry_path);
             if (entry.offset_in_file != kTrailerVirtualizedOffsetSentinel ||
                 entry.compressed_size != std::numeric_limits<std::uint64_t>::max()) {
-                diagnostics.warning(ErrorCategory::none,
-                                    "Virtualized trailer entry does not use INDEX_NONE sentinels",
-                                    "trailer-entry", true, entry_wire_offset);
+                parsed_diagnostics.warning(
+                    ErrorCategory::none,
+                    "Virtualized trailer entry does not use INDEX_NONE sentinels", "trailer-entry",
+                    true, entry_wire_offset);
             }
         }
         if (entry.flags != 0U) {
-            diagnostics.add(Severity::warning, ErrorCategory::none,
-                            "Trailer entry has nonzero EPayloadFlags 0x" +
-                                std::to_string(entry.flags) + " (preserved raw)",
-                            "trailer-entry", true, entry_wire_offset, entry_path);
+            parsed_diagnostics.add(Severity::warning, ErrorCategory::none,
+                                   "Trailer entry has nonzero EPayloadFlags 0x" +
+                                       std::to_string(entry.flags) + " (preserved raw)",
+                                   "trailer-entry", true, entry_wire_offset, entry_path);
         }
-        if ((entry.filter_flags & static_cast<std::uint16_t>(
-                                      ~kTrailerKnownFilterFlagsMask)) != 0U) {
-            diagnostics.add(Severity::warning, ErrorCategory::none,
-                            "Trailer entry has unknown filter flag bits (preserved raw)",
-                            "trailer-entry", true, entry_wire_offset, entry_path);
+        if ((entry.filter_flags & static_cast<std::uint16_t>(~kTrailerKnownFilterFlagsMask)) !=
+            0U) {
+            parsed_diagnostics.add(Severity::warning, ErrorCategory::none,
+                                   "Trailer entry has unknown filter flag bits (preserved raw)",
+                                   "trailer-entry", true, entry_wire_offset, entry_path);
         }
     }
-    if (header_reader.position() > header_length) {
+    if (header_reader.position() > parsed.header_length) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Package trailer entries exceed HeaderLength",
                                           "trailer-header", trailer_offset));
     }
+    *this = std::move(parsed);
+    diagnostics.merge(parsed_diagnostics);
     return {};
 }
 

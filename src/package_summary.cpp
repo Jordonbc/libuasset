@@ -96,23 +96,24 @@ Error make_summary_error(ErrorCategory category, std::string message, std::uint6
  */
 Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t element_size,
                         const ParseLimits& limits, std::string_view section) {
-    const Status status = reader.read_i32(count);
+    std::int32_t decoded = 0;
+    const Status status = reader.read_i32(decoded);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (count < 0) {
+    if (decoded < 0) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure, "Negative array count in " + std::string(section),
             std::string(section), reader.position() - kInt32SizeBytes));
     }
-    if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
+    if (static_cast<std::uint64_t>(decoded) > limits.max_section_entries) {
         return std::unexpected(
             make_error(ErrorCategory::malformed_structure,
                        "Array count exceeds configured limit in " + std::string(section),
                        std::string(section), reader.position() - kInt32SizeBytes));
     }
     if (element_size > 0) {
-        const std::uint64_t count_u = static_cast<std::uint64_t>(count);
+        const std::uint64_t count_u = static_cast<std::uint64_t>(decoded);
         if (count_u > reader.remaining() / element_size) {
             return std::unexpected(
                 make_error(ErrorCategory::malformed_structure,
@@ -120,6 +121,7 @@ Status read_array_count(BinaryReader& reader, std::int32_t& count, std::uint64_t
                            std::string(section), reader.position()));
         }
     }
+    count = decoded;
     return {};
 }
 
@@ -279,16 +281,15 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
             "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
-                " is below oldest loadable version " +
-                std::to_string(ue4_version::kOldestLoadable),
+                " is below oldest loadable version " + std::to_string(ue4_version::kOldestLoadable),
             kUE4VersionFieldOffset, "summary.FileVersionUE4",
             "minimum=" + std::to_string(ue4_version::kOldestLoadable)));
     }
     if (summary.versions.ue4 > kMaxSupportedUE4Version) {
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_version,
-            "FileVersionUE4 " + std::to_string(summary.versions.ue4) +
-                " is newer than supported " + std::to_string(kMaxSupportedUE4Version),
+            "FileVersionUE4 " + std::to_string(summary.versions.ue4) + " is newer than supported " +
+                std::to_string(kMaxSupportedUE4Version),
             kUE4VersionFieldOffset, "summary.FileVersionUE4",
             "maximum=" + std::to_string(kMaxSupportedUE4Version)));
     }
@@ -386,8 +387,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
 
     bool omit_filtered_fields = summary.is_filter_editor_only();
     if (omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
-        omit_filtered_fields =
-            !summary_filter_fields_present_after_flags(summary, reader, limits);
+        omit_filtered_fields = !summary_filter_fields_present_after_flags(summary, reader, limits);
     }
     if (!omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
         ValueResult<FString> localization = reader.read_fstring(limits);
@@ -570,11 +570,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
             return std::unexpected(status.error());
         }
         if (generation.export_count < 0 || generation.name_count < 0) {
-            return std::unexpected(make_summary_error(
-                ErrorCategory::malformed_structure,
-                "Generations[" + std::to_string(generation_index) +
-                    "] contains a negative export or name count",
-                generation_offset, "summary.Generations", "minimum=0"));
+            return std::unexpected(
+                make_summary_error(ErrorCategory::malformed_structure,
+                                   "Generations[" + std::to_string(generation_index) +
+                                       "] contains a negative export or name count",
+                                   generation_offset, "summary.Generations", "minimum=0"));
         }
     }
 
@@ -615,8 +615,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.has_compatible_with_engine_version = false;
     }
 
-    const bool has_forbidden_flags =
-        (summary.package_flags & package_flags::kForbiddenMask) != 0U;
+    const bool has_forbidden_flags = (summary.package_flags & package_flags::kForbiddenMask) != 0U;
     const std::uint64_t compression_flags_offset = reader.position();
     status = reader.read_u32(summary.compression_flags);
     if (!status) {
@@ -639,11 +638,11 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         return std::unexpected(status.error());
     }
     if (compressed_chunk_count != 0 && !has_forbidden_flags) {
-        return std::unexpected(make_summary_error(
-            ErrorCategory::unsupported_compression,
-            "Non-empty legacy CompressedChunks array is unsupported (count " +
-                std::to_string(compressed_chunk_count) + ")",
-            compressed_chunks_offset, "summary.CompressedChunks", "count=0"));
+        return std::unexpected(
+            make_summary_error(ErrorCategory::unsupported_compression,
+                               "Non-empty legacy CompressedChunks array is unsupported (count " +
+                                   std::to_string(compressed_chunk_count) + ")",
+                               compressed_chunks_offset, "summary.CompressedChunks", "count=0"));
     }
     if (compressed_chunk_count != 0) {
         // A forbidden package flag is reported before compression after summary

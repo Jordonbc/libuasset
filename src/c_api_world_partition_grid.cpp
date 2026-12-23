@@ -1,7 +1,7 @@
-#include <libuasset/libuasset_world_partition_runtime.h>
 #include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_tagged.h>
 #include <libuasset/libuasset_values.h>
+#include <libuasset/libuasset_world_partition_runtime.h>
 
 #include <cstdint>
 #include <cstring>
@@ -102,13 +102,15 @@ lu_status lu_package_decode_world_partition_spatial_hash_grid(
                     const GridValueOwner owner = own_grid_value(raw);
                     lu_value_node_info info;
                     libuasset::Status node_status = node_info(raw, 0U, info);
-                    std::int64_t value = 0;
-                    node_status = node_status ? node_int(raw, info, value) : node_status;
                     if (!node_status) {
                         return set_error(error, node_status.error());
                     }
+                    if (info.kind != LU_VALUE_INT32 || info.numeric.kind != LU_NUMERIC_INT32) {
+                        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                            "CellSize is not an IntProperty value", GGridSection);
+                    }
                     result.has_cell_size = 1U;
-                    result.cell_size = static_cast<std::int32_t>(value);
+                    result.cell_size = info.numeric.value.i32;
                 }
             }
             {
@@ -158,7 +160,8 @@ lu_status lu_package_decode_world_partition_spatial_hash_grid(
             if (status != LU_OK) {
                 return status;
             }
-            const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>
+            const std::unique_ptr<lu_tagged_property_list,
+                                  decltype(&lu_tagged_property_list_release)>
                 list_owner(list, &lu_tagged_property_list_release);
             const std::uint32_t count = lu_tagged_property_list_count(list);
             for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
@@ -167,9 +170,8 @@ lu_status lu_package_decode_world_partition_spatial_hash_grid(
                 if (status != LU_OK) {
                     return status;
                 }
-                const ValueResult<std::string> name =
-                    libuasset::resolve_name_ref(source,
-                                                {property.name.index, property.name.number});
+                const ValueResult<std::string> name = libuasset::resolve_name_ref(
+                    source, {property.name.index, property.name.number});
                 if (!name) {
                     return set_error(error, name.error());
                 }

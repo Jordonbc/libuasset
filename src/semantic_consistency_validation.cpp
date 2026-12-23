@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "blueprint_reflected.h"
 #include "c_api_internal.h"
 #include "package_object_class.h"
 #include "package_tables.h"
@@ -139,8 +140,8 @@ void validate_metadata(const Package& package, const std::set<std::string>& curr
     std::set<std::string> seen_object_paths;
     for (std::size_t index = 0U; index < metadata.object_entries.size(); ++index) {
         const MetadataObjectEntry& entry = metadata.object_entries[index];
-        const std::string formatted = c_api_detail::format_soft_object_path(package,
-                                                                             entry.object_path);
+        const std::string formatted =
+            c_api_detail::format_soft_object_path(package, entry.object_path);
         const std::string normalized = normalize_object_path(formatted);
         if (!normalized.empty()) {
             if (!seen_object_paths.insert(normalized).second) {
@@ -164,8 +165,9 @@ void validate_metadata(const Package& package, const std::set<std::string>& curr
                          " references soft object path index " +
                          std::to_string(entry.soft_object_path_index) +
                          " outside the soft object path table");
-            } else if (!(package.soft_object_paths.entries[static_cast<std::size_t>(
-                             entry.soft_object_path_index)] == entry.object_path)) {
+            } else if (!(package.soft_object_paths
+                             .entries[static_cast<std::size_t>(entry.soft_object_path_index)] ==
+                         entry.object_path)) {
                 warn(diagnostics, kMetadataSection,
                      "Package metadata object entry " + std::to_string(index) +
                          " differs from its indexed soft object path table entry");
@@ -176,8 +178,8 @@ void validate_metadata(const Package& package, const std::set<std::string>& curr
             const NameRef& key = entry.tags[tag_index].key;
             if (!seen_tags.emplace(key.index, key.number).second) {
                 warn(diagnostics, kMetadataSection,
-                     "Duplicate package metadata tag key at object entry " +
-                         std::to_string(index) + " tag " + std::to_string(tag_index));
+                     "Duplicate package metadata tag key at object entry " + std::to_string(index) +
+                         " tag " + std::to_string(tag_index));
             }
         }
     }
@@ -329,8 +331,7 @@ void validate_registry_bits(Diagnostics& diagnostics, const char* name, const Bi
                  " does not match table count " + std::to_string(expected_bits) +
                  " (stale registry count)");
     }
-    const std::size_t expected_words =
-        (static_cast<std::size_t>(bits.num_bits) + 31U) / 32U;
+    const std::size_t expected_words = (static_cast<std::size_t>(bits.num_bits) + 31U) / 32U;
     if (bits.words.size() != expected_words) {
         warn(diagnostics, kRegistrySection,
              std::string(name) + " TBitArray word count does not match its bit count");
@@ -406,8 +407,7 @@ void validate_registry(const Package& package, const std::set<std::string>& curr
     }
     if (dependency.present) {
         validate_registry_bits(diagnostics, "registry-import-used-in-game",
-                               dependency.import_used_in_game,
-                               package.imports.entries().size());
+                               dependency.import_used_in_game, package.imports.entries().size());
         validate_registry_bits(diagnostics, "registry-soft-package-used-in-game",
                                dependency.soft_package_used_in_game,
                                package.soft_package_references.references.size());
@@ -422,8 +422,8 @@ void validate_registry(const Package& package, const std::set<std::string>& curr
             }
             if ((extra.flags & ~kKnownExtraDependencyFlags) != 0U) {
                 warn(diagnostics, kRegistrySection,
-                     "Asset registry extra package dependency at entry " +
-                         std::to_string(index) + " has unknown flag bits preserved");
+                     "Asset registry extra package dependency at entry " + std::to_string(index) +
+                         " has unknown flag bits preserved");
             }
         }
     } else if (!dependency.extra_package_dependencies.empty()) {
@@ -433,7 +433,291 @@ void validate_registry(const Package& package, const std::set<std::string>& curr
     }
 }
 
+/** Records one property GUID semantic anomaly through the shared policy. */
+Status record_guid_anomaly(Package& package, ValidationMode mode, std::string message,
+                           std::uint64_t offset, std::string path, std::string limit) {
+    Diagnostic diagnostic;
+    diagnostic.severity = Severity::warning;
+    diagnostic.category = ErrorCategory::malformed_property;
+    diagnostic.message = std::move(message);
+    diagnostic.section = "property-values";
+    diagnostic.has_offset = true;
+    diagnostic.offset = offset;
+    diagnostic.path = std::move(path);
+    diagnostic.limit = std::move(limit);
+    return retain_semantic_warning(package, mode, std::move(diagnostic));
+}
+
+/** Reports whether an export's own class is a generated-class object kind. */
+bool is_generated_class_export(const Package& package, std::size_t export_index) {
+    if (export_index >= package.exports.entries().size()) {
+        return false;
+    }
+    const std::uint32_t kind = blueprint_reflected::classify_object_path(
+        package, package.exports.entries()[export_index].class_index);
+    return kind == LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS ||
+           kind == LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS ||
+           kind == LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS;
+}
+
 } // namespace
+
+bool is_semantic_validation_section(std::string_view section) noexcept {
+    return section == "property-values" || section == "property-convert" ||
+           section == "object-graph" || section == "package-metadata" ||
+           section == "asset-registry" || section == "gatherable-text" ||
+           section == "searchable-names" || section == "thumbnails" ||
+           section == "semantic-consistency" || section == "soft-dependencies";
+}
+
+Diagnostic escalate_semantic_diagnostic(const Diagnostic& diagnostic) {
+    Diagnostic escalated = diagnostic;
+    escalated.severity = Severity::error;
+    escalated.no_output = true;
+    if (escalated.category == ErrorCategory::none) {
+        if (escalated.section == "property-values" || escalated.section == "property-convert") {
+            escalated.category = ErrorCategory::malformed_property;
+        } else if (escalated.section == "soft-dependencies") {
+            escalated.category = ErrorCategory::schema_unresolved;
+        } else {
+            escalated.category = ErrorCategory::malformed_structure;
+        }
+    }
+    if (escalated.limit.empty()) {
+        escalated.limit = "strict-semantic";
+    }
+    if (escalated.path.empty()) {
+        escalated.path = escalated.section;
+    }
+    return escalated;
+}
+
+Error error_from_semantic_diagnostic(const Diagnostic& diagnostic) {
+    const Diagnostic escalated = escalate_semantic_diagnostic(diagnostic);
+    Error error;
+    error.category = escalated.category;
+    error.message = escalated.message;
+    error.section = escalated.section;
+    error.offset = escalated.offset;
+    error.has_offset = escalated.has_offset;
+    error.path = escalated.path;
+    error.limit = escalated.limit;
+    error.no_output = true;
+    return error;
+}
+
+bool is_semantic_warning(const Diagnostic& diagnostic) noexcept {
+    return diagnostic.severity == Severity::warning &&
+           is_semantic_validation_section(diagnostic.section);
+}
+
+std::optional<Diagnostic> apply_semantic_validation_policy(const Diagnostic& diagnostic,
+                                                           ValidationMode mode) {
+    if (!is_semantic_warning(diagnostic)) {
+        return diagnostic;
+    }
+    if (mode == ValidationMode::suppress_warnings) {
+        return std::nullopt;
+    }
+    if (mode == ValidationMode::strict) {
+        return escalate_semantic_diagnostic(diagnostic);
+    }
+    return diagnostic;
+}
+
+Status retain_semantic_warning(Package& package, ValidationMode mode, Diagnostic diagnostic) {
+    if (mode == ValidationMode::strict) {
+        return std::unexpected(error_from_semantic_diagnostic(diagnostic));
+    }
+    Diagnostics& destination = mode == ValidationMode::suppress_warnings
+                                   ? package.suppressed_diagnostics
+                                   : package.diagnostics;
+    destination.items().push_back(std::move(diagnostic));
+    return {};
+}
+
+void suppress_published_semantic_warnings(Package& package) {
+    std::vector<Diagnostic> published;
+    std::vector<Diagnostic>& source = package.diagnostics.items();
+    published.reserve(source.size());
+    for (Diagnostic& diagnostic : source) {
+        if (is_semantic_warning(diagnostic)) {
+            package.suppressed_diagnostics.items().push_back(std::move(diagnostic));
+        } else {
+            published.push_back(std::move(diagnostic));
+        }
+    }
+    source = std::move(published);
+}
+
+std::string fold_property_field_name(std::string_view text) {
+    std::string result;
+    result.reserve(text.size());
+    for (char character : text) {
+        result.push_back(character >= 'A' && character <= 'Z'
+                             ? static_cast<char>(character + ('a' - 'A'))
+                             : character);
+    }
+    return result;
+}
+
+std::array<std::uint8_t, 16U> serialized_guid_bytes(const Guid& guid) noexcept {
+    std::array<std::uint8_t, 16U> out{};
+    const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
+    for (std::size_t word = 0; word < 4U; ++word) {
+        for (std::size_t byte = 0; byte < 4U; ++byte) {
+            out[word * 4U + byte] =
+                static_cast<std::uint8_t>((words[word] >> (byte * 8U)) & 0xFFU);
+        }
+    }
+    return out;
+}
+
+std::optional<std::size_t> generated_class_schema_owner(const Package& package,
+                                                        std::size_t export_index) {
+    if (is_generated_class_export(package, export_index)) {
+        return export_index;
+    }
+    if (export_index >= package.exports.entries().size()) {
+        return std::nullopt;
+    }
+    const ExportEntry& entry = package.exports.entries()[export_index];
+    if (entry.class_index <= 0) {
+        return std::nullopt;
+    }
+    const std::size_t owner = static_cast<std::size_t>(entry.class_index - 1);
+    if (owner < package.exports.entries().size() && is_generated_class_export(package, owner)) {
+        return owner;
+    }
+    return std::nullopt;
+}
+
+Status collect_property_schema_map(Package& package, ValidationMode mode,
+                                   const std::string& tag_path, std::uint64_t tag_offset,
+                                   const DecodedPropertyValue& decoded,
+                                   PropertySchemaEvidence& out_schema) {
+    std::vector<blueprint_reflected::GuidMapEntry> entries;
+    if (!blueprint_reflected::extract_guid_map(decoded, entries)) {
+        return {};
+    }
+    for (const blueprint_reflected::GuidMapEntry& entry : entries) {
+        const std::string field_key = fold_property_field_name(entry.name_text);
+        if (field_key.empty()) {
+            continue;
+        }
+        const std::array<std::uint8_t, 16U> guid_key = serialized_guid_bytes(entry.guid);
+        const std::map<std::string, std::array<std::uint8_t, 16U>>::const_iterator name_match =
+            out_schema.name_to_guid.find(field_key);
+        if (name_match != out_schema.name_to_guid.end() &&
+            !(name_match->second == guid_key)) {
+            const Status status = record_guid_anomaly(
+                package, mode,
+                "Authoritative PropertyGuids map maps property '" + entry.name_text +
+                    "' to conflicting GUIDs",
+                tag_offset, tag_path, "schema-name-guid-conflict");
+            if (!status) {
+                return status;
+            }
+        } else if (name_match == out_schema.name_to_guid.end()) {
+            out_schema.name_to_guid.emplace(field_key, guid_key);
+        }
+        const std::map<std::array<std::uint8_t, 16U>, std::string>::const_iterator guid_match =
+            out_schema.guid_to_name.find(guid_key);
+        if (guid_match != out_schema.guid_to_name.end() &&
+            guid_match->second != field_key) {
+            const Status status = record_guid_anomaly(
+                package, mode,
+                "Authoritative PropertyGuids map maps one GUID to conflicting property names '" +
+                    guid_match->second + "' and '" + field_key + "'",
+                tag_offset, tag_path, "schema-guid-name-conflict");
+            if (!status) {
+                return status;
+            }
+        } else if (guid_match == out_schema.guid_to_name.end()) {
+            out_schema.guid_to_name.emplace(guid_key, field_key);
+        }
+    }
+    return {};
+}
+
+/** Resolved GUID-to-schema-field observation used for conflict detection. */
+struct ResolvedGuidObservation {
+    /** Folded canonical schema field identity, stored name and first path. */
+    std::string field_key;
+    std::string name_text;
+    std::string path;
+};
+
+Status validate_property_guid_observations(
+    Package& package, ValidationMode mode,
+    const std::map<std::size_t, PropertySchemaEvidence>& schemas,
+    const std::vector<PropertyGuidObservation>& observations) {
+    std::map<std::size_t, std::map<std::array<std::uint8_t, 16U>, ResolvedGuidObservation>>
+        resolved_by_owner;
+    for (const PropertyGuidObservation& observation : observations) {
+        if (!observation.owner_class.has_value()) {
+            continue;
+        }
+        const std::map<std::size_t, PropertySchemaEvidence>::const_iterator schema_iter =
+            schemas.find(*observation.owner_class);
+        if (schema_iter == schemas.end()) {
+            continue;
+        }
+        const PropertySchemaEvidence& schema = schema_iter->second;
+        bool has_identity = false;
+        bool schema_guid_mismatch = false;
+        std::string identity;
+        // A matching schema GUID takes precedence over a renamed stored name so
+        // a historical tag remains bound even when the old name was later reused.
+        const std::map<std::array<std::uint8_t, 16U>, std::string>::const_iterator guid_match =
+            schema.guid_to_name.find(observation.guid_key);
+        if (guid_match != schema.guid_to_name.end()) {
+            has_identity = true;
+            identity = guid_match->second;
+        } else {
+            const std::map<std::string, std::array<std::uint8_t, 16U>>::const_iterator name_match =
+                schema.name_to_guid.find(observation.field_key);
+            if (name_match != schema.name_to_guid.end()) {
+                has_identity = true;
+                identity = observation.field_key;
+                schema_guid_mismatch = !(name_match->second == observation.guid_key);
+            }
+        }
+        if (!has_identity) {
+            continue;
+        }
+        std::map<std::array<std::uint8_t, 16U>, ResolvedGuidObservation>& resolved =
+            resolved_by_owner[*observation.owner_class];
+        const std::map<std::array<std::uint8_t, 16U>, ResolvedGuidObservation>::const_iterator
+            existing = resolved.find(observation.guid_key);
+        if (existing == resolved.end()) {
+            resolved.emplace(
+                observation.guid_key,
+                ResolvedGuidObservation{identity, observation.name_text, observation.path});
+        } else if (existing->second.field_key != identity) {
+            const Status status = record_guid_anomaly(
+                package, mode,
+                "Duplicate property GUID preserved for property '" + observation.name_text +
+                    "' with conflicting schema field identity (also used for property '" +
+                    existing->second.name_text + "' at " + existing->second.path + ")",
+                observation.offset, observation.path, "unique-property-guid");
+            if (!status) {
+                return status;
+            }
+        }
+        if (schema_guid_mismatch) {
+            const Status status = record_guid_anomaly(
+                package, mode,
+                "Property GUID preserved for property '" + observation.name_text +
+                    "' conflicts with the authoritative PropertyGuids schema mapping",
+                observation.offset, observation.path, "schema-property-guid");
+            if (!status) {
+                return status;
+            }
+        }
+    }
+    return {};
+}
 
 void validate_editor_metadata_consistency(const Package& package, Diagnostics& diagnostics) {
     check_count(diagnostics, "SoftObjectPathsCount", package.summary.soft_object_paths_count,

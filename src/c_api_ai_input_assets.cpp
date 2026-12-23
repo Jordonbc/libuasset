@@ -14,6 +14,7 @@
 #include "libuasset/libuasset_values.h"
 #include "package.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 
 /** Opaque decoded UInputAction Triggers and Modifiers reference arrays. */
 struct lu_input_action {
@@ -39,8 +40,7 @@ constexpr const char* GSection = "ai-input-assets";
 constexpr const char* GBehaviorTreeClass = "/Script/AIModule.BehaviorTree";
 constexpr const char* GBlackboardDataClass = "/Script/AIModule.BlackboardData";
 constexpr const char* GInputActionClass = "/Script/EnhancedInput.InputAction";
-constexpr const char* GInputMappingContextClass =
-    "/Script/EnhancedInput.InputMappingContext";
+constexpr const char* GInputMappingContextClass = "/Script/EnhancedInput.InputMappingContext";
 constexpr const char* GRootNodeField = "RootNode";
 constexpr const char* GBlackboardAssetField = "BlackboardAsset";
 constexpr const char* GParentField = "Parent";
@@ -59,8 +59,7 @@ constexpr std::uint32_t GMaxAiInputElements = 1U << 20;
 
 using PropertyListOwner =
     std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
-using PropertyValueOwner =
-    std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+using PropertyValueOwner = std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
 
 /** Owns a tagged-property list for the duration of one export read. */
 PropertyListOwner own_property_list(lu_tagged_property_list* list) noexcept {
@@ -111,8 +110,8 @@ lu_status find_named_field(const Package& package, const lu_tagged_property_list
         if (status != LU_OK) {
             return status;
         }
-        const ValueResult<std::string> name = libuasset::resolve_name_ref(
-            package, {candidate.name.index, candidate.name.number});
+        const ValueResult<std::string> name =
+            libuasset::resolve_name_ref(package, {candidate.name.index, candidate.name.number});
         if (!name) {
             return set_error(error, name.error());
         }
@@ -142,8 +141,8 @@ lu_status validate_field_tag(const Package& package, const lu_tagged_property_in
         return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                     "Unsupported AI/input field tag flags or serialization");
     }
-    const ValueResult<std::string> root_type = libuasset::resolve_name_ref(
-        package, {tag.root_type.index, tag.root_type.number});
+    const ValueResult<std::string> root_type =
+        libuasset::resolve_name_ref(package, {tag.root_type.index, tag.root_type.number});
     if (!root_type) {
         return set_error(error, root_type.error());
     }
@@ -168,12 +167,11 @@ lu_status validate_field_tag(const Package& package, const lu_tagged_property_in
 /** Finds one named field and validates its property type and framing. */
 lu_status find_validated_field(const Package& package, const lu_tagged_property_list* list,
                                const char* wanted, const char* expected_type, bool& found,
-                               bool& skipped, std::uint32_t& ordinal,
-                               lu_tagged_property_info& out, lu_error* error) {
+                               bool& skipped, std::uint32_t& ordinal, lu_tagged_property_info& out,
+                               lu_error* error) {
     found = false;
     skipped = false;
-    const lu_status lookup =
-        find_named_field(package, list, wanted, found, ordinal, out, error);
+    const lu_status lookup = find_named_field(package, list, wanted, found, ordinal, out, error);
     if (lookup != LU_OK || !found) {
         return lookup;
     }
@@ -181,12 +179,11 @@ lu_status find_validated_field(const Package& package, const lu_tagged_property_
 }
 
 /** Checks that a stored package index is classified by the package tables. */
-lu_status validate_package_reference(const lu_package* package, std::int32_t ref,
-                                     lu_error* error) {
+lu_status validate_package_reference(const lu_package* package, std::int32_t ref, lu_error* error) {
     lu_reference_kind kind = LU_REFERENCE_INVALID;
     std::int32_t resolved_index = -1;
-    const lu_status status = lu_package_classify_reference(
-        const_cast<lu_package*>(package), ref, &kind, &resolved_index, error);
+    const lu_status status = lu_package_classify_reference(const_cast<lu_package*>(package), ref,
+                                                           &kind, &resolved_index, error);
     if (status != LU_OK) {
         return status;
     }
@@ -199,9 +196,8 @@ lu_status validate_package_reference(const lu_package* package, std::int32_t ref
 
 /** Decodes one object-reference property value into its stored package index. */
 lu_status decode_object_reference_value(const lu_package* package,
-                                        const lu_tagged_stream_range& stream,
-                                        std::uint32_t ordinal, std::int32_t& out_ref,
-                                        lu_error* error) {
+                                        const lu_tagged_stream_range& stream, std::uint32_t ordinal,
+                                        std::int32_t& out_ref, lu_error* error) {
     lu_property_value* raw = nullptr;
     const lu_status status =
         lu_package_decode_property_value(package, &stream, ordinal, &raw, error);
@@ -251,9 +247,14 @@ lu_status decode_object_reference_array_value(const lu_package* package,
         return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                     "AI/input field value is not an ArrayProperty");
     }
-    if (root.element_count > GMaxAiInputElements) {
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "AI/input object-reference array count exceeds supported bounds");
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxAiInputElements);
+    if (root.element_count > max_entries) {
+        return set_error(error,
+                         libuasset::bounded_limit_error(
+                             libuasset::ErrorCategory::malformed_property,
+                             "AI/input object-reference array count exceeds configured bounds",
+                             GSection, "field.array", max_entries));
     }
     std::vector<std::int32_t> refs;
     refs.reserve(static_cast<std::size_t>(root.element_count));
@@ -261,15 +262,14 @@ lu_status decode_object_reference_array_value(const lu_package* package,
     std::uint64_t collected = 0U;
     const std::uint32_t node_count = lu_property_value_node_count(raw);
     while (child_index != LU_VALUE_NO_INDEX) {
-        if (collected >= root.element_count || collected >= GMaxAiInputElements ||
+        if (collected >= root.element_count || collected >= max_entries ||
             child_index >= node_count) {
             return fail(error, LU_ERROR_MALFORMED_PROPERTY,
                         "AI/input object-reference array framing is inconsistent");
         }
         lu_value_node_info child;
         std::memset(&child, 0, sizeof(child));
-        const lu_status child_status =
-            lu_property_value_get_node(raw, child_index, &child, error);
+        const lu_status child_status = lu_property_value_get_node(raw, child_index, &child, error);
         if (child_status != LU_OK) {
             return child_status;
         }
@@ -363,19 +363,21 @@ lu_status read_array_count(const lu_package* package, std::uint32_t export_index
         return fail(error, LU_ERROR_MALFORMED_STRUCTURE,
                     "AI/input opaque array value exceeds export payload");
     }
-    BinaryReader reader(
-        payload.subspan(static_cast<std::size_t>(info.value_offset),
-                        static_cast<std::size_t>(info.value_size)),
-        package->package.byte_swapped);
+    BinaryReader reader(payload.subspan(static_cast<std::size_t>(info.value_offset),
+                                        static_cast<std::size_t>(info.value_size)),
+                        package->package.byte_swapped);
     std::int32_t count = 0;
     const Status read = reader.read_i32(count);
     if (!read) {
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "AI/input opaque array count is truncated");
+        return fail(error, LU_ERROR_MALFORMED_PROPERTY, "AI/input opaque array count is truncated");
     }
-    if (count < 0 || static_cast<std::uint64_t>(count) > GMaxAiInputElements) {
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "AI/input opaque array count is outside supported bounds");
+    const std::size_t max_entries = libuasset::bounded_limit(
+        libuasset::effective_max_entries(package->package.limits), GMaxAiInputElements);
+    if (count < 0 || static_cast<std::uint64_t>(count) > max_entries) {
+        return set_error(error, libuasset::bounded_limit_error(
+                                    libuasset::ErrorCategory::malformed_property,
+                                    "AI/input opaque array count is outside configured bounds",
+                                    GSection, "field.array", max_entries));
     }
     out_count = static_cast<std::uint32_t>(count);
     return LU_OK;
@@ -386,8 +388,8 @@ lu_status open_export_properties(const lu_package* package, std::uint32_t export
                                  lu_object_property_frame& frame, PropertyListOwner& list,
                                  lu_error* error) {
     lu_tagged_property_list* raw = nullptr;
-    const lu_status status = lu_package_read_export_properties(
-        const_cast<lu_package*>(package), export_index, &frame, &raw, error);
+    const lu_status status = lu_package_read_export_properties(const_cast<lu_package*>(package),
+                                                               export_index, &frame, &raw, error);
     if (status != LU_OK) {
         return status;
     }
@@ -401,16 +403,14 @@ lu_status open_export_properties(const lu_package* package, std::uint32_t export
 
 } // namespace
 
-lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
-                                                 uint32_t export_index,
+lu_status lu_package_decode_behavior_tree_fields(const lu_package* package, uint32_t export_index,
                                                  lu_behavior_tree_fields_info* out,
                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
             const lu_status class_status =
                 require_export_class(package->package, export_index, GBehaviorTreeClass, error);
@@ -433,9 +433,9 @@ lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
             bool skipped = false;
             std::uint32_t ordinal = 0U;
             lu_tagged_property_info field;
-            lu_status status = find_validated_field(
-                package->package, list.get(), GRootNodeField, GObjectPropertyType, found,
-                skipped, ordinal, field, error);
+            lu_status status =
+                find_validated_field(package->package, list.get(), GRootNodeField,
+                                     GObjectPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -448,9 +448,9 @@ lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
                 result.has_root_node = 1U;
             }
 
-            status = find_validated_field(
-                package->package, list.get(), GBlackboardAssetField, GObjectPropertyType, found,
-                skipped, ordinal, field, error);
+            status =
+                find_validated_field(package->package, list.get(), GBlackboardAssetField,
+                                     GObjectPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -468,16 +468,14 @@ lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
         GSection, "Unexpected behavior tree field decode failure");
 }
 
-lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
-                                                   uint32_t export_index,
+lu_status lu_package_decode_blackboard_data_fields(const lu_package* package, uint32_t export_index,
                                                    lu_blackboard_data_fields_info* out,
                                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
             const lu_status class_status =
                 require_export_class(package->package, export_index, GBlackboardDataClass, error);
@@ -500,9 +498,9 @@ lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
             bool skipped = false;
             std::uint32_t ordinal = 0U;
             lu_tagged_property_info field;
-            lu_status status = find_validated_field(
-                package->package, list.get(), GParentField, GObjectPropertyType, found, skipped,
-                ordinal, field, error);
+            lu_status status =
+                find_validated_field(package->package, list.get(), GParentField,
+                                     GObjectPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -515,9 +513,9 @@ lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
                 result.has_parent = 1U;
             }
 
-            status = find_validated_field(
-                package->package, list.get(), GKeysField, GArrayPropertyType, found, skipped,
-                ordinal, field, error);
+            status =
+                find_validated_field(package->package, list.get(), GKeysField, GArrayPropertyType,
+                                     found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -525,8 +523,7 @@ lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
                 std::uint64_t offset = 0U;
                 std::uint64_t size = 0U;
                 bool present = false;
-                status = read_raw_span(package, export_index, field, offset, size, present,
-                                       error);
+                status = read_raw_span(package, export_index, field, offset, size, present, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -543,9 +540,8 @@ lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
                 }
             }
 
-            status = find_validated_field(
-                package->package, list.get(), GSynchronizedKeysField, GBoolPropertyType, found,
-                skipped, ordinal, field, error);
+            status = find_validated_field(package->package, list.get(), GSynchronizedKeysField,
+                                          GBoolPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -571,8 +567,7 @@ lu_status lu_package_decode_input_action(const lu_package* package, uint32_t exp
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
             const lu_status class_status =
                 require_export_class(package->package, export_index, GInputActionClass, error);
@@ -594,32 +589,31 @@ lu_status lu_package_decode_input_action(const lu_package* package, uint32_t exp
             bool skipped = false;
             std::uint32_t ordinal = 0U;
             lu_tagged_property_info field;
-            lu_status status = find_validated_field(
-                package->package, list.get(), GTriggersField, GArrayPropertyType, found, skipped,
-                ordinal, field, error);
+            lu_status status =
+                find_validated_field(package->package, list.get(), GTriggersField,
+                                     GArrayPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found && !skipped) {
-                status = decode_object_reference_array_value(
-                    package, frame.stream, ordinal, decoded->triggers, error);
+                status = decode_object_reference_array_value(package, frame.stream, ordinal,
+                                                             decoded->triggers, error);
                 if (status != LU_OK) {
                     return status;
                 }
-                decoded->info.trigger_count =
-                    static_cast<std::uint32_t>(decoded->triggers.size());
+                decoded->info.trigger_count = static_cast<std::uint32_t>(decoded->triggers.size());
                 decoded->info.has_triggers = 1U;
             }
 
-            status = find_validated_field(
-                package->package, list.get(), GModifiersField, GArrayPropertyType, found,
-                skipped, ordinal, field, error);
+            status =
+                find_validated_field(package->package, list.get(), GModifiersField,
+                                     GArrayPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found && !skipped) {
-                status = decode_object_reference_array_value(
-                    package, frame.stream, ordinal, decoded->modifiers, error);
+                status = decode_object_reference_array_value(package, frame.stream, ordinal,
+                                                             decoded->modifiers, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -679,21 +673,21 @@ lu_status lu_input_action_get_modifier(const lu_input_action* action, uint32_t i
         GSection, "Unexpected input action modifier read failure");
 }
 
-void lu_input_action_release(lu_input_action* action) { delete action; }
+void lu_input_action_release(lu_input_action* action) {
+    delete action;
+}
 
-lu_status lu_package_decode_input_mapping_context(const lu_package* package,
-                                                  uint32_t export_index,
+lu_status lu_package_decode_input_mapping_context(const lu_package* package, uint32_t export_index,
                                                   lu_input_mapping_context_info* out,
                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
-            const lu_status class_status = require_export_class(
-                package->package, export_index, GInputMappingContextClass, error);
+            const lu_status class_status = require_export_class(package->package, export_index,
+                                                                GInputMappingContextClass, error);
             if (class_status != LU_OK) {
                 return class_status;
             }
@@ -713,9 +707,9 @@ lu_status lu_package_decode_input_mapping_context(const lu_package* package,
             bool skipped = false;
             std::uint32_t ordinal = 0U;
             lu_tagged_property_info field;
-            lu_status status = find_validated_field(
-                package->package, list.get(), GMappingsField, GArrayPropertyType, found, skipped,
-                ordinal, field, error);
+            lu_status status =
+                find_validated_field(package->package, list.get(), GMappingsField,
+                                     GArrayPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -723,8 +717,7 @@ lu_status lu_package_decode_input_mapping_context(const lu_package* package,
                 std::uint64_t offset = 0U;
                 std::uint64_t size = 0U;
                 bool present = false;
-                status = read_raw_span(package, export_index, field, offset, size, present,
-                                       error);
+                status = read_raw_span(package, export_index, field, offset, size, present, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -741,9 +734,9 @@ lu_status lu_package_decode_input_mapping_context(const lu_package* package,
                 }
             }
 
-            status = find_validated_field(
-                package->package, list.get(), GDefaultKeyMappingsField, GStructPropertyType,
-                found, skipped, ordinal, field, error);
+            status =
+                find_validated_field(package->package, list.get(), GDefaultKeyMappingsField,
+                                     GStructPropertyType, found, skipped, ordinal, field, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -751,8 +744,7 @@ lu_status lu_package_decode_input_mapping_context(const lu_package* package,
                 std::uint64_t offset = 0U;
                 std::uint64_t size = 0U;
                 bool present = false;
-                status = read_raw_span(package, export_index, field, offset, size, present,
-                                       error);
+                status = read_raw_span(package, export_index, field, offset, size, present, error);
                 if (status != LU_OK) {
                     return status;
                 }

@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+#include "parse_limits.h"
 #include "schema_list.h"
 
 namespace libuasset::schema_match_detail {
@@ -14,8 +15,6 @@ namespace {
 constexpr std::size_t GGuidBytes = 16U;
 constexpr const char* GMapSection = "schema-match";
 constexpr std::uint32_t GMaxStructMapEntries = 4096U;
-constexpr std::uint32_t GLegacyStructMapEntrySize = static_cast<std::uint32_t>(
-    offsetof(lu_schema_match_struct_map_entry, expected_modern_guid));
 
 /** Builds one invalid-argument failure in the schema-match section. */
 Status invalid_entry(const char* message) {
@@ -39,8 +38,8 @@ char fold_ascii_byte(char byte) noexcept {
 
 /** Renders one modern type tree path node as Name(Outer1,Outer2,...). */
 std::string render_type_path(const Package& package, const TypeNameNode& node) {
-    std::string result = node.name_text.empty() ? resolve_name_text(package, node.name)
-                                                : node.name_text;
+    std::string result =
+        node.name_text.empty() ? resolve_name_text(package, node.name) : node.name_text;
     if (node.children.empty()) {
         return result;
     }
@@ -66,18 +65,15 @@ bool legacy_guid_is_nonzero(const std::uint8_t (&guid)[GGuidBytes]) noexcept {
 }
 
 /** Checks whether one folded mapping target matches the expected schema identity. */
-bool folded_target_matches(const ExpectedStructIdentity& expected,
-                           const std::string& target) {
-    return !target.empty() &&
-           (target == expected.folded_path || target == expected.folded_leaf);
+bool folded_target_matches(const ExpectedStructIdentity& expected, const std::string& target) {
+    return !target.empty() && (target == expected.folded_path || target == expected.folded_leaf);
 }
 
 /** Marks one mapping flag when a target exists and matches expected identity. */
 void mark_expected_mapping(const std::unordered_map<std::string, std::string>& targets,
                            const std::string& key, const ExpectedStructIdentity& expected,
                            std::uint32_t flag, std::uint32_t& flags) {
-    const std::unordered_map<std::string, std::string>::const_iterator found =
-        targets.find(key);
+    const std::unordered_map<std::string, std::string>::const_iterator found = targets.find(key);
     if (found != targets.end() && folded_target_matches(expected, found->second)) {
         flags |= flag;
     }
@@ -187,15 +183,13 @@ ExpectedStructIdentity expected_struct_identity(const Package& package,
     if (!record.info.has_object_ref || record.info.object_ref == 0) {
         return result;
     }
-    const ValueResult<std::string> path =
-        resolve_object_path(package, record.info.object_ref, {});
+    const ValueResult<std::string> path = resolve_object_path(package, record.info.object_ref, {});
     if (!path || path->empty()) {
         return result;
     }
     result.path = *path;
     const std::size_t separator = result.path.find_last_of(".:");
-    result.leaf = separator == std::string::npos ? result.path
-                                                 : result.path.substr(separator + 1U);
+    result.leaf = separator == std::string::npos ? result.path : result.path.substr(separator + 1U);
     result.present = !result.leaf.empty();
     if (!result.present) {
         result.path.clear();
@@ -224,8 +218,7 @@ bool StructMapIndex::add(std::uint32_t kind, std::string_view stored_text,
     return false;
 }
 
-bool StructMapIndex::add_expected_guid(std::string_view expected_path,
-                                       std::string_view modern_guid,
+bool StructMapIndex::add_expected_guid(std::string_view expected_path, std::string_view modern_guid,
                                        const std::uint8_t* legacy_guid) {
     const std::string folded_expected = fold_ascii(expected_path);
     bool added = true;
@@ -299,8 +292,8 @@ std::uint32_t StructMapIndex::mapping_flags(const StoredStructIdentity& stored,
         return 0U;
     }
     std::uint32_t flags = 0U;
-    mark_expected_mapping(path_targets_, stored.folded_leaf, expected,
-                          LU_SCHEMA_MATCH_STRUCT_PATH, flags);
+    mark_expected_mapping(path_targets_, stored.folded_leaf, expected, LU_SCHEMA_MATCH_STRUCT_PATH,
+                          flags);
     if (stored.folded_rendered != stored.folded_leaf) {
         mark_expected_mapping(path_targets_, stored.folded_rendered, expected,
                               LU_SCHEMA_MATCH_STRUCT_PATH, flags);
@@ -313,8 +306,8 @@ std::uint32_t StructMapIndex::mapping_flags(const StoredStructIdentity& stored,
     }
     if (stored.has_legacy_guid && legacy_guid_is_nonzero(stored.legacy_guid)) {
         const std::string key(reinterpret_cast<const char*>(stored.legacy_guid), GGuidBytes);
-        mark_expected_mapping(legacy_guid_targets_, key, expected,
-                              LU_SCHEMA_MATCH_STRUCT_GUID, flags);
+        mark_expected_mapping(legacy_guid_targets_, key, expected, LU_SCHEMA_MATCH_STRUCT_GUID,
+                              flags);
         mark_expected_mapping(expected_legacy_guid_targets_, key, expected,
                               LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID, flags);
     }
@@ -322,18 +315,24 @@ std::uint32_t StructMapIndex::mapping_flags(const StoredStructIdentity& stored,
 }
 
 Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
-                              StructMapIndex& out) {
+                              const ParseLimits& limits, StructMapIndex& out) {
     if (count != 0U && entries == nullptr) {
         return invalid_entry("Struct map entries are required when count is nonzero");
+    }
+    const std::size_t max_entries =
+        effective_max_entries(limits, static_cast<std::size_t>(GMaxStructMapEntries));
+    if (count > max_entries) {
+        return std::unexpected(
+            bounded_limit_error(ErrorCategory::invalid_argument,
+                                "Struct map entry count exceeds the configured entry limit",
+                                GMapSection, 0U, "schema.struct_map", max_entries));
     }
     if (count > GMaxStructMapEntries) {
         return invalid_entry("Struct map entry count exceeds the supported limit");
     }
     for (std::uint32_t index = 0U; index < count; ++index) {
         const lu_schema_match_struct_map_entry& entry = entries[index];
-        const bool full_size = entry.struct_size == sizeof(entry);
-        const bool legacy_size = entry.struct_size == GLegacyStructMapEntrySize;
-        if (!full_size && !legacy_size) {
+        if (entry.struct_size != sizeof(entry)) {
             return invalid_entry("Struct map entry size mismatch");
         }
         if (entry.kind != static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH) &&
@@ -345,29 +344,21 @@ Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, s
         if (entry.expected_path == nullptr || entry.expected_path[0] == '\0') {
             return invalid_entry("Struct map entry expected_path is required");
         }
-        if (entry.kind ==
-            static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
-            if (!full_size) {
-                return invalid_entry(
-                    "Expected GUID entries require the current structure size");
-            }
-            const bool has_modern = entry.expected_modern_guid != nullptr &&
-                                    entry.expected_modern_guid[0] != '\0';
+        if (entry.kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID)) {
+            const bool has_modern =
+                entry.expected_modern_guid != nullptr && entry.expected_modern_guid[0] != '\0';
             if (entry.expected_modern_guid != nullptr && !has_modern) {
                 return invalid_entry("Expected modern GUID text must be nonempty");
             }
             const bool has_legacy = guid_is_nonzero(entry.expected_legacy_guid);
             if (!has_modern && !has_legacy) {
-                return invalid_entry(
-                    "Expected GUID entry requires a modern or legacy GUID");
+                return invalid_entry("Expected GUID entry requires a modern or legacy GUID");
             }
             const std::string_view modern =
-                has_modern ? std::string_view(entry.expected_modern_guid)
-                           : std::string_view();
+                has_modern ? std::string_view(entry.expected_modern_guid) : std::string_view();
             if (!out.add_expected_guid(entry.expected_path, modern,
                                        has_legacy ? entry.expected_legacy_guid : nullptr)) {
-                return invalid_entry(
-                    "Expected GUID entries are ambiguous for one selector");
+                return invalid_entry("Expected GUID entries are ambiguous for one selector");
             }
             continue;
         }

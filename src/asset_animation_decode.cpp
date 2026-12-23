@@ -22,8 +22,7 @@ constexpr std::uint64_t GNameRefWireBytes = 8U;
 constexpr std::uint64_t GFStringMinimumWireBytes = 4U;
 
 /** Builds one malformed-structure error attributed to this decoder. */
-std::unexpected<Error> framing_error(const char* message, std::uint64_t offset,
-                                     bool has_offset) {
+std::unexpected<Error> framing_error(const char* message, std::uint64_t offset, bool has_offset) {
     if (has_offset) {
         return std::unexpected(
             libuasset::make_error(ErrorCategory::malformed_structure, message, GSection, offset));
@@ -34,9 +33,10 @@ std::unexpected<Error> framing_error(const char* message, std::uint64_t offset,
 
 } // namespace
 
-ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
-    bool swapped, std::span<const std::uint8_t> bytes, bool ddc_curve_names,
-    bool has_bulk_flag_gate) {
+ValueResult<AnimCompressedFraming>
+libuasset::decode_anim_compressed_framing(bool swapped, std::span<const std::uint8_t> bytes,
+                                          bool ddc_curve_names, bool has_bulk_flag_gate,
+                                          const ParseLimits& limits) {
     BinaryReader reader(bytes, swapped);
     AnimCompressedFraming result;
     result.ddc_curve_names = ddc_curve_names;
@@ -44,11 +44,14 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
     if (!status || result.compressed_raw_data_size < 0) {
         return framing_error("CompressedRawDataSize is invalid", 0U, false);
     }
+    const std::size_t max_list_entries =
+        bounded_limit(effective_max_entries(limits), GMaxListEntries);
     std::int32_t track_count = 0;
     status = reader.read_i32(track_count);
-    if (!status || track_count < 0 ||
-        static_cast<std::uint32_t>(track_count) > GMaxListEntries) {
-        return framing_error("Compressed track map count is invalid", reader.position(), true);
+    if (!status || track_count < 0 || static_cast<std::uint32_t>(track_count) > max_list_entries) {
+        return std::unexpected(libuasset::bounded_limit_error(
+            ErrorCategory::malformed_structure, "Compressed track map count is invalid", GSection,
+            reader.position(), "animation.framing", max_list_entries));
     }
     result.track_map_count = static_cast<std::uint32_t>(track_count);
     result.track_map_offset = reader.position();
@@ -72,9 +75,10 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
     result.curve_names_offset = reader.position();
     std::int32_t curve_count = 0;
     status = reader.read_i32(curve_count);
-    if (!status || curve_count < 0 ||
-        static_cast<std::uint32_t>(curve_count) > GMaxListEntries) {
-        return framing_error("Curve name count is invalid", reader.position(), true);
+    if (!status || curve_count < 0 || static_cast<std::uint32_t>(curve_count) > max_list_entries) {
+        return std::unexpected(libuasset::bounded_limit_error(
+            ErrorCategory::malformed_structure, "Curve name count is invalid", GSection,
+            reader.position(), "animation.framing", max_list_entries));
     }
     result.curve_count = static_cast<std::uint32_t>(curve_count);
     const std::uint64_t curve_name_entry_bytes =
@@ -85,7 +89,6 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
         return framing_error("Curve name array is truncated", reader.position(), true);
     }
     if (ddc_curve_names) {
-        libuasset::ParseLimits limits;
         result.curve_strings.reserve(static_cast<std::size_t>(result.curve_count));
         for (std::int32_t index = 0; index < curve_count; ++index) {
             ValueResult<libuasset::FString> curve_name = reader.read_fstring(limits);
@@ -135,9 +138,8 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
     result.byte_stream_offset = 0U;
     result.bulk_record_offset = result.header_end_offset;
     BulkRecordInfo record;
-    ValueResult<std::size_t> record_size =
-        decode_bulk_record(bytes.subspan(static_cast<std::size_t>(result.bulk_record_offset)),
-                           swapped, record);
+    ValueResult<std::size_t> record_size = decode_bulk_record(
+        bytes.subspan(static_cast<std::size_t>(result.bulk_record_offset)), swapped, record);
     if (!record_size) {
         return std::unexpected(record_size.error());
     }

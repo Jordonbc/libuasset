@@ -12,6 +12,7 @@
 
 #include "bulk_data.h"
 #include "package.h"
+#include "support/bulk_data_fixture.h"
 #include "support/golden_packages.h"
 #include "versioning.h"
 
@@ -28,55 +29,7 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-constexpr std::size_t kBulkDataStartFieldOffset = 268U;
-constexpr std::size_t kF6ExportEndOffset = 725U;
-constexpr std::uint64_t kInsertedBulkSize = 8U;
-
-/** Appends a little-endian 32-bit value. */
-void append_le32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (unsigned int shift = 0U; shift < 32U; shift += 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
-    }
-}
-
-/** Appends a little-endian 64-bit value. */
-void append_le64(std::vector<std::uint8_t>& out, std::uint64_t value) {
-    for (unsigned int shift = 0U; shift < 64U; shift += 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
-    }
-}
-
-/** Appends a big-endian 32-bit value. */
-void append_be32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (unsigned int shift = 32U; shift > 0U; shift -= 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> (shift - 8U)) & 0xFFU));
-    }
-}
-
-/** Appends a big-endian 64-bit value. */
-void append_be64(std::vector<std::uint8_t>& out, std::uint64_t value) {
-    for (unsigned int shift = 64U; shift > 0U; shift -= 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> (shift - 8U)) & 0xFFU));
-    }
-}
-
-/** Builds a minimal F6 package with an opaque bulk region before the end tag. */
-std::vector<std::uint8_t> build_bulk_fixture() {
-    const std::vector<std::uint8_t> base = test_fixtures::build_f6_base_package();
-    const std::vector<std::uint8_t> bulk = {0x10U, 0x20U, 0x30U, 0x40U, 0x50U, 0x60U, 0x70U, 0x80U};
-    std::vector<std::uint8_t> bytes;
-    bytes.reserve(base.size() + bulk.size());
-    bytes.insert(bytes.end(), base.begin(),
-                 base.begin() + static_cast<std::ptrdiff_t>(kF6ExportEndOffset));
-    bytes.insert(bytes.end(), bulk.begin(), bulk.end());
-    bytes.insert(bytes.end(), base.begin() + static_cast<std::ptrdiff_t>(kF6ExportEndOffset),
-                 base.end());
-    for (unsigned int shift = 0U; shift < 64U; shift += 8U) {
-        bytes[kBulkDataStartFieldOffset + shift / 8U] =
-            static_cast<std::uint8_t>((kF6ExportEndOffset >> shift) & 0xFFU);
-    }
-    return bytes;
-}
+using namespace test_fixtures::bulk_data;
 
 void test_decode_record(void) {
     std::vector<std::uint8_t> little;
@@ -516,22 +469,22 @@ void test_validate_payload_range(void) {
 
     /* Nonzero payloads crossing the end tag or file end are rejected. */
     record.size_on_disk = static_cast<std::int64_t>(kPayloadSize);
-    range = libuasset::validate_bulk_payload_range(record, kEndTagOffset - kPayloadSize + 1U,
-                                                   bounds);
+    range =
+        libuasset::validate_bulk_payload_range(record, kEndTagOffset - kPayloadSize + 1U, bounds);
     CHECK(!range.has_value());
     if (!range) {
         CHECK(range.error().path == "BulkRecord.SizeOnDisk");
         CHECK(range.error().limit == "Offset+SizeOnDisk<=region-end");
     }
-    range = libuasset::validate_bulk_payload_range(record, kFileSize - kPayloadSize + 1U,
-                                                   no_end_tag);
+    range =
+        libuasset::validate_bulk_payload_range(record, kFileSize - kPayloadSize + 1U, no_end_tag);
     CHECK(!range.has_value());
 
     /* An end-tag offset beyond file_size falls back to the physical file size. */
     libuasset::BulkPayloadBounds trailing_end_tag = bounds;
     trailing_end_tag.end_tag_offset = kFileSize + 1U;
-    range = libuasset::validate_bulk_payload_range(record, kFileSize - kPayloadSize,
-                                                   trailing_end_tag);
+    range =
+        libuasset::validate_bulk_payload_range(record, kFileSize - kPayloadSize, trailing_end_tag);
     CHECK(range.has_value());
 
     /* Huge sizes near signed/unsigned limits fail without arithmetic wrap. */
@@ -601,8 +554,7 @@ void test_package_payload_bounds(void) {
         libuasset::OffsetTableRange{900U, 980U},
     };
 
-    const libuasset::BulkPayloadBounds bounds =
-        libuasset::bulk_payload_bounds_for_package(package);
+    const libuasset::BulkPayloadBounds bounds = libuasset::bulk_payload_bounds_for_package(package);
     CHECK(bounds.region_start == 600U);
     CHECK(bounds.region_end == 700U);
 
@@ -644,192 +596,7 @@ void test_package_payload_bounds(void) {
     CHECK(shifted_bounds.region_end == 670U);
 }
 
-void test_public_c_api_with_package(void) {
-    const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
-    CHECK(package != nullptr);
-    if (package == nullptr) {
-        return;
-    }
-    lu_bulk_record_info record;
-    std::memset(&record, 0, sizeof(record));
-    record.struct_size = sizeof(record);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
-    record.size_on_disk = 0;
-    record.offset = static_cast<int64_t>(kInsertedBulkSize);
-    record.placement = LU_BULK_PLACEMENT_END_OF_PACKAGE;
-    uint64_t file_offset = 0U;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == LU_OK);
-    CHECK(file_offset == kF6ExportEndOffset + kInsertedBulkSize);
-
-    record.flags |= LU_BULK_FLAG_NO_OFFSET_FIX_UP;
-    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
-    record.offset = 0;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == LU_OK);
-    CHECK(file_offset == kF6ExportEndOffset);
-
-    record.flags = LU_BULK_FLAG_FORCE_INLINE_PAYLOAD;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_bulk_record_validate_payload_support(&record, nullptr) == LU_OK);
-    lu_package_release(package);
-}
-
-void test_public_c_api_payload_range(void) {
-    const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
-    CHECK(package != nullptr);
-    if (package == nullptr) {
-        return;
-    }
-    constexpr std::int64_t kInt64Max = std::numeric_limits<std::int64_t>::max();
-    const std::uint64_t region_end = kF6ExportEndOffset + kInsertedBulkSize;
-    lu_bulk_record_info record;
-    std::memset(&record, 0, sizeof(record));
-    record.struct_size = sizeof(record);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
-    record.size_on_disk = static_cast<std::int64_t>(kInsertedBulkSize);
-    record.offset = 0;
-    record.placement = LU_BULK_PLACEMENT_END_OF_PACKAGE;
-
-    uint64_t file_offset = 99U;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == LU_OK);
-    CHECK(file_offset == kF6ExportEndOffset);
-
-    record.offset = static_cast<std::int64_t>(kInsertedBulkSize);
-    record.size_on_disk = 0;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, nullptr) == LU_OK);
-    CHECK(file_offset == region_end);
-
-    /* Nonzero payload crossing the end tag is rejected. */
-    record.offset = 1;
-    record.size_on_disk = static_cast<std::int64_t>(kInsertedBulkSize);
-    file_offset = 99U;
-    lu_error error;
-    std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-    CHECK(std::string(error.category) == "malformed-structure");
-    CHECK(std::string(error.section) == "bulk-data");
-    CHECK(std::string(error.path) == "BulkRecord.SizeOnDisk");
-    CHECK(std::string(error.limit) == "Offset+SizeOnDisk<=region-end");
-    CHECK(error.no_output == 1U);
-
-    /* Start beyond the end tag is rejected even for a zero-size payload. */
-    record.offset = static_cast<std::int64_t>(kInsertedBulkSize + 1U);
-    record.size_on_disk = 0;
-    std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-    CHECK(std::string(error.path) == "BulkRecord.Offset");
-    CHECK(std::string(error.limit) == "Offset<=region-end");
-
-    /* Huge sizes and negative offsets/sizes are malformed without wrapping. */
-    record.offset = 0;
-    record.size_on_disk = kInt64Max;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-    record.size_on_disk = -1;
-    std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-    CHECK(std::string(error.path) == "BulkRecord.SizeOnDisk");
-    CHECK(std::string(error.limit) == "minimum=0");
-    record.size_on_disk = 0;
-    record.offset = -1;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-    record.offset = kInt64Max;
-    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &file_offset, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(file_offset == 99U);
-
-    /* Both wire byte orders decode to the same validated resolved span. */
-    const bool endians[2] = {false, true};
-    for (bool swapped : endians) {
-        std::vector<std::uint8_t> wire;
-        if (swapped) {
-            append_be32(wire, LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE);
-            append_be32(wire, 1U);
-            append_be32(wire, static_cast<std::uint32_t>(kInsertedBulkSize));
-            append_be64(wire, 0U);
-        } else {
-            append_le32(wire, LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE);
-            append_le32(wire, 1U);
-            append_le32(wire, static_cast<std::uint32_t>(kInsertedBulkSize));
-            append_le64(wire, 0U);
-        }
-        lu_bulk_record_info decoded;
-        std::memset(&decoded, 0, sizeof(decoded));
-        size_t consumed = 0U;
-        CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, wire.data(), wire.size(), &decoded,
-                                    &consumed, nullptr) == LU_OK);
-        CHECK(consumed == wire.size());
-        file_offset = 99U;
-        CHECK(lu_package_resolve_bulk_payload_offset(package, &decoded, &file_offset, nullptr) ==
-              LU_OK);
-        CHECK(file_offset == kF6ExportEndOffset);
-    }
-    lu_package_release(package);
-}
-
 } // namespace
-
-void test_public_bulk_payload_view() {
-    const std::vector<std::uint8_t> bytes = build_bulk_fixture();
-    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
-    CHECK(package != nullptr);
-    if (package == nullptr) {
-        return;
-    }
-    lu_bulk_record_info record;
-    std::memset(&record, 0, sizeof(record));
-    record.struct_size = sizeof(record);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
-    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
-    record.offset = 0;
-    record.placement = LU_BULK_PLACEMENT_END_OF_PACKAGE;
-    const std::uint8_t* view = nullptr;
-    size_t view_size = 0U;
-    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
-          LU_OK);
-    const std::uint8_t expected[8] = {0x10U, 0x20U, 0x30U, 0x40U, 0x50U, 0x60U, 0x70U, 0x80U};
-    CHECK(view != nullptr && view_size == sizeof(expected));
-    CHECK(view != nullptr && std::memcmp(view, expected, sizeof(expected)) == 0);
-    const std::uint8_t* original = nullptr;
-    size_t original_size = 0U;
-    CHECK(lu_package_get_original_bytes(package, &original, &original_size, nullptr) == LU_OK);
-    CHECK(original != nullptr && view == original + kF6ExportEndOffset);
-
-    record.size_on_disk = 0;
-    const std::uint8_t* const sentinel = expected;
-    view = sentinel;
-    view_size = 77U;
-    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
-          LU_OK);
-    CHECK(view == nullptr && view_size == 0U);
-
-    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize + 1U);
-    view = sentinel;
-    view_size = 77U;
-    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
-              LU_ERROR_MALFORMED_STRUCTURE &&
-          view == sentinel && view_size == 77U);
-    record.size_on_disk = static_cast<int64_t>(kInsertedBulkSize);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
-    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, &view, &view_size, nullptr) ==
-              LU_ERROR_UNSUPPORTED_COMPRESSION &&
-          view == sentinel && view_size == 77U);
-    record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
-    CHECK(lu_package_get_bulk_payload(package, 0U, &record, 0U, nullptr, &view_size, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    lu_package_release(package);
-}
 
 int main() {
     test_decode_record();
@@ -838,8 +605,5 @@ int main() {
     test_resolve_payload_offset();
     test_validate_payload_range();
     test_package_payload_bounds();
-    test_public_c_api_with_package();
-    test_public_c_api_payload_range();
-    test_public_bulk_payload_view();
     return GFailures == 0 ? 0 : 1;
 }
