@@ -18,10 +18,34 @@ bool check_new_package(std::int32_t ue4) {
     package->summary.versions.ue5 = 0;
     libuasset::ExportEntry entry;
     std::uint32_t name = 0;
+    std::uint32_t core = 0;
+    std::uint32_t package_name = 0;
+    std::uint32_t class_name = 0;
+    std::uint32_t object_name = 0;
     std::uint32_t index = 0;
-    if (!package->add_name("TestClass", name)) {
+    if (!package->add_name("TestClass", name) ||
+        !package->add_name("/Script/CoreUObject", core) ||
+        !package->add_name("Package", package_name) ||
+        !package->add_name("Class", class_name) || !package->add_name("Object", object_name)) {
         return false;
     }
+    libuasset::ImportEntry package_import;
+    package_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core), 0};
+    package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(package_name), 0};
+    package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(core), 0};
+    std::uint32_t import_index = 0;
+    if (!package->add_import(package_import, import_index)) {
+        return false;
+    }
+    libuasset::ImportEntry object_import;
+    object_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core), 0};
+    object_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
+    object_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
+    object_import.outer_index = -1;
+    if (!package->add_import(object_import, import_index)) {
+        return false;
+    }
+    entry.class_index = -static_cast<std::int32_t>(import_index + 1U);
     entry.object_name.index = static_cast<std::int32_t>(name);
     if (!package->add_export(entry, {}, index)) {
         return false;

@@ -265,13 +265,12 @@ static void test_reference_delegate_fieldpath_properties(void) {
     lu_delegate_list_value* list = NULL;
     CHECK(lu_package_get_multicast_delegate_property(fixture.package, &fixture.range, 1, NULL,
                                                      &list, NULL) == LU_OK && list != NULL);
-    CHECK(lu_delegate_list_count(list) == 2U);
+    CHECK(lu_delegate_list_count(list) == 1U);
     const lu_script_delegate_value* entry = NULL;
     CHECK(lu_delegate_list_get(list, 0, &entry, NULL) == LU_OK && entry != NULL &&
           entry->package_index == 1 && entry->function_name.index == (int32_t)N_FUNC &&
           entry->is_unbound == 0);
-    CHECK(lu_delegate_list_get(list, 1, &entry, NULL) == LU_OK && entry != NULL &&
-          entry->is_unbound == 1);
+    CHECK(lu_delegate_list_get(list, 1, &entry, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_delegate_list_get(list, 2, &entry, NULL) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = NULL;

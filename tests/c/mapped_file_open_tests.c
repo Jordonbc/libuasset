@@ -7,6 +7,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 static int build_and_map(const char* path) {
@@ -23,8 +25,10 @@ static int build_and_map(const char* path) {
     }
     lu_export_info info;
     memset(&info, 0, sizeof info);
-    info.class_index = 0;
-    info.object_name.index = 1;
+    int32_t class_index = 0;
+    REQUIRE(lu_test_add_object_class_import(package, &class_index, &error) == LU_OK);
+    info.class_index = class_index;
+    info.object_name.index = (int32_t)index;
     info.first_export_dependency = -1;
     REQUIRE(lu_package_add_export(package, &info, payload, payload_size, &index, &error) == LU_OK);
     free(payload);

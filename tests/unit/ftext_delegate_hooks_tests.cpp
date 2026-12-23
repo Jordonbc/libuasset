@@ -406,10 +406,10 @@ void test_delegate_payload_hook() {
     p->package.summary.custom_versions.set(GFortnite, 263);
     std::vector<uint8_t> multicast;
     word(multicast, 2U);
-    word(multicast, 0U);
+    word(multicast, 1U); /* bound to export 0: non-compactable */
     name(multicast, N_SUFFIX);
     multicast.insert(multicast.end(), payload.begin(), payload.end());
-    word(multicast, 0U);
+    word(multicast, 0U); /* unbound: removed by load-time compaction */
     name(multicast, N_NONE);
     lu_delegate_list_value* list = nullptr;
     PayloadState list_state;
@@ -418,15 +418,13 @@ void test_delegate_payload_hook() {
     CHECK(lu_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),
                                                &list_hook, &list, nullptr) == LU_OK &&
           list != nullptr);
-    CHECK(lu_delegate_list_count(list) == 2U);
+    CHECK(lu_delegate_list_count(list) == 1U);
     const lu_script_delegate_value* entry = nullptr;
     CHECK(lu_delegate_list_get(list, 0, &entry, nullptr) == LU_OK && entry != nullptr &&
           entry->has_payload == 1U && entry->compact_payload_suffix == 1U &&
           entry->payload_text.data != nullptr &&
           std::string(entry->payload_text.data) == "Payload");
-    CHECK(lu_delegate_list_get(list, 1, &entry, nullptr) == LU_OK && entry != nullptr &&
-          entry->has_payload == 0U);
-    CHECK(lu_delegate_list_get(list, 2, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_delegate_list_get(list, 1, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = nullptr;
     CHECK(lu_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),

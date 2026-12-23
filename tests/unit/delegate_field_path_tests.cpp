@@ -258,12 +258,12 @@ void test_delegate_multicast_validation() {
                                                     &list, nullptr);
     };
     CHECK(decode_list(valid) == LU_OK && list != nullptr);
-    CHECK(lu_delegate_list_count(list) == 2U);
+    CHECK(lu_delegate_list_count(list) == 1U);
     const lu_script_delegate_value* entry = nullptr;
     CHECK(lu_delegate_list_get(list, 0, &entry, nullptr) == LU_OK && entry != nullptr &&
-          entry->package_index == 1 && entry->function_name.index == N_FUNC);
-    CHECK(lu_delegate_list_get(list, 1, &entry, nullptr) == LU_OK && entry != nullptr &&
-          entry->is_unbound == 1);
+          entry->package_index == 1 && entry->function_name.index == N_FUNC &&
+          entry->is_unbound == 0);
+    CHECK(lu_delegate_list_get(list, 1, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = nullptr;
 
@@ -326,13 +326,16 @@ void test_delegate_tagged_properties() {
     CHECK(lu_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 1,
                                                      nullptr, &list, nullptr) == LU_OK &&
           list != nullptr);
-    CHECK(lu_delegate_list_count(list) == 1U);
+    CHECK(lu_delegate_list_count(list) == 0U);
+    const lu_script_delegate_value* entry = nullptr;
+    CHECK(lu_delegate_list_get(list, 0, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = nullptr;
     CHECK(lu_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 2,
                                                      nullptr, &list, nullptr) == LU_OK &&
           list != nullptr);
-    CHECK(lu_delegate_list_count(list) == 1U);
+    CHECK(lu_delegate_list_count(list) == 0U);
+    CHECK(lu_delegate_list_get(list, 0, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = nullptr;
     CHECK(lu_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 0,

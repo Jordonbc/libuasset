@@ -94,7 +94,7 @@ bool fixture(const Bytes& payload, bool swapped, std::int32_t ue5, Identity iden
     }
     lu_export_info entry{};
     entry.class_index = identity == Identity::sentinel ? 0 : -2;
-    entry.object_name.index = asset;
+    entry.object_name.index = identity == Identity::sentinel ? cls : asset;
     entry.first_export_dependency = -1;
     entry.object_flags = cdo ? 0x10U : 0U;
     if (script) {

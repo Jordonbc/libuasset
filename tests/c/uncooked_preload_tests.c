@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 /** Exercise the write API as a C caller without relying on post-write verification. */
 static int check_export(lu_export_info entry, int valid, const char* path) {
     lu_error error;
@@ -19,6 +21,12 @@ static int check_export(lu_export_info entry, int valid, const char* path) {
         return 0;
     }
     entry.object_name.index = (int32_t)name;
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        lu_package_release(package);
+        return 0;
+    }
+    entry.class_index = class_index;
     if (lu_package_add_export(package, &entry, NULL, 0, &index, &error) != LU_OK) {
         lu_package_release(package);
         return 0;

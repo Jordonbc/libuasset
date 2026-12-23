@@ -54,8 +54,10 @@ struct ObjectGraphSnapshot {
  * Builds the object graph snapshot for a package.
  *
  * @param package Package supplying tables, payloads and versions.
+ * @param duplicate_archive True when native object payloads use duplication form.
  * @return Snapshot or an Error.
  */
-ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package);
+ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
+                                                    bool duplicate_archive = false);
 
 } // namespace libuasset

@@ -120,6 +120,37 @@ void append_export_entry(std::vector<std::uint8_t>& out, bool swapped,
     }
 }
 
+/** Adds the canonical CoreUObject Object class import to an authored package. */
+bool add_object_class_import(libuasset::Package& package, std::int32_t& out_class_index) {
+    std::uint32_t core_name = 0U;
+    std::uint32_t package_name = 0U;
+    std::uint32_t class_name = 0U;
+    std::uint32_t object_name = 0U;
+    if (!package.add_name("/Script/CoreUObject", core_name) ||
+        !package.add_name("Package", package_name) ||
+        !package.add_name("Class", class_name) || !package.add_name("Object", object_name)) {
+        return false;
+    }
+    libuasset::ImportEntry package_import;
+    package_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(package_name), 0};
+    package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    std::uint32_t import_index = 0U;
+    if (!package.add_import(package_import, import_index)) {
+        return false;
+    }
+    libuasset::ImportEntry object_import;
+    object_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    object_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
+    object_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
+    object_import.outer_index = -1;
+    if (!package.add_import(object_import, import_index)) {
+        return false;
+    }
+    out_class_index = -static_cast<std::int32_t>(import_index + 1U);
+    return true;
+}
+
 /** Creates a one-name table for export entry parsing. */
 libuasset::NameTable make_export_names() {
     libuasset::NameTable names;
@@ -265,7 +296,10 @@ std::vector<std::uint8_t> build_gate_package(bool swapped, std::int32_t ue4) {
     created->summary.versions.licensee = 0;
     std::uint32_t name_index = 0U;
     CHECK(created->add_name("DependencyAsset", name_index).has_value());
+    std::int32_t class_index = 0;
+    CHECK(add_object_class_import(*created, class_index));
     libuasset::ExportEntry entry;
+    entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(name_index);
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
@@ -392,7 +426,10 @@ void test_public_export_package_guid() {
         created->summary.versions.licensee = 0;
         std::uint32_t name_index = 0U;
         CHECK(created->add_name("GuidAsset", name_index).has_value());
+        std::int32_t class_index = 0;
+        CHECK(add_object_class_import(*created, class_index));
         libuasset::ExportEntry entry;
+        entry.class_index = class_index;
         entry.object_name.index = static_cast<std::int32_t>(name_index);
         entry.package_guid = libuasset::Guid{kExportGuidA, kExportGuidB, kExportGuidC,
                                              kExportGuidD};

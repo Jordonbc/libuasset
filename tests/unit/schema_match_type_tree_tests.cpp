@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "support/class_import_fixture.h"
 
 namespace {
 
@@ -242,9 +243,13 @@ PackageOwner make_package(bool swapped, const Bytes& stream) {
         !add_import(package.get(), N_MYSTRUCT, N_SCRIPT_GAME_A)) {
         return PackageOwner(nullptr, lu_package_release);
     }
+    std::int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package.get(), &class_index, nullptr) != LU_OK) {
+        return PackageOwner(nullptr, lu_package_release);
+    }
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;

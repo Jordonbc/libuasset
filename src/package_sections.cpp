@@ -384,10 +384,9 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
                                       std::int32_t section_offset, const NameTable& names,
                                       std::uint64_t header_limit, const ParseLimits& limits,
                                       Diagnostics& diagnostics, std::uint64_t& end_offset) {
-    references.clear();
-    present = section_offset != 0 || count != 0;
-    offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
-    end_offset = offset;
+    SoftPackageReferenceList parsed;
+    parsed.present = section_offset != 0 || count != 0;
+    parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
     (void)diagnostics;
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -400,6 +399,8 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
                                           "soft-package-references"));
     }
     if (count == 0) {
+        end_offset = parsed.offset;
+        *this = std::move(parsed);
         return {};
     }
     if (section_offset <= 0) {
@@ -414,8 +415,8 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
     if (!reader_status) {
         return reader_status;
     }
-    references.resize(static_cast<std::size_t>(count));
-    for (NameRef& reference : references) {
+    parsed.references.resize(static_cast<std::size_t>(count));
+    for (NameRef& reference : parsed.references) {
         Status status = section_reader.read_name_ref(reference);
         if (!status) {
             return status;
@@ -426,6 +427,7 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
         }
     }
     end_offset = static_cast<std::uint64_t>(section_offset) + section_reader.position();
+    *this = std::move(parsed);
     return {};
 }
 

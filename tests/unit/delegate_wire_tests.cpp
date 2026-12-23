@@ -372,14 +372,31 @@ void test_multicast_versions_both_endian() {
         valid.insert(valid.end(), second.begin(), second.end());
         CHECK(lu_package_decode_multicast_delegate(package.get(), valid.data(), valid.size(),
                                                    nullptr, &list, nullptr) == LU_OK &&
-              list != nullptr && lu_delegate_list_count(list) == 2U);
+              list != nullptr && lu_delegate_list_count(list) == 1U);
         const lu_script_delegate_value* entry = nullptr;
         CHECK(lu_delegate_list_get(list, 0U, &entry, nullptr) == LU_OK && entry != nullptr &&
               entry->package_index == 1 && entry->is_compactable == 0U &&
               entry->has_function_name == 1U);
+        CHECK(lu_delegate_list_get(list, 1U, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        lu_delegate_list_release(list);
+        list = nullptr;
+
+        const std::vector<std::uint8_t> third = delegate_record(1U, N_FUNC, 4U, {}, swapped);
+        std::vector<std::uint8_t> compacted_order;
+        word(compacted_order, 4U, swapped);
+        compacted_order.insert(compacted_order.end(), third.begin(), third.end());
+        compacted_order.insert(compacted_order.end(), second.begin(), second.end());
+        compacted_order.insert(compacted_order.end(), first.begin(), first.end());
+        compacted_order.insert(compacted_order.end(), second.begin(), second.end());
+        CHECK(lu_package_decode_multicast_delegate(package.get(), compacted_order.data(),
+                                                   compacted_order.size(), nullptr, &list,
+                                                   nullptr) == LU_OK &&
+              list != nullptr && lu_delegate_list_count(list) == 2U);
+        CHECK(lu_delegate_list_get(list, 0U, &entry, nullptr) == LU_OK && entry != nullptr &&
+              entry->function_name.number == 4U && entry->is_compactable == 0U);
         CHECK(lu_delegate_list_get(list, 1U, &entry, nullptr) == LU_OK && entry != nullptr &&
-              entry->is_unbound == 1U && entry->is_compactable == 1U &&
-              entry->has_function_name == 0U);
+              entry->function_name.number == 0U && entry->package_index == 1 &&
+              entry->is_compactable == 0U);
         CHECK(lu_delegate_list_get(list, 2U, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         lu_delegate_list_release(list);
         list = nullptr;

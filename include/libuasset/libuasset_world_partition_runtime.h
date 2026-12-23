@@ -134,6 +134,157 @@ LU_API lu_status lu_package_decode_wp_runtime_cell_object_mapping(
     lu_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
     size_t* out_opaque_size, lu_error* error);
 
+/** Decoded persisted UPROPERTY fields of one World Partition runtime cell. */
+typedef struct lu_wp_runtime_cell_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** Nonzero when bIsAlwaysLoaded was present. */
+    uint8_t has_is_always_loaded;
+    /** Decoded bIsAlwaysLoaded. */
+    uint8_t is_always_loaded;
+    /** Nonzero when bIsSpatiallyLoaded was present. */
+    uint8_t has_is_spatially_loaded;
+    /** Decoded bIsSpatiallyLoaded. */
+    uint8_t is_spatially_loaded;
+    /** Nonzero when DataLayers was present. */
+    uint8_t has_data_layers;
+    /** Nonzero when bClientOnlyVisible was present. */
+    uint8_t has_client_only_visible;
+    /** Decoded bClientOnlyVisible. */
+    uint8_t client_only_visible;
+    /** Nonzero when bIsHLOD was present. */
+    uint8_t has_is_hlod;
+    /** Decoded bIsHLOD. */
+    uint8_t is_hlod;
+    /** Nonzero when bIsCustomHLODPlaceholderCell was present. */
+    uint8_t has_is_custom_hlod_placeholder_cell;
+    /** Decoded bIsCustomHLODPlaceholderCell. */
+    uint8_t is_custom_hlod_placeholder_cell;
+    /** Nonzero when bBlockOnSlowLoading was present. */
+    uint8_t has_block_on_slow_loading;
+    /** Decoded bBlockOnSlowLoading. */
+    uint8_t block_on_slow_loading;
+    /** Nonzero when ContentBundleID was present. */
+    uint8_t has_content_bundle_id;
+    /** Nonzero when CellDebugColor was present. */
+    uint8_t has_cell_debug_color;
+    /** Nonzero when CellGuid was present. */
+    uint8_t has_cell_guid;
+    /** Nonzero when SourceCellGuid was decoded under the active FMB 83 gate. */
+    uint8_t has_source_cell_guid;
+    /** Nonzero when SourceCellGuid was present regardless of gate state. */
+    uint8_t has_source_cell_guid_property;
+    /** Nonzero when the caller-supplied FMB gate is at least 83. */
+    uint8_t source_cell_guid_gate_active;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[2];
+    /** FDataLayerInstanceNames 4-byte bool value when has_data_layers. */
+    int32_t data_layers_flag;
+    /** Number of FDataLayerInstanceNames FName entries. */
+    uint32_t data_layers_name_count;
+    /** Stored CellDebugColor wire byte size (layout not assumed). */
+    uint64_t cell_debug_color_size;
+    /** ContentBundleID FGuid words A..D. */
+    uint32_t content_bundle_id_words[4];
+    /** CellGuid FGuid words A..D. */
+    uint32_t cell_guid_words[4];
+    /** SourceCellGuid FGuid words A..D when decoded. */
+    uint32_t source_cell_guid_words[4];
+} lu_wp_runtime_cell_info;
+
+/** Opaque decoded World Partition runtime cell tagged properties. */
+typedef struct lu_wp_runtime_cell lu_wp_runtime_cell;
+
+/**
+ * Decodes named spec 20.1 section 4.3 runtime cell UPROPERTY fields.
+ *
+ * Reads bIsAlwaysLoaded, bIsSpatiallyLoaded, DataLayers
+ * (FDataLayerInstanceNames: 4-byte bool + TArray<FName>), bClientOnlyVisible,
+ * bIsHLOD, bIsCustomHLODPlaceholderCell, bBlockOnSlowLoading, ContentBundleID
+ * (FGuid), CellDebugColor (raw bytes, layout not guessed), CellGuid (FGuid)
+ * and SourceCellGuid (FGuid gated by caller-supplied FMB version >= 83).
+ * Missing properties succeed with has flags clear. The unnamed editor
+ * external-data-layer asset property is not guessed. Outputs unchanged on
+ * failure. Release success with lu_wp_runtime_cell_release.
+ */
+LU_API lu_status lu_package_decode_world_partition_runtime_cell(
+    const lu_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
+    int32_t fortnite_main_version, lu_wp_runtime_cell** out_cell, lu_error* error);
+
+/** Copies the fixed runtime cell summary. */
+LU_API lu_status lu_wp_runtime_cell_get_info(const lu_wp_runtime_cell* cell,
+                                             lu_wp_runtime_cell_info* out, lu_error* error);
+
+/** Copies the DataLayers FDataLayerInstanceNames 4-byte bool value. */
+LU_API lu_status lu_wp_runtime_cell_get_data_layers_flag(const lu_wp_runtime_cell* cell,
+                                                         uint8_t* out_flag, lu_error* error);
+
+/** Returns the DataLayers FName count (0 for NULL). */
+LU_API uint32_t lu_wp_runtime_cell_data_layer_count(const lu_wp_runtime_cell* cell);
+
+/** Copies one DataLayers FName reference. Out unchanged on error. */
+LU_API lu_status lu_wp_runtime_cell_get_data_layer(const lu_wp_runtime_cell* cell, uint32_t index,
+                                                   lu_name_ref* out_name, lu_error* error);
+
+/** Borrows the raw CellDebugColor wire bytes until the handle is released. */
+LU_API lu_status lu_wp_runtime_cell_get_debug_color_raw(const lu_wp_runtime_cell* cell,
+                                                        const uint8_t** out_data, size_t* out_size,
+                                                        lu_error* error);
+
+/** Releases a runtime cell handle. NULL is accepted. */
+LU_API void lu_wp_runtime_cell_release(lu_wp_runtime_cell* cell);
+
+/** Decoded typed spatial-hash grid configuration fields. */
+typedef struct lu_wp_spatial_hash_grid_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Number of unclassified top-level tagged properties preserved opaque. */
+    uint32_t unknown_property_count;
+    /** Total declared value bytes of unclassified top-level properties. */
+    uint64_t unknown_value_size;
+    /** Nonzero when GridName was present. */
+    uint8_t has_grid_name;
+    /** Nonzero when CellSize was present. */
+    uint8_t has_cell_size;
+    /** Nonzero when LoadingRange was present. */
+    uint8_t has_loading_range;
+    /** Nonzero when bBlockOnSlowStreaming was present. */
+    uint8_t has_block_on_slow_streaming;
+    /** Nonzero when FUE5MainStream WorldPartitionRuntimeSpatialHashCVarOverrides >= 104. */
+    uint8_t cvar_overrides_gate_active;
+    /** Nonzero when GridName was stored as an FName/Enum value. */
+    uint8_t grid_name_is_name;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** GridName FName reference. */
+    lu_name_ref grid_name;
+    /** CellSize int32 value. */
+    int32_t cell_size;
+    /** LoadingRange numeric value (stored float precision). */
+    double loading_range;
+    /** Decoded bBlockOnSlowStreaming. */
+    uint8_t block_on_slow_streaming;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[7];
+} lu_wp_spatial_hash_grid_info;
+
+/**
+ * Decodes named tagged fields of a spatial-hash grid configuration.
+ *
+ * Reads GridName (FName), CellSize (int32), LoadingRange (float) and
+ * bBlockOnSlowStreaming (bool). The caller supplies presence/value for the
+ * FUE5MainStream WorldPartitionRuntimeSpatialHashCVarOverrides=104 gate; the
+ * gate only affects load-time transient default reset and is reported, while
+ * tagged fields decode identically. Unnamed priority/HLOD option fields are
+ * not guessed; their count and total value bytes are reported as preserved
+ * unknown tagged data. Outputs unchanged on failure.
+ */
+LU_API lu_status lu_package_decode_world_partition_spatial_hash_grid(
+    const lu_package* package, uint32_t export_index, uint8_t has_fortnite_main_version,
+    int32_t fortnite_main_version, lu_wp_spatial_hash_grid_info* out, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

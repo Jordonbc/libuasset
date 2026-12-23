@@ -41,6 +41,15 @@ constexpr std::uint64_t kOtherOffset = 99U;
 constexpr std::int32_t kUnknownStatus = 999;
 constexpr std::int32_t kUnknownCategory = 999;
 constexpr std::uint8_t kStaleByte = 0xAAU;
+constexpr std::uint32_t kStaleCustomKey = 0xDEADBEEFU;
+constexpr std::int32_t kStaleCustomStored = 123;
+constexpr std::int32_t kStaleCustomBound = 456;
+constexpr std::uint32_t kSampleCustomKeyA = 0x375EC13CU;
+constexpr std::uint32_t kSampleCustomKeyB = 0x06E448FBU;
+constexpr std::uint32_t kSampleCustomKeyC = 0xB50084F0U;
+constexpr std::uint32_t kSampleCustomKeyD = 0x262A717EU;
+constexpr std::int32_t kSampleCustomStored = 5;
+constexpr std::int32_t kSampleCustomBound = 4;
 constexpr std::int32_t kUe4Current = 522;
 constexpr std::int32_t kUe5None = 0;
 constexpr std::int32_t kUe5PreLwc = 1003;
@@ -112,6 +121,7 @@ void test_structured_error_helpers() {
     CHECK(error.path == "asset-registry.ObjectCount");
     CHECK(error.limit == "minimum=0");
     CHECK(!error.no_output);
+    CHECK(!error.custom_version.present);
 
     const libuasset::Error defaulted = libuasset::make_error(
         libuasset::ErrorCategory::unsupported_cooked, "cooked", "summary", kSampleOffset,
@@ -149,6 +159,7 @@ void test_diagnostic_helpers() {
         CHECK(legacy.path.empty());
         CHECK(legacy.limit.empty());
         CHECK(!legacy.no_output);
+        CHECK(!legacy.custom_version.present);
 
         const libuasset::Diagnostic& structured = diagnostics.items()[2];
         CHECK(structured.severity == libuasset::Severity::warning);
@@ -157,7 +168,29 @@ void test_diagnostic_helpers() {
         CHECK(structured.path == "path/c");
         CHECK(structured.limit == "expected=value");
         CHECK(structured.no_output);
+        CHECK(!structured.custom_version.present);
     }
+
+    libuasset::CustomVersionContext warning_context;
+    warning_context.present = true;
+    warning_context.key_words[0] = kSampleCustomKeyA;
+    warning_context.key_words[1] = kSampleCustomKeyB;
+    warning_context.key_words[2] = kSampleCustomKeyC;
+    warning_context.key_words[3] = kSampleCustomKeyD;
+    warning_context.stored_version = kSampleCustomStored;
+    warning_context.allowed_bound = kSampleCustomBound;
+    warning_context.has_allowed_bound = true;
+    diagnostics.warning(libuasset::ErrorCategory::none, "custom warning", "custom-versions",
+                        false, 0U, {}, {}, false, warning_context);
+    const libuasset::Diagnostic& custom_warning = diagnostics.items().back();
+    CHECK(custom_warning.custom_version.present);
+    CHECK(custom_warning.custom_version.key_words[0] == kSampleCustomKeyA &&
+          custom_warning.custom_version.key_words[1] == kSampleCustomKeyB &&
+          custom_warning.custom_version.key_words[2] == kSampleCustomKeyC &&
+          custom_warning.custom_version.key_words[3] == kSampleCustomKeyD);
+    CHECK(custom_warning.custom_version.stored_version == kSampleCustomStored);
+    CHECK(custom_warning.custom_version.has_allowed_bound &&
+          custom_warning.custom_version.allowed_bound == kSampleCustomBound);
 
     diagnostics.error(libuasset::ErrorCategory::hash_mismatch, "hash mismatch", "saved-hash",
                       true, kSampleOffset, "summary.SavedHash", "expected=stored");
@@ -188,6 +221,17 @@ void test_public_error_clearing_and_set_error() {
     CHECK(public_error.no_output == 0U);
     CHECK(public_error.path[0] == '\0');
     CHECK(public_error.limit[0] == '\0');
+    CHECK(public_error.has_custom_version == 0U);
+    CHECK(public_error.has_custom_version_bound == 0U);
+    CHECK(public_error.custom_version_key_words[0] == 0U);
+    CHECK(public_error.custom_version_key_words[1] == 0U);
+    CHECK(public_error.custom_version_key_words[2] == 0U);
+    CHECK(public_error.custom_version_key_words[3] == 0U);
+    CHECK(public_error.custom_version_stored == 0);
+    CHECK(public_error.custom_version_bound == 0);
+    for (std::uint8_t reserved : public_error.custom_version_reserved) {
+        CHECK(reserved == 0U);
+    }
     for (std::uint8_t reserved : public_error.reserved) {
         CHECK(reserved == 0U);
     }
@@ -210,10 +254,50 @@ void test_public_error_clearing_and_set_error() {
     CHECK(public_error.no_output == 0U);
     CHECK(std::string(public_error.path) == "summary.PackageFlags");
     CHECK(std::string(public_error.limit) == "unsupported-mask=0x1");
+    CHECK(public_error.has_custom_version == 0U);
+    CHECK(public_error.has_custom_version_bound == 0U);
+    CHECK(public_error.custom_version_key_words[0] == 0U);
+    CHECK(public_error.custom_version_stored == 0);
+    CHECK(public_error.custom_version_bound == 0);
     for (std::uint8_t reserved : public_error.reserved) {
         CHECK(reserved == 0U);
     }
+    for (std::uint8_t reserved : public_error.custom_version_reserved) {
+        CHECK(reserved == 0U);
+    }
     CHECK(libuasset::c_api_detail::set_error(nullptr, source) == LU_ERROR_MALFORMED_STRUCTURE);
+
+    libuasset::Error custom_source = libuasset::make_error(
+        libuasset::ErrorCategory::unsupported_version, "newer custom", "custom-versions");
+    custom_source.custom_version.present = true;
+    custom_source.custom_version.key_words[0] = kSampleCustomKeyA;
+    custom_source.custom_version.key_words[1] = kSampleCustomKeyB;
+    custom_source.custom_version.key_words[2] = kSampleCustomKeyC;
+    custom_source.custom_version.key_words[3] = kSampleCustomKeyD;
+    custom_source.custom_version.stored_version = kSampleCustomStored;
+    custom_source.custom_version.allowed_bound = kSampleCustomBound;
+    custom_source.custom_version.has_allowed_bound = true;
+    std::memset(&public_error, kStaleByte, sizeof(public_error));
+    CHECK(libuasset::c_api_detail::set_error(&public_error, custom_source) ==
+          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(public_error.has_custom_version == 1U);
+    CHECK(public_error.has_custom_version_bound == 1U);
+    CHECK(public_error.custom_version_key_words[0] == kSampleCustomKeyA);
+    CHECK(public_error.custom_version_key_words[1] == kSampleCustomKeyB);
+    CHECK(public_error.custom_version_key_words[2] == kSampleCustomKeyC);
+    CHECK(public_error.custom_version_key_words[3] == kSampleCustomKeyD);
+    CHECK(public_error.custom_version_stored == kSampleCustomStored);
+    CHECK(public_error.custom_version_bound == kSampleCustomBound);
+
+    custom_source.category = libuasset::ErrorCategory::unsupported_version;
+    custom_source.custom_version.has_allowed_bound = false;
+    custom_source.custom_version.allowed_bound = 0;
+    std::memset(&public_error, kStaleByte, sizeof(public_error));
+    CHECK(libuasset::c_api_detail::set_error(&public_error, custom_source) ==
+          LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(public_error.has_custom_version == 1U);
+    CHECK(public_error.has_custom_version_bound == 0U);
+    CHECK(public_error.custom_version_bound == 0);
 
     std::memset(&public_error, kStaleByte, sizeof(public_error));
     const lu_status simple = libuasset::c_api_detail::make_error_status(
@@ -228,6 +312,11 @@ void test_public_error_clearing_and_set_error() {
     CHECK(public_error.offset == 0U);
     CHECK(public_error.path[0] == '\0');
     CHECK(public_error.limit[0] == '\0');
+    CHECK(public_error.has_custom_version == 0U);
+    CHECK(public_error.has_custom_version_bound == 0U);
+    CHECK(public_error.custom_version_key_words[0] == 0U);
+    CHECK(public_error.custom_version_stored == 0);
+    CHECK(public_error.custom_version_bound == 0);
 }
 
 void test_bounded_error_text() {
@@ -329,6 +418,15 @@ void seed_stale_error(lu_error& error) {
     error.no_output = 0U;
     std::strcpy(error.path, "stale/path");
     std::strcpy(error.limit, "stale-limit");
+    error.has_custom_version = 1U;
+    error.has_custom_version_bound = 1U;
+    error.custom_version_key_words[0] = kStaleCustomKey;
+    error.custom_version_key_words[1] = kStaleCustomKey;
+    error.custom_version_key_words[2] = kStaleCustomKey;
+    error.custom_version_key_words[3] = kStaleCustomKey;
+    error.custom_version_stored = kStaleCustomStored;
+    error.custom_version_bound = kStaleCustomBound;
+    error.custom_version_reserved[0] = 1U;
 }
 
 void check_failure_error(const lu_error& error, lu_status code, const char* section,
@@ -344,6 +442,17 @@ void check_failure_error(const lu_error& error, lu_status code, const char* sect
     CHECK(error.no_output == 1U);
     CHECK(error.path[0] == '\0');
     CHECK(error.limit[0] == '\0');
+    CHECK(error.has_custom_version == 0U);
+    CHECK(error.has_custom_version_bound == 0U);
+    CHECK(error.custom_version_key_words[0] == 0U);
+    CHECK(error.custom_version_key_words[1] == 0U);
+    CHECK(error.custom_version_key_words[2] == 0U);
+    CHECK(error.custom_version_key_words[3] == 0U);
+    CHECK(error.custom_version_stored == 0);
+    CHECK(error.custom_version_bound == 0);
+    for (std::uint8_t reserved : error.custom_version_reserved) {
+        CHECK(reserved == 0U);
+    }
     for (std::uint8_t reserved : error.reserved) {
         CHECK(reserved == 0U);
     }
@@ -361,6 +470,14 @@ void check_cleared_error(const lu_error& error) {
     CHECK(error.no_output == 0U);
     CHECK(error.path[0] == '\0');
     CHECK(error.limit[0] == '\0');
+    CHECK(error.has_custom_version == 0U);
+    CHECK(error.has_custom_version_bound == 0U);
+    CHECK(error.custom_version_key_words[0] == 0U);
+    CHECK(error.custom_version_stored == 0);
+    CHECK(error.custom_version_bound == 0);
+    for (std::uint8_t reserved : error.custom_version_reserved) {
+        CHECK(reserved == 0U);
+    }
     for (std::uint8_t reserved : error.reserved) {
         CHECK(reserved == 0U);
     }

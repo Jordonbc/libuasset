@@ -60,12 +60,33 @@ void test_cyclic_programmatic_outer_rejected_without_reparse() {
         return;
     }
     libuasset::Package& package = *created;
+    std::uint32_t core_name = 0;
+    std::uint32_t package_name = 0;
+    std::uint32_t class_name = 0;
     std::uint32_t object_name = 0;
-    CHECK(package.add_name("SelfObject", object_name).has_value());
+    std::uint32_t asset_name = 0;
+    CHECK(package.add_name("/Script/CoreUObject", core_name).has_value());
+    CHECK(package.add_name("Package", package_name).has_value());
+    CHECK(package.add_name("Class", class_name).has_value());
+    CHECK(package.add_name("Object", object_name).has_value());
+    CHECK(package.add_name("SelfObject", asset_name).has_value());
+    libuasset::ImportEntry package_import;
+    package_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(package_name), 0};
+    package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    std::uint32_t import_index = 0;
+    CHECK(package.add_import(package_import, import_index).has_value());
+    libuasset::ImportEntry object_import;
+    object_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    object_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
+    object_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
+    object_import.outer_index = -1;
+    CHECK(package.add_import(object_import, import_index).has_value());
     libuasset::ExportEntry cyclic;
-    cyclic.class_index = 0;
+    cyclic.class_index = -static_cast<std::int32_t>(import_index + 1U);
     cyclic.outer_index = kSelfOuterIndex;
-    cyclic.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
+    cyclic.object_name =
+        libuasset::NameRef{static_cast<std::int32_t>(asset_name), 0};
     cyclic.first_export_dependency = -1;
     const std::uint8_t payload[kPayloadSize] = {0};
     std::uint32_t export_index = 0;

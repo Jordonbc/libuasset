@@ -6,6 +6,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 enum {
     PAYLOAD_BYTES = 3,
     EXTRA_ALIGNMENT_BYTES = 3,
@@ -53,8 +55,11 @@ static void test_loaded_layout_report(void) {
     }
     uint32_t name_index = 0U;
     CHECK(lu_package_add_name(source, "Asset", &name_index, &error) == LU_OK);
+    int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(source, &class_index, &error) == LU_OK);
     lu_export_info entry;
     memset(&entry, 0, sizeof(entry));
+    entry.class_index = class_index;
     entry.object_name.index = (int32_t)name_index;
     entry.first_export_dependency = -1;
     uint32_t export_index = 0U;

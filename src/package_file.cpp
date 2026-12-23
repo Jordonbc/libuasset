@@ -251,6 +251,16 @@ Status classify_package_path(const std::filesystem::path& path) {
         error.limit = "requires-package-companion";
         return std::unexpected(std::move(error));
     }
+    if (extension == ".bin") {
+        Error error = make_error(
+            ErrorCategory::unsupported_container,
+            "Input extension .bin identifies a standalone asset-registry state sidecar, not a "
+            "package file; it cannot be parsed as an Unreal package",
+            "path-classification");
+        error.path = source_path;
+        error.limit = "sidecar-not-package";
+        return std::unexpected(std::move(error));
+    }
     return {};
 }
 

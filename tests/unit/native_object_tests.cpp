@@ -169,7 +169,7 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = exact_uclass ? 0 : -2;
-    entry.object_name.index = N_ASSET;
+    entry.object_name.index = exact_uclass ? N_CLASS : N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;

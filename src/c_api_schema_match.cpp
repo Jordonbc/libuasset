@@ -28,7 +28,6 @@ namespace {
 
 constexpr const char* GSection = "schema-match";
 constexpr std::uint32_t GNoNode = LU_SCHEMA_NO_INDEX;
-constexpr std::uint32_t GMaxStructMapEntries = 4096U;
 constexpr std::string_view GStructPropertyName = "StructProperty";
 constexpr std::size_t GMaxTypeTreeDepth = 64U;
 constexpr std::size_t GMaxStructTypeChildren = 2U;
@@ -67,6 +66,18 @@ lu_name_ref to_public(const NameRef& reference) noexcept {
     result.index = reference.index;
     result.number = reference.number;
     return result;
+}
+
+/** Returns a structured out-of-range ArrayIndex failure with no output committed. */
+lu_status array_index_error(lu_error* error, const TaggedPropertyTag& tag,
+                            std::int32_t array_dim) {
+    return libuasset::c_api_detail::set_error(
+        error,
+        libuasset::make_error(
+            libuasset::ErrorCategory::malformed_property,
+            "Property ArrayIndex is outside the resolved schema ArrayDim", GSection,
+            tag.tag_offset, "property.array_index", "schema.array_dim[" +
+                                                       std::to_string(array_dim) + "]"));
 }
 
 /** Returns direct child schema field node indices for one field node. */
@@ -492,67 +503,11 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, schema, stream and output are required", GSection);
             }
-            if (struct_map_count != 0U && struct_map == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Struct map entries are required when count is nonzero",
-                                    GSection);
-            }
-            if (struct_map_count > GMaxStructMapEntries) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Struct map entry count exceeds the supported limit",
-                                    GSection);
-            }
             StructMapIndex struct_map_index;
-            for (std::uint32_t map_index = 0U; map_index < struct_map_count; ++map_index) {
-                const lu_schema_match_struct_map_entry& entry = struct_map[map_index];
-                if (entry.struct_size != sizeof(entry)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Struct map entry size mismatch", GSection);
-                }
-                if (entry.kind !=
-                        static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH) &&
-                    entry.kind !=
-                        static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID) &&
-                    entry.kind !=
-                        static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Struct map entry kind is invalid", GSection);
-                }
-                if (entry.expected_path == nullptr || entry.expected_path[0] == '\0') {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Struct map entry expected_path is required", GSection);
-                }
-                const bool text_kind =
-                    entry.kind == static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_PATH) ||
-                    entry.kind ==
-                        static_cast<std::uint32_t>(LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID);
-                if (text_kind &&
-                    (entry.stored_text == nullptr || entry.stored_text[0] == '\0')) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Struct map entry stored_text is required", GSection);
-                }
-                if (!text_kind) {
-                    bool nonzero = false;
-                    for (std::size_t byte = 0U; byte < sizeof(entry.stored_legacy_guid);
-                         ++byte) {
-                        if (entry.stored_legacy_guid[byte] != 0U) {
-                            nonzero = true;
-                            break;
-                        }
-                    }
-                    if (!nonzero) {
-                        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                            "Struct map legacy GUID must be nonzero", GSection);
-                    }
-                }
-                const std::string_view stored_text =
-                    text_kind ? std::string_view(entry.stored_text) : std::string_view();
-                if (!struct_map_index.add(entry.kind, stored_text, entry.expected_path,
-                                          entry.stored_legacy_guid)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Struct map entries are ambiguous for one selector",
-                                        GSection);
-                }
+            const libuasset::Status mapped = libuasset::schema_match_detail::build_struct_map_index(
+                struct_map, struct_map_count, struct_map_index);
+            if (!mapped) {
+                return set_error(error, mapped.error());
             }
             libuasset::ValueResult<ParsedTaggedExport> parsed_export =
                 parse_tagged_export(package->package, *stream);
@@ -591,6 +546,14 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 info.tag_root_type = to_public(root_type_ref(tag));
                 info.array_index = tag.has_array_index ? tag.array_index : 0;
                 info.has_array_index = tag.has_array_index ? 1U : 0U;
+                if (tag.has_array_index && tag.array_index < 0) {
+                    return set_error(
+                        error,
+                        libuasset::make_error(
+                            libuasset::ErrorCategory::malformed_property,
+                            "Property ArrayIndex is negative", GSection, tag.tag_offset,
+                            "property.array_index", "nonnegative"));
+                }
                 info.has_property_guid = tag.has_property_guid ? 1U : 0U;
                 info.skipped_serialize = tag.skipped_serialize ? 1U : 0U;
                 if (tag.has_property_guid) {
@@ -643,9 +606,16 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                     }
                 }
                 if (best_node != GNoNode) {
+                    const SchemaNodeRecord& resolved = schema->nodes[best_node];
+                    if (resolved.info.array_dim > 0) {
+                        const std::int32_t index = tag.has_array_index ? tag.array_index : 0;
+                        if (index < 0 || index >= resolved.info.array_dim) {
+                            return array_index_error(error, tag, resolved.info.array_dim);
+                        }
+                    }
                     info.schema_node_index = best_node;
                     info.match_flags = best_flags;
-                    info.schema_name = schema->nodes[best_node].info.name;
+                    info.schema_name = resolved.info.name;
                     info.is_duplicate = matched[best_slot] ? 1U : 0U;
                     matched[best_slot] = true;
                 }

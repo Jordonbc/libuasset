@@ -70,6 +70,7 @@ Error add_source_context(Error error, const std::string& source_name) {
         error.category == ErrorCategory::unsupported_text_format ||
         error.category == ErrorCategory::unsupported_version ||
         error.category == ErrorCategory::unsupported_compression ||
+        error.category == ErrorCategory::unsupported_operation ||
         error.category == ErrorCategory::hash_mismatch ||
         error.category == ErrorCategory::preservation) {
         error.message += " (no output or partial modification was produced)";

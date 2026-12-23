@@ -1,5 +1,6 @@
 #include "libuasset/libuasset_delegates.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <span>
@@ -224,6 +225,11 @@ lu_status decode_multicast(const lu_package* package, std::span<const std::uint8
     }
     if (!reader.at_end())
         return malformed(error, "Trailing bytes after multicast delegate records");
+    out.entries.erase(std::remove_if(out.entries.begin(), out.entries.end(),
+                                     [](const lu_script_delegate_value& entry) {
+                                         return entry.is_compactable != 0U;
+                                     }),
+                      out.entries.end());
     return LU_OK;
 }
 

@@ -35,7 +35,7 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
         return offset_status;
     }
     if (versions.ue4 < kCurrentUE4Version) {
-        return std::unexpected(make_error(
+        Error error = make_error(
             ErrorCategory::unsupported_operation,
             "World tile info is present for UE4 version " + std::to_string(versions.ue4) +
                 ", but older sub-gates (VER_UE4_WORLD_LEVEL_INFO_UPDATED, "
@@ -44,7 +44,10 @@ Status WorldTileInfoSection::read(BinaryReader& reader, std::int32_t section_off
                 "legacy FIntPoint/WorldCompositionTile3DOffset path have no enumerated numeric "
                 "ordinals in the specification; only the current UE4=522 layout is specified. "
                 "PIE AbsolutePosition is not persisted in normal package files",
-            "world-tile-info", offset));
+            "world-tile-info", offset);
+        error.path = "WorldTileInfoDataOffset";
+        error.limit = "minimum-ue4=" + std::to_string(kCurrentUE4Version);
+        return std::unexpected(std::move(error));
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(reader, offset, header_limit, "world-tile-info",

@@ -221,14 +221,8 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                                   std::int32_t soft_package_count, const NameTable& names,
                                   std::uint64_t header_limit, const ParseLimits& limits,
                                   Diagnostics& diagnostics, bool filter_editor_only) {
-    objects.clear();
-    dependency = RegistryDependencyData{};
-    present = false;
-    offset = 0;
-    end_offset = 0;
-    has_dependency_offset_field = false;
-    dependency_data_offset = kAbsentDependencyOffset;
     if (section_offset == 0) {
+        *this = AssetRegistrySection{};
         return {};
     }
     if (section_offset < 0) {

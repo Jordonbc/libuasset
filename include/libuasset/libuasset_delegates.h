@@ -138,8 +138,12 @@ LU_API lu_status lu_package_get_delegate_property(lu_package* package,
  * The wire form is identical for both: a non-negative int32 invocation
  * count followed by that many ordered FScriptDelegate records. Negative
  * counts, trailing bytes and schema-dependent payload records without a hook
- * are rejected. A zero count is an empty list. On success release the returned
- * list with lu_delegate_list_release; out_list is unchanged on error.
+ * are rejected. After reading, compactable records (no function name or a
+ * null target) are removed while preserving the order of the remaining
+ * records per the load-time multicast compaction rule. A zero count or a list
+ * containing only compactable records yields an empty list. On success release
+ * the returned list with lu_delegate_list_release; out_list is unchanged on
+ * error.
  */
 LU_API lu_status lu_package_decode_multicast_delegate(
     lu_package* package, const uint8_t* data, size_t size,

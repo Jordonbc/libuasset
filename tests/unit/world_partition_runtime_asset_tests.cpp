@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "c_api_internal.h"
 #include "libuasset/libuasset_values.h"
 #include "unit/world_asset_fixture.h"
 
@@ -671,6 +672,48 @@ void test_actor_and_component_fields() {
                   info.creation_method_numeric == 2 && info.has_is_editor_only == 0U);
         }
     }
+}
+
+void be32(std::vector<uint8_t>& out, uint32_t value) {
+    for (unsigned shift = 0U; shift < 32U; shift += 8U) {
+        out.push_back(static_cast<uint8_t>((value >> (24U - shift)) & 0xFFU));
+    }
+}
+
+void be_name(std::vector<uint8_t>& out, uint32_t index, uint32_t number = 0U) {
+    be32(out, index);
+    be32(out, number);
+}
+
+void be_leaf(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, uint32_t size,
+             uint8_t flags) {
+    be_name(tags, name);
+    be_name(tags, type);
+    be32(tags, 0U);
+    be32(tags, size);
+    tags.push_back(flags);
+}
+
+void be_bool(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, bool value) {
+    be_leaf(tags, name, type, 0U, value ? 0x10U : 0U);
+}
+
+void be_int(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32_t value) {
+    be_leaf(tags, name, type, 4U, 0U);
+    be32(tags, static_cast<uint32_t>(value));
+}
+
+void be_float(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, float value) {
+    uint32_t bits = 0U;
+    std::memcpy(&bits, &value, 4U);
+    be_leaf(tags, name, type, 4U, 0U);
+    be32(tags, bits);
+}
+
+void be_name_value(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32_t value,
+                   int32_t number = 0) {
+    be_leaf(tags, name, type, 8U, 0U);
+    be_name(tags, static_cast<uint32_t>(value), static_cast<uint32_t>(number));
 }
 
 } // namespace

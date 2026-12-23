@@ -7,7 +7,37 @@
 
 namespace libuasset {
 
+struct Package;
 struct ThumbnailSection;
+
+/**
+ * Selects which offset-table row families are validated against decoded ranges.
+ *
+ * Selective section inspection may load only a subset of package sections; a
+ * family must be disabled when its decoded range was not produced by the
+ * current read. Full package loads and layered validation reports enable all
+ * families.
+ */
+struct OffsetTableValidationScope {
+    /** Validate the nmap row against the decoded name-table range. */
+    bool name = true;
+    /** Validate the sobj row against the decoded soft-object-path range. */
+    bool soft_object_paths = true;
+    /** Validate the text row against the decoded gatherable-text range. */
+    bool gatherable_text = true;
+    /** Validate the imap row against the decoded import-table range. */
+    bool imports = true;
+    /** Validate the emap row against the decoded export-table range. */
+    bool exports = true;
+    /** Validate the dmap row against the decoded depends-map range. */
+    bool depends = true;
+    /** Validate the sref row against the decoded soft-package-reference range. */
+    bool soft_package_references = true;
+    /** Validate the uexp row against the combined decoded export-payload spans. */
+    bool export_payloads = true;
+    /** Validate the bulk row against the bulk/tail region boundaries. */
+    bool bulk_data = true;
+};
 
 /**
  * Validates an optional signed section offset against header bounds.
@@ -85,5 +115,22 @@ Status validate_loc_metadata_value_type(std::int32_t type, std::uint64_t offset)
  * @return Empty Status when valid, or malformed_structure Error.
  */
 Status validate_thumbnail_section_structure(const ThumbnailSection& section);
+
+/**
+ * Validates decoded offset-table row spans against decoded package ranges.
+ *
+ * Known FourCC rows must match their corresponding decoded header section,
+ * combined export payload span or bulk/tail region exactly. Zero-size rows are
+ * treated as empty placeholders; unknown FourCC rows remain subject only to
+ * the file-bounds validation performed while decoding the table. Inverted,
+ * overlapping, out-of-bounds and wrong spans produce structured malformed
+ * errors with row path, expected range limit and file offset.
+ *
+ * @param package Package supplying the decoded offset table and section ranges.
+ * @param scope Selects the row families whose decoded ranges are available.
+ * @return Empty Status when consistent, or malformed_structure Error.
+ */
+Status validate_offset_table_row_spans(
+    const Package& package, const OffsetTableValidationScope& scope = {});
 
 } // namespace libuasset

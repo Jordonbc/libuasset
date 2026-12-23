@@ -3,6 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 static int GFailures;
 #define CHECK(expression)                                                                          \
     do {                                                                                           \
@@ -140,7 +142,9 @@ static void test_bulk_payload_borrow(void) {
     CHECK(lu_package_add_name(package, "BulkPayloadAsset", &name_index, NULL) == LU_OK);
     lu_export_info export_info;
     memset(&export_info, 0, sizeof(export_info));
-    export_info.class_index = 0;
+    int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(package, &class_index, NULL) == LU_OK);
+    export_info.class_index = class_index;
     export_info.object_name.index = 1;
     export_info.first_export_dependency = -1;
     uint32_t export_index = 0U;

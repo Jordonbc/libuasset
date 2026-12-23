@@ -128,6 +128,17 @@ lu_status set_error(lu_error* error, const Error& source) {
     error->no_output = source.no_output ? 1U : 0U;
     copy_c_string(error->path, sizeof(error->path), source.path);
     copy_c_string(error->limit, sizeof(error->limit), source.limit);
+    if (source.custom_version.present) {
+        error->has_custom_version = 1U;
+        for (std::size_t index = 0U; index < 4U; ++index) {
+            error->custom_version_key_words[index] = source.custom_version.key_words[index];
+        }
+        error->custom_version_stored = source.custom_version.stored_version;
+        if (source.custom_version.has_allowed_bound) {
+            error->has_custom_version_bound = 1U;
+            error->custom_version_bound = source.custom_version.allowed_bound;
+        }
+    }
     return error->code;
 }
 

@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 /* Current UE5.9 summary/exports from Package Summary §3 and Export Table §3.
  * Explicit locations below build non-default wire fixtures without using the
  * uncooked writer as an oracle for the fields under test. */
@@ -66,10 +68,15 @@ static int make_fixture(struct fixture* out) {
     if (package == NULL) {
         goto done;
     }
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        goto done;
+    }
     for (uint32_t i = 0; i < EXPORTS; ++i) {
         lu_export_info entry = {0};
         uint32_t name = 0;
         uint32_t unused_index = 0;
+        entry.class_index = class_index;
         entry.first_export_dependency = -1;
         if (lu_package_add_name(package, names[i], &name, &error) != LU_OK) {
             goto done;
@@ -278,8 +285,10 @@ int main(void) {
         } value_cases[] = {
             {1, 1},
             {3, 1},
+            {-1, 1},
+            {-2, 1},
             {4, 0},
-            {-1, 0},
+            {-3, 0},
             {INT32_MIN, 0},
             {INT32_MAX, 0},
         };

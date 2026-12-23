@@ -6,6 +6,7 @@
 #include "error.h"
 #include "parse_limits.h"
 #include "package.h"
+#include "package_section_validation.h"
 
 namespace libuasset {
 
@@ -31,10 +32,15 @@ Status validate_preload_dependencies(const Package& package);
  * Validates that nonempty header section ranges stay inside the header and do
  * not overlap the summary or one another.
  *
+ * Also validates decoded offset-table row spans against the corresponding
+ * section/payload/tail ranges selected by scope.
+ *
  * @param package Package whose loaded header section ranges are validated.
+ * @param scope Selects offset-table row families with decoded ranges available.
  * @return Empty Status when valid, or malformed_structure Error.
  */
-Status validate_header_section_ranges(const Package& package);
+Status validate_header_section_ranges(
+    const Package& package, const OffsetTableValidationScope& scope = {});
 /**
  * Validates export payload ranges, script offsets, header/bulk boundaries, and
  * non-overlap within the package data region.

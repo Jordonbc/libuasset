@@ -106,7 +106,9 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
-    entry.object_name.index = static_cast<std::int32_t>(asset_index);
+    entry.object_name.index =
+        class_index == 0 ? static_cast<std::int32_t>(object_class_index)
+                         : static_cast<std::int32_t>(asset_index);
     entry.first_export_dependency = -1;
     entry.object_flags = object_flags;
     entry.script_serialization_start_offset = script_start;

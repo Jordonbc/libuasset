@@ -41,6 +41,15 @@ void test_builtin_custom_version_bounds() {
                       libuasset::ErrorCategory::malformed_structure);
                 CHECK(negative_status.error().limit == "minimum=0");
                 CHECK(contains(negative_status.error().path, descriptor.name));
+                const libuasset::CustomVersionContext& context =
+                    negative_status.error().custom_version;
+                CHECK(context.present);
+                CHECK(context.key_words[0] == descriptor.key.a &&
+                      context.key_words[1] == descriptor.key.b &&
+                      context.key_words[2] == descriptor.key.c &&
+                      context.key_words[3] == descriptor.key.d);
+                CHECK(context.stored_version == kNegativeRevision);
+                CHECK(context.has_allowed_bound && context.allowed_bound == 0);
             }
 
             libuasset::CustomVersionContainer latest;
@@ -60,6 +69,16 @@ void test_builtin_custom_version_bounds() {
                 CHECK(newer_status.error().category ==
                       libuasset::ErrorCategory::unsupported_version);
                 CHECK(contains(newer_status.error().limit, "latest_supported="));
+                const libuasset::CustomVersionContext& context =
+                    newer_status.error().custom_version;
+                CHECK(context.present);
+                CHECK(context.key_words[0] == descriptor.key.a &&
+                      context.key_words[1] == descriptor.key.b &&
+                      context.key_words[2] == descriptor.key.c &&
+                      context.key_words[3] == descriptor.key.d);
+                CHECK(context.stored_version == descriptor.latest_supported + 1);
+                CHECK(context.has_allowed_bound &&
+                      context.allowed_bound == descriptor.latest_supported);
             }
         } else {
             libuasset::CustomVersionContainer signed_values;
@@ -119,6 +138,14 @@ void test_dynamic_registration_bounds() {
     if (!negative_status) {
         CHECK(negative_status.error().category == libuasset::ErrorCategory::malformed_structure);
         CHECK(negative_status.error().limit == "minimum=0");
+        CHECK(negative_status.error().custom_version.present);
+        CHECK(negative_status.error().custom_version.key_words[0] == bounded_key.a &&
+              negative_status.error().custom_version.key_words[1] == bounded_key.b &&
+              negative_status.error().custom_version.key_words[2] == bounded_key.c &&
+              negative_status.error().custom_version.key_words[3] == bounded_key.d);
+        CHECK(negative_status.error().custom_version.stored_version == -1);
+        CHECK(negative_status.error().custom_version.has_allowed_bound &&
+              negative_status.error().custom_version.allowed_bound == 0);
     }
 }
 
@@ -133,6 +160,13 @@ void test_unknown_custom_version_negative_preserved() {
         const libuasset::Diagnostic& diagnostic = diagnostics.items()[0];
         CHECK(diagnostic.severity == libuasset::Severity::warning);
         CHECK(contains(diagnostic.message, unknown.to_string().c_str()));
+        CHECK(diagnostic.custom_version.present);
+        CHECK(diagnostic.custom_version.key_words[0] == unknown.a &&
+              diagnostic.custom_version.key_words[1] == unknown.b &&
+              diagnostic.custom_version.key_words[2] == unknown.c &&
+              diagnostic.custom_version.key_words[3] == unknown.d);
+        CHECK(diagnostic.custom_version.stored_version == -7);
+        CHECK(!diagnostic.custom_version.has_allowed_bound);
     }
 }
 

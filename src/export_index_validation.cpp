@@ -8,11 +8,17 @@
 #include <vector>
 
 #include "package.h"
+#include "package_object_class.h"
 #include "package_tables.h"
 #include "package_util.h"
 
 namespace libuasset {
 namespace {
+
+/** Canonical CoreUObject meta-class path for the class object class itself. */
+constexpr std::string_view kUClassObjectPath = "/Script/CoreUObject.Class";
+/** Unqualified meta-class leaf name used by packages without a package segment. */
+constexpr std::string_view kUClassObjectName = "Class";
 
 /** Outer-chain graph color for unvisited nodes. */
 constexpr std::uint8_t kColorUnvisited = 0U;
@@ -93,6 +99,24 @@ ValueResult<std::string> resolve_class_object_name(const Package& package,
     }
     return resolve_name_ref(
         package, package.imports.entries()[static_cast<std::size_t>(index)].object_name);
+}
+
+/**
+ * Determines whether an export's object is the CoreUObject UClass meta-class.
+ *
+ * The object path is resolved through the package export/import outer chains
+ * instead of comparing only the stored leaf name, so an unrelated asset named
+ * "Class" does not qualify while an export whose outer chain resolves to
+ * /Script/CoreUObject.Class does.
+ */
+bool export_is_uclass_object(const Package& package, std::size_t export_index) {
+    const std::int32_t package_index = static_cast<std::int32_t>(export_index + 1U);
+    const ValueResult<std::string> path = resolve_object_path(package, package_index, {});
+    if (!path) {
+        return false;
+    }
+    return package_ascii_name_equal(*path, kUClassObjectPath) ||
+           package_ascii_name_equal(*path, kUClassObjectName);
 }
 
 /** Validates that every export/import outer chain is in range and acyclic. */
@@ -262,20 +286,22 @@ Status validate_object_graph(Package& package) {
         if (entry.class_index == 0) {
             // Specifications/07-Export-Table.md section 5: ClassIndex 0 is
             // valid only for the class object class itself (UClass / "Class").
-            if (!object_paths_equal(name, "Class")) {
-                package.diagnostics.add(
-                    Severity::warning, ErrorCategory::malformed_structure,
+            if (!export_is_uclass_object(package, index)) {
+                Error error = make_error(
+                    ErrorCategory::malformed_structure,
                     "Export '" + name +
                         "' has ClassIndex 0 but does not resolve to the UClass object class "
-                        "('Class'); valid only for the class object class itself",
-                    "export-table", false, 0U, export_prefix + "ClassIndex",
-                    "zero-only-for-UClass-object");
-            } else {
-                package.diagnostics.add(
-                    Severity::info, ErrorCategory::none,
-                    "Export has ClassIndex 0 for the UClass object class itself", "export-table",
-                    false, 0U, export_prefix + "ClassIndex", "zero-allowed-for-UClass-object");
+                        "('/Script/CoreUObject.Class'); valid only for the class object class "
+                        "itself",
+                    "export-table");
+                error.path = export_prefix + "ClassIndex";
+                error.limit = "zero-only-for-UClass-object";
+                return std::unexpected(std::move(error));
             }
+            package.diagnostics.add(
+                Severity::info, ErrorCategory::none,
+                "Export has ClassIndex 0 for the UClass object class itself", "export-table", false,
+                0U, export_prefix + "ClassIndex", "zero-allowed-for-UClass-object");
         }
         if (entry.super_index != 0) {
             if (entry.super_index == static_cast<std::int32_t>(index + 1U)) {

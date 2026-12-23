@@ -50,6 +50,10 @@ constexpr std::int32_t kDefaultSoftCount = 1;
 constexpr std::uint32_t kImportWordsTwoBits = 0x3U;
 constexpr std::uint32_t kSoftWordOneBit = 0x1U;
 constexpr std::int32_t kNegativeCount = -1;
+constexpr std::uint64_t kSentinelSectionOffset = 17U;
+constexpr std::uint64_t kSentinelSectionEnd = 34U;
+constexpr std::int64_t kSentinelDependencyDataOffset = 51;
+constexpr std::uint64_t kSentinelDependencyOffset = 68U;
 
 bool contains(const std::string& text, const char* needle) {
     return text.find(needle) != std::string::npos;
@@ -151,7 +155,14 @@ void expect_error(const std::vector<std::uint8_t>& content, const ReadConfig& co
                   std::uint64_t offset) {
     libuasset::AssetRegistrySection section;
     section.present = true;
+    section.offset = kSentinelSectionOffset;
+    section.end_offset = kSentinelSectionEnd;
+    section.has_dependency_offset_field = true;
+    section.dependency_data_offset = kSentinelDependencyDataOffset;
     section.objects.emplace_back();
+    section.objects.back().object_path = libuasset::FString::from_ascii("sentinel");
+    section.dependency.present = true;
+    section.dependency.offset = kSentinelDependencyOffset;
     libuasset::Diagnostics diagnostics;
     const libuasset::Status status = parse_registry(content, config, section, diagnostics);
     CHECK(!status.has_value());
@@ -184,10 +195,17 @@ void expect_error(const std::vector<std::uint8_t>& content, const ReadConfig& co
     CHECK(error.offset == offset);
     CHECK(error.no_output);
     CHECK(!error.message.empty());
-    CHECK(!section.present);
-    CHECK(section.objects.empty());
-    CHECK(!section.dependency.present);
-    CHECK(section.end_offset == 0U);
+    CHECK(section.present);
+    CHECK(section.offset == kSentinelSectionOffset);
+    CHECK(section.end_offset == kSentinelSectionEnd);
+    CHECK(section.has_dependency_offset_field);
+    CHECK(section.dependency_data_offset == kSentinelDependencyDataOffset);
+    CHECK(section.objects.size() == 1U);
+    if (section.objects.size() == 1U) {
+        CHECK(section.objects[0].object_path.to_utf8() == "sentinel");
+    }
+    CHECK(section.dependency.present);
+    CHECK(section.dependency.offset == kSentinelDependencyOffset);
 }
 
 void test_main_record_bounds() {
@@ -620,6 +638,34 @@ void patch_u64_le(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uin
     }
 }
 
+void test_zero_offset_resets_section_state() {
+    libuasset::AssetRegistrySection section;
+    section.present = true;
+    section.offset = kSentinelSectionOffset;
+    section.end_offset = kSentinelSectionEnd;
+    section.objects.emplace_back();
+    section.dependency.present = true;
+    libuasset::Diagnostics diagnostics;
+    libuasset::ParseLimits limits;
+    libuasset::PackageFileVersion versions;
+    libuasset::NameTable names;
+    const std::vector<std::uint8_t> bytes(kSectionPrefix, 0U);
+    libuasset::BinaryReader reader(bytes);
+    const libuasset::Status status = section.read(reader, 0, versions, 0, 0, names, bytes.size(),
+                                                  limits, diagnostics, false);
+    CHECK(status.has_value());
+    if (status) {
+        CHECK(!section.present);
+        CHECK(section.offset == 0U);
+        CHECK(section.end_offset == 0U);
+        CHECK(!section.has_dependency_offset_field);
+        CHECK(section.dependency_data_offset == -1);
+        CHECK(section.objects.empty());
+        CHECK(!section.dependency.present);
+        CHECK(section.dependency.offset == 0U);
+    }
+}
+
 void test_public_open_diagnostics() {
     const std::vector<std::uint8_t> fixture = test_fixtures::build_metadata_rich_package();
     libuasset::OpenOptions options;
@@ -678,6 +724,7 @@ void test_public_open_diagnostics() {
 int main() {
     test_main_record_bounds();
     test_dependency_bounds();
+    test_zero_offset_resets_section_state();
     test_public_open_diagnostics();
     if (GFailures == 0) {
         std::printf("[PASS] unit.asset_registry_reader\n");

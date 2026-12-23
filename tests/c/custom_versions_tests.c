@@ -67,11 +67,30 @@ int main(void) {
     REQUIRE(lu_package_find_custom_version(p, world, &found, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     REQUIRE(lu_package_declare_custom_version(NULL, world, 1, NULL) == LU_ERROR_INVALID_ARGUMENT);
     REQUIRE(lu_package_declare_custom_version(p, world, -1, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    REQUIRE(error.has_custom_version == 1U);
+    REQUIRE(error.has_custom_version_bound == 1U);
+    REQUIRE(error.custom_version_key_words[0] == world.a);
+    REQUIRE(error.custom_version_key_words[1] == world.b);
+    REQUIRE(error.custom_version_key_words[2] == world.c);
+    REQUIRE(error.custom_version_key_words[3] == world.d);
+    REQUIRE(error.custom_version_stored == -1);
+    REQUIRE(error.custom_version_bound == 0);
     REQUIRE(lu_package_declare_custom_version(p, world, 2, &error) == LU_ERROR_UNSUPPORTED_VERSION);
+    REQUIRE(error.has_custom_version == 1U);
+    REQUIRE(error.has_custom_version_bound == 1U);
+    REQUIRE(error.custom_version_key_words[0] == world.a);
+    REQUIRE(error.custom_version_stored == 2);
+    REQUIRE(error.custom_version_bound == 1);
     REQUIRE(lu_package_custom_version_count(p) == 0);
     REQUIRE(lu_package_declare_custom_version(p, plugin, -2, NULL) == LU_OK);
     REQUIRE(lu_package_declare_custom_version(p, world, 0, &error) == LU_OK);
     REQUIRE(error.code == LU_OK);
+    REQUIRE(error.has_custom_version == 0U);
+    REQUIRE(error.has_custom_version_bound == 0U);
+    REQUIRE(error.custom_version_key_words[0] == 0U);
+    REQUIRE(error.custom_version_stored == 0);
+    REQUIRE(error.custom_version_bound == 0);
+    REQUIRE(error.custom_version_reserved[0] == 0U);
     REQUIRE(lu_package_declare_custom_version(p, world, 0, NULL) == LU_OK);
     REQUIRE(lu_package_declare_custom_version(p, world, 1, NULL) == LU_ERROR_INVALID_ARGUMENT);
     REQUIRE(lu_package_custom_version_count(p) == 2);
@@ -95,8 +114,30 @@ int main(void) {
             REQUIRE(rejected == NULL);
             REQUIRE(malformed_error.code == LU_ERROR_MALFORMED_STRUCTURE);
             REQUIRE(malformed_error.no_output == 1U);
+            REQUIRE(malformed_error.path[0] != '\0');
             REQUIRE(strstr(malformed_error.path, "WorldSettingVer") != NULL);
             REQUIRE(strstr(malformed_error.limit, "minimum=0") != NULL);
+            REQUIRE(malformed_error.has_custom_version == 1U);
+            REQUIRE(malformed_error.has_custom_version_bound == 1U);
+            REQUIRE(malformed_error.custom_version_key_words[0] == world.a);
+            REQUIRE(malformed_error.custom_version_key_words[1] == world.b);
+            REQUIRE(malformed_error.custom_version_key_words[2] == world.c);
+            REQUIRE(malformed_error.custom_version_key_words[3] == world.d);
+            REQUIRE(malformed_error.custom_version_stored == kNegativeRevision);
+            REQUIRE(malformed_error.custom_version_bound == 0);
+
+            store_i32_le(malformed + world_version_offset, 2);
+            lu_error newer_error;
+            lu_package* newer_rejected =
+                lu_package_open_memory(malformed, length, NULL, &newer_error);
+            REQUIRE(newer_rejected == NULL);
+            REQUIRE(newer_error.code == LU_ERROR_UNSUPPORTED_VERSION);
+            REQUIRE(newer_error.has_custom_version == 1U);
+            REQUIRE(newer_error.has_custom_version_bound == 1U);
+            REQUIRE(newer_error.custom_version_key_words[0] == world.a);
+            REQUIRE(newer_error.custom_version_key_words[3] == world.d);
+            REQUIRE(newer_error.custom_version_stored == 2);
+            REQUIRE(newer_error.custom_version_bound == 1);
             free(malformed);
         }
     }

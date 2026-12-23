@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_world_levels.h>
 #include <libuasset/libuasset_world_partition.h>
+#include <libuasset/libuasset_values.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -109,8 +110,10 @@ std::vector<uint8_t> sbuild_payload(const std::vector<uint8_t>& tags,
 
 PackageOwner make_swapped_package(const std::string& package_path, const std::string& class_name,
                                   const std::vector<uint8_t>& payload, std::int64_t script_end,
-                                  const std::vector<std::string>& extra) {
-    PackageOwner package = make_class_package(package_path, class_name, payload, script_end, extra);
+                                  const std::vector<std::string>& extra, bool fortnite = false,
+                                  uint32_t fmb_version = 0U) {
+    PackageOwner package = make_class_package(package_path, class_name, payload, script_end, extra,
+                                              fortnite, fmb_version);
     if (package) {
         package->package.byte_swapped = true;
     }
@@ -130,10 +133,15 @@ void test_world_members_cases() {
     sput32(extra_refs, 1U);
     sput32(extra_refs, static_cast<uint32_t>(-1));
     stag_array(tags, 6U, 7U, 8U, extra_refs);
+    std::vector<uint8_t> layers;
+    sput32(layers, 1U);
+    sput32(layers, static_cast<uint32_t>(-1));
+    stag_array(tags, 9U, 7U, 8U, layers);
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
     PackageOwner package = make_swapped_package(
         "/Script/Engine", "World", payload, static_cast<std::int64_t>(script_end),
-        {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty"});
+        {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty",
+         "Layers"});
     CHECK(package != nullptr);
     lu_world_members* valid = nullptr;
     if (package) {
@@ -145,13 +153,17 @@ void test_world_members_cases() {
             CHECK(lu_world_members_get_info(valid, &info, nullptr) == LU_OK);
             CHECK(info.has_streaming_levels == 1U && info.streaming_level_count == 2U &&
                   info.has_extra_referenced_objects == 1U &&
-                  info.extra_referenced_object_count == 1U);
+                  info.extra_referenced_object_count == 1U && info.has_layers == 1U &&
+                  info.layer_count == 1U);
             int32_t ref = 0;
             CHECK(lu_world_members_get_streaming_level(valid, 1U, &ref, nullptr) == LU_OK &&
                   ref == 0);
             CHECK(lu_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) ==
                       LU_OK &&
                   ref == -1);
+            CHECK(lu_world_members_get_layer(valid, 0U, &ref, nullptr) == LU_OK && ref == -1);
+            CHECK(lu_world_members_get_layer(valid, 1U, &ref, nullptr) ==
+                  LU_ERROR_INVALID_ARGUMENT);
             CHECK(lu_world_members_get_streaming_level(valid, 2U, &ref, nullptr) ==
                   LU_ERROR_INVALID_ARGUMENT);
         }
@@ -173,7 +185,8 @@ void test_world_members_cases() {
             CHECK(lu_world_members_get_info(members, &info, nullptr) == LU_OK);
             CHECK(info.has_streaming_levels == 0U && info.streaming_level_count == 0U &&
                   info.has_extra_referenced_objects == 0U &&
-                  info.extra_referenced_object_count == 0U);
+                  info.extra_referenced_object_count == 0U && info.has_layers == 0U &&
+                  info.layer_count == 0U);
             int32_t ref = 9;
             CHECK(lu_world_members_get_streaming_level(members, 0U, &ref, nullptr) ==
                       LU_ERROR_INVALID_ARGUMENT &&
@@ -241,14 +254,37 @@ void test_level_reflected_cases() {
     stag_struct(tags, 9U, 13U, 16U, 15U, vector);
     stag_float(tags, 10U, 17U, 12.5F);
     stag_float(tags, 11U, 17U, 34.0F);
+    stag_object(tags, 18U, 12U, -1);
+    std::vector<uint8_t> geometry;
+    sput32(geometry, 3U);
+    geometry.push_back(1U);
+    geometry.push_back(2U);
+    geometry.push_back(3U);
+    stag_array(tags, 19U, 24U, 22U, geometry);
+    std::vector<uint8_t> nav;
+    sput32(nav, 2U);
+    sput32(nav, 10U);
+    sput32(nav, 20U);
+    stag_array(tags, 20U, 24U, 27U, nav);
+    std::vector<uint8_t> soft_value;
+    sput_name(soft_value, 25U);
+    sput_name(soft_value, 26U);
+    sput32(soft_value, 3U);
+    soft_value.push_back('s');
+    soft_value.push_back('u');
+    soft_value.push_back('b');
+    stag_leaf(tags, 21U, 23U, static_cast<uint32_t>(soft_value.size()), 0U);
+    tags.insert(tags.end(), soft_value.begin(), soft_value.end());
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-    PackageOwner package =
-        make_swapped_package("/Script/Engine", "Level", payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"LevelScriptActor", "WorldSettings", "WorldDataLayers",
-                              "LevelBuildDataId", "LightBuildLevelOffset", "LightmapTotalSize",
-                              "ShadowmapTotalSize", "ObjectProperty", "StructProperty", "Guid",
-                              "IntVector", "CoreUObject", "FloatProperty"});
+    PackageOwner package = make_swapped_package(
+        "/Script/Engine", "Level", payload, static_cast<std::int64_t>(script_end),
+        {"LevelScriptActor", "WorldSettings", "WorldDataLayers", "LevelBuildDataId",
+         "LightBuildLevelOffset", "LightmapTotalSize", "ShadowmapTotalSize", "ObjectProperty",
+         "StructProperty", "Guid", "IntVector", "CoreUObject", "FloatProperty", "MapBuildData",
+         "StaticNavigableGeometry", "NavDataChunks", "WorldPartitionRuntimeCell",
+         "ByteProperty", "SoftObjectProperty", "ArrayProperty", "/Game/CellPkg", "CellAsset",
+         "IntProperty"},
+        true, 192U);
     CHECK(package != nullptr);
     if (package) {
         lu_level_reflected_info info;
@@ -263,7 +299,38 @@ void test_level_reflected_cases() {
               info.light_build_level_offset[0] == 7 &&
               info.light_build_level_offset[2] == 9 && info.has_lightmap_total_size == 1U &&
               info.lightmap_total_size == 12.5 && info.has_shadowmap_total_size == 1U &&
-              info.shadowmap_total_size == 34.0);
+              info.shadowmap_total_size == 34.0 && info.has_map_build_data == 1U &&
+              info.map_build_data_ref == -1 && info.has_static_navigable_geometry == 1U &&
+              info.static_navigable_geometry_decoded == 1U &&
+              info.static_navigable_geometry_size == 3U && info.has_nav_data_chunks == 1U &&
+              info.nav_data_chunks_kind == LU_VALUE_ARRAY &&
+              info.nav_data_chunks_count == 2U && info.nav_data_chunks_value_size > 0U &&
+              info.has_world_partition_runtime_cell == 1U &&
+              info.world_partition_runtime_cell_decoded == 1U &&
+              info.world_partition_runtime_cell_has_soft_path_names == 1U &&
+              info.world_partition_runtime_cell_package_name.index == 25 &&
+              info.world_partition_runtime_cell_asset_name.index == 26);
+        lu_level_reflected_extras* extras = nullptr;
+        CHECK(lu_package_decode_level_reflected_extras(package.get(), 0U, &extras, nullptr) ==
+              LU_OK);
+        CHECK(extras != nullptr);
+        if (extras != nullptr) {
+            const uint8_t* raw = nullptr;
+            size_t raw_size = 0U;
+            CHECK(lu_level_reflected_extras_get_nav_data_chunks_raw(extras, &raw, &raw_size,
+                                                                    nullptr) == LU_OK &&
+                  raw != nullptr && raw_size > 0U);
+            CHECK(lu_level_reflected_extras_get_static_navigable_geometry(
+                      extras, &raw, &raw_size, nullptr) == LU_OK &&
+                  raw != nullptr && raw_size == 3U && raw[0] == 1U && raw[2] == 3U);
+            lu_string path = {0};
+            CHECK(lu_level_reflected_extras_get_world_partition_runtime_cell_path(
+                      extras, &path, nullptr) == LU_OK &&
+                  path.data != nullptr &&
+                  std::string(path.data, path.length).find("Cell") != std::string::npos);
+            lu_string_release(&path);
+            lu_level_reflected_extras_release(extras);
+        }
     }
     // Absent fields.
     std::vector<uint8_t> empty_tags;
@@ -538,6 +605,87 @@ void test_actor_fields_cases() {
     lu_actor_fields_release(NULL);
 }
 
+void test_main_package_actor_cases() {
+    std::vector<uint8_t> empty_tail;
+    // Absent ParentComponent: any external actor is a main-package actor.
+    {
+        std::size_t script_end = 0U;
+        std::vector<uint8_t> tags;
+        const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
+        PackageOwner package =
+            make_swapped_package("/Script/Engine", "Actor", payload,
+                                 static_cast<std::int64_t>(script_end), {"ParentComponent",
+                                                                         "ObjectProperty"});
+        if (package) {
+            uint8_t result = 9U;
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      LU_OK &&
+                  result == 1U);
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 0U, &result, nullptr) ==
+                      LU_OK &&
+                  result == 0U);
+        }
+    }
+    // Present null ParentComponent also counts as no explicit parent.
+    {
+        std::size_t script_end = 0U;
+        std::vector<uint8_t> tags;
+        stag_object(tags, 5U, 6U, 0);
+        const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
+        PackageOwner package =
+            make_swapped_package("/Script/Engine", "Actor", payload,
+                                 static_cast<std::int64_t>(script_end),
+                                 {"ParentComponent", "ObjectProperty"});
+        if (package) {
+            uint8_t result = 9U;
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      LU_OK &&
+                  result == 1U);
+        }
+    }
+    // Present non-null ParentComponent: never a main-package actor.
+    {
+        std::size_t script_end = 0U;
+        std::vector<uint8_t> tags;
+        stag_object(tags, 5U, 6U, -1);
+        const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
+        PackageOwner package =
+            make_swapped_package("/Script/Engine", "Actor", payload,
+                                 static_cast<std::int64_t>(script_end),
+                                 {"ParentComponent", "ObjectProperty"});
+        if (package) {
+            uint8_t result = 9U;
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      LU_OK &&
+                  result == 0U);
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 2U, &result, nullptr) ==
+                      LU_OK &&
+                  result == 0U);
+        }
+    }
+    // Malformed ParentComponent and argument validation preserve output.
+    {
+        std::size_t script_end = 0U;
+        std::vector<uint8_t> tags;
+        stag_int(tags, 5U, 6U, 1);
+        const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
+        PackageOwner package =
+            make_swapped_package("/Script/Engine", "Actor", payload,
+                                 static_cast<std::int64_t>(script_end),
+                                 {"ParentComponent", "IntProperty"});
+        if (package) {
+            uint8_t result = 9U;
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
+                      LU_ERROR_MALFORMED_PROPERTY &&
+                  result == 9U);
+            CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, nullptr, nullptr) ==
+                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(lu_actor_is_main_package_actor(nullptr, 0U, 1U, &result, nullptr) ==
+                  LU_ERROR_INVALID_ARGUMENT);
+        }
+    }
+}
+
 void test_actor_component_cases() {
     std::vector<uint8_t> tags;
     std::vector<uint8_t> empty_tail;
@@ -604,6 +752,7 @@ int main() {
     test_level_reflected_cases();
     test_partition_discovery_cases();
     test_actor_fields_cases();
+    test_main_package_actor_cases();
     test_actor_component_cases();
     return GFailures == 0 ? 0 : 1;
 }

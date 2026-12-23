@@ -123,6 +123,22 @@ typedef struct lu_error {
     char path[256];
     /** Offending value/limit description when known; NUL-terminated. */
     char limit[128];
+    /** Nonzero when this failure carries custom-version context fields. */
+    uint8_t has_custom_version;
+    /** Nonzero when custom_version_bound is meaningful. */
+    uint8_t has_custom_version_bound;
+    /** Reserved padding; must be zero. */
+    uint8_t custom_version_reserved[2];
+    /** Custom-version GUID key words A..D when has_custom_version is nonzero. */
+    uint32_t custom_version_key_words[4];
+    /** Stored custom-version revision value when has_custom_version is nonzero. */
+    int32_t custom_version_stored;
+    /**
+     * Allowed custom-version bound when has_custom_version_bound is nonzero:
+     * zero for a negative-revision minimum, or the registered latest supported
+     * revision for a newer-revision failure.
+     */
+    int32_t custom_version_bound;
 } lu_error;
 
 /**

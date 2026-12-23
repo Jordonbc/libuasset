@@ -13,6 +13,7 @@
 
 #include "blake3.h"
 #include "c_api_internal.h"
+#include "support/class_import_fixture.h"
 
 namespace {
 using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
@@ -20,11 +21,17 @@ using OwnedBytes = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
 constexpr std::uint8_t kPayload[] = {0x11, 0x22, 0x33};
 constexpr std::size_t kTemplateOffset = 2 * sizeof(std::int32_t);
 constexpr std::int32_t kTemplate = 2; // second export
+constexpr std::int32_t kObjectClassIndex = -2;
 
 Package make_authored_package() {
     Package fresh(lu_package_create(nullptr), lu_package_release);
     if (!fresh) {
         return fresh;
+    }
+    std::int32_t class_index = 0;
+    if (lu_test_add_object_class_import(fresh.get(), &class_index, nullptr) != LU_OK ||
+        class_index != kObjectClassIndex) {
+        return Package(nullptr, lu_package_release);
     }
     for (const char* object : {"Asset", "Target"}) {
         lu_export_info info{};
@@ -32,6 +39,7 @@ Package make_authored_package() {
         if (lu_package_add_name(fresh.get(), object, &name, nullptr) != LU_OK) {
             return Package(nullptr, lu_package_release);
         }
+        info.class_index = class_index;
         info.object_name.index = static_cast<std::int32_t>(name);
         info.first_export_dependency = -1;
         if (lu_package_add_export(fresh.get(), &info, kPayload, sizeof(kPayload), &index, nullptr) !=
@@ -59,6 +67,7 @@ bool refuses_authoring(std::int32_t ue4, const std::filesystem::path& output_dir
         package->package.summary.versions.ue5 = 0;
     }
     lu_export_info info{};
+    info.class_index = kObjectClassIndex;
     std::uint32_t name = 0, index = UINT32_MAX;
     if (lu_package_add_name(package.get(), "Attempt", &name, nullptr) != LU_OK) {
         return false;

@@ -4,6 +4,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 enum test_name {
     N_NONE = 0,
     N_INT_PROPERTY,
@@ -65,6 +67,7 @@ enum wire_size {
     WIRE_BOOL_LAYOUT_SIZE = 6,
     WIRE_FIELD_FLAGS_DUMMY = 0x01020304U,
     WIRE_IMPORT_COUNT = 2,
+    WIRE_CLASS_IMPORT_COUNT = 2,
     WIRE_EXPORT_COUNT = 1,
     WIRE_PAD_BYTES = 64,
     MAX_DEPTH_ACCEPTED = 64,
@@ -215,8 +218,10 @@ static lu_package* make_package(void) {
         CHECK(lu_package_add_import(package, &import, &index, NULL) == LU_OK);
         CHECK(index == i);
     }
+    int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(package, &class_index, NULL) == LU_OK);
     lu_export_info info = {0};
-    info.class_index = 0;
+    info.class_index = class_index;
     info.object_name.index = N_FIELD_A;
     info.first_export_dependency = -1;
     CHECK(lu_package_add_export(package, &info, NULL, 0U, &index, NULL) == LU_OK);
@@ -692,7 +697,8 @@ static void test_rejections(const lu_package* package) {
     wire_u32(&wire, 1U);
     wire_name(&wire, N_STRUCT_PROPERTY, 0);
     wire_minimal_body(&wire, N_FIELD_A, 4);
-    wire_u32(&wire, (uint32_t)-3);
+    wire_u32(&wire,
+             (uint32_t)-(int32_t)(WIRE_IMPORT_COUNT + WIRE_CLASS_IMPORT_COUNT + 1));
     expect_decode_fail(package, &wire, 1U, LU_ERROR_MALFORMED_PROPERTY);
 
     wire_init(&wire);

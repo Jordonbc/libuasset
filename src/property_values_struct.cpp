@@ -167,12 +167,45 @@ Status decode_native_scalar_field(DecodeState& state, BinaryReader& reader,
     return {};
 }
 
-/** Decodes one named floating component using the stored width. */
+/** Decodes pre-LWC stored float bytes as one semantic double child. */
+Status decode_prelwc_double_field(DecodeState& state, BinaryReader& reader,
+                                  std::uint64_t base_offset, std::uint32_t parent,
+                                  std::string_view field_name, std::size_t depth) {
+    const PropertyTypeSpec type = leaf_type("FloatProperty");
+    const ValueResult<std::uint32_t> node =
+        decode_typed_value(state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD,
+                           depth + 1U, true, nullptr);
+    if (!node) {
+        return std::unexpected(node.error());
+    }
+    const Status named = state.set_text(state.doc.nodes[*node].property_name_text, field_name);
+    if (!named) {
+        return std::unexpected(named.error());
+    }
+    state.attach_child(parent, *node);
+    DecodedValueNode& decoded = state.doc.nodes[*node];
+    decoded.numeric.kind = LU_NUMERIC_DOUBLE;
+    decoded.numeric.value.f64 = static_cast<double>(decoded.numeric.value.f32);
+    decoded.kind = LU_VALUE_DOUBLE;
+    decoded.flags |= LU_VALUE_FLAG_CONVERTED;
+    const Status typed = state.set_type_text(*node, "DoubleProperty");
+    if (!typed) {
+        return std::unexpected(typed.error());
+    }
+    return {};
+}
+
+/** Decodes one named floating component using the stored width and LWC semantics. */
 Status decode_native_float_field(DecodeState& state, BinaryReader& reader,
                                  std::uint64_t base_offset, std::uint32_t parent,
-                                 std::string_view field_name, bool wide, std::size_t depth) {
+                                 std::string_view field_name, bool double_variant, bool lwc,
+                                 std::size_t depth) {
+    if (double_variant && !lwc) {
+        return decode_prelwc_double_field(state, reader, base_offset, parent, field_name, depth);
+    }
     return decode_native_scalar_field(state, reader, base_offset, parent, field_name,
-                                      wide ? "DoubleProperty" : "FloatProperty", depth);
+                                      double_variant ? "DoubleProperty" : "FloatProperty",
+                                      depth);
 }
 
 /** Creates and attaches a named nested native struct node. */
@@ -201,10 +234,11 @@ ValueResult<std::uint32_t> create_native_child(DecodeState& state, std::uint32_t
 Status decode_component_sequence(DecodeState& state, BinaryReader& reader,
                                  std::uint64_t base_offset, std::uint32_t parent,
                                  const std::array<std::string_view, 4>& names,
-                                 std::size_t count, bool wide, std::size_t depth) {
+                                 std::size_t count, bool double_variant, bool lwc,
+                                 std::size_t depth) {
     for (std::size_t index = 0; index < count; ++index) {
-        const Status field =
-            decode_native_float_field(state, reader, base_offset, parent, names[index], wide, depth);
+        const Status field = decode_native_float_field(state, reader, base_offset, parent,
+                                                       names[index], double_variant, lwc, depth);
         if (!field) {
             return field;
         }
@@ -215,7 +249,7 @@ Status decode_component_sequence(DecodeState& state, BinaryReader& reader,
 /** Decodes a nested vector or quaternion struct field. */
 Status decode_nested_vector(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                             std::uint32_t parent, std::string_view field_name, std::size_t count,
-                            bool wide, std::size_t depth) {
+                            bool double_variant, bool lwc, std::size_t depth) {
     const std::uint64_t start = base_offset + reader.position();
     const ValueResult<std::uint32_t> child =
         create_native_child(state, parent, field_name, "Vector");
@@ -223,8 +257,8 @@ Status decode_nested_vector(DecodeState& state, BinaryReader& reader, std::uint6
         return std::unexpected(child.error());
     }
     const std::array<std::string_view, 4> names = {"X", "Y", "Z", "W"};
-    const Status status =
-        decode_component_sequence(state, reader, base_offset, *child, names, count, wide, depth);
+    const Status status = decode_component_sequence(state, reader, base_offset, *child, names,
+                                                    count, double_variant, lwc, depth);
     if (!status) {
         return status;
     }
@@ -254,38 +288,43 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
     const std::array<std::string_view, 3> pitch_yaw_roll = {"Pitch", "Yaw", "Roll"};
     switch (kind) {
     case NativeKind::vector:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 3, lwc, depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 3, true, lwc, depth);
         break;
     case NativeKind::vector3f:
-        status =
-            decode_component_sequence(state, reader, base_offset, node, xyzw, 3, false, depth);
+        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 3, false, lwc,
+                                           depth);
         break;
     case NativeKind::vector2d:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 2, lwc, depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 2, true, lwc, depth);
         break;
     case NativeKind::vector2f:
-        status =
-            decode_component_sequence(state, reader, base_offset, node, xyzw, 2, false, depth);
+        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 2, false, lwc,
+                                           depth);
         break;
     case NativeKind::vector4:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, lwc, depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, true, lwc, depth);
         break;
     case NativeKind::vector4f:
-        status =
-            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, depth);
+        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc,
+                                           depth);
         break;
     case NativeKind::quat:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, lwc, depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, true, lwc, depth);
         break;
     case NativeKind::quat4f:
-        status =
-            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, depth);
+        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc,
+                                           depth);
         break;
     case NativeKind::rotator:
     case NativeKind::rotator3f: {
-        const bool wide = kind == NativeKind::rotator ? lwc : false;
+        const bool double_variant = kind == NativeKind::rotator;
         for (const std::string_view name : pitch_yaw_roll) {
-            status = decode_native_float_field(state, reader, base_offset, node, name, wide, depth);
+            status = decode_native_float_field(state, reader, base_offset, node, name,
+                                               double_variant, lwc, depth);
             if (!status) {
                 break;
             }
@@ -294,13 +333,14 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
     }
     case NativeKind::plane:
     case NativeKind::plane4f: {
-        const bool wide = kind == NativeKind::plane ? lwc : false;
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, wide, depth);
+        const bool double_variant = kind == NativeKind::plane;
+        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4,
+                                           double_variant, lwc, depth);
         break;
     }
     case NativeKind::matrix:
     case NativeKind::matrix44f: {
-        const bool wide = kind == NativeKind::matrix ? lwc : false;
+        const bool double_variant = kind == NativeKind::matrix;
         for (std::size_t row = 0; row < 4U; ++row) {
             for (std::size_t column = 0; column < 4U; ++column) {
                 std::string name = "M[";
@@ -308,8 +348,8 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
                 name += "][";
                 name += std::to_string(column);
                 name += "]";
-                status = decode_native_float_field(state, reader, base_offset, node, name, wide,
-                                                   depth);
+                status = decode_native_float_field(state, reader, base_offset, node, name,
+                                                   double_variant, lwc, depth);
                 if (!status) {
                     return std::unexpected(status.error());
                 }
@@ -323,16 +363,18 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
         break;
     case NativeKind::linear_color: {
         const std::array<std::string_view, 4> rgba = {"R", "G", "B", "A"};
-        status = decode_component_sequence(state, reader, base_offset, node, rgba, 4, false, depth);
+        status = decode_component_sequence(state, reader, base_offset, node, rgba, 4, false, lwc,
+                                           depth);
         break;
     }
     case NativeKind::box:
     case NativeKind::box3f: {
-        const bool wide = kind == NativeKind::box ? lwc : false;
-        status = decode_nested_vector(state, reader, base_offset, node, "Min", 3, wide, depth);
+        const bool double_variant = kind == NativeKind::box;
+        status = decode_nested_vector(state, reader, base_offset, node, "Min", 3, double_variant,
+                                      lwc, depth);
         if (status) {
-            status =
-                decode_nested_vector(state, reader, base_offset, node, "Max", 3, wide, depth);
+            status = decode_nested_vector(state, reader, base_offset, node, "Max", 3,
+                                          double_variant, lwc, depth);
         }
         if (status) {
             status = decode_native_scalar_field(state, reader, base_offset, node, "IsValid",
@@ -384,31 +426,36 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
                                             "IntProperty", depth);
         break;
     case NativeKind::two_vectors:
-        status = decode_nested_vector(state, reader, base_offset, node, "V1", 3, lwc, depth);
+        status =
+            decode_nested_vector(state, reader, base_offset, node, "V1", 3, true, lwc, depth);
         if (status) {
-            status = decode_nested_vector(state, reader, base_offset, node, "V2", 3, lwc, depth);
+            status =
+                decode_nested_vector(state, reader, base_offset, node, "V2", 3, true, lwc, depth);
         }
         break;
     case NativeKind::sphere:
     case NativeKind::sphere3f: {
-        const bool wide = kind == NativeKind::sphere ? lwc : false;
-        status = decode_nested_vector(state, reader, base_offset, node, "Center", 3, wide, depth);
+        const bool double_variant = kind == NativeKind::sphere;
+        status = decode_nested_vector(state, reader, base_offset, node, "Center", 3, double_variant,
+                                      lwc, depth);
         if (status) {
-            status = decode_native_float_field(state, reader, base_offset, node, "W", wide, depth);
+            status = decode_native_float_field(state, reader, base_offset, node, "W",
+                                               double_variant, lwc, depth);
         }
         break;
     }
     case NativeKind::ray:
     case NativeKind::ray3f: {
-        const bool wide = kind == NativeKind::ray ? lwc : false;
-        status = decode_nested_vector(state, reader, base_offset, node, "Origin", 3, wide, depth);
+        const bool double_variant = kind == NativeKind::ray;
+        status = decode_nested_vector(state, reader, base_offset, node, "Origin", 3,
+                                      double_variant, lwc, depth);
         if (status) {
-            status =
-                decode_nested_vector(state, reader, base_offset, node, "Direction", 3, wide, depth);
+            status = decode_nested_vector(state, reader, base_offset, node, "Direction", 3,
+                                          double_variant, lwc, depth);
         }
         if (status) {
             status = decode_native_float_field(state, reader, base_offset, node, "MaxDistance",
-                                               wide, depth);
+                                               double_variant, lwc, depth);
         }
         break;
     }

@@ -110,7 +110,7 @@ static int make_fixture(fixture* out, const char* package_path, const char* clas
         lu_export_info entry;
         memset(&entry, 0, sizeof(entry));
         entry.class_index = class_index;
-        entry.object_name.index = asset_index;
+        entry.object_name.index = class_index == 0 ? class_object_index : asset_index;
         entry.first_export_dependency = -1;
         entry.object_flags = object_flags;
         entry.script_serialization_start_offset = script_start;

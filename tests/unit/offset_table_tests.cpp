@@ -634,8 +634,10 @@ void check_public_spot_resize_refusal(std::vector<std::uint8_t> bytes) {
     update_saved_hash(bytes);
     lu_error error;
     CPackage package = open_checked_c_package(bytes, error);
-    CHECK(package != nullptr);
     if (package == nullptr) {
+        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+              std::string(error.section) == "offset-table" && error.has_offset != 0U &&
+              error.path[0] != '\0' && error.limit[0] != '\0');
         return;
     }
     std::uint8_t* data = nullptr;

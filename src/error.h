@@ -54,6 +54,27 @@ enum class ErrorCategory {
 };
 
 /**
+ * Structured context for a custom-version validation failure or warning.
+ *
+ * Stores the custom-version GUID key words in serialized A..D order, the
+ * stored revision that was rejected or diagnosed, and the allowed bound when
+ * the failure was a bounds violation (minimum zero for negative values or the
+ * registered latest supported revision for newer values).
+ */
+struct CustomVersionContext {
+    /** True when this error or diagnostic describes one custom-version entry. */
+    bool present = false;
+    /** Custom-version key GUID words A..D. */
+    std::uint32_t key_words[4] = {0U, 0U, 0U, 0U};
+    /** Stored revision value from the package summary. */
+    std::int32_t stored_version = 0;
+    /** Allowed revision bound when has_allowed_bound is true. */
+    std::int32_t allowed_bound = 0;
+    /** True when allowed_bound is meaningful. */
+    bool has_allowed_bound = false;
+};
+
+/**
  * Maps an error category to its stable kebab-case machine-readable name.
  *
  * @param category Category to name.
@@ -81,6 +102,8 @@ struct Error {
     std::string limit;
     /** True when the failure guarantees no output or partial modification. */
     bool no_output = true;
+    /** Structured custom-version context when the failure concerns one entry. */
+    CustomVersionContext custom_version;
 
     /** Returns true when no failure is recorded. */
     bool empty() const noexcept { return category == ErrorCategory::none && message.empty(); }
@@ -211,6 +234,8 @@ struct Diagnostic {
     std::string limit;
     /** True when the diagnostic corresponds to a no-output failure. */
     bool no_output = false;
+    /** Structured custom-version context when the diagnostic concerns one entry. */
+    CustomVersionContext custom_version;
 };
 
 /**
@@ -230,10 +255,15 @@ public:
      * @param section Logical section, or empty.
      * @param has_offset Whether offset is meaningful.
      * @param offset Byte offset when has_offset is true.
+     * @param path Logical object/property/section path when known.
+     * @param limit Offending value/limit description when known.
+     * @param no_output True when the diagnostic corresponds to a no-output failure.
+     * @param custom_version Structured custom-version context when applicable.
      */
     void add(Severity severity, ErrorCategory category, std::string message,
              std::string section = {}, bool has_offset = false, std::uint64_t offset = 0,
-             std::string path = {}, std::string limit = {}, bool no_output = false) {
+             std::string path = {}, std::string limit = {}, bool no_output = false,
+             CustomVersionContext custom_version = {}) {
         Diagnostic diagnostic;
         diagnostic.severity = severity;
         diagnostic.category = category;
@@ -244,6 +274,7 @@ public:
         diagnostic.path = std::move(path);
         diagnostic.limit = std::move(limit);
         diagnostic.no_output = no_output;
+        diagnostic.custom_version = custom_version;
         items_.push_back(std::move(diagnostic));
     }
 
@@ -268,12 +299,14 @@ public:
      * @param path Logical object/property/section path when known.
      * @param limit Offending value/limit description when known.
      * @param no_output True when the diagnostic corresponds to a no-output failure.
+     * @param custom_version Structured custom-version context when applicable.
      */
     void warning(ErrorCategory category, std::string message, std::string section = {},
                  bool has_offset = false, std::uint64_t offset = 0, std::string path = {},
-                 std::string limit = {}, bool no_output = false) {
+                 std::string limit = {}, bool no_output = false,
+                 CustomVersionContext custom_version = {}) {
         add(Severity::warning, category, std::move(message), std::move(section), has_offset,
-            offset, std::move(path), std::move(limit), no_output);
+            offset, std::move(path), std::move(limit), no_output, custom_version);
     }
 
     /**
@@ -287,12 +320,14 @@ public:
      * @param path Logical object/property/section path when known.
      * @param limit Offending value/limit description when known.
      * @param no_output True when the failure guarantees no output or partial modification.
+     * @param custom_version Structured custom-version context when applicable.
      */
     void error(ErrorCategory category, std::string message, std::string section = {},
                bool has_offset = false, std::uint64_t offset = 0, std::string path = {},
-               std::string limit = {}, bool no_output = true) {
+               std::string limit = {}, bool no_output = true,
+               CustomVersionContext custom_version = {}) {
         add(Severity::error, category, std::move(message), std::move(section), has_offset, offset,
-            std::move(path), std::move(limit), no_output);
+            std::move(path), std::move(limit), no_output, custom_version);
     }
 
     /**

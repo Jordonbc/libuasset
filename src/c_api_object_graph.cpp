@@ -59,27 +59,66 @@ bool outer_ref_of(const ObjectGraphSnapshot& snapshot, std::int32_t package_inde
     return true;
 }
 
+/** Validates optional graph build options and extracts the duplication flag. */
+lu_status parse_graph_options(const lu_object_graph_build_options* options,
+                              bool& out_duplicate_archive, lu_error* error) {
+    out_duplicate_archive = false;
+    if (options == nullptr) {
+        return LU_OK;
+    }
+    const std::uint32_t minimum_size =
+        static_cast<std::uint32_t>(sizeof(lu_object_graph_build_options));
+    if (options->struct_size != 0U && options->struct_size < minimum_size) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "lu_object_graph_build_options struct_size is too small", GSection);
+    }
+    if (options->duplicate_archive > 1U || options->reserved[0] != 0U ||
+        options->reserved[1] != 0U || options->reserved[2] != 0U) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "lu_object_graph_build_options fields are invalid", GSection);
+    }
+    out_duplicate_archive = options->duplicate_archive != 0U;
+    return LU_OK;
+}
+
+/** Builds a graph after validating common arguments and options. */
+lu_status build_graph_checked(const lu_package* package,
+                              const lu_object_graph_build_options* options,
+                              lu_object_graph** out_graph, lu_error* error) {
+    if (package == nullptr || out_graph == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Package and output graph are required", GSection);
+    }
+    bool duplicate_archive = false;
+    const lu_status option_status = parse_graph_options(options, duplicate_archive, error);
+    if (option_status != LU_OK) {
+        return option_status;
+    }
+    ValueResult<ObjectGraphSnapshot> built =
+        libuasset::build_object_graph(package->package, duplicate_archive);
+    if (!built) {
+        return set_error(error, built.error());
+    }
+    std::unique_ptr<lu_object_graph> result = std::make_unique<lu_object_graph>();
+    result->snapshot = std::move(*built);
+    *out_graph = result.release();
+    return LU_OK;
+}
+
 } // namespace
 
 lu_status lu_package_build_object_graph(const lu_package* package, lu_object_graph** out_graph,
                                         lu_error* error) {
     return guard_tagged_operation(
-        error,
-        [&]() -> lu_status {
-            if (package == nullptr || out_graph == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package and output graph are required", GSection);
-            }
-            ValueResult<ObjectGraphSnapshot> built =
-                libuasset::build_object_graph(package->package);
-            if (!built) {
-                return set_error(error, built.error());
-            }
-            std::unique_ptr<lu_object_graph> result = std::make_unique<lu_object_graph>();
-            result->snapshot = std::move(*built);
-            *out_graph = result.release();
-            return LU_OK;
-        },
+        error, [&]() -> lu_status { return build_graph_checked(package, nullptr, out_graph, error); },
+        GSection, "Unexpected object graph construction failure");
+}
+
+lu_status lu_package_build_object_graph_with_options(
+    const lu_package* package, const lu_object_graph_build_options* options,
+    lu_object_graph** out_graph, lu_error* error) {
+    return guard_tagged_operation(
+        error, [&]() -> lu_status { return build_graph_checked(package, options, out_graph, error); },
         GSection, "Unexpected object graph construction failure");
 }
 

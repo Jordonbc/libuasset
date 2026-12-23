@@ -25,18 +25,28 @@ struct NativeType {
 
 constexpr NativeType GFloatTypes[] = {{"Vector", LU_FLOAT_STRUCT_VECTOR},
                                       {"Vector3f", LU_FLOAT_STRUCT_VECTOR3F},
+                                      {"Vector2D", LU_FLOAT_STRUCT_VECTOR2D},
+                                      {"FVector2D", LU_FLOAT_STRUCT_VECTOR2D},
+                                      {"Vector2d", LU_FLOAT_STRUCT_VECTOR2D},
+                                      {"FVector2d", LU_FLOAT_STRUCT_VECTOR2D},
+                                      {"Vector2f", LU_FLOAT_STRUCT_VECTOR2F},
+                                      {"FVector2f", LU_FLOAT_STRUCT_VECTOR2F},
+                                      {"Vector4", LU_FLOAT_STRUCT_VECTOR4},
+                                      {"FVector4", LU_FLOAT_STRUCT_VECTOR4},
+                                      {"Vector4d", LU_FLOAT_STRUCT_VECTOR4},
+                                      {"FVector4d", LU_FLOAT_STRUCT_VECTOR4},
+                                      {"Vector4f", LU_FLOAT_STRUCT_VECTOR4F},
+                                      {"FVector4f", LU_FLOAT_STRUCT_VECTOR4F},
                                       {"Quat", LU_FLOAT_STRUCT_QUAT},
-                                      {"Quat4f", LU_FLOAT_STRUCT_QUAT4F}};
-constexpr NativeType GFloatReadTypes[] = {{"Vector", LU_FLOAT_STRUCT_VECTOR},
-                                          {"Vector3f", LU_FLOAT_STRUCT_VECTOR3F},
-                                          {"Quat", LU_FLOAT_STRUCT_QUAT},
-                                          {"Quat4f", LU_FLOAT_STRUCT_QUAT4F},
-                                          {"Rotator", LU_FLOAT_STRUCT_ROTATOR},
-                                          {"Rotator3d", LU_FLOAT_STRUCT_ROTATOR},
-                                          {"FRotator", LU_FLOAT_STRUCT_ROTATOR},
-                                          {"FRotator3d", LU_FLOAT_STRUCT_ROTATOR},
-                                          {"Rotator3f", LU_FLOAT_STRUCT_ROTATOR3F},
-                                          {"FRotator3f", LU_FLOAT_STRUCT_ROTATOR3F}};
+                                      {"Quat4f", LU_FLOAT_STRUCT_QUAT4F},
+                                      {"LinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR},
+                                      {"FLinearColor", LU_FLOAT_STRUCT_LINEAR_COLOR},
+                                      {"Rotator", LU_FLOAT_STRUCT_ROTATOR},
+                                      {"Rotator3d", LU_FLOAT_STRUCT_ROTATOR},
+                                      {"FRotator", LU_FLOAT_STRUCT_ROTATOR},
+                                      {"FRotator3d", LU_FLOAT_STRUCT_ROTATOR},
+                                      {"Rotator3f", LU_FLOAT_STRUCT_ROTATOR3F},
+                                      {"FRotator3f", LU_FLOAT_STRUCT_ROTATOR3F}};
 constexpr NativeType GGeometryTypes[] = {{"Matrix", LU_NATIVE_MATRIX},
                                          {"Matrix44f", LU_NATIVE_MATRIX44F},
                                          {"Box", LU_NATIVE_BOX},
@@ -45,7 +55,13 @@ constexpr NativeType GCoreTypes[] = {{"Guid", LU_CORE_GUID},
                                      {"Color", LU_CORE_COLOR},
                                      {"DateTime", LU_CORE_DATETIME},
                                      {"Timespan", LU_CORE_TIMESPAN},
-                                     {"FrameNumber", LU_CORE_FRAME_NUMBER}};
+                                     {"FrameNumber", LU_CORE_FRAME_NUMBER},
+                                     {"IntPoint", LU_CORE_INT_POINT},
+                                     {"FIntPoint", LU_CORE_INT_POINT},
+                                     {"IntVector", LU_CORE_INT_VECTOR},
+                                     {"FIntVector", LU_CORE_INT_VECTOR},
+                                     {"IntVector4", LU_CORE_INT_VECTOR4},
+                                     {"FIntVector4", LU_CORE_INT_VECTOR4}};
 
 /** Fixed native kinds have no precision or file-version parameter. */
 struct CoreFormat {
@@ -106,18 +122,6 @@ ValueResult<Field> locate_field(const Package& package, const lu_tagged_stream_r
                                       "Unsupported native stock struct identity", GSection));
 }
 
-/** Modern-only native lookup used by the existing edit contract. */
-ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& outer,
-                          uint32_t ordinal, std::span<const NativeType> types) {
-    return locate_field(package, outer, ordinal, types, false);
-}
-
-/** Native lookup for read-only access, including legacy StructProperty tags. */
-ValueResult<Field> locate_read(const Package& package, const lu_tagged_stream_range& outer,
-                               uint32_t ordinal, std::span<const NativeType> types) {
-    return locate_field(package, outer, ordinal, types, true);
-}
-
 /** Copy exact input archive context into the appropriate direct codec format.
  */
 template <typename Format> Format format_for(const Package& package, uint32_t kind) noexcept {
@@ -164,9 +168,8 @@ lu_status read_property(lu_package* package, const lu_tagged_stream_range* range
             if (!package || !range || !out)
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or output", GSection);
-            const ValueResult<Field> field =
-                allow_legacy ? locate_read(package->package, *range, ordinal, types)
-                             : locate(package->package, *range, ordinal, types);
+            const ValueResult<Field> field = locate_field(package->package, *range, ordinal, types,
+                                                          allow_legacy);
             if (!field)
                 return set_error(error, field.error());
             const Format format = format_for<Format>(package->package, field->kind);
@@ -180,6 +183,7 @@ lu_status read_property(lu_package* package, const lu_tagged_stream_range* range
 template <typename Format, typename Value>
 lu_status write_property(lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
                          const Value* value, lu_error* error, std::span<const NativeType> types,
+                         bool allow_legacy,
                          lu_status (*wire_size)(const Format*, size_t*, lu_error*),
                          lu_status (*encode)(const Format*, const Value*, uint8_t*, size_t,
                                              lu_error*)) {
@@ -189,7 +193,8 @@ lu_status write_property(lu_package* package, const lu_tagged_stream_range* rang
             if (!package || !range || !value)
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Missing package, stream or value", GSection);
-            const ValueResult<Field> field = locate(package->package, *range, ordinal, types);
+            const ValueResult<Field> field =
+                locate_field(package->package, *range, ordinal, types, allow_legacy);
             if (!field)
                 return set_error(error, field.error());
             const Format format = format_for<Format>(package->package, field->kind);
@@ -225,7 +230,7 @@ lu_status lu_package_get_native_float_struct_property(lu_package* package,
                                                       const lu_tagged_stream_range* range,
                                                       uint32_t ordinal, lu_float_struct_value* out,
                                                       lu_error* error) {
-    return read_property(package, range, ordinal, out, error, GFloatReadTypes, true,
+    return read_property(package, range, ordinal, out, error, GFloatTypes, true,
                          lu_float_struct_decode);
 }
 
@@ -234,7 +239,7 @@ lu_status lu_package_set_native_float_struct_property(lu_package* package,
                                                       uint32_t ordinal,
                                                       const lu_float_struct_value* value,
                                                       lu_error* error) {
-    return write_property(package, range, ordinal, value, error, GFloatTypes,
+    return write_property(package, range, ordinal, value, error, GFloatTypes, true,
                           lu_float_struct_wire_size, lu_float_struct_encode);
 }
 
@@ -251,7 +256,7 @@ lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                   uint32_t ordinal,
                                                   const lu_native_geometry_value* value,
                                                   lu_error* error) {
-    return write_property(package, range, ordinal, value, error, GGeometryTypes,
+    return write_property(package, range, ordinal, value, error, GGeometryTypes, false,
                           lu_native_geometry_wire_size, lu_native_geometry_encode);
 }
 
@@ -267,6 +272,6 @@ lu_status lu_package_set_native_core_struct_property(lu_package* package,
                                                      uint32_t ordinal,
                                                      const lu_core_struct_value* value,
                                                      lu_error* error) {
-    return write_property(package, range, ordinal, value, error, GCoreTypes, core_wire_size,
-                          core_encode);
+    return write_property(package, range, ordinal, value, error, GCoreTypes, true,
+                          core_wire_size, core_encode);
 }

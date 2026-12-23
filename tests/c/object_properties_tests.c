@@ -63,13 +63,14 @@ static lu_package* fixture(const uint8_t* wire, size_t size, int64_t start, int6
     CHECK(lu_package_add_import(source, &import, &index, NULL) == LU_OK);
     if (local_class) {
         lu_export_info type = {0};
+        type.class_index = -2;
         type.object_name.index = 8;
         type.first_export_dependency = -1;
         CHECK(lu_package_add_export(source, &type, NULL, 0, &index, NULL) == LU_OK && index == 0);
     }
     lu_export_info export = {0};
     export.class_index = class_index;
-    export.object_name.index = 5;
+    export.object_name.index = class_index == 0 ? 3 : 5;
     export.object_flags = flags;
     export.first_export_dependency = -1;
     export.script_serialization_start_offset = start;
@@ -205,7 +206,7 @@ static void boundaries(void) {
                    LU_ERROR_UNSUPPORTED_OPERATION, "Exact UClass", 0, 0, 0);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 2, 4, 0), 0,
                    LU_ERROR_UNSUPPORTED_OPERATION, "class cannot be proven", 0, 0, 0);
-    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 4, 1), 1,
+    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 3, 1), 1,
                    LU_OK, NULL, 0, end + 4, 1);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 7,
                    LU_ERROR_INVALID_ARGUMENT, "Export index", 0, 0, 0);

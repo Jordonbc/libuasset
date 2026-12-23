@@ -64,6 +64,19 @@ void patch_u32(std::vector<std::uint8_t>& data, std::size_t offset, std::uint32_
     data[offset + 3U] = static_cast<std::uint8_t>((value >> 24U) & 0xFFU);
 }
 
+void check_summary_validation_category(const libuasset::PackageSummary& summary,
+                                       std::uint64_t file_size,
+                                       const libuasset::ParseLimits& limits,
+                                       libuasset::ErrorCategory expected_category) {
+    libuasset::Diagnostics diagnostics;
+    const libuasset::Status validated =
+        libuasset::validate_package_summary(summary, file_size, limits, diagnostics);
+    CHECK(!validated.has_value());
+    if (!validated) {
+        CHECK(validated.error().category == expected_category);
+    }
+}
+
 // Manually constructed 308-byte F1 header summary matching the documented
 // current UE5 1018 layout from Specifications/03-Package-Summary.md sections
 // 3, 5, 7 and 10.
@@ -412,9 +425,11 @@ void test_summary_rejections() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<libuasset::PackageSummary> parsed =
             libuasset::read_package_summary(reader, limits, options);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::unsupported_cooked);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->package_flags == libuasset::package_flags::kCooked);
+            check_summary_validation_category(*parsed, 664U, limits,
+                                              libuasset::ErrorCategory::unsupported_cooked);
         }
     }
     {
@@ -423,9 +438,11 @@ void test_summary_rejections() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<libuasset::PackageSummary> parsed =
             libuasset::read_package_summary(reader, limits, options);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::unsupported_cooked);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->package_flags == libuasset::package_flags::kFilterEditorOnly);
+            check_summary_validation_category(*parsed, 664U, limits,
+                                              libuasset::ErrorCategory::unsupported_cooked);
         }
     }
     {
@@ -434,9 +451,11 @@ void test_summary_rejections() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<libuasset::PackageSummary> parsed =
             libuasset::read_package_summary(reader, limits, options);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::unsupported_unversioned);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->package_flags == libuasset::package_flags::kUnversionedProperties);
+            check_summary_validation_category(*parsed, 664U, limits,
+                                              libuasset::ErrorCategory::unsupported_unversioned);
         }
     }
     {
@@ -484,9 +503,11 @@ void test_summary_rejections() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ValueResult<libuasset::PackageSummary> parsed =
             libuasset::read_package_summary(reader, limits, options);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::unsupported_cooked);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->data_resource_offset == 4);
+            check_summary_validation_category(*parsed, 664U, limits,
+                                              libuasset::ErrorCategory::unsupported_cooked);
         }
     }
 }

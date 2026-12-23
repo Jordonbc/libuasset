@@ -168,7 +168,8 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
 
     lu_export_info entry{};
     entry.class_index = exact_uclass ? 0 : kImportObjectRef;
-    entry.object_name.index = static_cast<std::int32_t>(N_ASSET);
+    entry.object_name.index = exact_uclass ? static_cast<std::int32_t>(N_CLASS)
+                                           : static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = exact_uclass ? 0 : script_end;

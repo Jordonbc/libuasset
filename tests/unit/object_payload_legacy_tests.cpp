@@ -83,7 +83,7 @@ Package make_package(std::int32_t ue5, std::int32_t class_index, const Bytes& pa
     }
     lu_export_info entry{};
     entry.class_index = class_index;
-    entry.object_name.index = 5U;
+    entry.object_name.index = class_index == 0 ? 3U : 5U;
     entry.first_export_dependency = -1;
     entry.script_serialization_end_offset = script_end;
     if (lu_package_add_export(source.get(), &entry, payload.data(), payload.size(), &index,

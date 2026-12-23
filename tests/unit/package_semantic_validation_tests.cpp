@@ -10,6 +10,7 @@
 
 #include "package.h"
 #include "package_validation.h"
+#include "support/class_import_fixture.h"
 
 namespace {
 
@@ -50,6 +51,36 @@ void put_guid(std::vector<std::uint8_t>& out, std::uint32_t seed) {
     }
 }
 
+/** Appends the canonical CoreUObject Object class import to an in-memory package. */
+void add_object_class_import(libuasset::Package& package, std::int32_t& out_class_index) {
+    const char* added_names[] = {"/Script/CoreUObject", "Package", "Class", "Object"};
+    std::uint32_t name_indices[4] = {0U, 0U, 0U, 0U};
+    for (std::size_t position = 0U; position < 4U; ++position) {
+        libuasset::NameEntry name_entry;
+        name_entry.name = libuasset::FString::from_ascii(added_names[position]);
+        name_indices[position] = static_cast<std::uint32_t>(package.names.entries().size());
+        package.names.entries().push_back(std::move(name_entry));
+    }
+    libuasset::ImportEntry package_import;
+    package_import.class_package =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
+    package_import.class_name =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[1]), 0};
+    package_import.object_name =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
+    package.imports.entries().push_back(package_import);
+    libuasset::ImportEntry object_import;
+    object_import.class_package =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[0]), 0};
+    object_import.class_name =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[2]), 0};
+    object_import.object_name =
+        libuasset::NameRef{static_cast<std::int32_t>(name_indices[3]), 0};
+    object_import.outer_index = -1;
+    package.imports.entries().push_back(object_import);
+    out_class_index = -static_cast<std::int32_t>(package.imports.entries().size());
+}
+
 libuasset::Package make_package(std::vector<std::uint8_t> payload,
                                 std::uint32_t name_count = 9U,
                                 bool set_script = true) {
@@ -68,7 +99,9 @@ libuasset::Package make_package(std::vector<std::uint8_t> payload,
         package.names.entries().push_back(std::move(entry));
     }
     libuasset::ExportEntry export_entry;
-    export_entry.class_index = 0;
+    std::int32_t class_index = 0;
+    add_object_class_import(package, class_index);
+    export_entry.class_index = class_index;
     export_entry.object_name = libuasset::NameRef{5, 0};
     export_entry.first_export_dependency = -1;
     export_entry.has_script_offsets = set_script;
@@ -208,6 +241,8 @@ void test_duplicate_lazy_guid_annotations() {
         entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
         package.names.entries().push_back(std::move(entry));
     }
+    std::int32_t class_index = 0;
+    add_object_class_import(package, class_index);
     std::vector<std::uint8_t> payload;
     payload.push_back(0U);
     put_name(payload, 0U); // Terminator; script ends at 9.
@@ -216,7 +251,7 @@ void test_duplicate_lazy_guid_annotations() {
     put_guid(payload, 0x500U);
     for (int export_index = 0; export_index < 2; ++export_index) {
         libuasset::ExportEntry entry;
-        entry.class_index = 0;
+        entry.class_index = class_index;
         entry.object_name = libuasset::NameRef{1, 0};
         entry.first_export_dependency = -1;
         entry.has_script_offsets = true;
@@ -247,6 +282,8 @@ void test_cdo_lazy_marker_is_not_scanned() {
         entry.name = libuasset::FString::from_ascii(index == 0U ? "None" : "X");
         package.names.entries().push_back(std::move(entry));
     }
+    std::int32_t class_index = 0;
+    add_object_class_import(package, class_index);
     std::vector<std::uint8_t> payload;
     payload.push_back(0U);
     put_name(payload, 0U);
@@ -254,7 +291,7 @@ void test_cdo_lazy_marker_is_not_scanned() {
     put_i32(payload, 1);
     put_guid(payload, 0x700U);
     libuasset::ExportEntry entry;
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.object_name = libuasset::NameRef{1, 0};
     entry.first_export_dependency = -1;
     entry.object_flags = 0x00000010U;
@@ -283,8 +320,10 @@ void test_public_round_trip_duplicate_map_diagnostic() {
     for (const char* name : names) {
         CHECK(lu_package_add_name(package, name, &index, &error) == LU_OK);
     }
+    std::int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(package, &class_index, &error) == LU_OK);
     lu_export_info export_info{};
-    export_info.class_index = 0;
+    export_info.class_index = class_index;
     export_info.object_name.index = 0;
     export_info.first_export_dependency = -1;
     export_info.script_serialization_start_offset = 0;

@@ -8,6 +8,7 @@
 
 #include "package.h"
 #include "package_validation.h"
+#include "package_writer.h"
 #include "support/golden_packages.h"
 
 namespace {
@@ -98,13 +99,12 @@ void test_export_and_import_object_graph_diagnostics() {
     package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // Duplicate parent.
     package.exports.entries().push_back(make_export(-1, 0, 1, 6)); // Parent:Child.
     package.exports.entries().push_back(make_export(-1, 0, 2, 6)); // Duplicate full name.
-    package.exports.entries().push_back(make_export(0, 0, 0, 7));  // Invalid ClassIndex 0.
+    package.exports.entries().push_back(make_export(-1, 0, 0, 7)); // Class import 0.
 
     const libuasset::Status status = libuasset::validate_object_graph(package);
     CHECK(status.has_value());
     bool saw_duplicate_full_name = false;
     bool saw_duplicate_import = false;
-    bool saw_invalid_class_zero = false;
     for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
         if (diagnostic.severity == libuasset::Severity::warning &&
             contains(diagnostic.message, "Duplicate export full object name")) {
@@ -116,15 +116,106 @@ void test_export_and_import_object_graph_diagnostics() {
             saw_duplicate_import = diagnostic.path == "import[1]" &&
                                    diagnostic.limit == "unique-name-under-outer";
         }
-        if (diagnostic.severity == libuasset::Severity::warning &&
-            contains(diagnostic.message, "does not resolve to the UClass object class")) {
-            saw_invalid_class_zero = diagnostic.path == "export[4].ClassIndex" &&
-                                     diagnostic.limit == "zero-only-for-UClass-object";
-        }
     }
     CHECK(saw_duplicate_full_name);
     CHECK(saw_duplicate_import);
-    CHECK(saw_invalid_class_zero);
+}
+
+void check_class_zero_error(const libuasset::Status& status) {
+    CHECK(!status.has_value());
+    if (!status) {
+        const libuasset::Error& error = status.error();
+        CHECK(error.category == libuasset::ErrorCategory::malformed_structure);
+        CHECK(error.section == "export-table");
+        CHECK(error.path == "export[0].ClassIndex");
+        CHECK(error.limit == "zero-only-for-UClass-object");
+        CHECK(error.no_output);
+        CHECK(contains(error.message, "does not resolve to the UClass object class"));
+    }
+}
+
+void test_class_index_zero_validation() {
+    {
+        libuasset::Package package;
+        for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
+                                 "Asset"}) {
+            add_name(package, name);
+        }
+        package.exports.entries().push_back(make_export(0, 0, 0, 5)); // Asset with ClassIndex 0.
+        check_class_zero_error(libuasset::validate_object_graph(package));
+    }
+    {
+        libuasset::Package package;
+        for (const char* name : {"None", "/Script/CoreUObject", "Class"}) {
+            add_name(package, name);
+        }
+        package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" meta-class.
+        const libuasset::Status status = libuasset::validate_object_graph(package);
+        CHECK(status.has_value());
+        bool saw_valid = false;
+        for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
+            if (diagnostic.severity == libuasset::Severity::info &&
+                diagnostic.path == "export[0].ClassIndex" &&
+                diagnostic.limit == "zero-allowed-for-UClass-object" &&
+                contains(diagnostic.message, "UClass object class itself")) {
+                saw_valid = true;
+            }
+        }
+        CHECK(saw_valid);
+    }
+    {
+        libuasset::Package package;
+        for (const char* name : {"None", "/Script/CoreUObject", "Class", "Package"}) {
+            add_name(package, name);
+        }
+        package.imports.entries().push_back(make_import(1, 3, 1));
+        libuasset::ExportEntry entry = make_export(0, 0, -1, 2);
+        package.exports.entries().push_back(entry);
+        const libuasset::Status status = libuasset::validate_object_graph(package);
+        CHECK(status.has_value());
+    }
+    {
+        libuasset::Package package;
+        for (const char* name : {"None", "/Script/CoreUObject", "Class"}) {
+            add_name(package, name);
+        }
+        package.summary.package_name = libuasset::FString::from_ascii("/Game/Asset");
+        package.exports.entries().push_back(make_export(0, 0, 0, 2));
+        const libuasset::Status status = libuasset::validate_object_graph(package);
+        check_class_zero_error(status);
+    }
+}
+
+void test_writer_rejects_invalid_class_zero() {
+    libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
+    CHECK(created.has_value());
+    if (!created) {
+        return;
+    }
+    std::uint32_t name_index = 0;
+    CHECK(created->add_name("NotUClass", name_index).has_value());
+    libuasset::ExportEntry entry;
+    entry.class_index = 0;
+    entry.object_name = libuasset::NameRef{static_cast<std::int32_t>(name_index), 0};
+    entry.first_export_dependency = -1;
+    const std::uint8_t payload[1] = {0};
+    std::uint32_t export_index = 0;
+    CHECK(created->add_export(entry, std::span<const std::uint8_t>(payload, 1U), export_index)
+              .has_value());
+    libuasset::WriteOptions options;
+    options.verify_after_write = false;
+    options.verify_saved_hash = false;
+    const libuasset::ValueResult<libuasset::WriteResult> written =
+        libuasset::serialize_package(*created, options);
+    CHECK(!written.has_value());
+    if (!written) {
+        CHECK(written.error().category == libuasset::ErrorCategory::malformed_structure);
+        CHECK(written.error().section == "export-table");
+        CHECK(written.error().path == "export[0].ClassIndex");
+        CHECK(written.error().limit == "zero-only-for-UClass-object");
+        CHECK(written.error().no_output);
+        CHECK(contains(written.error().message, "does not resolve to the UClass object class"));
+    }
 }
 
 void test_public_export_index_errors() {
@@ -153,6 +244,8 @@ void test_public_export_index_errors() {
 
 int main() {
     test_export_and_import_object_graph_diagnostics();
+    test_class_index_zero_validation();
+    test_writer_rejects_invalid_class_zero();
     test_public_export_index_errors();
     if (GFailures == 0) {
         std::printf("[PASS] unit.export_index_validation\n");

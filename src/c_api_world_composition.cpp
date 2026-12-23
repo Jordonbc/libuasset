@@ -1,11 +1,14 @@
 #include <libuasset/libuasset_world_composition.h>
+#include <libuasset/libuasset_world_validation.h>
 #include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_tagged.h>
+#include <libuasset/libuasset_values.h>
 
 #include <bit>
 #include <cstring>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -17,6 +20,7 @@
 #include "c_api_tagged_internal.h"
 #include "package.h"
 #include "package_object_class.h"
+#include "package_tables.h"
 #include "versioning.h"
 
 struct WorldTileLodEntry {
@@ -35,6 +39,11 @@ struct lu_world_composition_tile {
 
 struct lu_world_composition_tiles {
     std::vector<lu_world_composition_tile> tiles;
+};
+
+struct lu_level_instance_validation_report {
+    lu_level_instance_validation_summary summary{};
+    std::vector<lu_level_instance_guid_finding_info> findings;
 };
 
 namespace {
@@ -377,6 +386,10 @@ lu_status lu_world_composition_tile_parent_name(const lu_world_composition_tile*
         GSection, "Unexpected world tile parent name read failure");
 }
 
+uint32_t lu_world_composition_tile_lod_name_count(const lu_world_composition_tile* tile) {
+    return tile == nullptr ? 0U : static_cast<uint32_t>(tile->lod_names.size());
+}
+
 lu_status lu_world_composition_tile_lod_name(const lu_world_composition_tile* tile,
                                              uint32_t index, lu_name_ref* out_name,
                                              lu_error* error) {
@@ -401,7 +414,6 @@ void lu_world_composition_tile_release(lu_world_composition_tile* tile) {
 uint32_t lu_world_composition_tiles_count(const lu_world_composition_tiles* tiles) {
     return tiles == nullptr ? 0U : static_cast<uint32_t>(tiles->tiles.size());
 }
-
 lu_status lu_world_composition_tiles_get_tile(const lu_world_composition_tiles* tiles,
                                               uint32_t index,
                                               lu_world_composition_tile** out_tile,
@@ -424,7 +436,6 @@ lu_status lu_world_composition_tiles_get_tile(const lu_world_composition_tiles* 
 void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles) {
     delete tiles;
 }
-
 lu_status lu_package_decode_world_composition_tiles(const lu_package* package,
                                                     lu_world_composition_tiles** out_tiles,
                                                     lu_error* error) {
@@ -561,4 +572,226 @@ lu_status lu_package_decode_world_composition_tiles(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected UWorldComposition package tile decode failure");
+}
+
+namespace {
+
+constexpr const char* GValidationSection = "world-validation";
+constexpr const char* GLevelInstanceClassPath = "/Script/Engine.LevelInstance";
+constexpr const char* GLevelInstanceActorGuidProperty = "LevelInstanceActorGuid";
+constexpr const char* GActorInstanceGuidProperty = "ActorInstanceGuid";
+constexpr std::size_t GGuidBytes = 16U;
+constexpr std::size_t GActorInstanceGuidBytes = 32U;
+
+void add_level_finding(lu_level_instance_validation_report& report, std::uint32_t kind,
+                       std::uint32_t export_index, const std::uint32_t words[4],
+                       const std::uint32_t second_words[4]) {
+    lu_level_instance_guid_finding_info finding;
+    std::memset(&finding, 0, sizeof(finding));
+    finding.struct_size = sizeof(finding);
+    finding.kind = kind;
+    finding.export_index = export_index;
+    for (std::size_t index = 0U; index < 4U; ++index) {
+        finding.guid_words[index] = words == nullptr ? 0U : words[index];
+        finding.second_guid_words[index] = second_words == nullptr ? 0U : second_words[index];
+    }
+    report.findings.push_back(finding);
+    report.summary.issue_flags |= kind;
+    ++report.summary.finding_count;
+}
+
+bool read_words(const std::uint8_t* bytes, bool swapped, std::uint32_t out[4]) {
+    libuasset::BinaryReader reader(std::span<const std::uint8_t>(bytes, GGuidBytes), swapped);
+    libuasset::Guid guid;
+    if (!reader.read_guid(guid)) {
+        return false;
+    }
+    out[0] = guid.a;
+    out[1] = guid.b;
+    out[2] = guid.c;
+    out[3] = guid.d;
+    return true;
+}
+
+} // namespace
+
+lu_status lu_package_validate_level_instance_guids(
+    const lu_package* package, lu_level_instance_validation_report** out_report,
+    lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_report == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GValidationSection);
+            }
+            const libuasset::Package& source = package->package;
+            std::unique_ptr<lu_level_instance_validation_report> report(
+                new lu_level_instance_validation_report());
+            std::memset(&report->summary, 0, sizeof(report->summary));
+            report->summary.struct_size = sizeof(report->summary);
+            std::set<std::string> level_instance_guids;
+            std::set<std::string> actor_instance_guids;
+            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            report->summary.export_count = static_cast<std::uint32_t>(exports.size());
+            for (std::uint32_t export_index = 0U; export_index < exports.size(); ++export_index) {
+                bool is_level_instance = false;
+                const libuasset::ValueResult<std::string> class_path =
+                    libuasset::resolve_object_path(source, exports[export_index].class_index, {});
+                if (class_path &&
+                    libuasset::package_ascii_name_equal(*class_path, GLevelInstanceClassPath)) {
+                    is_level_instance = true;
+                    ++report->summary.level_instance_export_count;
+                }
+                lu_object_property_frame frame{};
+                lu_tagged_property_list* list = nullptr;
+                lu_error local{};
+                lu_status read_status = lu_package_read_export_properties(
+                    const_cast<lu_package*>(package), export_index, &frame, &list, &local);
+                if (read_status != LU_OK) {
+                    if (is_level_instance) {
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID,
+                            export_index, nullptr, nullptr);
+                    }
+                    continue;
+                }
+                const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>
+                    list_owner(list, &lu_tagged_property_list_release);
+                std::span<const std::uint8_t> export_payload;
+                if (!source.get_export_payload(export_index, export_payload)) {
+                    if (is_level_instance) {
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID,
+                            export_index, nullptr, nullptr);
+                    }
+                    continue;
+                }
+                bool saw_level_instance_guid = false;
+                const std::uint32_t property_count = lu_tagged_property_list_count(list);
+                for (std::uint32_t ordinal = 0U; ordinal < property_count; ++ordinal) {
+                    lu_tagged_property_info property{};
+                    local = lu_error{};
+                    if (lu_tagged_property_list_get(list, ordinal, &property, &local) != LU_OK) {
+                        continue;
+                    }
+                    const libuasset::ValueResult<std::string> property_name =
+                        libuasset::resolve_name_ref(
+                            source, {property.name.index, property.name.number});
+                    if (!property_name) {
+                        continue;
+                    }
+                    const bool is_level_guid =
+                        *property_name == GLevelInstanceActorGuidProperty;
+                    const bool is_actor_instance =
+                        *property_name == GActorInstanceGuidProperty;
+                    if (!is_level_guid && !is_actor_instance) {
+                        continue;
+                    }
+                    if (is_level_guid) {
+                        saw_level_instance_guid = true;
+                    }
+                    const std::size_t expected =
+                        is_level_guid ? GGuidBytes : GActorInstanceGuidBytes;
+                    if (property.has_value_bytes == 0U ||
+                        property.value_offset > export_payload.size() ||
+                        property.value_size > export_payload.size() - property.value_offset ||
+                        property.value_size != expected) {
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY,
+                            export_index, nullptr, nullptr);
+                        continue;
+                    }
+                    const std::uint8_t* wire_data =
+                        export_payload.data() + static_cast<std::size_t>(property.value_offset);
+                    std::uint32_t words[4] = {};
+                    std::uint32_t second_words[4] = {};
+                    if ((is_level_guid &&
+                         !read_words(wire_data, source.byte_swapped, words)) ||
+                        (is_actor_instance &&
+                         (!read_words(wire_data, source.byte_swapped, words) ||
+                          !read_words(wire_data + GGuidBytes, source.byte_swapped,
+                                      second_words)))) {
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY,
+                            export_index, nullptr, nullptr);
+                        continue;
+                    }
+                    const std::string key(reinterpret_cast<const char*>(wire_data),
+                                          expected);
+                    if (is_level_guid) {
+                        ++report->summary.level_instance_actor_guid_count;
+                        if (!level_instance_guids.insert(key).second) {
+                            add_level_finding(
+                                *report,
+                                LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID,
+                                export_index, words, nullptr);
+                        }
+                    } else {
+                        ++report->summary.actor_instance_guid_count;
+                        if (!actor_instance_guids.insert(key).second) {
+                            add_level_finding(
+                                *report,
+                                LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_ACTOR_INSTANCE_GUID,
+                                export_index, words, second_words);
+                        }
+                    }
+                }
+                if (is_level_instance && !saw_level_instance_guid) {
+                    add_level_finding(
+                        *report,
+                        LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID,
+                        export_index, nullptr, nullptr);
+                }
+            }
+            *out_report = report.release();
+            return LU_OK;
+        },
+        GValidationSection, "Unexpected level-instance GUID validation failure");
+}
+lu_status lu_level_instance_validation_report_get_summary(
+    const lu_level_instance_validation_report* report,
+    lu_level_instance_validation_summary* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (report == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Report and output are required", GValidationSection);
+            }
+            *out = report->summary;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
+        },
+        GValidationSection, "Unexpected level-instance summary read failure");
+}
+uint32_t lu_level_instance_validation_report_finding_count(
+    const lu_level_instance_validation_report* report) {
+    return report == nullptr ? 0U : static_cast<uint32_t>(report->findings.size());
+}
+lu_status lu_level_instance_validation_report_get_finding(
+    const lu_level_instance_validation_report* report, uint32_t index,
+    lu_level_instance_guid_finding_info* out_info, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (report == nullptr || out_info == nullptr ||
+                index >= report->findings.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Report, index and output are required",
+                                    GValidationSection);
+            }
+            *out_info = report->findings[index];
+            out_info->struct_size = sizeof(*out_info);
+            return LU_OK;
+        },
+        GValidationSection, "Unexpected level-instance finding read failure");
+}
+void lu_level_instance_validation_report_release(
+    lu_level_instance_validation_report* report) {
+    delete report;
 }

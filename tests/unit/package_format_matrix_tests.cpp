@@ -611,7 +611,19 @@ void test_version_and_flag_rejections() {
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kPackageFlagsOffset, flags);
         libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
-        CHECK_FAIL(parsed, libuasset::ErrorCategory::unsupported_cooked);
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->package_flags == flags);
+            libuasset::Diagnostics diagnostics;
+            const libuasset::Status validated = libuasset::validate_package_summary(
+                *parsed, bytes.size(), libuasset::ParseLimits{}, diagnostics);
+            CHECK(!validated.has_value());
+            if (!validated) {
+                CHECK(validated.error().category ==
+                      libuasset::ErrorCategory::unsupported_cooked);
+                CHECK(validated.error().path == "summary.PackageFlags");
+            }
+        }
     }
     libuasset::ValueResult<libuasset::Package> loaded =
         libuasset::load_package_from_memory(golden, libuasset::OpenOptions{});

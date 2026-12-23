@@ -177,11 +177,14 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
         return status;
     }
     if (version == kTrailerVersionZero) {
-        return std::unexpected(make_error(
+        Error error = make_error(
             ErrorCategory::unsupported_operation,
             "Package trailer version 0 layout is not fully verified in the specification; "
             "declining to parse rather than applying version 2 layout",
-            "trailer-header", trailer_offset));
+            "trailer-header", trailer_offset);
+        error.path = "trailer-header.version";
+        error.limit = "supported=1|2";
+        return std::unexpected(std::move(error));
     }
     if (version != kTrailerVersionOne && version != kTrailerVersionTwo) {
         return std::unexpected(

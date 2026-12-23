@@ -4,6 +4,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 typedef struct wire {
     uint8_t bytes[512];
     size_t pos;
@@ -288,8 +290,13 @@ static int test_cycle(void) {
         lu_package_release(package);
         return 0;
     }
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        lu_package_release(package);
+        return 0;
+    }
     memset(&entry, 0, sizeof(entry));
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.outer_index = 2; /* points to export 1 */
     entry.object_name.index = index;
     entry.first_export_dependency = -1;

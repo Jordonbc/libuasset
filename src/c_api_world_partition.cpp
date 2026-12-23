@@ -1,4 +1,5 @@
 #include <libuasset/libuasset_world_partition.h>
+#include <libuasset/libuasset_world_levels.h>
 
 #include <array>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include "world_partition_descriptor.h"
 #include "world_partition_metadata.h"
 #include "world_partition_naming.h"
+#include "versioning.h"
 
 namespace {
 
@@ -185,6 +187,41 @@ lu_status lu_ofpa_infer_packaging_scheme(const char* base_filename, uint32_t* ou
         GSection, "Unexpected OFPA scheme inference failure");
 }
 
+lu_status lu_ofpa_resolve_packaging_scheme(
+    uint8_t has_stored_scheme, uint32_t stored_scheme,
+    uint8_t has_release_stream_version, int32_t release_stream_version,
+    uint8_t converting_to_external, uint32_t* out_scheme, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out_scheme == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Scheme output is required", GSection);
+            }
+            if (has_stored_scheme != 0U &&
+                stored_scheme >
+                    static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Stored packaging scheme value is invalid", GSection);
+            }
+            uint32_t resolved = 0U;
+            if (converting_to_external != 0U) {
+                resolved = static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced);
+            } else if (has_stored_scheme != 0U) {
+                resolved = stored_scheme;
+            } else if (has_release_stream_version != 0U &&
+                       release_stream_version >=
+                           libuasset::custom_version::kUe5ReleaseAddLevelActorPackagingScheme) {
+                resolved = static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced);
+            } else {
+                resolved = static_cast<uint32_t>(libuasset::OfpaPackagingScheme::original);
+            }
+            *out_scheme = resolved;
+            return LU_OK;
+        },
+        GSection, "Unexpected packaging scheme resolution failure");
+}
+
 lu_status lu_ofpa_content_bundle_prefix(const char* external_actors_root,
                                         const char* container_guid_text,
                                         const char* relative_path, lu_string* out_prefix,
@@ -341,6 +378,113 @@ lu_status lu_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t s
             return LU_OK;
         },
         GSection, "Unexpected double-seeded CityHash64 failure");
+}
+
+lu_status lu_level_instance_id_hash_policy(
+    const uint8_t* container_id, size_t container_size, const uint8_t* actor_fname_bytes,
+    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
+    size_t package_short_name_size, uint8_t is_game_world, uint64_t* out_hash, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (container_id == nullptr || out_hash == nullptr ||
+                (actor_fname_bytes == nullptr && actor_fname_size != 0U) ||
+                (package_short_name_bytes == nullptr && package_short_name_size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Container bytes and output are required", GSection);
+            }
+            std::string seed_input;
+            if (actor_fname_size != 0U) {
+                seed_input.assign(reinterpret_cast<const char*>(actor_fname_bytes),
+                                  actor_fname_size);
+            }
+            if (is_game_world != 0U && package_short_name_size != 0U) {
+                seed_input.append(reinterpret_cast<const char*>(package_short_name_bytes),
+                                  package_short_name_size);
+            }
+            const std::span<const std::uint8_t> seed_bytes(
+                reinterpret_cast<const std::uint8_t*>(seed_input.data()), seed_input.size());
+            const std::uint64_t seed = libuasset::cityhash64(seed_bytes);
+            const std::span<const std::uint8_t> container(container_id, container_size);
+            *out_hash = libuasset::cityhash64_with_seed(container, seed);
+            return LU_OK;
+        },
+        GSection, "Unexpected FLevelInstanceID hash policy failure");
+}
+
+lu_status lu_level_instance_id_build(
+    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes,
+    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
+    size_t package_short_name_size, lu_name_ref actor_name, lu_name_ref package_short_name,
+    uint8_t is_game_world, lu_level_instance_id* out_id, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (container_id_words == nullptr || out_id == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Container words and output are required", GSection);
+            }
+            std::uint8_t container_bytes[16] = {};
+            for (std::size_t word = 0U; word < 4U; ++word) {
+                for (std::size_t byte = 0U; byte < 4U; ++byte) {
+                    container_bytes[word * 4U + byte] = static_cast<std::uint8_t>(
+                        (container_id_words[word] >> (byte * 8U)) & 0xFFU);
+                }
+            }
+            std::uint64_t hash = 0U;
+            const lu_status hash_status = lu_level_instance_id_hash_policy(
+                container_bytes, sizeof(container_bytes), actor_fname_bytes, actor_fname_size,
+                package_short_name_bytes, package_short_name_size, is_game_world, &hash, error);
+            if (hash_status != LU_OK) {
+                return hash_status;
+            }
+            lu_level_instance_id result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.hash = hash;
+            for (std::size_t word = 0U; word < 4U; ++word) {
+                result.container_id_words[word] = container_id_words[word];
+            }
+            result.actor_name = actor_name;
+            result.package_short_name = package_short_name;
+            result.is_game_world = is_game_world != 0U ? 1U : 0U;
+            result.has_hash = 1U;
+            *out_id = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected FLevelInstanceID build failure");
+}
+
+lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
+                                      const lu_level_instance_id* right, uint8_t* out_equal,
+                                      lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (left == nullptr || right == nullptr || out_equal == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Handles and output are required", GSection);
+            }
+            const auto size_valid = [](const lu_level_instance_id* value) {
+                return value->struct_size == 0U ||
+                       value->struct_size >= sizeof(lu_level_instance_id);
+            };
+            if (!size_valid(left) || !size_valid(right)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "FLevelInstanceID struct_size is too small", GSection);
+            }
+            bool equal = left->hash == right->hash &&
+                         left->actor_name.index == right->actor_name.index &&
+                         left->actor_name.number == right->actor_name.number &&
+                         left->package_short_name.index == right->package_short_name.index &&
+                         left->package_short_name.number == right->package_short_name.number;
+            for (std::size_t word = 0U; word < 4U && equal; ++word) {
+                equal = left->container_id_words[word] == right->container_id_words[word];
+            }
+            *out_equal = equal ? 1U : 0U;
+            return LU_OK;
+        },
+        GSection, "Unexpected FLevelInstanceID equality failure");
 }
 
 lu_status lu_actor_metadata_parse(const char* base64, lu_actor_metadata** out_metadata,

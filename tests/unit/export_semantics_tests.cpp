@@ -68,8 +68,8 @@ void test_class_super_and_duplicate_semantics() {
     }
     package.imports.entries().push_back(make_import(1, 2, 3)); // Class Object
     package.imports.entries().push_back(make_import(1, 2, 8)); // Class MyClass (unknown)
-    package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" (valid UClass)
-    package.exports.entries().push_back(make_export(0, 0, 0, 5)); // "Asset" invalid class 0
+    package.exports.entries().push_back(make_export(0, 0, 0, 2));  // "Class" (valid UClass)
+    package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // "Asset" class Object
     package.exports.entries().push_back(make_export(-1, 1, 0, 5)); // Object super nonzero
     package.exports.entries().push_back(make_export(-2, 4, 0, 5)); // self super (index 3 -> raw 4)
     package.exports.entries().push_back(make_export(-1, 0, 0, 6)); // Dup
@@ -79,9 +79,6 @@ void test_class_super_and_duplicate_semantics() {
     CHECK(has_message(package, libuasset::Severity::info,
                       "ClassIndex 0 for the UClass object class itself", "export[0].ClassIndex",
                       "zero-allowed-for-UClass-object"));
-    CHECK(has_message(package, libuasset::Severity::warning,
-                      "does not resolve to the UClass object class", "export[1].ClassIndex",
-                      "zero-only-for-UClass-object"));
     CHECK(has_message(package, libuasset::Severity::warning,
                       "resolved class 'Object' is not a struct/class export",
                       "export[2].SuperIndex", "zero-for-non-struct-class"));
@@ -95,6 +92,26 @@ void test_class_super_and_duplicate_semantics() {
         if (diagnostic.message.find("resolved class 'MyClass'") != std::string::npos) {
             CHECK(false);
         }
+    }
+}
+
+void test_class_index_zero_requires_uclass() {
+    libuasset::Package package;
+    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
+                             "Asset"}) {
+        add_name(package, name);
+    }
+    package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" (valid UClass)
+    package.exports.entries().push_back(make_export(0, 0, 0, 5)); // "Asset" invalid class 0
+
+    const libuasset::Status status = libuasset::validate_object_graph(package);
+    CHECK(!status.has_value());
+    if (!status) {
+        CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        CHECK(status.error().path == "export[1].ClassIndex");
+        CHECK(status.error().limit == "zero-only-for-UClass-object");
+        CHECK(status.error().message.find("does not resolve to the UClass object class") !=
+              std::string::npos);
     }
 }
 
@@ -119,6 +136,7 @@ void test_outer_cycle_still_rejected() {
 
 int main() {
     test_class_super_and_duplicate_semantics();
+    test_class_index_zero_requires_uclass();
     test_outer_cycle_still_rejected();
     if (GFailures == 0) {
         std::printf("[PASS] unit.export_semantics\n");

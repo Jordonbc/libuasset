@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "package.h"
+#include "package_validation.h"
 #include "package_writer.h"
 
 namespace {
@@ -63,13 +64,49 @@ libuasset::ValueResult<std::vector<std::uint8_t>> build_synthetic_package(bool s
     libuasset::Package& package = *created;
     package.byte_swapped = swapped;
     package.summary.byte_swapped = swapped;
-    std::uint32_t name_index = 0U;
-    libuasset::Status status = package.add_name("RoundTripAsset", name_index);
+    std::uint32_t core_name = 0U;
+    std::uint32_t package_name = 0U;
+    std::uint32_t class_name = 0U;
+    std::uint32_t object_name = 0U;
+    std::uint32_t asset_name = 0U;
+    libuasset::Status status = package.add_name("/Script/CoreUObject", core_name);
+    if (status) {
+        status = package.add_name("Package", package_name);
+    }
+    if (status) {
+        status = package.add_name("Class", class_name);
+    }
+    if (status) {
+        status = package.add_name("Object", object_name);
+    }
+    if (status) {
+        status = package.add_name("RoundTripAsset", asset_name);
+    }
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    libuasset::ImportEntry package_import;
+    package_import.class_package =
+        libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(package_name), 0};
+    package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    std::uint32_t import_index = 0U;
+    status = package.add_import(package_import, import_index);
+    if (!status) {
+        return std::unexpected(status.error());
+    }
+    libuasset::ImportEntry object_import;
+    object_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    object_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
+    object_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
+    object_import.outer_index = -1;
+    status = package.add_import(object_import, import_index);
     if (!status) {
         return std::unexpected(status.error());
     }
     libuasset::ExportEntry entry;
-    entry.object_name.index = static_cast<std::int32_t>(name_index);
+    entry.class_index = -static_cast<std::int32_t>(import_index + 1U);
+    entry.object_name.index = static_cast<std::int32_t>(asset_name);
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
     status = package.add_export(entry, {}, export_index);

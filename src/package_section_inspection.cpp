@@ -458,7 +458,19 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
                          package.world_tile_info.end_offset, package.world_tile_info.present};
     }
 
-    status = validate_header_section_ranges(package);
+    OffsetTableValidationScope offset_scope;
+    offset_scope.name = has_section(loaded_sections, LU_INSPECTION_NAMES);
+    offset_scope.soft_object_paths =
+        has_section(loaded_sections, LU_INSPECTION_SOFT_OBJECT_PATHS);
+    offset_scope.gatherable_text = has_section(loaded_sections, LU_INSPECTION_GATHERABLE_TEXT);
+    offset_scope.imports = has_section(loaded_sections, LU_INSPECTION_IMPORTS);
+    offset_scope.exports = has_section(loaded_sections, LU_INSPECTION_EXPORTS);
+    offset_scope.depends = has_section(loaded_sections, LU_INSPECTION_DEPENDS);
+    offset_scope.soft_package_references =
+        has_section(loaded_sections, LU_INSPECTION_SOFT_PACKAGE_REFERENCES);
+    offset_scope.export_payloads = has_section(loaded_sections, LU_INSPECTION_EXPORTS);
+    offset_scope.bulk_data = has_section(loaded_sections, LU_INSPECTION_EXPORTS);
+    status = validate_header_section_ranges(package, offset_scope);
     if (!status) {
         return std::unexpected(status.error());
     }

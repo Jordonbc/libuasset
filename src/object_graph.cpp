@@ -425,8 +425,9 @@ void append_native_edge(const Package& package, std::uint32_t export_index,
 /** Extracts native UStruct-family and schema descriptor references and CDO links. */
 void scan_native_object_edges(const Package& package, std::uint32_t export_index,
                               const std::vector<std::uint32_t>& import_resolutions,
-                              ObjectGraphSnapshot& out) {
-    const ValueResult<NativeObjectSnapshot> decoded = decode_native_object(package, export_index);
+                              bool duplicate_archive, ObjectGraphSnapshot& out) {
+    const ValueResult<NativeObjectSnapshot> decoded =
+        decode_native_object(package, export_index, nullptr, duplicate_archive);
     if (!decoded) {
         return;
     }
@@ -484,6 +485,11 @@ void scan_native_object_edges(const Package& package, std::uint32_t export_index
                                LU_OBJECT_GRAPH_NATIVE_FIELD_EVENT_GRAPH_FUNCTION, 0U,
                                LU_OBJECT_GRAPH_REF_OBJECT, info.event_graph_function, out);
         }
+        if (info.has_duplicate_fields != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT, 0U,
+                               LU_OBJECT_GRAPH_REF_OBJECT, info.first_property_to_init, out);
+        }
     }
     for (std::size_t index = 0U; index < native.schema.nodes.size(); ++index) {
         const lu_schema_node_info& node = native.schema.nodes[index].info;
@@ -504,7 +510,8 @@ void scan_native_object_edges(const Package& package, std::uint32_t export_index
 
 } // namespace
 
-ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package) {
+ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
+                                                    bool duplicate_archive) {
     ObjectGraphSnapshot result;
     const std::vector<ExportEntry>& exports = package.exports.entries();
     const std::vector<ImportEntry>& imports = package.imports.entries();
@@ -596,7 +603,7 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package) {
                           import_resolutions, result);
         if (result.exports[index].info.is_class_default_object == 0U) {
             scan_native_object_edges(package, static_cast<std::uint32_t>(index),
-                                     import_resolutions, result);
+                                     import_resolutions, duplicate_archive, result);
         }
         if (index < result.export_edge_ranges.size()) {
             result.export_edge_ranges[index].second =

@@ -66,8 +66,31 @@ typedef enum lu_object_graph_native_field {
     /** Schema property-list node primary object reference. */
     LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_OBJECT = 9,
     /** Schema property-list node secondary object reference. */
-    LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_SECONDARY_OBJECT = 10
+    LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_SECONDARY_OBJECT = 10,
+    /**
+     * UFunction FirstPropertyToInit reference decoded from duplication-archive
+     * payloads when the caller requests duplicate-archive scanning.
+     */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT = 11
 } lu_object_graph_native_field;
+
+/**
+ * Caller-supplied archive context for object-graph native field scanning.
+ *
+ * Ordinary package payloads omit duplication-only UFunction fields. Setting
+ * duplicate_archive when the package payloads were serialized under
+ * PPF_Duplicate decodes those documented fields and emits reference edges for
+ * their native references (FirstPropertyToInit). Legacy offsetless native
+ * layouts remain unsupported independently of this option.
+ */
+typedef struct lu_object_graph_build_options {
+    /** Size of this structure in bytes; 0 or at least sizeof(this). */
+    uint32_t struct_size;
+    /** Nonzero when scanning a duplication archive context. */
+    uint8_t duplicate_archive;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[3];
+} lu_object_graph_build_options;
 
 /**
  * Resolution state of a stored reference against this package's tables.
@@ -237,6 +260,22 @@ typedef struct lu_object_graph_edge_info {
  */
 LU_API lu_status lu_package_build_object_graph(const lu_package* package,
                                                lu_object_graph** out_graph, lu_error* error);
+
+/**
+ * Builds an immutable object graph snapshot with caller-supplied archive
+ * context.
+ *
+ * options may be NULL (same behavior as lu_package_build_object_graph). With
+ * duplicate_archive set, UFunction payloads are decoded in duplication-archive
+ * form so the documented duplicate-only FirstPropertyToInit reference is
+ * exposed as a native-field graph edge; ordinary payload bytes are unchanged.
+ * Invalid options return LU_ERROR_INVALID_ARGUMENT and leave *out_graph
+ * unchanged. Legacy offsetless native layouts remain unsupported. Release
+ * success with lu_object_graph_release.
+ */
+LU_API lu_status lu_package_build_object_graph_with_options(
+    const lu_package* package, const lu_object_graph_build_options* options,
+    lu_object_graph** out_graph, lu_error* error);
 
 /** Returns the number of export nodes; zero for NULL. */
 LU_API uint32_t lu_object_graph_export_count(const lu_object_graph* graph);

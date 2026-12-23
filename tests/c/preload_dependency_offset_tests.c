@@ -6,6 +6,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 #define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
 
 enum {
@@ -84,7 +86,13 @@ static int build_seed(uint8_t** out_bytes, size_t* out_size, uint64_t* out_summa
         lu_package_release(package);
         return 0;
     }
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        lu_package_release(package);
+        return 0;
+    }
     lu_export_info export_info = {0};
+    export_info.class_index = class_index;
     export_info.object_name.index = (int32_t)name_index;
     export_info.first_export_dependency = -1;
     const int added =

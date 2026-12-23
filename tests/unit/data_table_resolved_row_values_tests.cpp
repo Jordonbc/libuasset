@@ -464,8 +464,12 @@ void test_array_index_mismatch(bool swapped) {
     std::memset(&error, 0, sizeof(error));
     CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
                                                            &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
-    CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
+          LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(std::strcmp(error.category, "malformed-property") == 0);
+    CHECK(std::strcmp(error.section, "schema-match") == 0);
+    CHECK(std::strcmp(error.path, "property.array_index") == 0);
+    CHECK(std::strcmp(error.limit, "schema.array_dim[1]") == 0);
     lu_data_table_rows_release(rows);
 }
 

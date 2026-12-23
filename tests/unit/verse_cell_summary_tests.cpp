@@ -36,6 +36,8 @@ constexpr std::uint64_t GFileSize = 4096U;
 constexpr std::size_t GSavedHashSize = 20U;
 constexpr std::size_t GGuidSize = 16U;
 constexpr std::size_t GEngineVersionEmptySize = 14U;
+constexpr std::uint64_t GCellExportCountFieldOffset = 104U;
+constexpr std::uint64_t GCellImportCountFieldOffset = 112U;
 
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value, bool swapped) {
     if (swapped) {
@@ -234,6 +236,11 @@ void check_nonzero_rejected(bool swapped) {
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::unsupported_operation);
             CHECK(status.error().message.find("Non-empty Verse cell") != std::string::npos);
+            CHECK(status.error().path == "summary.CellExportCount");
+            CHECK(status.error().limit == "count=0");
+            CHECK(status.error().has_offset &&
+                  status.error().offset == GCellExportCountFieldOffset);
+            CHECK(status.error().no_output);
         }
     }
     {
@@ -249,6 +256,11 @@ void check_nonzero_rejected(bool swapped) {
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::unsupported_operation);
+            CHECK(status.error().path == "summary.CellImportCount");
+            CHECK(status.error().limit == "count=0");
+            CHECK(status.error().has_offset &&
+                  status.error().offset == GCellImportCountFieldOffset);
+            CHECK(status.error().no_output);
         }
     }
     {

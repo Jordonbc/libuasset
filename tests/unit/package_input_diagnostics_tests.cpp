@@ -218,6 +218,15 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
                          "unsupported-container", ".ucas", "unsupported packaged-game container");
     check_path_rejection(base.string() + ".UPAYLOAD", LU_ERROR_UNSUPPORTED_CONTAINER,
                          "unsupported-container", "requires-package-companion", ".upayload");
+    check_path_rejection(base.string() + ".bin", LU_ERROR_UNSUPPORTED_CONTAINER,
+                         "unsupported-container", "sidecar-not-package",
+                         "asset-registry state sidecar");
+    check_path_rejection(base.string() + ".BIN", LU_ERROR_UNSUPPORTED_CONTAINER,
+                         "unsupported-container", "sidecar-not-package",
+                         "asset-registry state sidecar");
+    check_path_rejection(base.string() + ".Bin", LU_ERROR_UNSUPPORTED_CONTAINER,
+                         "unsupported-container", "sidecar-not-package",
+                         "asset-registry state sidecar");
 
     const char* segment_suffixes[] = {".uexp", ".ubulk", ".uptnl", ".m.ubulk"};
     for (const char* suffix : segment_suffixes) {
@@ -243,6 +252,27 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
                              static_cast<std::streamsize>(sizeof(sidecar_bytes) - 1U));
         CHECK(static_cast<bool>(sidecar_stream));
     }
+    const std::filesystem::path registry_bin_path = base.string() + ".Bin";
+    {
+        std::ofstream registry_stream(registry_bin_path, std::ios::binary | std::ios::trunc);
+        registry_stream.write(reinterpret_cast<const char*>(golden.data()),
+                              static_cast<std::streamsize>(golden.size()));
+        CHECK(static_cast<bool>(registry_stream));
+    }
+    lu_error bin_error{};
+    CHECK(lu_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) ==
+          nullptr);
+    CHECK(bin_error.code == LU_ERROR_UNSUPPORTED_CONTAINER);
+    CHECK(std::string(bin_error.category) == "unsupported-container");
+    CHECK(std::string(bin_error.section) == "path-classification");
+    CHECK(std::string(bin_error.path) == registry_bin_path.string());
+    CHECK(std::string(bin_error.limit) == "sidecar-not-package");
+    CHECK(bin_error.no_output == 1U);
+    CHECK(bin_error.has_offset == 0U);
+    CHECK(contains(bin_error.message, "asset-registry state sidecar"));
+    CHECK(contains(bin_error.message, "no output or partial modification was produced"));
+    std::error_code registry_remove_error;
+    std::filesystem::remove(registry_bin_path, registry_remove_error);
     lu_error error{};
     lu_package* companion = lu_package_open_file(package_path.string().c_str(), nullptr, &error);
     CHECK(companion != nullptr);
@@ -363,10 +393,12 @@ void test_corrupt_vs_unsupported_taxonomy() {
         patch_u32_le(bytes, kNameOffsetFieldOffset, kOutOfBoundsFieldValue);
         lu_error error{};
         CHECK(lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error) == nullptr);
-        CHECK(error.code == LU_ERROR_UNSUPPORTED_COOKED);
-        CHECK(std::string(error.category) == "unsupported-cooked");
-        CHECK(std::string(error.path) == "summary.PackageFlags");
+        CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(std::string(error.category) == "malformed-structure");
+        CHECK(std::string(error.category) != "unsupported-cooked");
+        CHECK(error.section[0] != '\0' && error.message[0] != '\0');
         CHECK(error.no_output == 1U);
+        CHECK(contains(error.message, "<memory>:"));
     }
     {
         std::vector<std::uint8_t> bytes = golden;

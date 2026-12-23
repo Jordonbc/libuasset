@@ -95,7 +95,8 @@ Status validate_preload_dependencies(const Package& package) {
     return {};
 }
 
-Status validate_header_section_ranges(const Package& package) {
+Status validate_header_section_ranges(const Package& package,
+                                      const OffsetTableValidationScope& scope) {
     struct NamedRange {
         const char* name;
         std::uint64_t offset;
@@ -196,7 +197,7 @@ Status validate_header_section_ranges(const Package& package) {
                 "header-sections", intervals[index].offset));
         }
     }
-    return {};
+    return validate_offset_table_row_spans(package, scope);
 }
 
 Status validate_export_ranges(const Package& package, std::uint64_t file_size) {

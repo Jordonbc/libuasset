@@ -15,6 +15,7 @@
 #include "package.h"
 #include "package_tables.h"
 #include "package_validation.h"
+#include "support/class_import_fixture.h"
 #include "support/golden_packages.h"
 
 namespace {
@@ -32,6 +33,7 @@ void check(bool condition, const char* expression, int line) {
 
 constexpr std::size_t kLargePayloadSize = 3U * 1024U * 1024U;
 constexpr std::uint32_t kLargeNameCount = 256U;
+constexpr std::uint32_t kObjectClassImportNameCount = 4U;
 
 void test_multi_megabyte_package_round_trip() {
     lu_error error{};
@@ -53,8 +55,10 @@ void test_multi_megabyte_package_round_trip() {
     for (std::size_t index = 0U; index < payload.size(); ++index) {
         payload[index] = static_cast<std::uint8_t>((index * 31U + 7U) & 0xFFU);
     }
+    std::int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(package, &class_index, &error) == LU_OK);
     lu_export_info entry{};
-    entry.class_index = 0; // Structure-only fixture; table validation not exercised here.
+    entry.class_index = class_index;
     entry.object_name.index = 5; // "Object" is not required by writer.
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
@@ -83,7 +87,7 @@ void test_multi_megabyte_package_round_trip() {
         lu_package_info info{};
         CHECK(lu_package_get_info(reopened, &info, &error) == LU_OK);
         CHECK(info.export_count == 1U);
-        CHECK(info.name_count == kLargeNameCount + 1U);
+        CHECK(info.name_count == kLargeNameCount + 1U + kObjectClassImportNameCount);
         CHECK(info.saved_hash_verified == 1U);
         lu_export_info export_info{};
         CHECK(lu_package_get_export(reopened, 0U, &export_info, &error) == LU_OK);

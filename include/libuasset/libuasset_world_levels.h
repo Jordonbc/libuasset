@@ -73,6 +73,12 @@ typedef struct lu_world_members_info {
     uint8_t has_extra_referenced_objects;
     /** Reserved padding; zero. */
     uint8_t reserved[2];
+    /** Number of decoded editor-only Layers object references. */
+    uint32_t layer_count;
+    /** Nonzero when editor-only Layers was present as a tagged property. */
+    uint8_t has_layers;
+    /** Reserved padding; zero. */
+    uint8_t reserved_layers[3];
 } lu_world_members_info;
 
 /** Opaque decoded UWorld StreamingLevels/ExtraReferencedObjects references. */
@@ -81,11 +87,12 @@ typedef struct lu_world_members lu_world_members;
 /**
  * Decodes UWorld member object-reference arrays from its tagged property stream.
  *
- * Reads top-level ArrayProperty values named StreamingLevels and
- * ExtraReferencedObjects, preserving reference order. The export must be a
- * UWorld-classed object with a discoverable property frame. Missing
- * properties succeed with the corresponding has flag zero. Outputs are
- * unchanged on failure. Release success with lu_world_members_release.
+ * Reads top-level ArrayProperty values named StreamingLevels,
+ * ExtraReferencedObjects and editor-only Layers (object-reference arrays),
+ * preserving reference order. The export must be a UWorld-classed object with
+ * a discoverable property frame. Missing properties succeed with the
+ * corresponding has flag zero. Outputs are unchanged on failure. Release
+ * success with lu_world_members_release.
  */
 LU_API lu_status lu_package_decode_world_members(const lu_package* package,
                                                  uint32_t export_index,
@@ -104,6 +111,10 @@ LU_API lu_status lu_world_members_get_streaming_level(const lu_world_members* me
 /** Copies one ExtraReferencedObjects package index. Out unchanged on error. */
 LU_API lu_status lu_world_members_get_extra_referenced_object(
     const lu_world_members* members, uint32_t index, int32_t* out_ref, lu_error* error);
+
+/** Copies one editor-only Layers package index. Out unchanged on error. */
+LU_API lu_status lu_world_members_get_layer(const lu_world_members* members, uint32_t index,
+                                            int32_t* out_ref, lu_error* error);
 
 /** Releases a world members handle. NULL is accepted. */
 LU_API void lu_world_members_release(lu_world_members* members);
@@ -142,6 +153,40 @@ typedef struct lu_level_reflected_info {
     double lightmap_total_size;
     /** ShadowmapTotalSize float value. */
     double shadowmap_total_size;
+    /** Nonzero when NavDataChunks was present. */
+    uint8_t has_nav_data_chunks;
+    /** Nonzero when StaticNavigableGeometry was present. */
+    uint8_t has_static_navigable_geometry;
+    /** Nonzero when MapBuildData was present. */
+    uint8_t has_map_build_data;
+    /** Nonzero when WorldPartitionRuntimeCell was present. */
+    uint8_t has_world_partition_runtime_cell;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[4];
+    /** MapBuildData object package index. */
+    int32_t map_build_data_ref;
+    /** Stored NavDataChunks value node kind (lu_value_kind). */
+    uint32_t nav_data_chunks_kind;
+    /** Bounded NavDataChunks element count from stored tagged metadata. */
+    uint32_t nav_data_chunks_count;
+    /** Stored NavDataChunks raw value byte size. */
+    uint64_t nav_data_chunks_value_size;
+    /** Decoded StaticNavigableGeometry byte count. */
+    uint64_t static_navigable_geometry_size;
+    /** Nonzero when StaticNavigableGeometry bytes were decoded as bytes. */
+    uint8_t static_navigable_geometry_decoded;
+    /** Nonzero when WorldPartitionRuntimeCell carried direct soft-path names. */
+    uint8_t world_partition_runtime_cell_has_soft_path_names;
+    /** Nonzero when WorldPartitionRuntimeCell value was decoded as a soft path. */
+    uint8_t world_partition_runtime_cell_decoded;
+    /** Reserved padding; zero. */
+    uint8_t reserved3;
+    /** Stored soft object path table index, or -1 for inline paths. */
+    int32_t world_partition_runtime_cell_table_index;
+    /** Stored soft path package FName when has_soft_path_names is nonzero. */
+    lu_name_ref world_partition_runtime_cell_package_name;
+    /** Stored soft path asset FName when has_soft_path_names is nonzero. */
+    lu_name_ref world_partition_runtime_cell_asset_name;
 } lu_level_reflected_info;
 
 /**
@@ -149,15 +194,50 @@ typedef struct lu_level_reflected_info {
  *
  * Reads top-level tagged properties LevelScriptActor, WorldSettings,
  * WorldDataLayers, LevelBuildDataId (FGuid), LightBuildLevelOffset
- * (FIntVector), LightmapTotalSize and ShadowmapTotalSize. Missing properties
- * succeed with has flags zero; malformed present values fail with outputs
- * unchanged. Native ActorFolders/PIE/navigation ordering remains unspecified
- * and is not inferred here.
+ * (FIntVector), LightmapTotalSize, ShadowmapTotalSize, MapBuildData (object
+ * reference), StaticNavigableGeometry (byte geometry payload),
+ * WorldPartitionRuntimeCell (FSoftObjectPath) and NavDataChunks (generic
+ * bounded metadata because its element schema is not specified). Missing
+ * properties succeed with has flags zero; malformed present values fail with
+ * outputs unchanged. Native ActorFolders/PIE/navigation ordering remains
+ * unspecified and is not inferred here.
  */
 LU_API lu_status lu_package_decode_level_reflected(const lu_package* package,
                                                    uint32_t export_index,
                                                    lu_level_reflected_info* out,
                                                    lu_error* error);
+
+/** Opaque variable payloads decoded from ULevel reflected properties. */
+typedef struct lu_level_reflected_extras lu_level_reflected_extras;
+
+/**
+ * Decodes variable ULevel reflected payloads (NavDataChunks raw value,
+ * StaticNavigableGeometry bytes and WorldPartitionRuntimeCell path text).
+ *
+ * Uses the same named-property rules as lu_package_decode_level_reflected;
+ * absent properties yield empty payloads. Outputs unchanged on failure.
+ * Release success with lu_level_reflected_extras_release.
+ */
+LU_API lu_status lu_package_decode_level_reflected_extras(
+    const lu_package* package, uint32_t export_index, lu_level_reflected_extras** out_extras,
+    lu_error* error);
+
+/** Borrows the exact stored NavDataChunks value bytes (may be NULL/0 when absent). */
+LU_API lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(
+    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
+    lu_error* error);
+
+/** Borrows decoded StaticNavigableGeometry bytes (may be NULL/0 when absent). */
+LU_API lu_status lu_level_reflected_extras_get_static_navigable_geometry(
+    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
+    lu_error* error);
+
+/** Copies the decoded WorldPartitionRuntimeCell soft path text as UTF-8. */
+LU_API lu_status lu_level_reflected_extras_get_world_partition_runtime_cell_path(
+    const lu_level_reflected_extras* extras, lu_string* out_path, lu_error* error);
+
+/** Releases a level reflected extras handle. NULL is accepted. */
+LU_API void lu_level_reflected_extras_release(lu_level_reflected_extras* extras);
 
 /**
  * Discovers the persistent level's WorldSettings and WorldPartition references.
@@ -327,6 +407,62 @@ LU_API lu_status lu_level_instance_id_hash(const uint8_t* container_id, size_t c
                                            const uint8_t* actor_fname_bytes,
                                            size_t actor_fname_size, uint64_t* out_hash,
                                            lu_error* error);
+
+/** Structured FLevelInstanceID identity fields and hash. */
+typedef struct lu_level_instance_id {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** Computed FLevelInstanceID Hash value. */
+    uint64_t hash;
+    /** FActorContainerID serialized FGuid words A..D. */
+    uint32_t container_id_words[4];
+    /** Actor FName reference. */
+    lu_name_ref actor_name;
+    /** Package short name reference. */
+    lu_name_ref package_short_name;
+    /** Nonzero when game-world hash inclusion policy was used. */
+    uint8_t is_game_world;
+    /** Nonzero when hash was populated. */
+    uint8_t has_hash;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[2];
+} lu_level_instance_id;
+
+/**
+ * Computes FLevelInstanceID::Hash with explicit game-world policy.
+ *
+ * The seed is CityHash64 over actor_fname_bytes; when is_game_world is
+ * nonzero the package_short_name_bytes follow the actor FName bytes in that
+ * seed input. The final hash is CityHash64WithSeed over container_id bytes
+ * with that seed. Output unchanged on error.
+ */
+LU_API lu_status lu_level_instance_id_hash_policy(
+    const uint8_t* container_id, size_t container_size, const uint8_t* actor_fname_bytes,
+    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
+    size_t package_short_name_size, uint8_t is_game_world, uint64_t* out_hash, lu_error* error);
+
+/**
+ * Builds a structured FLevelInstanceID from identity fields and hash inputs.
+ *
+ * Serializes container_id_words as sixteen little-endian bytes and applies
+ * lu_level_instance_id_hash_policy with is_game_world. Output unchanged on
+ * error.
+ */
+LU_API lu_status lu_level_instance_id_build(
+    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes,
+    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
+    size_t package_short_name_size, lu_name_ref actor_name, lu_name_ref package_short_name,
+    uint8_t is_game_world, lu_level_instance_id* out_id, lu_error* error);
+
+/**
+ * Compares two FLevelInstanceID values including Hash, ContainerID, ActorName
+ * and PackageShortName. out_equal receives 1 on equality and 0 otherwise.
+ */
+LU_API lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
+                                             const lu_level_instance_id* right,
+                                             uint8_t* out_equal, lu_error* error);
 
 /**
  * Looks up the WorldSettingVer custom version in a package.

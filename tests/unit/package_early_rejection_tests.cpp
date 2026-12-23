@@ -143,9 +143,9 @@ void test_early_rejection_order() {
         }
     }
     {
-        // Specifications/27 §2 places summary bounds before flags; the summary
-        // format gates later fields on flags, so the reader rejects flags while
-        // parsing before full summary bounds validation.
+        // Specifications/27 §2 places summary bounds (step 5) before forbidden
+        // package flags (step 6); an out-of-bounds summary offset wins over a
+        // forbidden flag.
         std::vector<std::uint8_t> bytes = golden;
         patch_u32_le(bytes, kPackageFlagsOffset, libuasset::package_flags::kCooked);
         patch_u32_le(bytes, kNameOffsetField, kOutOfBoundsOffset);
@@ -153,8 +153,24 @@ void test_early_rejection_order() {
             load_with_source(bytes, "early-rejection.pkg");
         CHECK(!loaded.has_value());
         if (!loaded) {
-            CHECK(loaded.error().category == libuasset::ErrorCategory::unsupported_cooked);
-            CHECK(loaded.error().path == "summary.PackageFlags");
+            CHECK(loaded.error().category == libuasset::ErrorCategory::malformed_structure);
+            CHECK(loaded.error().category != libuasset::ErrorCategory::unsupported_cooked);
+            CHECK(loaded.error().no_output);
+            CHECK(contains(loaded.error().message, "early-rejection.pkg:"));
+        }
+    }
+    {
+        // A flags-only package still reports the forbidden flag category and
+        // structured summary field context after summary bounds succeed.
+        std::vector<std::uint8_t> bytes = golden;
+        patch_u32_le(bytes, kPackageFlagsOffset, libuasset::package_flags::kCooked);
+        const libuasset::ValueResult<libuasset::Package> loaded =
+            load_with_source(bytes, "early-rejection.pkg");
+        CHECK(!loaded.has_value());
+        if (!loaded) {
+            check_early_error(loaded.error(), libuasset::ErrorCategory::unsupported_cooked,
+                              "summary.PackageFlags", "unsupported-mask=0x88082200", "PKG_Cooked");
+            CHECK(loaded.error().has_offset && loaded.error().offset == kPackageFlagsOffset);
         }
     }
     {
@@ -232,6 +248,19 @@ void test_path_classification_diagnostics(const std::filesystem::path& work_dir)
         CHECK(payload.error().category == libuasset::ErrorCategory::unsupported_container);
         CHECK(payload.error().path == payload_path.string());
         CHECK(payload.error().limit == "requires-package-companion");
+    }
+    for (const char* bin_name : {"Registry.bin", "Registry.BIN", "Registry.Bin"}) {
+        const std::filesystem::path bin_path = bin_name;
+        const libuasset::Status bin = libuasset::classify_package_path(bin_path);
+        CHECK(!bin.has_value());
+        if (!bin) {
+            CHECK(bin.error().category == libuasset::ErrorCategory::unsupported_container);
+            CHECK(bin.error().section == "path-classification");
+            CHECK(bin.error().path == bin_path.string());
+            CHECK(bin.error().limit == "sidecar-not-package");
+            CHECK(bin.error().no_output);
+            CHECK(contains(bin.error().message, "asset-registry state sidecar"));
+        }
     }
 
     std::error_code error;

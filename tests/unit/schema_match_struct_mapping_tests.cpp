@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_schema.h>
 #include <libuasset/libuasset_schema_match.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -9,6 +10,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "support/class_import_fixture.h"
 
 namespace {
 
@@ -99,9 +101,11 @@ bool make_package(PackageOwner& package, Bytes& export_payload, std::int64_t scr
     import.object_name.index = N_NEW_STRUCT;
     import.outer_index = -1;
     CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 1U);
+    std::int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(package.get(), &class_index, nullptr) == LU_OK);
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
@@ -185,6 +189,75 @@ bool test_legacy_struct_mapping() {
     lu_schema_match_report_release(report);
     report = nullptr;
 
+    {
+        lu_schema_match_struct_map_entry expected_map;
+        std::memset(&expected_map, 0, sizeof(expected_map));
+        expected_map.struct_size = GMapEntrySize;
+        expected_map.kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+        expected_map.expected_path = "newstruct";
+        std::memcpy(expected_map.expected_legacy_guid, GLegacyGuidBytes,
+                    sizeof(GLegacyGuidBytes));
+        CHECK(lu_package_match_schema_properties_with_struct_map(
+                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) ==
+              LU_OK &&
+              report != nullptr);
+        std::memset(&tag, 0, sizeof(tag));
+        CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
+        CHECK(tag.schema_node_index == 1U);
+        CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE |
+                                  LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) ==
+              (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID));
+        CHECK((tag.match_flags &
+               (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) == 0U);
+        CHECK(tag.has_legacy_struct_guid == 1U &&
+              std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes,
+                          sizeof(GLegacyGuidBytes)) == 0);
+        {
+            lu_string stored_path = {0};
+            CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
+                      LU_OK &&
+                  string_matches(&stored_path, "OldStruct"));
+        }
+        lu_schema_match_report_release(report);
+        report = nullptr;
+
+        std::uint8_t different_guid[16];
+        std::memcpy(different_guid, GLegacyGuidBytes, sizeof(different_guid));
+        different_guid[0] ^= 0xFFU;
+        std::memcpy(expected_map.expected_legacy_guid, different_guid,
+                    sizeof(different_guid));
+        CHECK(lu_package_match_schema_properties_with_struct_map(
+                  package.get(), schema, &range, &expected_map, 1U, &report, nullptr) ==
+              LU_OK &&
+              report != nullptr);
+        std::memset(&tag, 0, sizeof(tag));
+        CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
+        CHECK((tag.match_flags &
+               (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
+                LU_SCHEMA_MATCH_STRUCT_GUID)) == 0U);
+        CHECK(tag.has_legacy_struct_guid == 1U);
+        lu_schema_match_report_release(report);
+        report = nullptr;
+        {
+            lu_schema_match_struct_map_entry conflict[2];
+            std::memset(conflict, 0, sizeof(conflict));
+            for (std::uint32_t index = 0U; index < 2U; ++index) {
+                conflict[index].struct_size = GMapEntrySize;
+                conflict[index].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+                std::memcpy(conflict[index].expected_legacy_guid, GLegacyGuidBytes,
+                            sizeof(GLegacyGuidBytes));
+            }
+            conflict[0].expected_path = "NewStruct";
+            conflict[1].expected_path = "OtherStruct";
+            report = reinterpret_cast<lu_schema_match_report*>(1U);
+            CHECK(lu_package_match_schema_properties_with_struct_map(
+                      package.get(), schema, &range, conflict, 2U, &report, nullptr) ==
+                      LU_ERROR_INVALID_ARGUMENT &&
+                  report == reinterpret_cast<lu_schema_match_report*>(1U));
+            report = nullptr;
+        }
+    }
+
     lu_schema_match_struct_map_entry guid_map;
     std::memset(&guid_map, 0, sizeof(guid_map));
     guid_map.struct_size = GMapEntrySize;
@@ -247,6 +320,20 @@ bool test_legacy_struct_mapping() {
     CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH)) ==
           (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH));
     CHECK((tag.match_flags & LU_SCHEMA_MATCH_STRUCT_GUID) == 0U);
+    lu_schema_match_report_release(report);
+    report = nullptr;
+
+    path_map.struct_size =
+        static_cast<std::uint32_t>(offsetof(lu_schema_match_struct_map_entry,
+                                             expected_modern_guid));
+    CHECK(lu_package_match_schema_properties_with_struct_map(package.get(), schema, &range,
+                                                             &path_map, 1U, &report, nullptr) ==
+          LU_OK &&
+          report != nullptr);
+    std::memset(&tag, 0, sizeof(tag));
+    CHECK(lu_schema_match_report_get_tag(report, 0U, &tag, nullptr) == LU_OK);
+    CHECK((tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH)) ==
+          (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_PATH));
     lu_schema_match_report_release(report);
     lu_schema_list_release(schema);
     return true;

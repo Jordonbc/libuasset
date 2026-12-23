@@ -114,6 +114,38 @@ void test_actor_package_path_splits() {
     lu_string_release(&path);
 }
 
+void test_packaging_scheme_policy() {
+    std::uint32_t scheme = 9U;
+    // Default Reduced when gate >= 16 and no stored property.
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 100, 0U, &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    // Older or absent gate loads Original.
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 15, 0U, &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_ORIGINAL);
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 0U, 0, 0U, &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_ORIGINAL);
+    // Stored value wins when present (new packages may persist either scheme).
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 20, 0U,
+                                           &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_ORIGINAL);
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, 0, 0U,
+                                           &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    // Conversion forces Reduced regardless of stored/old gate.
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 10, 1U,
+                                           &scheme, nullptr) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    // Invalid stored value or output fails closed.
+    const std::uint32_t sentinel = scheme;
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, 2U, 1U, 20, 0U, &scheme, nullptr) ==
+              LU_ERROR_INVALID_ARGUMENT &&
+          scheme == sentinel);
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 20, 0U, nullptr, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
+}
+
 void test_spatial_cell_name_and_guid() {
     {
         lu_string name = {nullptr, 0U};
@@ -218,6 +250,7 @@ void test_argument_fail_closed_outputs() {
 
 int main() {
     test_actor_path_md5_guid_and_base36();
+    test_packaging_scheme_policy();
     test_actor_package_path_splits();
     test_spatial_cell_name_and_guid();
     test_cityhash64_vectors();

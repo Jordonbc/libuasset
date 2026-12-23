@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "support/class_import_fixture.h"
+
 typedef struct wire {
     uint8_t bytes[1024];
     size_t pos;
@@ -133,8 +135,12 @@ static int test_struct_mapping(void) {
     memcpy(stream.bytes + stream.pos, value, sizeof(value));
     stream.pos += sizeof(value);
     put_name(&stream, 0U, 0U); /* None */
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        goto fail;
+    }
     memset(&entry, 0, sizeof(entry));
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.object_name.index = ni[5];
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
@@ -285,6 +291,73 @@ static int test_struct_mapping(void) {
     }
 
     {
+        lu_schema_match_struct_map_entry mapping[1];
+        memset(mapping, 0, sizeof(mapping));
+        mapping[0].struct_size = sizeof(mapping[0]);
+        mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+        mapping[0].expected_path = "newstruct";
+        mapping[0].expected_modern_guid = "typeguid";
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                               1U, &report, &error) != LU_OK ||
+            report == NULL) {
+            goto fail;
+        }
+        memset(&tag, 0, sizeof(tag));
+        if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
+            tag.schema_node_index != 1U ||
+            (tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE |
+                                LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID)) !=
+                (LU_SCHEMA_MATCH_TYPE_TREE | LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID) ||
+            (tag.match_flags & (LU_SCHEMA_MATCH_STRUCT_PATH | LU_SCHEMA_MATCH_STRUCT_GUID)) !=
+                0U ||
+            tag.has_struct_identity != 1U || tag.tag_struct_name.index != ni[8] ||
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
+            fprintf(stderr, "expected GUID identity match failed\n");
+            goto fail;
+        }
+        {
+            lu_string path_text = {0};
+            lu_string guid_text = {0};
+            if (lu_schema_match_report_get_tag_struct_path(report, 0U, &path_text, &error) !=
+                    LU_OK ||
+                !string_matches(&path_text, "OldStruct(MyGame)") ||
+                lu_schema_match_report_get_tag_struct_guid_name(report, 0U, &guid_text,
+                                                                &error) != LU_OK ||
+                !string_matches(&guid_text, "TypeGuid")) {
+                fprintf(stderr, "expected GUID match replaced original identity\n");
+                goto fail;
+            }
+        }
+        lu_schema_match_report_release(report);
+        report = NULL;
+    }
+
+    {
+        lu_schema_match_struct_map_entry mapping[1];
+        memset(mapping, 0, sizeof(mapping));
+        mapping[0].struct_size = sizeof(mapping[0]);
+        mapping[0].kind = LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID;
+        mapping[0].expected_path = "newstruct";
+        mapping[0].expected_modern_guid = "OtherGuid";
+        if (lu_package_match_schema_properties_with_struct_map(package, schema, &range, mapping,
+                                                               1U, &report, &error) != LU_OK ||
+            report == NULL) {
+            goto fail;
+        }
+        memset(&tag, 0, sizeof(tag));
+        if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
+            (tag.match_flags & (LU_SCHEMA_MATCH_TYPE_TREE |
+                                LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID |
+                                LU_SCHEMA_MATCH_STRUCT_GUID)) != 0U ||
+            tag.has_struct_guid_name != 1U || tag.tag_struct_guid_name.index != ni[12]) {
+            fprintf(stderr, "expected GUID mismatch was not preserved\n");
+            goto fail;
+        }
+        lu_schema_match_report_release(report);
+        report = NULL;
+    }
+
+    {
         lu_schema_match_struct_map_entry mapping[2];
         lu_schema_match_report* sentinel = (lu_schema_match_report*)(uintptr_t)1U;
         memset(mapping, 0, sizeof(mapping));
@@ -419,8 +492,12 @@ static int test_match(void) {
     tag_entry(&stream, ni[1], ni[3], 8);
     tag_entry(&stream, ni[5], ni[3], 9);
     put_name(&stream, 0U, 0U); /* None */
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        goto fail;
+    }
     memset(&entry, 0, sizeof(entry));
-    entry.class_index = 0;
+    entry.class_index = class_index;
     entry.object_name.index = ni[6];
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
@@ -495,8 +572,127 @@ fail:
     return 0;
 }
 
+static void tag_entry_indexed(wire* w, uint32_t name_index, uint32_t type_index,
+                              int32_t array_index, int has_array_index) {
+    put_name(w, name_index, 0U);
+    put_name(w, type_index, 0U);
+    put_u32(w, 0U); /* InnerCount for a leaf type node. */
+    put_u32(w, 4U); /* Size. */
+    put_u8(w, (uint8_t)(has_array_index ? 0x01U : 0x00U));
+    if (has_array_index) {
+        put_u32(w, (uint32_t)array_index);
+    }
+    put_u32(w, 7U); /* Value. */
+}
+
+static int check_array_dim_case(uint32_t property_index, int has_index, int32_t array_index,
+                                int expect_ok, uint32_t expected_flags, uint32_t expected_node) {
+    const char* names[] = {"None", "FieldA", "IntProperty", "UnknownProp", "Asset"};
+    uint32_t ni[5];
+    size_t i = 0U;
+    lu_error error;
+    lu_package* package = NULL;
+    wire schema_wire;
+    wire stream;
+    lu_schema_list* schema = NULL;
+    lu_schema_match_report* report = NULL;
+    size_t consumed = 0U;
+    lu_export_info entry;
+    uint32_t table_index = 0U;
+    lu_tagged_stream_range range;
+    lu_status status;
+    memset(&error, 0, sizeof(error));
+    package = lu_package_create(&error);
+    if (package == NULL) {
+        return 0;
+    }
+    for (i = 0U; i < 5U; ++i) {
+        if (lu_package_add_name(package, names[i], &ni[i], &error) != LU_OK) {
+            goto fail;
+        }
+    }
+    memset(&schema_wire, 0, sizeof(schema_wire));
+    put_u32(&schema_wire, 1U);
+    schema_field(&schema_wire, ni[2], ni[1], 3);
+    if (lu_package_decode_schema_list(package, schema_wire.bytes, schema_wire.pos, 1U, &schema,
+                                      &consumed, &error) != LU_OK) {
+        goto fail;
+    }
+    memset(&stream, 0, sizeof(stream));
+    put_u8(&stream, 0U);
+    tag_entry_indexed(&stream, ni[property_index], ni[2], array_index, has_index);
+    put_name(&stream, 0U, 0U);
+    int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package, &class_index, &error) != LU_OK) {
+        goto fail;
+    }
+    memset(&entry, 0, sizeof(entry));
+    entry.class_index = class_index;
+    entry.object_name.index = ni[4];
+    entry.first_export_dependency = -1;
+    entry.script_serialization_start_offset = 0;
+    entry.script_serialization_end_offset = (int64_t)stream.pos;
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &table_index,
+                              &error) != LU_OK) {
+        goto fail;
+    }
+    range.offset = 0U;
+    range.length = stream.pos;
+    range.export_index = 0U;
+    range.class_stream = 1U;
+    if (expect_ok) {
+        status = lu_package_match_schema_properties(package, schema, &range, &report, &error);
+        if (status != LU_OK || report == NULL) {
+            goto fail;
+        }
+        lu_schema_match_tag_info tag;
+        memset(&tag, 0, sizeof(tag));
+        if (lu_schema_match_report_get_tag(report, 0U, &tag, &error) != LU_OK ||
+            tag.schema_node_index != expected_node || tag.match_flags != expected_flags ||
+            tag.has_array_index != (uint8_t)(has_index ? 1U : 0U) ||
+            tag.array_index != (has_index ? array_index : 0)) {
+            goto fail;
+        }
+    } else {
+        lu_schema_match_report* sentinel = (lu_schema_match_report*)(uintptr_t)1U;
+        report = sentinel;
+        status = lu_package_match_schema_properties(package, schema, &range, &report, &error);
+        if (status != LU_ERROR_MALFORMED_PROPERTY || report != sentinel) {
+            goto fail;
+        }
+        report = NULL;
+    }
+    lu_schema_match_report_release(report);
+    lu_schema_list_release(schema);
+    lu_package_release(package);
+    return 1;
+fail:
+    lu_schema_match_report_release(report);
+    lu_schema_list_release(schema);
+    lu_package_release(package);
+    return 0;
+}
+
+static int test_array_dim_bounds(void) {
+    const uint32_t full_flags = LU_SCHEMA_MATCH_NAME | LU_SCHEMA_MATCH_TYPE |
+                                LU_SCHEMA_MATCH_ARRAY_INDEX | LU_SCHEMA_MATCH_TYPE_TREE;
+    if (!check_array_dim_case(1U, 1, 0, 1, full_flags, 1U) ||
+        !check_array_dim_case(1U, 0, 0, 1, full_flags, 1U) ||
+        !check_array_dim_case(1U, 1, 1, 1, full_flags, 1U) ||
+        !check_array_dim_case(1U, 1, 2, 1, full_flags, 1U) ||
+        !check_array_dim_case(1U, 1, 3, 0, 0U, 0U) ||
+        !check_array_dim_case(1U, 1, 1000000, 0, 0U, 0U) ||
+        !check_array_dim_case(1U, 1, -1, 0, 0U, 0U) ||
+        !check_array_dim_case(3U, 1, 5, 1, 0U, LU_SCHEMA_NO_INDEX) ||
+        !check_array_dim_case(3U, 1, 1000000, 1, 0U, LU_SCHEMA_NO_INDEX)) {
+        fprintf(stderr, "array dim boundary case failed\n");
+        return 0;
+    }
+    return 1;
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
-    return test_match() && test_struct_mapping() ? 0 : 1;
+    return test_match() && test_struct_mapping() && test_array_dim_bounds() ? 0 : 1;
 }

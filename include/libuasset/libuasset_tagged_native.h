@@ -12,24 +12,28 @@ extern "C" {
 /** Read one already framed native StructProperty by ordinal (excluding None).
  * A range returned by lu_package_read_export_properties is valid input.
  * This overload accepts exact stock CoreUObject Vector, Vector3f, Quat,
- * Quat4f, Rotator/FRotator variants and Rotator3f/FRotator3f tags in modern
- * complete-type streams (UE5 >= 1012) or legacy StructProperty tag streams
- * (< 1012 with a zero legacy StructGuid). The stored type tree or legacy
- * StructName, native mode/flag, archive byte order and exact byte length are
- * checked. No basename guessing, custom GUID matching or variant conversion.
- * A bad range/index returns INVALID_ARGUMENT, wrong size returns
- * MALFORMED_PROPERTY, and unsupported type/flags return UNSUPPORTED_OPERATION.
- * out remains unchanged on any failure. error may be NULL. */
+ * Quat4f, Vector2D/Vector2d, Vector2f, Vector4/Vector4d, Vector4f,
+ * LinearColor, Rotator/FRotator aliases and Rotator3f/FRotator3f tags in
+ * modern complete-type streams (UE5 >= 1012) or legacy StructProperty tag
+ * streams (< 1012 with a zero legacy StructGuid). The stored type tree or
+ * legacy StructName, native mode/flag, archive byte order and exact byte
+ * length (including pre-LWC float widths) are checked. No basename guessing,
+ * custom GUID matching or variant conversion. A bad range/index returns
+ * INVALID_ARGUMENT, wrong size returns MALFORMED_PROPERTY, and unsupported
+ * type/flags return UNSUPPORTED_OPERATION. out remains unchanged on any
+ * failure. error may be NULL. */
 LU_API lu_status lu_package_get_native_float_struct_property(lu_package* package,
                                                              const lu_tagged_stream_range* range,
                                                              uint32_t ordinal,
                                                              lu_float_struct_value* out,
                                                              lu_error* error);
 
-/** Replace exactly one existing native Vector/Quat-family value. Kind and
- * width must match the on-disk type. No tags, metadata, lengths, adjacent
- * values or bytes outside the stream are modified. On failure no mutation
- * occurs. Persist with the normal package writer. error may be NULL. */
+/** Replace exactly one existing native float-struct value (Vector, Quat,
+ * Vector2D/Vector2f, Vector4/Vector4f, LinearColor, Rotator/FRotator families).
+ * Kind and width must match the on-disk type and tag generation rules of the
+ * matching read. No tags, metadata, lengths, adjacent values or bytes outside
+ * the stream are modified. On failure no mutation occurs. Persist with the
+ * normal package writer. error may be NULL. */
 LU_API lu_status lu_package_set_native_float_struct_property(lu_package* package,
                                                              const lu_tagged_stream_range* range,
                                                              uint32_t ordinal,
@@ -53,12 +57,12 @@ LU_API lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                          const lu_native_geometry_value* value,
                                                          lu_error* error);
 
-/** Same exact-range read contract for stock Guid, Color, DateTime, Timespan
- * and FrameNumber tags in modern complete-type streams or legacy
- * StructProperty tag streams with zero legacy StructGuid. FColor is the raw
- * packed word; day/tick conversion is not applied. Similar integer widths do
- * not make different structs aliases.
- * On failure out is unchanged. error may be NULL. */
+/** Same exact-range read contract for stock Guid, Color, DateTime, Timespan,
+ * FrameNumber, IntPoint, IntVector and IntVector4 tags in modern complete-type
+ * streams or legacy StructProperty tag streams with zero legacy StructGuid.
+ * FColor is the raw packed word; day/tick conversion is not applied. Similar
+ * integer widths do not make different structs aliases. On failure out is
+ * unchanged. error may be NULL. */
 LU_API lu_status lu_package_get_native_core_struct_property(lu_package* package,
                                                             const lu_tagged_stream_range* range,
                                                             uint32_t ordinal,

@@ -87,6 +87,10 @@ LU_API lu_status lu_world_composition_tile_layer_name(const lu_world_composition
 LU_API lu_status lu_world_composition_tile_parent_name(const lu_world_composition_tile* tile,
                                                        lu_string* out_name, lu_error* error);
 
+/** Returns the number of LOD package name FName references (0 for NULL). */
+LU_API uint32_t lu_world_composition_tile_lod_name_count(
+    const lu_world_composition_tile* tile);
+
 /** Copies one LOD package name FName reference. */
 LU_API lu_status lu_world_composition_tile_lod_name(const lu_world_composition_tile* tile,
                                                     uint32_t index, lu_name_ref* out_name,

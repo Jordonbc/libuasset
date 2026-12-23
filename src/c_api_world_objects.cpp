@@ -1,4 +1,5 @@
 #include <libuasset/libuasset_world_levels.h>
+#include <libuasset/libuasset_world_partition.h>
 
 #include <cstdint>
 #include <cstring>
@@ -20,6 +21,7 @@ struct lu_world_members {
     lu_world_members_info info{};
     std::vector<std::int32_t> streaming_levels;
     std::vector<std::int32_t> extra_referenced_objects;
+    std::vector<std::int32_t> layers;
 };
 
 struct lu_actor_fields {
@@ -336,6 +338,12 @@ lu_status lu_package_decode_world_members(const lu_package* package, uint32_t ex
             decoded.info.has_extra_referenced_objects = found ? 1U : 0U;
             decoded.info.extra_referenced_object_count =
                 static_cast<std::uint32_t>(decoded.extra_referenced_objects.size());
+            status = decode_object_array_field(accessor, "Layers", found, decoded.layers, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            decoded.info.has_layers = found ? 1U : 0U;
+            decoded.info.layer_count = static_cast<std::uint32_t>(decoded.layers.size());
             std::unique_ptr<lu_world_members> handle(new lu_world_members(std::move(decoded)));
             *out_members = handle.release();
             return LU_OK;
@@ -392,74 +400,23 @@ lu_status lu_world_members_get_extra_referenced_object(const lu_world_members* m
         GWorldObjectsSection, "Unexpected ExtraReferencedObjects reference read failure");
 }
 
-void lu_world_members_release(lu_world_members* members) {
-    delete members;
-}
-
-lu_status lu_package_decode_level_reflected(const lu_package* package, uint32_t export_index,
-                                            lu_level_reflected_info* out, lu_error* error) {
+lu_status lu_world_members_get_layer(const lu_world_members* members, uint32_t index,
+                                     int32_t* out_ref, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || out == nullptr) {
+            if (members == nullptr || out_ref == nullptr || index >= members->layers.size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package and output are required", GWorldObjectsSection);
+                                    "Handle, index and output are required", GWorldObjectsSection);
             }
-            PropertyAccessor accessor(package->package, export_index);
-            lu_status status = open_accessor(package, export_index, accessor, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            lu_level_reflected_info result;
-            std::memset(&result, 0, sizeof(result));
-            result.struct_size = sizeof(result);
-            bool found = false;
-            status = decode_object_ref_field(accessor, "LevelScriptActor", found,
-                                             result.level_script_actor_ref, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_level_script_actor = found ? 1U : 0U;
-            status = decode_object_ref_field(accessor, "WorldSettings", found,
-                                             result.world_settings_ref, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_world_settings = found ? 1U : 0U;
-            status = decode_object_ref_field(accessor, "WorldDataLayers", found,
-                                             result.world_data_layers_ref, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_world_data_layers = found ? 1U : 0U;
-            status = decode_guid_field(package, accessor, "LevelBuildDataId", found,
-                                       result.level_build_data_id_words, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_level_build_data_id = found ? 1U : 0U;
-            status = decode_int_vector_field(package, accessor, "LightBuildLevelOffset", found,
-                                             result.light_build_level_offset, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_light_build_level_offset = found ? 1U : 0U;
-            status = decode_number_field(accessor, "LightmapTotalSize", found,
-                                         result.lightmap_total_size, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_lightmap_total_size = found ? 1U : 0U;
-            status = decode_number_field(accessor, "ShadowmapTotalSize", found,
-                                         result.shadowmap_total_size, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            result.has_shadowmap_total_size = found ? 1U : 0U;
-            *out = result;
+            *out_ref = members->layers[index];
             return LU_OK;
         },
-        GWorldObjectsSection, "Unexpected level reflected fields decode failure");
+        GWorldObjectsSection, "Unexpected Layers reference read failure");
+}
+
+void lu_world_members_release(lu_world_members* members) {
+    delete members;
 }
 
 lu_status lu_package_discover_world_partition(
@@ -635,6 +592,36 @@ lu_status lu_actor_fields_get_tag(const lu_actor_fields* actor, uint32_t index,
 
 void lu_actor_fields_release(lu_actor_fields* actor) {
     delete actor;
+}
+
+lu_status lu_actor_is_main_package_actor(const lu_package* package, uint32_t export_index,
+                                         uint8_t is_external_package_actor,
+                                         uint8_t* out_is_main_package_actor, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_is_main_package_actor == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output are required", GWorldObjectsSection);
+            }
+            PropertyAccessor accessor(package->package, export_index);
+            const lu_status open_status = open_accessor(package, export_index, accessor, error);
+            if (open_status != LU_OK) {
+                return open_status;
+            }
+            bool found = false;
+            std::int32_t parent_ref = 0;
+            const lu_status status =
+                decode_object_ref_field(accessor, "ParentComponent", found, parent_ref, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            const bool has_explicit_parent = found && parent_ref != 0;
+            *out_is_main_package_actor =
+                (is_external_package_actor != 0U && !has_explicit_parent) ? 1U : 0U;
+            return LU_OK;
+        },
+        GWorldObjectsSection, "Unexpected main package actor predicate failure");
 }
 
 lu_status lu_package_decode_actor_component_fields(

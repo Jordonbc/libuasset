@@ -204,7 +204,7 @@ std::uint32_t add_export(lu_package* package, std::int32_t class_index, const By
                          std::uint32_t flags) {
     lu_export_info entry{};
     entry.class_index = class_index;
-    entry.object_name.index = N_ASSET;
+    entry.object_name.index = class_index == 0 ? N_CLASS : N_ASSET;
     entry.object_flags = flags;
     entry.first_export_dependency = -1;
     entry.has_script_offsets = has_offsets ? 1U : 0U;

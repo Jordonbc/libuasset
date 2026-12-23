@@ -104,6 +104,24 @@ LU_API lu_status lu_ofpa_infer_packaging_scheme(const char* base_filename, uint3
                                                 lu_error* error);
 
 /**
+ * Resolves the persisted EActorPackagingScheme policy from caller inputs.
+ *
+ * Conversion to external packaging forces Reduced. Otherwise a stored scheme
+ * value is used when present. When no stored scheme is present, a present
+ * FUE5ReleaseStreamObjectVersion value at least AddLevelActorPackagingScheme
+ * (16) selects the default Reduced; an older or absent gate selects Original.
+ * The FUE5ReleaseStreamObjectVersion GUID key is not enumerated by the
+ * specifications, so the caller supplies presence and numeric value. The
+ * exact ULevel UPROPERTY name for the persisted scheme is not specified, so
+ * this resolves policy without guessing a property name. Output is unchanged
+ * on error.
+ */
+LU_API lu_status lu_ofpa_resolve_packaging_scheme(
+    uint8_t has_stored_scheme, uint32_t stored_scheme,
+    uint8_t has_release_stream_version, int32_t release_stream_version,
+    uint8_t converting_to_external, uint32_t* out_scheme, lu_error* error);
+
+/**
  * Builds a content-bundle external actor directory prefix.
  *
  * Result: `<external_actors_root>/ContentBundle/<container_guid>/<relative_path>`.
@@ -327,6 +345,21 @@ LU_API lu_status lu_package_decode_world_partition_native_export(
  */
 LU_API lu_status lu_ofpa_should_level_keep_ref_if_external(const char* class_path,
                                                            uint8_t* out_keep, lu_error* error);
+
+/**
+ * Evaluates AActor::IsMainPackageActor for one actor export.
+ *
+ * The predicate is true only for an actor stored in an external package with
+ * no explicit parent component. is_external_package_actor is supplied by the
+ * caller. ParentComponent state is decoded from the actor's tagged property
+ * frame: absent or explicitly null (reference zero) counts as no explicit
+ * parent; a non-null parent reference makes the predicate false. Malformed
+ * parent values fail without changing outputs.
+ */
+LU_API lu_status lu_actor_is_main_package_actor(const lu_package* package, uint32_t export_index,
+                                                uint8_t is_external_package_actor,
+                                                uint8_t* out_is_main_package_actor,
+                                                lu_error* error);
 
 /** Classification of an OFPA package path root. */
 typedef enum lu_ofpa_package_kind {

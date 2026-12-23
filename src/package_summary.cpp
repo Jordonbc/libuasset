@@ -7,6 +7,15 @@
 
 namespace libuasset {
 
+/**
+ * Returns true when a PKG_FilterEditorOnly summary still carries its normally
+ * gated localization and GUID fields, distinguishing a level-flag-only edit
+ * from a genuinely filtered summary layout so bounds validation can run before
+ * the forbidden flag is classified.
+ */
+bool summary_filter_fields_present_after_flags(const PackageSummary& summary, BinaryReader& reader,
+                                               const ParseLimits& limits);
+
 namespace {
 
 /** Serialized size of a 32-bit field in bytes. */
@@ -351,24 +360,10 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (!status) {
         return std::unexpected(status.error());
     }
-    const std::uint32_t unsupported_flags = summary.package_flags & package_flags::kForbiddenMask;
-    if (unsupported_flags != 0U) {
-        const std::string flag_names = describe_unsupported_package_flags(unsupported_flags);
-        const std::string flag_limit =
-            "unsupported-mask=0x" + hex_u32(package_flags::kForbiddenMask);
-        if ((unsupported_flags & package_flags::kUnversionedProperties) != 0U) {
-            return std::unexpected(make_summary_error(
-                ErrorCategory::unsupported_unversioned,
-                "PackageFlags 0x" + hex_u32(summary.package_flags) +
-                    " contains unsupported flags: " + flag_names,
-                package_flags_offset, "summary.PackageFlags", flag_limit));
-        }
-        return std::unexpected(make_summary_error(
-            ErrorCategory::unsupported_cooked,
-            "PackageFlags 0x" + hex_u32(summary.package_flags) +
-                " contains unsupported flags: " + flag_names,
-            package_flags_offset, "summary.PackageFlags", flag_limit));
-    }
+    // Forbidden flag rejection is deferred to validate_package_summary so all
+    // summary bounds checks run before the flag classification decision
+    // (Specifications/27-Validation.md section 2 steps 5 and 6).
+    (void)package_flags_offset;
 
     status = reader.read_i32(summary.name_count);
     if (!status) {
@@ -389,7 +384,12 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         }
     }
 
-    if (!summary.is_filter_editor_only() && versions.ue4_at_least(ue4_version::kLocalizationId)) {
+    bool omit_filtered_fields = summary.is_filter_editor_only();
+    if (omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
+        omit_filtered_fields =
+            !summary_filter_fields_present_after_flags(summary, reader, limits);
+    }
+    if (!omit_filtered_fields && versions.ue4_at_least(ue4_version::kLocalizationId)) {
         ValueResult<FString> localization = reader.read_fstring(limits);
         if (!localization) {
             return std::unexpected(localization.error());
@@ -505,7 +505,7 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         }
     }
 
-    if (!summary.is_filter_editor_only() && versions.ue4_at_least(ue4_version::kPackageOwner)) {
+    if (!omit_filtered_fields && versions.ue4_at_least(ue4_version::kPackageOwner)) {
         summary.has_persistent_guid = true;
         status = reader.read_guid(summary.persistent_guid);
         if (!status) {
@@ -615,12 +615,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.has_compatible_with_engine_version = false;
     }
 
+    const bool has_forbidden_flags =
+        (summary.package_flags & package_flags::kForbiddenMask) != 0U;
     const std::uint64_t compression_flags_offset = reader.position();
     status = reader.read_u32(summary.compression_flags);
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (summary.compression_flags != 0U) {
+    if (summary.compression_flags != 0U && !has_forbidden_flags) {
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_compression,
             "Legacy package-level CompressionFlags is nonzero (0x" +
@@ -636,12 +638,35 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
     if (!status) {
         return std::unexpected(status.error());
     }
-    if (compressed_chunk_count != 0) {
+    if (compressed_chunk_count != 0 && !has_forbidden_flags) {
         return std::unexpected(make_summary_error(
             ErrorCategory::unsupported_compression,
             "Non-empty legacy CompressedChunks array is unsupported (count " +
                 std::to_string(compressed_chunk_count) + ")",
             compressed_chunks_offset, "summary.CompressedChunks", "count=0"));
+    }
+    if (compressed_chunk_count != 0) {
+        // A forbidden package flag is reported before compression after summary
+        // bounds validation; consume the chunk records so later fields parse.
+        summary.compressed_chunks.resize(static_cast<std::size_t>(compressed_chunk_count));
+        for (CompressedChunk& chunk : summary.compressed_chunks) {
+            status = reader.read_i32(chunk.uncompressed_offset);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = reader.read_i32(chunk.uncompressed_size);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = reader.read_i32(chunk.compressed_offset);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+            status = reader.read_i32(chunk.compressed_size);
+            if (!status) {
+                return std::unexpected(status.error());
+            }
+        }
     }
 
     status = reader.read_u32(summary.package_source);
@@ -752,28 +777,14 @@ ValueResult<PackageSummary> read_package_summary(BinaryReader& reader, const Par
         summary.data_resource_offset = kAbsentOffsetSentinel;
     }
 
+    (void)data_resource_field_offset;
     summary.summary_end_offset = reader.position();
 
     // Real UE5 editor packages use both -1 and 0 for an absent data-resource
     // table; 0 cannot locate a table because it is the package summary offset.
-    // Positive offsets remain rejected as cooked-only data resources.
-    if (summary.data_resource_offset < kAbsentOffsetSentinel) {
-        return std::unexpected(make_summary_error(
-            ErrorCategory::malformed_structure,
-            "DataResourceOffset is below the -1 absent sentinel (" +
-                std::to_string(summary.data_resource_offset) + ")",
-            data_resource_field_offset, "summary.DataResourceOffset",
-            "absent-sentinel=-1|0"));
-    }
-    if (summary.data_resource_offset > 0) {
-        return std::unexpected(make_summary_error(
-            ErrorCategory::unsupported_cooked,
-            "DataResourceOffset is positive (" + std::to_string(summary.data_resource_offset) +
-                "), indicating a cooked-only data resource table",
-            data_resource_field_offset, "summary.DataResourceOffset",
-            "absent-sentinel=-1|0"));
-    }
-
+    // Positive offsets remain rejected as cooked-only data resources. Sentinel
+    // and cooked-only classification is deferred to validate_package_summary
+    // after summary bounds and forbidden-flag checks.
     return summary;
 }
 

@@ -537,8 +537,15 @@ void test_world_tile_version_gates() {
         libuasset::ValueResult<libuasset::Package> loaded = load_package(older.bytes, false);
         CHECK(!loaded.has_value());
         if (!loaded) {
-            CHECK(loaded.error().category == libuasset::ErrorCategory::unsupported_operation);
-            CHECK(loaded.error().section == "world-tile-info");
+            const libuasset::Error& error = loaded.error();
+            CHECK(error.category == libuasset::ErrorCategory::unsupported_operation);
+            CHECK(error.section == "world-tile-info");
+            CHECK(error.path == "WorldTileInfoDataOffset");
+            CHECK(error.limit == "minimum-ue4=522");
+            CHECK(error.has_offset && error.offset == older.layout.world_tile_offset);
+            CHECK(error.no_output);
+            CHECK(error.message.find("no output or partial modification was produced") !=
+                  std::string::npos);
         }
     }
     const BuiltFixture newer = build_fixture(FixtureOptions{kNewerUe4Version, false, true});
@@ -577,6 +584,11 @@ void test_world_tile_version_gates() {
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::unsupported_operation);
+            CHECK(status.error().section == "world-tile-info");
+            CHECK(status.error().path == "WorldTileInfoDataOffset");
+            CHECK(status.error().limit == "minimum-ue4=522");
+            CHECK(status.error().has_offset && status.error().offset == kWorldTileDirectOffset);
+            CHECK(status.error().no_output);
         }
     }
     // The specification defines only the UE4=522 layout. The section reader

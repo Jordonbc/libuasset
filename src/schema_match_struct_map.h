@@ -99,6 +99,17 @@ class StructMapIndex {
     bool add(std::uint32_t kind, std::string_view stored_text,
              std::string_view expected_path, const std::uint8_t* legacy_guid);
 
+    /**
+     * Adds an expected schema custom-GUID identity for implicit GUID equality.
+     *
+     * @param expected_path Expected schema struct path or short name.
+     * @param modern_guid Expected modern GUID FName text, or empty when absent.
+     * @param legacy_guid Expected legacy 16-byte GUID, or null when absent.
+     * @return False when duplicate selectors name conflicting expected paths.
+     */
+    bool add_expected_guid(std::string_view expected_path, std::string_view modern_guid,
+                           const std::uint8_t* legacy_guid);
+
     /** Returns false when matching selectors name conflicting expected targets. */
     bool targets_consistent(const StoredStructIdentity& stored) const;
 
@@ -110,6 +121,17 @@ class StructMapIndex {
     std::unordered_map<std::string, std::string> path_targets_;
     std::unordered_map<std::string, std::string> modern_guid_targets_;
     std::unordered_map<std::string, std::string> legacy_guid_targets_;
+    std::unordered_map<std::string, std::string> expected_modern_guid_targets_;
+    std::unordered_map<std::string, std::string> expected_legacy_guid_targets_;
 };
+
+/**
+ * Validates public mapping/expected-GUID entries and builds the lookup index.
+ *
+ * Accepts the current entry size and the legacy 48-byte entry size for entries
+ * that do not use the appended expected GUID fields.
+ */
+Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
+                              StructMapIndex& out);
 
 } // namespace libuasset::schema_match_detail

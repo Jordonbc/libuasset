@@ -26,7 +26,6 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
                                         std::int32_t import_count, const NameTable& names,
                                         std::uint64_t header_limit, const ParseLimits& limits,
                                         Diagnostics& diagnostics) {
-    entries.clear();
     Status count_status = validate_nonnegative_section_count(
         expected_count, "import-type-hierarchies", "ImportTypeHierarchiesCount");
     if (!count_status) {
@@ -42,16 +41,18 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
     if (!count_status) {
         return count_status;
     }
-    present = section_offset != 0;
-    offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
-    end_offset = offset;
+    ImportTypeHierarchySection parsed;
+    parsed.present = section_offset != 0;
+    parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
+    parsed.end_offset = parsed.offset;
     (void)diagnostics;
-    if (!present) {
+    if (!parsed.present) {
         if (expected_count != 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                               "Nonzero ImportTypeHierarchiesCount with zero offset",
                                               "import-type-hierarchies"));
         }
+        *this = std::move(parsed);
         return {};
     }
     if (section_offset < 0) {
@@ -61,7 +62,7 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, offset, header_limit, "import-type-hierarchies", kInt32Size, section_reader);
+        reader, parsed.offset, header_limit, "import-type-hierarchies", kInt32Size, section_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -79,7 +80,7 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
                            " does not match summary count " + std::to_string(expected_count),
                        "import-type-hierarchies", section_reader.position() - kInt32Size));
     }
-    entries.reserve(static_cast<std::size_t>(entry_count));
+    parsed.entries.reserve(static_cast<std::size_t>(entry_count));
     for (std::int32_t index = 0; index < entry_count; ++index) {
         ImportTypeHierarchyEntry entry;
         status = section_reader.read_i32(entry.package_index);
@@ -134,9 +135,10 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
                 return status;
             }
         }
-        entries.push_back(std::move(entry));
+        parsed.entries.push_back(std::move(entry));
     }
-    end_offset = offset + section_reader.position();
+    parsed.end_offset = parsed.offset + section_reader.position();
+    *this = std::move(parsed);
     return {};
 }
 

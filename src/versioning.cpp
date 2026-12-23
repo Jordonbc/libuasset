@@ -80,6 +80,22 @@ bool is_guid_less(const CustomVersionEntry& left, const CustomVersionEntry& righ
     return compare_guid(left.key, right.key) < 0;
 }
 
+/** Builds structured context for one custom-version validation outcome. */
+CustomVersionContext make_custom_version_context(const Guid& key, std::int32_t version,
+                                                 std::int32_t allowed_bound,
+                                                 bool has_allowed_bound) noexcept {
+    CustomVersionContext context;
+    context.present = true;
+    context.key_words[0] = key.a;
+    context.key_words[1] = key.b;
+    context.key_words[2] = key.c;
+    context.key_words[3] = key.d;
+    context.stored_version = version;
+    context.allowed_bound = allowed_bound;
+    context.has_allowed_bound = has_allowed_bound;
+    return context;
+}
+
 } // namespace
 
 const CustomVersionEntry* CustomVersionContainer::find(const Guid& key) const noexcept {
@@ -412,6 +428,7 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
                                      "custom-versions");
             error.path = std::string("custom-versions/") + registered->name;
             error.limit = "minimum=0";
+            error.custom_version = make_custom_version_context(key, version, 0, true);
             return std::unexpected(error);
         }
         if (registered->has_latest_supported && version > registered->latest_supported) {
@@ -423,6 +440,8 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
                 "custom-versions");
             error.path = std::string("custom-versions/") + registered->name;
             error.limit = "latest_supported=" + std::to_string(registered->latest_supported);
+            error.custom_version = make_custom_version_context(
+                key, version, registered->latest_supported, true);
             return std::unexpected(error);
         }
         return {};
@@ -431,7 +450,8 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
         diagnostics->warning(ErrorCategory::none,
                              "Unknown custom version GUID " + key.to_string() +
                                  " version " + std::to_string(version),
-                             "custom-versions");
+                             "custom-versions", false, 0U, {}, {}, false,
+                             make_custom_version_context(key, version, 0, false));
     }
     return {};
 }

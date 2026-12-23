@@ -38,13 +38,14 @@ enum immutable_name {
     N_GUID1,
     N_GUID2,
     N_NEGIDX,
-    N_TAGGEDVAL
+    N_TAGGEDVAL,
+    N_NEGSTRUCT
 };
 
 static const char* const GNames[] = {
     "IntProperty", "StrProperty", "Int8Property", "BoolProperty", "StructProperty",
     "MyStruct", "MyGame", "V0", "V1", "V2", "V3", "ImmVal", "SchemaVal", "A", "B", "X",
-    "Y", "FieldA", "FieldB", "Guid1", "Guid2", "NegIdx", "TaggedVal"
+    "Y", "FieldA", "FieldB", "Guid1", "Guid2", "NegIdx", "TaggedVal", "NegStruct"
 };
 
 static void put_word_at(uint8_t* out, size_t* pos, uint32_t value) {
@@ -171,6 +172,11 @@ static void test_nested_immutable_and_schema_adapter(void) {
         uint8_t word[4] = {5U, 0U, 0U, 0U};
         put_tag(payload, &n, N_TAGGEDVAL, struct_type, 4U, 0U, 0, NULL, word, 4U);
     }
+    /* Ordinal 6: immutable StructProperty with negative ArrayIndex. */
+    {
+        uint8_t word[11] = {4U, 0U, 0U, 0U, 0x03U, 0U, 0U, 0U, 'H', 'i', 0U};
+        put_tag(payload, &n, N_NEGSTRUCT, struct_type, 4U, 0x09U, -1, NULL, word, 11U);
+    }
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
@@ -246,6 +252,16 @@ static void test_nested_immutable_and_schema_adapter(void) {
               fixture.package, &fixture.range, 5U, schema, 2U, &decoded, &error_out) ==
               LU_ERROR_UNSUPPORTED_OPERATION &&
           decoded == NULL);
+
+    /* Negative ArrayIndex is rejected in the schema-driven immutable path. */
+    {
+        lu_property_value* unchanged = (lu_property_value*)(uintptr_t)1U;
+        memset(&error_out, 0, sizeof(error_out));
+        CHECK(lu_package_decode_immutable_struct_value(
+                  fixture.package, &fixture.range, 6U, schema, 2U, &unchanged, &error_out) ==
+                  LU_ERROR_MALFORMED_PROPERTY &&
+              unchanged == (lu_property_value*)(uintptr_t)1U);
+    }
 
     /* Schema list with two scalar fields: FieldA IntProperty, FieldB StrProperty. */
     uint8_t schema_wire[256] = {0};

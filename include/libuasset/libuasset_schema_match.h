@@ -42,8 +42,10 @@ typedef enum lu_schema_match_flag {
     LU_SCHEMA_MATCH_TYPE_TREE = 1U << 3,
     /** Renamed struct matched through an explicit caller path mapping. */
     LU_SCHEMA_MATCH_STRUCT_PATH = 1U << 4,
-    /** Renamed struct matched through an explicit caller GUID mapping. */
-    LU_SCHEMA_MATCH_STRUCT_GUID = 1U << 5
+    /** Renamed struct matched through an explicit caller GUID mapping or GUID equality. */
+    LU_SCHEMA_MATCH_STRUCT_GUID = 1U << 5,
+    /** Stored custom-struct GUID equals a caller-supplied expected schema custom GUID. */
+    LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID = 1U << 6
 } lu_schema_match_flag;
 
 /** Per-tag identity matching result. */
@@ -108,19 +110,34 @@ typedef struct lu_schema_match_omitted_info {
     uint8_t reserved[4];
 } lu_schema_match_omitted_info;
 
-/** Selector kind for one explicit caller-provided renamed-struct mapping entry. */
+/** Selector kind for one explicit caller-provided struct identity entry. */
 typedef enum lu_schema_match_struct_map_kind {
     /** Match a stored struct path short name or rendered modern type-tree path. */
     LU_SCHEMA_MATCH_STRUCT_MAP_PATH = 1,
     /** Match a stored modern type-tree GUID child FName text. */
     LU_SCHEMA_MATCH_STRUCT_MAP_MODERN_GUID = 2,
     /** Match stored legacy tag StructGuid bytes. */
-    LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID = 3
+    LU_SCHEMA_MATCH_STRUCT_MAP_LEGACY_GUID = 3,
+    /**
+     * Declare the expected schema struct's valid custom GUID identity using the
+     * appended expected_modern_guid and/or expected_legacy_guid fields. Stored
+     * tags whose valid custom GUID equals that expected GUID match implicitly.
+     */
+    LU_SCHEMA_MATCH_STRUCT_MAP_EXPECTED_GUID = 4
 } lu_schema_match_struct_map_kind;
 
-/** Explicit caller-provided mapping authorizing one renamed struct match. */
+/**
+ * Explicit caller-provided struct mapping or expected GUID identity entry.
+ *
+ * struct_size is sizeof(lu_schema_match_struct_map_entry) for entries using the
+ * appended expected GUID fields, or the legacy 48-byte size when those fields
+ * are absent. The expected_path field is always required. PATH/MODERN_GUID
+ * require stored_text; LEGACY_GUID requires a nonzero stored_legacy_guid.
+ * EXPECTED_GUID requires the full structure size and at least one of
+ * expected_modern_guid (nonempty text) or expected_legacy_guid (nonzero bytes).
+ */
 typedef struct lu_schema_match_struct_map_entry {
-    /** Must be sizeof(lu_schema_match_struct_map_entry). */
+    /** Must be sizeof(this type) or the legacy 48-byte structure size. */
     uint32_t struct_size;
     /** lu_schema_match_struct_map_kind. */
     uint32_t kind;
@@ -132,6 +149,10 @@ typedef struct lu_schema_match_struct_map_entry {
     uint8_t stored_legacy_guid[16];
     /** Reserved padding, zero. */
     uint8_t reserved[4];
+    /** Expected modern custom-struct GUID child FName text for EXPECTED_GUID. */
+    const char* expected_modern_guid;
+    /** Expected legacy custom-struct Guid bytes in A, B, C, D word order for EXPECTED_GUID. */
+    uint8_t expected_legacy_guid[16];
 } lu_schema_match_struct_map_entry;
 
 /**
@@ -145,7 +166,12 @@ typedef struct lu_schema_match_struct_map_entry {
  * while name/type/array-index flags still describe the partial match. The
  * report owns all result records and can outlive the package and schema list.
  * Renamed struct types require lu_package_match_schema_properties_with_struct_map;
- * no implicit redirect is guessed. On failure *out_report is unchanged.
+ * no implicit redirect is guessed. A tag whose name resolves to a schema field
+ * with ArrayDim > 0 must have 0 <= ArrayIndex < ArrayDim; a negative or
+ * out-of-range index fails closed with LU_ERROR_MALFORMED_PROPERTY and no
+ * output report is committed. Tags matching no schema field retain skip
+ * semantics for any nonnegative ArrayIndex while negative indexes are still
+ * rejected. On failure *out_report is unchanged.
  * Release success with lu_schema_match_report_release. error may be NULL.
  */
 LU_API lu_status lu_package_match_schema_properties(const lu_package* package,
@@ -159,17 +185,22 @@ LU_API lu_status lu_package_match_schema_properties(const lu_package* package,
  * explicit caller-provided mappings for renamed struct identities.
  *
  * Entry kinds select stored struct path text, stored modern type-tree GUID
- * child FName text, or stored legacy StructGuid bytes. Matching is attempted
- * only when direct StructProperty path matching failed, compares text paths
- * case-insensitively against the stored path/short name and expected schema
- * object path/short name, and requires a nonzero legacy GUID for GUID mapping.
+ * child FName text, stored legacy StructGuid bytes, or an expected schema
+ * custom-struct GUID identity. Matching is attempted only when direct
+ * StructProperty path matching failed, compares text paths case-insensitively
+ * against the stored path/short name and expected schema object path/short
+ * name, and requires a nonzero legacy GUID for GUID mapping. EXPECTED_GUID
+ * entries declare the expected schema struct GUID text and/or legacy 16-byte
+ * Guid; a stored valid GUID equal to it matches implicitly and sets
+ * LU_SCHEMA_MATCH_STRUCT_EXPECTED_GUID without rewriting stored identity.
  * Duplicate selectors or simultaneously matching selectors that name different
  * expected paths are rejected as ambiguous with LU_ERROR_INVALID_ARGUMENT.
  * Mapped matches set LU_SCHEMA_MATCH_TYPE_TREE plus LU_SCHEMA_MATCH_STRUCT_PATH
  * or LU_SCHEMA_MATCH_STRUCT_GUID. Original stored identities remain in the
  * report and are never rewritten. struct_map must be NULL only when
  * struct_map_count is zero; invalid entries return LU_ERROR_INVALID_ARGUMENT.
- * Ownership and error behavior match lu_package_match_schema_properties.
+ * Ownership, ArrayDim fail-closed behavior and error behavior match
+ * lu_package_match_schema_properties.
  */
 LU_API lu_status lu_package_match_schema_properties_with_struct_map(
     const lu_package* package, const lu_schema_list* schema,

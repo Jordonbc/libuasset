@@ -19,6 +19,7 @@
 /** Owned logical property delta result. */
 struct lu_property_delta_result {
     lu_property_delta_summary summary{};
+    lu_property_delta_filter_summary filter_summary{};
     std::vector<lu_property_delta_field_result> fields;
     std::vector<lu_property_value*> values;
 
@@ -38,6 +39,24 @@ constexpr std::uint32_t GFieldAllFlags =
     LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
     LU_PROPERTY_DELTA_HAS_PROPERTY_GUID | LU_PROPERTY_DELTA_HAS_ARRAY_INDEX |
     LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE | LU_PROPERTY_DELTA_HAS_SCHEMA_NODE;
+constexpr std::uint32_t GFieldLegacySize =
+    offsetof(lu_property_delta_field, save_property_flags);
+constexpr std::uint32_t GContextLegacySize =
+    offsetof(lu_property_delta_context, save_context_flags);
+constexpr std::uint32_t GSaveContextAllFlags =
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER | LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE |
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE |
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING |
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS;
+constexpr std::uint32_t GSavePropertyAllFlags =
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION |
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
 using libuasset::DecodedPropertyValue;
 using libuasset::NameRef;
@@ -251,13 +270,33 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
         error,
         [&]() -> lu_status {
             if (package == nullptr || context == nullptr || out_result == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package, context and output are required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package, context and output are required", GSection);
             }
-            if (context->struct_size != sizeof(*context) ||
-                (context->field_count != 0U && context->fields == nullptr)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Invalid delta context structure", GSection);
+            if (context->struct_size != GContextLegacySize &&
+                context->struct_size != sizeof(*context)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta context structure", GSection);
+            }
+            if (context->field_count != 0U && context->fields == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta context structure", GSection);
+            }
+            std::uint32_t save_context_flags = 0U;
+            const lu_property_delta_flag_policy* flag_policy = nullptr;
+            if (context->struct_size == sizeof(*context)) {
+                if (context->reserved0 != 0U ||
+                    (context->save_context_flags & ~GSaveContextAllFlags) != 0U) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta save-context flags", GSection);
+                }
+                save_context_flags = context->save_context_flags;
+                if ((save_context_flags & LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE) != 0U &&
+                    (save_context_flags & LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE) == 0U) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "PIE duplication requires the duplication archive context", GSection);
+                }
+                flag_policy = context->flag_policy;
+                if (flag_policy != nullptr &&
+                    (flag_policy->struct_size != sizeof(*flag_policy) ||
+                     flag_policy->reserved0 != 0U)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta flag policy structure", GSection);
+                }
             }
             const Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
@@ -266,21 +305,26 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
             }
             for (std::uint32_t index = 0U; index < context->field_count; ++index) {
                 const lu_property_delta_field& field = context->fields[index];
-                if (field.struct_size != sizeof(field) || (field.flags & ~GFieldAllFlags) != 0U ||
+                if ((field.struct_size != GFieldLegacySize &&
+                     field.struct_size != sizeof(field)) ||
+                    (field.flags & ~GFieldAllFlags) != 0U ||
                     (field.flags & (LU_PROPERTY_DELTA_HAS_NAME |
                                     LU_PROPERTY_DELTA_HAS_SCHEMA_NODE |
                                     LU_PROPERTY_DELTA_HAS_PROPERTY_GUID)) == 0U ||
                     ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) != 0U &&
                      field.default_value == nullptr && field.default_value_size != 0U)) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Invalid delta field record", GSection);
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta field record", GSection);
+                }
+                if (field.struct_size == sizeof(field) &&
+                    (field.reserved0 != 0U ||
+                     (field.save_property_flags & ~GSavePropertyAllFlags) != 0U)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta field save classification", GSection);
                 }
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U &&
                     (schema == nullptr || field.schema_node_index >= schema->nodes.size() ||
                      schema->nodes[field.schema_node_index].info.kind !=
                          static_cast<std::uint32_t>(LU_SCHEMA_FIELD))) {
-                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                        "Delta field schema node is invalid", GSection);
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Delta field schema node is invalid", GSection);
                 }
             }
             std::unique_ptr<lu_property_delta_result> result =
@@ -288,6 +332,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
             result->summary.struct_size = sizeof(result->summary);
             result->summary.field_count = context->field_count;
             result->summary.export_index = export_index;
+            result->filter_summary.struct_size = sizeof(result->filter_summary);
+            result->filter_summary.save_context_flags = save_context_flags;
             result->fields.resize(context->field_count);
             result->values.assign(context->field_count, nullptr);
             for (std::uint32_t index = 0U; index < context->field_count; ++index) {
@@ -320,6 +366,72 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_PROPERTY_GUID) != 0U) {
                     out.has_property_guid = 1U;
                     std::memcpy(out.property_guid, field.property_guid, sizeof(out.property_guid));
+                }
+                std::uint32_t classification =
+                    field.struct_size == sizeof(field) ? field.save_property_flags : 0U;
+                if (flag_policy != nullptr && schema != nullptr &&
+                    (field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U) {
+                    const std::uint64_t raw =
+                        schema->nodes[field.schema_node_index].info.property_flags;
+                    const auto mask = [&](std::uint64_t bits, std::uint32_t category) {
+                        if ((raw & bits) != 0U) {
+                            classification |= category;
+                        }
+                    };
+                    mask(flag_policy->transient_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT);
+                    mask(flag_policy->duplicate_transient_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT);
+                    mask(flag_policy->non_pie_duplicate_transient_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT);
+                    mask(flag_policy->deprecated_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED);
+                    mask(flag_policy->non_transactional_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL);
+                    mask(flag_policy->development_asset_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET);
+                    mask(flag_policy->skip_serialization_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION);
+                    mask(flag_policy->editor_only_mask, LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY);
+                }
+                if (classification != 0U) {
+                    ++result->filter_summary.classified_count;
+                }
+                const auto mark = [&](std::uint32_t category, std::uint32_t flag,
+                                      std::uint32_t lu_property_delta_filter_summary::*counter) {
+                    if ((classification & category) != 0U) {
+                        out.flags |= flag;
+                        ++(result->filter_summary.*counter);
+                    }
+                };
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT, LU_PROPERTY_DELTA_CLASSIFIED_TRANSIENT, &lu_property_delta_filter_summary::transient_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT, LU_PROPERTY_DELTA_CLASSIFIED_DUPLICATE_TRANSIENT, &lu_property_delta_filter_summary::duplicate_transient_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT, LU_PROPERTY_DELTA_CLASSIFIED_NON_PIE_DUPLICATE_TRANSIENT, &lu_property_delta_filter_summary::non_pie_duplicate_transient_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED, LU_PROPERTY_DELTA_CLASSIFIED_DEPRECATED, &lu_property_delta_filter_summary::deprecated_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL, LU_PROPERTY_DELTA_CLASSIFIED_NON_TRANSACTIONAL, &lu_property_delta_filter_summary::non_transactional_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET, LU_PROPERTY_DELTA_CLASSIFIED_DEVELOPMENT_ASSET, &lu_property_delta_filter_summary::development_asset_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION, LU_PROPERTY_DELTA_CLASSIFIED_SKIP_SERIALIZATION, &lu_property_delta_filter_summary::skip_serialization_count);
+                mark(LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY, LU_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY, &lu_property_delta_filter_summary::editor_only_count);
+                const bool filter = (save_context_flags &
+                                     LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER) != 0U;
+                const bool duplicate = (save_context_flags &
+                                        LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE) != 0U;
+                const bool pie = (save_context_flags &
+                                  LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE) != 0U;
+                const bool defaults = (save_context_flags &
+                                       LU_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS) != 0U;
+                const bool editor =
+                    (save_context_flags &
+                     LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING) != 0U;
+                const bool filtered =
+                    filter && (((classification & LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT) != 0U &&
+                                !defaults) ||
+                               ((classification &
+                                 LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT) != 0U &&
+                                duplicate) ||
+                               ((classification &
+                                 LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT) !=
+                                    0U &&
+                                duplicate && !pie) ||
+                               ((classification & LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY) !=
+                                    0U &&
+                                editor));
+                if (filtered) {
+                    out.flags |= LU_PROPERTY_DELTA_FILTERED;
+                    ++result->filter_summary.filtered_count;
                 }
             }
 
@@ -541,24 +653,25 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 if (tag.skipped_serialize) {
                     field_result.flags |= LU_PROPERTY_DELTA_SKIPPED_SERIALIZE;
                     ++result->summary.skipped_tag_count;
-                    if ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) != 0U) {
-                        lu_property_value* default_value = nullptr;
-                        const lu_status status = decode_default_value(
-                            source, field, schema, field_result.schema_node_index,
-                            (field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U,
-                            from_public(field_result.name), from_public(field_result.root_type),
-                            &default_value, error);
-                        if (status != LU_OK) {
-                            return status;
-                        }
-                        result->values[field_index] = default_value;
-                        field_result.flags |= LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED;
-                        field_result.has_value = 1U;
-                        ++result->summary.reconstructed_default_count;
-                    } else {
-                        field_result.flags |= LU_PROPERTY_DELTA_UNRESOLVED;
-                        ++result->summary.unresolved_count;
+                    if ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U) {
+                        return tagged_error(
+                            error, LU_ERROR_SCHEMA_UNRESOLVED,
+                            "SkippedSerialize tag requires a caller-provided default value",
+                            GSection);
                     }
+                    lu_property_value* default_value = nullptr;
+                    const lu_status status = decode_default_value(
+                        source, field, schema, field_result.schema_node_index,
+                        (field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U,
+                        from_public(field_result.name), from_public(field_result.root_type),
+                        &default_value, error);
+                    if (status != LU_OK) {
+                        return status;
+                    }
+                    result->values[field_index] = default_value;
+                    field_result.flags |= LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED;
+                    field_result.has_value = 1U;
+                    ++result->summary.reconstructed_default_count;
                     continue;
                 }
                 if (tag_values[tag_index] == nullptr && tag.has_value_bytes) {
@@ -604,6 +717,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     field_result.flags |= LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED;
                     field_result.has_value = 1U;
                     ++result->summary.reconstructed_default_count;
+                } else if ((field_result.flags & LU_PROPERTY_DELTA_FILTERED) != 0U) {
+                    continue;
                 } else {
                     field_result.flags |= LU_PROPERTY_DELTA_UNRESOLVED;
                     ++result->summary.unresolved_count;
@@ -623,6 +738,21 @@ lu_status lu_property_delta_result_get_summary(const lu_property_delta_result* r
                             GSection);
     }
     *out_summary = result->summary;
+    out_summary->struct_size = sizeof(*out_summary);
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    return LU_OK;
+}
+
+lu_status lu_property_delta_result_get_filter_summary(
+    const lu_property_delta_result* result, lu_property_delta_filter_summary* out_summary,
+    lu_error* error) {
+    if (result == nullptr || out_summary == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Result and output are required",
+                            GSection);
+    }
+    *out_summary = result->filter_summary;
     out_summary->struct_size = sizeof(*out_summary);
     if (error != nullptr) {
         lu_error_clear(error);

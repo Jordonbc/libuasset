@@ -8,6 +8,7 @@
 #include <string>
 
 #include "c_api_internal.h"
+#include "support/class_import_fixture.h"
 
 namespace {
 using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
@@ -25,6 +26,11 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     if (lu_package_add_name(package.get(), "ExactClass", &name, nullptr) != LU_OK) {
         return false;
     }
+    std::int32_t class_index = 0;
+    if (lu_test_add_object_class_import(package.get(), &class_index, nullptr) != LU_OK) {
+        return false;
+    }
+    info.class_index = class_index;
     info.object_name.index = static_cast<std::int32_t>(name);
     info.first_export_dependency = -1;
 

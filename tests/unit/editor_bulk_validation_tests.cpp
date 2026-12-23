@@ -14,6 +14,7 @@
 
 #include "blake3.h"
 #include "compressed_buffer.h"
+#include "support/class_import_fixture.h"
 #include "support/golden_packages.h"
 #include "support/trailer_fixtures.h"
 
@@ -173,11 +174,13 @@ InlineExportPackage build_inline_export_package(const std::vector<std::uint8_t>&
     }
     std::uint32_t name_index = 0U;
     CHECK(lu_package_add_name(created, "InlineBulkAsset", &name_index, nullptr) == LU_OK);
+    std::int32_t class_index = 0;
+    CHECK(lu_test_add_object_class_import(created, &class_index, nullptr) == LU_OK);
     std::vector<std::uint8_t> export_payload(kEditorPrefixOffsetBytes, 0U);
     export_payload.insert(export_payload.end(), buffer.begin(), buffer.end());
     lu_export_info export_info;
     std::memset(&export_info, 0, sizeof(export_info));
-    export_info.class_index = 0;
+    export_info.class_index = class_index;
     export_info.object_name.index = static_cast<std::int32_t>(name_index);
     export_info.first_export_dependency = -1;
     std::uint32_t export_index = 0U;

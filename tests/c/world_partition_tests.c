@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_world_composition.h>
 #include <libuasset/libuasset_world_partition.h>
 #include <libuasset/libuasset_world_levels.h>
+#include <libuasset/libuasset_world_validation.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -582,6 +583,68 @@ static void test_world_composition_tile(void) {
     lu_world_composition_tile_release(NULL);
 }
 
+static void test_scheme_and_level_instance_identity(void) {
+    uint32_t scheme = 9U;
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, &scheme, NULL) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 15, 0U, &scheme, NULL) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_ORIGINAL);
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 99, 1U,
+                                           &scheme, NULL) == LU_OK &&
+          scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
+    CHECK(lu_ofpa_resolve_packaging_scheme(0U, 0U, 1U, 16, 0U, NULL, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+
+    const uint32_t container[4] = {1U, 2U, 3U, 4U};
+    const uint8_t container_bytes[16] = {1U, 0U, 0U, 0U, 2U, 0U, 0U, 0U,
+                                         3U, 0U, 0U, 0U, 4U, 0U, 0U, 0U};
+    const uint8_t actor[] = {'A', 'c', 't', 'o', 'r'};
+    const uint8_t pkg[] = {'P', 'k', 'g'};
+    uint64_t non_game = 0U;
+    uint64_t game = 0U;
+    CHECK(lu_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
+                                           sizeof(actor), pkg, sizeof(pkg), 0U, &non_game, NULL) ==
+          LU_OK);
+    CHECK(lu_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
+                                           sizeof(actor), pkg, sizeof(pkg), 1U, &game, NULL) ==
+          LU_OK);
+    CHECK(non_game != game);
+    lu_level_instance_id left;
+    lu_level_instance_id right;
+    memset(&left, 0, sizeof(left));
+    memset(&right, 0, sizeof(right));
+    lu_name_ref actor_name = {10, 1};
+    lu_name_ref short_name = {20, 2};
+    CHECK(lu_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg), actor_name,
+                                     short_name, 1U, &left, NULL) == LU_OK);
+    CHECK(lu_level_instance_id_build(container, actor, sizeof(actor), pkg, sizeof(pkg), actor_name,
+                                     short_name, 1U, &right, NULL) == LU_OK);
+    uint8_t equal = 0U;
+    CHECK(lu_level_instance_id_equals(&left, &right, &equal, NULL) == LU_OK && equal == 1U);
+    CHECK(left.hash == game && left.has_hash == 1U && left.is_game_world == 1U);
+    right.hash += 1U;
+    CHECK(lu_level_instance_id_equals(&left, &right, &equal, NULL) == LU_OK && equal == 0U);
+    right = left;
+    right.container_id_words[2] += 1U;
+    CHECK(lu_level_instance_id_equals(&left, &right, &equal, NULL) == LU_OK && equal == 0U);
+    right = left;
+    right.actor_name.number += 1;
+    CHECK(lu_level_instance_id_equals(&left, &right, &equal, NULL) == LU_OK && equal == 0U);
+    right = left;
+    right.package_short_name.index += 1;
+    CHECK(lu_level_instance_id_equals(&left, &right, &equal, NULL) == LU_OK && equal == 0U);
+    CHECK(lu_level_instance_id_equals(NULL, &right, &equal, NULL) == LU_ERROR_INVALID_ARGUMENT);
+
+    lu_level_instance_validation_report* report = NULL;
+    CHECK(lu_package_validate_level_instance_guids(NULL, &report, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+    lu_level_instance_validation_report_release(NULL);
+    lu_world_composition_validation validation;
+    memset(&validation, 0, sizeof(validation));
+    CHECK(lu_package_validate_world_composition_consistency(NULL, &validation, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
@@ -590,5 +653,6 @@ int main(int argc, char** argv) {
     test_actor_metadata();
     test_world_level_helpers();
     test_world_composition_tile();
+    test_scheme_and_level_instance_identity();
     return GFailures == 0 ? 0 : 1;
 }

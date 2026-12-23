@@ -48,8 +48,148 @@ typedef enum lu_property_delta_result_flag {
     /** The matched tag was a SkippedSerialize marker. */
     LU_PROPERTY_DELTA_SKIPPED_SERIALIZE = 1U << 5,
     /** No tag matched and no default was supplied; value is unresolved. */
-    LU_PROPERTY_DELTA_UNRESOLVED = 1U << 6
+    LU_PROPERTY_DELTA_UNRESOLVED = 1U << 6,
+    /** Property eligibility filtering omitted this field from the save stream. */
+    LU_PROPERTY_DELTA_FILTERED = 1U << 7,
+    /** Caller classification marks the property transient. */
+    LU_PROPERTY_DELTA_CLASSIFIED_TRANSIENT = 1U << 8,
+    /** Caller classification marks the property duplicate-transient. */
+    LU_PROPERTY_DELTA_CLASSIFIED_DUPLICATE_TRANSIENT = 1U << 9,
+    /** Caller classification marks the property non-PIE duplicate-transient. */
+    LU_PROPERTY_DELTA_CLASSIFIED_NON_PIE_DUPLICATE_TRANSIENT = 1U << 10,
+    /** Caller classification marks the property deprecated. */
+    LU_PROPERTY_DELTA_CLASSIFIED_DEPRECATED = 1U << 11,
+    /** Caller classification marks the property non-transactional. */
+    LU_PROPERTY_DELTA_CLASSIFIED_NON_TRANSACTIONAL = 1U << 12,
+    /** Caller classification marks the property development-asset. */
+    LU_PROPERTY_DELTA_CLASSIFIED_DEVELOPMENT_ASSET = 1U << 13,
+    /** Caller classification marks the property skip-serialization. */
+    LU_PROPERTY_DELTA_CLASSIFIED_SKIP_SERIALIZATION = 1U << 14,
+    /** Caller classification marks the property editor-only. */
+    LU_PROPERTY_DELTA_CLASSIFIED_EDITOR_ONLY = 1U << 15
 } lu_property_delta_result_flag;
+
+/**
+ * Caller-supplied save-context flags controlling eligibility filtering.
+ *
+ * Filtering is opt-in through LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER so legacy
+ * callers that leave appended fields zero retain value-only resolution.
+ * Transient properties are omitted from persistent delta saves unless
+ * SERIALIZING_DEFAULTS is set. Duplicate-transient properties are omitted only
+ * in a DUPLICATE_ARCHIVE context; non-PIE duplicate-transient properties are
+ * additionally retained when DUPLICATE_FOR_PIE is set. Editor-only properties
+ * are omitted when EDITOR_ONLY_FILTERING is active. The exact archive/port
+ * flag rules for deprecated, non-transactional, development-asset and
+ * skip-serialization properties are not enumerated by the specifications, so
+ * those categories are classified and counted but never filtered here.
+ */
+typedef enum lu_property_delta_save_context_flag {
+    /** Apply the spec-supported eligibility filtering rules. */
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER = 1U << 0,
+    /** The stream was produced in a duplication archive context. */
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_ARCHIVE = 1U << 1,
+    /** The duplication context is for PIE (requires DUPLICATE_ARCHIVE). */
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_DUPLICATE_FOR_PIE = 1U << 2,
+    /** Editor-only property filtering is active. */
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_EDITOR_ONLY_FILTERING = 1U << 3,
+    /** Defaults or archetypes are being serialized (keeps transient fields). */
+    LU_PROPERTY_DELTA_SAVE_CONTEXT_SERIALIZING_DEFAULTS = 1U << 4
+} lu_property_delta_save_context_flag;
+
+/**
+ * Caller-supplied property eligibility classification bits.
+ *
+ * The specifications name these property categories but do not enumerate the
+ * numeric CPF_* PropertyFlags bits, so callers provide classification either
+ * directly per field or through lu_property_delta_flag_policy masks resolved
+ * against decoded schema PropertyFlags.
+ */
+typedef enum lu_property_delta_save_property_flag {
+    /** Property is marked transient. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT = 1U << 0,
+    /** Property is marked duplicate-transient. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT = 1U << 1,
+    /** Property is marked non-PIE duplicate-transient. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_PIE_DUPLICATE_TRANSIENT = 1U << 2,
+    /** Property is marked deprecated. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEPRECATED = 1U << 3,
+    /** Property is marked non-transactional. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_NON_TRANSACTIONAL = 1U << 4,
+    /** Property is marked development-asset. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_DEVELOPMENT_ASSET = 1U << 5,
+    /** Property is marked skip-serialization. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION = 1U << 6,
+    /** Property is marked editor-only. */
+    LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY = 1U << 7
+} lu_property_delta_save_property_flag;
+
+/**
+ * Caller-supplied raw PropertyFlags classification masks.
+ *
+ * Because the numeric CPF_* bit assignments are not specified in this
+ * clean-room format specification, the caller supplies the mask for each
+ * category it knows from its own schema data. Masks apply only to fields that
+ * resolve their flags from a schema node; overlapping masks set multiple
+ * classification bits. No mask is guessed by the library.
+ */
+typedef struct lu_property_delta_flag_policy {
+    /** Must be sizeof(lu_property_delta_flag_policy). */
+    uint32_t struct_size;
+    /** Reserved; must be zero. */
+    uint32_t reserved0;
+    /** Raw PropertyFlags bits classifying transient properties. */
+    uint64_t transient_mask;
+    /** Raw PropertyFlags bits classifying duplicate-transient properties. */
+    uint64_t duplicate_transient_mask;
+    /** Raw PropertyFlags bits classifying non-PIE duplicate-transient properties. */
+    uint64_t non_pie_duplicate_transient_mask;
+    /** Raw PropertyFlags bits classifying deprecated properties. */
+    uint64_t deprecated_mask;
+    /** Raw PropertyFlags bits classifying non-transactional properties. */
+    uint64_t non_transactional_mask;
+    /** Raw PropertyFlags bits classifying development-asset properties. */
+    uint64_t development_asset_mask;
+    /** Raw PropertyFlags bits classifying skip-serialization properties. */
+    uint64_t skip_serialization_mask;
+    /** Raw PropertyFlags bits classifying editor-only properties. */
+    uint64_t editor_only_mask;
+} lu_property_delta_flag_policy;
+
+/**
+ * Structured save-context classification and filtering counters.
+ *
+ * Supplementary to lu_property_delta_summary so existing summary layout and
+ * values stay unchanged. Each category count includes every field carrying
+ * that classification bit; classified_count counts fields with any
+ * classification bit, and filtered_count counts fields actually omitted by
+ * the active save-context rules.
+ */
+typedef struct lu_property_delta_filter_summary {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Save-context flags observed in the request. */
+    uint32_t save_context_flags;
+    /** Fields carrying at least one property classification bit. */
+    uint32_t classified_count;
+    /** Fields omitted by active save-context eligibility rules. */
+    uint32_t filtered_count;
+    /** Fields classified transient. */
+    uint32_t transient_count;
+    /** Fields classified duplicate-transient. */
+    uint32_t duplicate_transient_count;
+    /** Fields classified non-PIE duplicate-transient. */
+    uint32_t non_pie_duplicate_transient_count;
+    /** Fields classified deprecated. */
+    uint32_t deprecated_count;
+    /** Fields classified non-transactional. */
+    uint32_t non_transactional_count;
+    /** Fields classified development-asset. */
+    uint32_t development_asset_count;
+    /** Fields classified skip-serialization. */
+    uint32_t skip_serialization_count;
+    /** Fields classified editor-only. */
+    uint32_t editor_only_count;
+} lu_property_delta_filter_summary;
 
 /** One caller-supplied field identity and optional encoded default value. */
 typedef struct lu_property_delta_field {
@@ -71,16 +211,26 @@ typedef struct lu_property_delta_field {
     const uint8_t* default_value;
     /** Byte length of default_value. */
     size_t default_value_size;
+    /** Optional property classification bits (lu_property_delta_save_property_flag). */
+    uint32_t save_property_flags;
+    /** Reserved; must be zero. */
+    uint32_t reserved0;
 } lu_property_delta_field;
 
 /** Caller-supplied logical field set context (schema is passed separately). */
 typedef struct lu_property_delta_context {
-    /** Must be sizeof(lu_property_delta_context). */
+    /** Must be sizeof(lu_property_delta_context), or the legacy 16-byte size. */
     uint32_t struct_size;
     /** Number of field records. */
     uint32_t field_count;
     /** Contiguous field records; NULL only when field_count is zero. */
     const lu_property_delta_field* fields;
+    /** Optional save-context flags (lu_property_delta_save_context_flag). */
+    uint32_t save_context_flags;
+    /** Reserved; must be zero. */
+    uint32_t reserved0;
+    /** Optional raw PropertyFlags classification policy; may be NULL. */
+    const lu_property_delta_flag_policy* flag_policy;
 } lu_property_delta_context;
 
 /** Summary counters for a delta resolution result. */
@@ -168,9 +318,14 @@ typedef struct lu_property_delta_field_result {
  * tags matching one field use the first tag and report duplicates. Omitted
  * fields with exact default bytes are decoded via the existing value decoder
  * into semantic snapshots; absent fields without defaults remain unresolved.
- * The export frame and tagged stream are validated as in property lookup.
- * On failure *out_result is unchanged. Release with
- * lu_property_delta_result_release. error may be NULL.
+ * A SkippedSerialize tag without a usable caller-supplied default is rejected
+ * with LU_ERROR_SCHEMA_UNRESOLVED because its logical value cannot be
+ * reconstructed from the stream alone. Optional save-context flags and
+ * property classifications report filtered/classified fields through result
+ * flags and lu_property_delta_result_get_filter_summary; filtered fields
+ * without values do not count as unresolved. The export frame and tagged
+ * stream are validated as in property lookup. On failure *out_result is
+ * unchanged. Release with lu_property_delta_result_release. error may be NULL.
  */
 LU_API lu_status lu_package_resolve_property_delta(
     const lu_package* package, uint32_t export_index, const lu_schema_list* schema,
@@ -180,6 +335,17 @@ LU_API lu_status lu_package_resolve_property_delta(
 /** Copies the result summary. */
 LU_API lu_status lu_property_delta_result_get_summary(
     const lu_property_delta_result* result, lu_property_delta_summary* out_summary,
+    lu_error* error);
+
+/**
+ * Copies save-context classification and filtering counters.
+ *
+ * Returns zeroed counters with struct_size set when the result was produced
+ * without classification inputs. Outputs are unchanged on error; error may be
+ * NULL.
+ */
+LU_API lu_status lu_property_delta_result_get_filter_summary(
+    const lu_property_delta_result* result, lu_property_delta_filter_summary* out_summary,
     lu_error* error);
 
 /** Returns the number of logical fields in the result. */

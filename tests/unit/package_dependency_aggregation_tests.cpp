@@ -91,10 +91,12 @@ libuasset::Package build_package() {
     package.imports.entries().push_back(import3);
 
     libuasset::ExportEntry export0;
+    export0.class_index = -1;
     export0.first_export_dependency = 0;
     export0.serialization_before_serialization_dependencies = 1;
     export0.create_before_serialization_dependencies = 1;
     libuasset::ExportEntry export1;
+    export1.class_index = -1;
     export1.first_export_dependency = -1;
     package.exports.entries().push_back(export0);
     package.exports.entries().push_back(export1);
@@ -225,14 +227,19 @@ void test_preload_category_blocks() {
     package.imports.entries().push_back(import);
 
     libuasset::ExportEntry source;
+    source.class_index = -1;
     source.first_export_dependency = kFirstExportDependency;
     source.serialization_before_serialization_dependencies = kCategoryCounts[0];
     source.create_before_serialization_dependencies = kCategoryCounts[1];
     source.serialization_before_create_dependencies = kCategoryCounts[2];
     source.create_before_create_dependencies = kCategoryCounts[3];
     package.exports.entries().push_back(source);
-    package.exports.entries().push_back(libuasset::ExportEntry{});
-    package.exports.entries().push_back(libuasset::ExportEntry{});
+    libuasset::ExportEntry export1;
+    export1.class_index = -1;
+    package.exports.entries().push_back(export1);
+    libuasset::ExportEntry export2;
+    export2.class_index = -1;
+    package.exports.entries().push_back(export2);
 
     package.preload_dependencies = {0, kImportTarget, kLocalExport1Target, kLocalExport2Target,
                                     kImportTarget, kLocalExport1Target, kImportTarget};
