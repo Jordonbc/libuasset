@@ -247,6 +247,9 @@ uint32_t lu_numeric_container_count(const lu_numeric_container* container) {
 
 lu_status lu_numeric_container_get(const lu_numeric_container* container, uint32_t node_index,
                                     lu_container_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (container == nullptr || node_index >= container->nodes.size() || out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid container node or output",
                             GSection);
@@ -258,10 +261,9 @@ lu_status lu_numeric_container_get(const lu_numeric_container* container, uint32
     if (node.kind == LU_CONTAINER_NUMERIC) {
         out->numeric = node.leaf.value.numeric;
     }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected numeric container node read failure");
 }
 
 void lu_numeric_container_release(lu_numeric_container* container) {
@@ -298,15 +300,17 @@ uint32_t lu_fixed_container_count(const lu_fixed_container* container) {
 
 lu_status lu_fixed_container_get(const lu_fixed_container* container, uint32_t node_index,
                                   lu_fixed_container_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (container == nullptr || node_index >= container->nodes.size() || out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid container node or output",
                             GSection);
     }
     *out = container->nodes[node_index];
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected fixed container node read failure");
 }
 
 void lu_fixed_container_release(lu_fixed_container* container) {

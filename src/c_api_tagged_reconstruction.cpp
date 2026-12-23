@@ -334,17 +334,16 @@ lu_status lu_package_prepare_tagged_value_edit(lu_package* package, std::uint32_
 lu_status lu_tagged_value_edit_get_original_value(const lu_tagged_value_edit* edit,
                                                   const std::uint8_t** out_data,
                                                   std::size_t* out_size, lu_error* error) {
-    if (edit == nullptr || out_data == nullptr || out_size == nullptr) {
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing edit or value outputs");
-    }
-    const std::span<const std::uint8_t> wire =
-        std::span(edit->target_bytes).subspan(edit->tag_size);
-    *out_data = wire.data();
-    *out_size = wire.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (edit == nullptr || out_data == nullptr || out_size == nullptr) {
+            return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing edit or value outputs");
+        }
+        const std::span<const std::uint8_t> wire =
+            std::span(edit->target_bytes).subspan(edit->tag_size);
+        *out_data = wire.data();
+        *out_size = wire.size();
+        return LU_OK;
+    }, GSection, "Unexpected tagged edit original value read failure");
 }
 
 lu_status lu_package_apply_tagged_value_edit(lu_package* package, const lu_tagged_value_edit* edit,

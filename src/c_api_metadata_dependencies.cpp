@@ -40,8 +40,8 @@ const std::vector<std::string>* select_dependency_names(
 }
 
 lu_status dependency_allocation_error(lu_error* error) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Failed to allocate dependency result", "dependencies");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate dependency result",
+                             "dependencies");
 }
 
 } // namespace
@@ -94,8 +94,8 @@ lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_cla
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure reading dependency", "dependencies");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading dependency",
+                             "dependencies");
 }
 
 uint32_t lu_package_dependency_edge_count(const lu_package* package) try {
@@ -133,16 +133,21 @@ lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t ind
                                  "Dependency edge index is out of range");
     }
     const libuasset::PackagePreloadDependencyEdge& edge = set->preload_edges[index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_dependency_edge_info));
-    out_info->source_export_index = edge.source_export_index;
-    out_info->category = edge.category;
-    out_info->target_package_index = edge.target_package_index;
-    return make_lu_string(edge.target_package_name, out_target_package_name, error);
+    lu_dependency_edge_info info{};
+    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+    info.source_export_index = edge.source_export_index;
+    info.category = edge.category;
+    info.target_package_index = edge.target_package_index;
+    const lu_status status = make_lu_string(edge.target_package_name, out_target_package_name, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    *out_info = info;
+    return LU_OK;
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
                              "Unexpected failure reading dependency edge", "dependencies");
 }
 

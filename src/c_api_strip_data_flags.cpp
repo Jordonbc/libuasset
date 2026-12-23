@@ -9,6 +9,7 @@
 
 namespace {
 
+using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "strip-data-flags";
@@ -21,33 +22,35 @@ constexpr std::uint8_t GKnownGlobalFlags = static_cast<std::uint8_t>(
 
 lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size, lu_strip_data_flags* out,
                                      size_t* out_consumed, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (data == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Input bytes and output are required",
-                            GSection);
-    }
-    if (size < GStripDataFlagsSize) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                            "FStripDataFlags prefix is truncated", GSection);
-    }
-    lu_strip_data_flags result;
-    std::memset(&result, 0, sizeof(result));
-    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-    result.global_strip_flags = data[0];
-    result.class_strip_flags = data[1];
-    result.editor_only_strip_flag =
-        (data[0] & LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY) != 0U ? 1U : 0U;
-    result.audio_visual_strip_flag =
-        (data[0] & LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL) != 0U ? 1U : 0U;
-    result.needed_for_cooking_strip_flag =
-        (data[0] & LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING) != 0U ? 1U : 0U;
-    result.unknown_global_bits = static_cast<std::uint8_t>(data[0] & ~GKnownGlobalFlags);
-    result.has_unknown_global_bits = result.unknown_global_bits != 0U ? 1U : 0U;
-    *out = result;
-    if (out_consumed != nullptr) {
-        *out_consumed = GStripDataFlagsSize;
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Input bytes and output are required", GSection);
+            }
+            if (size < GStripDataFlagsSize) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "FStripDataFlags prefix is truncated", GSection);
+            }
+            lu_strip_data_flags result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            result.global_strip_flags = data[0];
+            result.class_strip_flags = data[1];
+            result.editor_only_strip_flag =
+                (data[0] & LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY) != 0U ? 1U : 0U;
+            result.audio_visual_strip_flag =
+                (data[0] & LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL) != 0U ? 1U : 0U;
+            result.needed_for_cooking_strip_flag =
+                (data[0] & LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING) != 0U ? 1U : 0U;
+            result.unknown_global_bits = static_cast<std::uint8_t>(data[0] & ~GKnownGlobalFlags);
+            result.has_unknown_global_bits = result.unknown_global_bits != 0U ? 1U : 0U;
+            *out = result;
+            if (out_consumed != nullptr) {
+                *out_consumed = GStripDataFlagsSize;
+            }
+            return LU_OK;
+        },
+        GSection);
 }

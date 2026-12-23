@@ -59,11 +59,11 @@ lu_status lu_package_get_unknown_range(const lu_package* package, uint32_t index
     out_info->size = range.size;
     return LU_OK;
 } catch (const std::bad_alloc&) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Failed to allocate unknown range result", "unknown-ranges");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate unknown range result",
+                             "unknown-ranges");
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure reading unknown ranges", "unknown-ranges");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading unknown ranges",
+                             "unknown-ranges");
 }
 
 } // extern "C"

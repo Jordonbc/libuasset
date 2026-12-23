@@ -5,9 +5,13 @@
 #include <span>
 #include <string_view>
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 
 namespace {
+
+/** Error section for trailer payload accessor failures. */
+constexpr const char* GSection = "trailer-payload";
 
 constexpr std::size_t kCompressedHeaderSize = 64U;
 constexpr std::size_t kMethodOffset = 8U;
@@ -36,6 +40,8 @@ lu_status trailer_view_error(lu_error* error, libuasset::ErrorCategory category,
 lu_status lu_package_get_trailer_local_payload(const lu_package* package, uint32_t index,
                                               const uint8_t** out_data, size_t* out_size,
                                               lu_error* error) {
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected local trailer payload read failure", [&]() -> lu_status {
     if (out_data != nullptr) {
         *out_data = nullptr;
     }
@@ -69,11 +75,15 @@ lu_status lu_package_get_trailer_local_payload(const lu_package* package, uint32
         lu_error_clear(error);
     }
     return LU_OK;
+    });
 }
 
 lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package* package,
                                                                std::uint32_t index,
                                                                lu_error* error) {
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected local trailer header validation failure",
+        [&]() -> lu_status {
     const std::uint8_t* data = nullptr;
     std::size_t size = 0U;
     const lu_status status =
@@ -105,4 +115,5 @@ lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package
                                   "Uncompressed trailer size does not match its raw bytes");
     }
     return LU_OK;
+    });
 }

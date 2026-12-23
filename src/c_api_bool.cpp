@@ -67,60 +67,75 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 } // namespace
 
 lu_status lu_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out, lu_error* error) {
-    if (!data || !out)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing bool input or output");
-    if (size != 1 || *data > kTrue)
-        return report(error, LU_ERROR_MALFORMED_PROPERTY, "Expected exactly one byte of 0 or 1");
-    *out = *data;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!data || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing bool input or output");
+            if (size != 1 || *data > kTrue)
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Expected exactly one byte of 0 or 1");
+            *out = *data;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size, uint8_t* out,
                                  lu_error* error) {
-    if (!data || !out)
-        return report(error, LU_ERROR_INVALID_ARGUMENT,
-                      "Missing archive bool input or output");
-    if (size != GBool32Width)
-        return report(error, LU_ERROR_MALFORMED_PROPERTY,
-                      "Generic archive bool requires exactly four bytes");
-    BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
-    bool value = false;
-    if (!reader.read_bool32(value))
-        return report(error, LU_ERROR_MALFORMED_PROPERTY,
-                      "Generic archive bool must be 0 or 1");
-    *out = value ? kTrue : 0U;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!data || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing archive bool input or output");
+            if (size != GBool32Width)
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Generic archive bool requires exactly four bytes");
+            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
+            bool value = false;
+            if (!reader.read_bool32(value))
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Generic archive bool must be 0 or 1");
+            *out = value ? kTrue : 0U;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_bool_property_value_get(const lu_property_value* value, uint32_t node_index,
                                      uint8_t* out, lu_error* error) {
-    if (!value || !out)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing property value or bool output");
-    lu_value_node_info info;
-    std::memset(&info, 0, sizeof(info));
-    const lu_status status = lu_property_value_get_node(value, node_index, &info, error);
-    if (status != LU_OK)
-        return status;
-    if (info.kind != LU_VALUE_BOOL)
-        return report(error, LU_ERROR_INVALID_ARGUMENT,
-                      "Property value node is not a decoded Boolean value");
-    *out = info.boolean != 0U ? kTrue : 0U;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing property value or bool output");
+            lu_value_node_info info;
+            std::memset(&info, 0, sizeof(info));
+            const lu_status status = lu_property_value_get_node(value, node_index, &info, error);
+            if (status != LU_OK)
+                return status;
+            if (info.kind != LU_VALUE_BOOL)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Property value node is not a decoded Boolean value");
+            *out = info.boolean != 0U ? kTrue : 0U;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error) {
-    if (!out || size != 1 || value > kTrue)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Expected 0 or 1 and one output byte");
-    *out = value;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!out || size != 1 || value > kTrue)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Expected 0 or 1 and one output byte");
+            *out = value;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_package_get_bool_property(lu_package* package, const lu_tagged_stream_range* range,

@@ -132,6 +132,9 @@ uint32_t lu_object_graph_import_count(const lu_object_graph* graph) {
 
 lu_status lu_object_graph_get_export_node(const lu_object_graph* graph, uint32_t export_index,
                                           lu_object_graph_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -142,15 +145,17 @@ lu_status lu_object_graph_get_export_node(const lu_object_graph* graph, uint32_t
     }
     *out = graph->snapshot.exports[export_index].info;
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph export node read failure");
 }
 
 lu_status lu_object_graph_get_export_payload_boundaries(
     const lu_object_graph* graph, uint32_t export_index, lu_object_payload_info* out_info,
     uint8_t* out_found, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -171,14 +176,16 @@ lu_status lu_object_graph_get_export_payload_boundaries(
         out_info->struct_size = sizeof(*out_info);
         *out_found = 0U;
     }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph boundary read failure");
 }
 
 lu_status lu_object_graph_get_import_node(const lu_object_graph* graph, uint32_t import_index,
                                           lu_object_graph_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -189,10 +196,9 @@ lu_status lu_object_graph_get_import_node(const lu_object_graph* graph, uint32_t
     }
     *out = graph->snapshot.imports[import_index].info;
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph import node read failure");
 }
 
 lu_status lu_object_graph_get_outer_chain(const lu_object_graph* graph, int32_t package_index,
@@ -251,6 +257,9 @@ lu_status lu_object_graph_get_outer_chain(const lu_object_graph* graph, int32_t 
 lu_status lu_object_graph_child_export_count(const lu_object_graph* graph,
                                              int32_t outer_package_index, uint32_t* out_count,
                                              lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -265,15 +274,17 @@ lu_status lu_object_graph_child_export_count(const lu_object_graph* graph,
         }
     }
     *out_count = count;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph child export count failure");
 }
 
 lu_status lu_object_graph_get_child_export(const lu_object_graph* graph,
                                            int32_t outer_package_index, uint32_t ordinal,
                                            uint32_t* out_export_index, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -289,21 +300,23 @@ lu_status lu_object_graph_get_child_export(const lu_object_graph* graph,
         }
         if (seen == ordinal) {
             *out_export_index = index;
-            if (error != nullptr) {
-                lu_error_clear(error);
-            }
             return LU_OK;
         }
         ++seen;
     }
     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Child ordinal is out of range",
                         GSection);
+        },
+        GSection, "Unexpected object graph child export lookup failure");
 }
 
 lu_status lu_object_graph_find_class_default_object(const lu_object_graph* graph,
                                                     int32_t class_package_index,
                                                     uint32_t* out_export_index,
                                                     uint8_t* out_found, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -319,9 +332,6 @@ lu_status lu_object_graph_find_class_default_object(const lu_object_graph* graph
             if (linked < graph->snapshot.exports.size()) {
                 *out_export_index = linked;
                 *out_found = 1U;
-                if (error != nullptr) {
-                    lu_error_clear(error);
-                }
                 return LU_OK;
             }
         }
@@ -331,22 +341,21 @@ lu_status lu_object_graph_find_class_default_object(const lu_object_graph* graph
         if (info.is_class_default_object != 0U && info.class_ref == class_package_index) {
             *out_export_index = index;
             *out_found = 1U;
-            if (error != nullptr) {
-                lu_error_clear(error);
-            }
             return LU_OK;
         }
     }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph default object lookup failure");
 }
 
 lu_status lu_object_graph_get_default_object_class(const lu_object_graph* graph,
                                                    uint32_t cdo_export_index,
                                                    int32_t* out_class_package_index,
                                                    uint8_t* out_found, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -362,10 +371,9 @@ lu_status lu_object_graph_get_default_object_class(const lu_object_graph* graph,
         *out_class_package_index = info.class_ref;
         *out_found = 1U;
     }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph default object class read failure");
 }
 
 lu_status lu_object_graph_get_object_path(const lu_object_graph* graph, int32_t package_index,
@@ -413,6 +421,9 @@ uint32_t lu_object_graph_edge_count(const lu_object_graph* graph) {
 
 lu_status lu_object_graph_get_edge(const lu_object_graph* graph, uint32_t edge_index,
                                    lu_object_graph_edge_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -423,10 +434,9 @@ lu_status lu_object_graph_get_edge(const lu_object_graph* graph, uint32_t edge_i
     }
     *out = graph->snapshot.edges[edge_index].info;
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph edge read failure");
 }
 
 uint32_t lu_object_graph_export_edge_count(const lu_object_graph* graph, uint32_t export_index) {
@@ -439,6 +449,9 @@ uint32_t lu_object_graph_export_edge_count(const lu_object_graph* graph, uint32_
 lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph, uint32_t export_index,
                                           uint32_t ordinal, lu_object_graph_edge_info* out,
                                           lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -454,10 +467,9 @@ lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph, uint32_t
     }
     *out = graph->snapshot.edges[range.first + ordinal].info;
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph export edge read failure");
 }
 
 lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* graph,
@@ -508,6 +520,9 @@ lu_status lu_object_graph_get_export_edge_reference_path(const lu_object_graph* 
 lu_status lu_object_graph_get_export_lazy_guid_annotation(
     const lu_object_graph* graph, uint32_t export_index, const uint8_t** out_data,
     size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_graph(graph, error);
     if (required != LU_OK) {
         return required;
@@ -526,10 +541,9 @@ lu_status lu_object_graph_get_export_lazy_guid_annotation(
         *out_data = bytes.data();
         *out_size = bytes.size();
     }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object graph lazy GUID annotation read failure");
 }
 
 void lu_object_graph_release(lu_object_graph* graph) { delete graph; }

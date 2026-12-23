@@ -265,6 +265,9 @@ uint32_t lu_property_value_node_count(const lu_property_value* value) {
 
 lu_status lu_property_value_get_node(const lu_property_value* value, uint32_t node_index,
                                      lu_value_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Node output is required", GSection);
     }
@@ -274,14 +277,16 @@ lu_status lu_property_value_get_node(const lu_property_value* value, uint32_t no
         return status;
     }
     fill_node_info(*node, *out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property value node read failure");
 }
 
 lu_status lu_property_value_get_wire(const lu_property_value* value, uint32_t node_index,
                                      lu_value_wire_view* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Wire view output is required",
                             GSection);
@@ -301,10 +306,9 @@ lu_status lu_property_value_get_wire(const lu_property_value* value, uint32_t no
                                    : bytes.data() + static_cast<std::size_t>(node->value_offset);
     *out = {data, static_cast<std::size_t>(node->value_size),
             static_cast<std::uint8_t>(value->document.byte_swapped ? 1U : 0U), {0, 0, 0}};
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property value wire view read failure");
 }
 
 lu_status lu_property_value_get_property_name(const lu_property_value* value, uint32_t node_index,
@@ -425,6 +429,9 @@ lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
                                                  uint32_t node_index,
                                                  lu_value_struct_identity* out,
                                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Struct identity output is required", GSection);
@@ -445,10 +452,9 @@ lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
                 sizeof(info.legacy_struct_guid));
     info.has_type_tree_guid = node->has_type_tree_struct_guid ? 1U : 0U;
     *out = info;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property value struct identity read failure");
 }
 
 lu_status lu_property_value_get_struct_type_guid_name(const lu_property_value* value,
@@ -501,19 +507,25 @@ lu_status lu_property_value_get_diagnostic(const lu_property_value* value, uint3
         error,
         [&]() -> lu_status {
             const libuasset::Diagnostic& diagnostic = value->document.diagnostics[index];
+            lu_severity severity = LU_SEVERITY_INFO;
             switch (diagnostic.severity) {
             case libuasset::Severity::info:
-                *out_severity = LU_SEVERITY_INFO;
+                severity = LU_SEVERITY_INFO;
                 break;
             case libuasset::Severity::warning:
-                *out_severity = LU_SEVERITY_WARNING;
+                severity = LU_SEVERITY_WARNING;
                 break;
             case libuasset::Severity::error:
-                *out_severity = LU_SEVERITY_ERROR;
+                severity = LU_SEVERITY_ERROR;
                 break;
             }
-            return libuasset::c_api_detail::make_lu_string(diagnostic.message, out_message,
-                                                           error);
+            const lu_status status =
+                libuasset::c_api_detail::make_lu_string(diagnostic.message, out_message, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_severity = severity;
+            return LU_OK;
         },
         GSection, "Unexpected diagnostic copy failure");
 }

@@ -81,13 +81,16 @@ lu_status lu_package_get_ftext_table(lu_package* package, const lu_tagged_stream
 
 lu_status lu_ftext_table_get_view(const lu_ftext_table_value* value, lu_ftext_table_view* out,
                                   lu_error* error) {
-    if (!value || !out)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing FText table value or output",
-                            GSection);
-    *out = {value->flags, value->table_id, value->key.get()};
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Missing FText table value or output", GSection);
+            *out = {value->flags, value->table_id, value->key.get()};
+            return LU_OK;
+        },
+        GSection);
 }
 
 void lu_ftext_table_release(lu_ftext_table_value* value) {

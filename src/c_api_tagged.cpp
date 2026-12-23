@@ -312,12 +312,13 @@ uint32_t lu_tagged_property_list_count(const lu_tagged_property_list* list) {
 
 lu_status lu_tagged_property_list_get(const lu_tagged_property_list* list, uint32_t ordinal,
                                       lu_tagged_property_info* out, lu_error* error) {
-    if (!list || !out || ordinal >= list->entries.size())
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid property index or output");
-    if (error)
-        lu_error_clear(error);
-    *out = list->entries[ordinal];
-    return LU_OK;
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (!list || !out || ordinal >= list->entries.size())
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "Invalid property index or output");
+        *out = list->entries[ordinal];
+        return LU_OK;
+    }, "property-tag", "Unexpected property-list entry read failure");
 }
 
 lu_status lu_tagged_property_list_get_root_control(
@@ -356,17 +357,16 @@ uint32_t lu_tagged_property_list_type_node_count(
 lu_status lu_tagged_property_list_get_type_node(
     const lu_tagged_property_list* list, uint32_t ordinal, uint32_t node_index,
     lu_tagged_type_node_info* out, lu_error* error) {
-    if (list == nullptr || out == nullptr || ordinal >= list->type_trees.size() ||
-        node_index >= list->type_trees[ordinal].size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid property list, ordinal, node index or output");
-    }
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    *out = list->type_trees[ordinal][node_index];
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    return LU_OK;
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (list == nullptr || out == nullptr || ordinal >= list->type_trees.size() ||
+            node_index >= list->type_trees[ordinal].size()) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "Invalid property list, ordinal, node index or output");
+        }
+        *out = list->type_trees[ordinal][node_index];
+        out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+        return LU_OK;
+    }, "property-tag", "Unexpected property-list type node read failure");
 }
 
 uint32_t lu_tagged_property_list_diagnostic_count(
@@ -392,18 +392,24 @@ lu_status lu_tagged_property_list_get_diagnostic(
         error,
         [&]() -> lu_status {
             const libuasset::Diagnostic& diagnostic = list->diagnostics[index];
+            lu_severity severity = LU_SEVERITY_INFO;
             switch (diagnostic.severity) {
             case libuasset::Severity::info:
-                *out_severity = LU_SEVERITY_INFO;
+                severity = LU_SEVERITY_INFO;
                 break;
             case libuasset::Severity::warning:
-                *out_severity = LU_SEVERITY_WARNING;
+                severity = LU_SEVERITY_WARNING;
                 break;
             case libuasset::Severity::error:
-                *out_severity = LU_SEVERITY_ERROR;
+                severity = LU_SEVERITY_ERROR;
                 break;
             }
-            return make_lu_string(diagnostic.message, out_message, error);
+            const lu_status status = make_lu_string(diagnostic.message, out_message, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_severity = severity;
+            return LU_OK;
         },
         "property-tag", "Unexpected property-list diagnostic copy failure");
 }

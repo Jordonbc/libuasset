@@ -38,12 +38,51 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "asset-preservation";
 
-/** Copies one allocated lu_string into an owned std::string and releases it. */
-void take_string(lu_string& source, std::string& destination) {
-    if (source.data != nullptr) {
-        destination.assign(source.data, source.length);
+/**
+ * Owns one C-allocated string buffer until it is released or transferred.
+ *
+ * Construction starts with a null buffer so a C API call may populate the
+ * wrapped storage directly and still have any allocated buffer freed when the
+ * owner is destroyed. Ownership can be handed back to a caller with release().
+ */
+class OwnedLuString {
+  public:
+    OwnedLuString() = default;
+    OwnedLuString(const OwnedLuString&) = delete;
+    OwnedLuString& operator=(const OwnedLuString&) = delete;
+
+    /** Releases any buffer that has not been transferred. */
+    ~OwnedLuString() {
+        lu_string_release(&value_);
     }
-    lu_string_release(&source);
+
+    /** Returns writable storage for a C API string output. */
+    lu_string* out() noexcept {
+        return &value_;
+    }
+
+    /** Returns the currently owned buffer without transferring ownership. */
+    const lu_string& value() const noexcept {
+        return value_;
+    }
+
+    /** Transfers ownership of the buffer to the caller and resets the owner. */
+    lu_string release() noexcept {
+        lu_string released = value_;
+        value_ = lu_string{nullptr, 0U};
+        return released;
+    }
+
+  private:
+    lu_string value_{nullptr, 0U};
+};
+
+/** Copies one owned C string into a std::string; the owner releases the buffer. */
+void take_string(const OwnedLuString& source, std::string& destination) {
+    const lu_string& value = source.value();
+    if (value.data != nullptr) {
+        destination.assign(value.data, value.length);
+    }
 }
 
 /** Classifies one stored package index using the public reference classifier. */
@@ -68,15 +107,12 @@ lu_status copy_custom_versions(lu_package* package, lu_asset_preservation_report
     for (std::uint32_t index = 0U; index < count; ++index) {
         lu_custom_version_info info{};
         info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-        lu_string key{nullptr, 0U};
-        lu_string friendly_name{nullptr, 0U};
-        lu_string registered_name{nullptr, 0U};
+        OwnedLuString key;
+        OwnedLuString friendly_name;
+        OwnedLuString registered_name;
         const lu_status status = lu_package_get_custom_version(
-            package, index, &info, &key, &friendly_name, &registered_name, error);
+            package, index, &info, key.out(), friendly_name.out(), registered_name.out(), error);
         if (status != LU_OK) {
-            lu_string_release(&key);
-            lu_string_release(&friendly_name);
-            lu_string_release(&registered_name);
             return status;
         }
         lu_asset_preservation_report::CustomVersionEntry entry;
@@ -329,122 +365,141 @@ lu_status lu_package_inspect_asset_preservation(const lu_package* package,
                                                 std::uint32_t export_index,
                                                 lu_asset_preservation_report** out_report,
                                                 lu_error* error) {
-    return inspect_impl(package, export_index, out_report, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return inspect_impl(package, export_index, out_report, error);
+        },
+        GSection, "Unexpected preserved asset inspection failure");
 }
 
 lu_status lu_asset_preservation_get_info(const lu_asset_preservation_report* report,
                                          lu_asset_preservation_info* out, lu_error* error) {
-    if (report == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Preservation report and info output are required", GSection);
-    }
-    *out = report->info;
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (report == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Preservation report and info output are required", GSection);
+            }
+            *out = report->info;
+            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation info read failure");
 }
 
 lu_status lu_asset_preservation_get_summary_metadata(
     const lu_asset_preservation_report* report, lu_package_summary_metadata* out,
     lu_error* error) {
-    if (report == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Preservation report and summary metadata output are required",
-                            GSection);
-    }
-    *out = report->summary_metadata;
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (report == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Preservation report and summary metadata output are required",
+                                    GSection);
+            }
+            *out = report->summary_metadata;
+            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation summary metadata read failure");
 }
 
 lu_status lu_asset_preservation_get_asset_inspection(
     const lu_asset_preservation_report* report, lu_asset_export_inspection* out,
     lu_error* error) {
-    if (report == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Preservation report and asset inspection output are required",
-                            GSection);
-    }
-    *out = report->asset_inspection;
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (report == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Preservation report and asset inspection output are required",
+                                    GSection);
+            }
+            *out = report->asset_inspection;
+            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation asset inspection read failure");
 }
 
 lu_status lu_asset_preservation_get_export_payload(
     const lu_asset_preservation_report* report, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
-    const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
-    if (valid != LU_OK) {
-        return valid;
-    }
-    *out_data = report->payload.empty() ? nullptr : report->payload.data();
-    *out_size = report->payload.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
+            if (valid != LU_OK) {
+                return valid;
+            }
+            *out_data = report->payload.empty() ? nullptr : report->payload.data();
+            *out_size = report->payload.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation export payload read failure");
 }
 
 lu_status lu_asset_preservation_get_tagged_stream(
     const lu_asset_preservation_report* report, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
-    const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
-    if (valid != LU_OK) {
-        return valid;
-    }
-    if (report->info.has_property_frame == 0U) {
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                            "Export has no discovered tagged property stream", GSection);
-    }
-    if (report->info.tagged_stream_offset > report->payload.size() ||
-        report->info.tagged_stream_length >
-            report->payload.size() - report->info.tagged_stream_offset) {
-        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                            "Tagged stream span exceeds retained payload", GSection);
-    }
-    const std::size_t offset = static_cast<std::size_t>(report->info.tagged_stream_offset);
-    const std::size_t size = static_cast<std::size_t>(report->info.tagged_stream_length);
-    *out_data = size == 0U ? nullptr : report->payload.data() + offset;
-    *out_size = size;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
+            if (valid != LU_OK) {
+                return valid;
+            }
+            if (report->info.has_property_frame == 0U) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Export has no discovered tagged property stream", GSection);
+            }
+            if (report->info.tagged_stream_offset > report->payload.size() ||
+                report->info.tagged_stream_length >
+                    report->payload.size() - report->info.tagged_stream_offset) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Tagged stream span exceeds retained payload", GSection);
+            }
+            const std::size_t offset =
+                static_cast<std::size_t>(report->info.tagged_stream_offset);
+            const std::size_t size = static_cast<std::size_t>(report->info.tagged_stream_length);
+            *out_data = size == 0U ? nullptr : report->payload.data() + offset;
+            *out_size = size;
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation tagged stream read failure");
 }
 
 lu_status lu_asset_preservation_get_opaque_native(
     const lu_asset_preservation_report* report, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
-    const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
-    if (valid != LU_OK) {
-        return valid;
-    }
-    if (report->info.has_opaque_native_block == 0U) {
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                            "Export has no opaque native block", GSection);
-    }
-    if (report->info.opaque_native_offset > report->payload.size() ||
-        report->info.opaque_native_size >
-            report->payload.size() - report->info.opaque_native_offset) {
-        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                            "Opaque native span exceeds retained payload", GSection);
-    }
-    const std::size_t offset = static_cast<std::size_t>(report->info.opaque_native_offset);
-    const std::size_t size = static_cast<std::size_t>(report->info.opaque_native_size);
-    *out_data = size == 0U ? nullptr : report->payload.data() + offset;
-    *out_size = size;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status valid = validate_raw_outputs(report, out_data, out_size, error);
+            if (valid != LU_OK) {
+                return valid;
+            }
+            if (report->info.has_opaque_native_block == 0U) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Export has no opaque native block", GSection);
+            }
+            if (report->info.opaque_native_offset > report->payload.size() ||
+                report->info.opaque_native_size >
+                    report->payload.size() - report->info.opaque_native_offset) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "Opaque native span exceeds retained payload", GSection);
+            }
+            const std::size_t offset =
+                static_cast<std::size_t>(report->info.opaque_native_offset);
+            const std::size_t size = static_cast<std::size_t>(report->info.opaque_native_size);
+            *out_data = size == 0U ? nullptr : report->payload.data() + offset;
+            *out_size = size;
+            return LU_OK;
+        },
+        GSection, "Unexpected preservation opaque native read failure");
 }
 
 std::uint32_t lu_asset_preservation_custom_version_count(
@@ -464,38 +519,40 @@ lu_status lu_asset_preservation_get_custom_version(
                             "Preservation report, version index and info output are required",
                             GSection);
     }
+    if ((out_key != nullptr && (out_key == out_friendly_name || out_key == out_registered_name)) ||
+        (out_friendly_name != nullptr && out_friendly_name == out_registered_name)) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Custom version string outputs must be distinct", GSection);
+    }
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             const lu_asset_preservation_report::CustomVersionEntry& entry =
                 report->custom_versions[index];
-            lu_string key{nullptr, 0U};
-            lu_string friendly{nullptr, 0U};
-            lu_string registered{nullptr, 0U};
+            OwnedLuString key;
+            OwnedLuString friendly;
+            OwnedLuString registered;
             lu_status status = LU_OK;
             if (out_key != nullptr) {
-                status = make_lu_string(entry.key, &key, error);
+                status = make_lu_string(entry.key, key.out(), error);
             }
             if (status == LU_OK && out_friendly_name != nullptr) {
-                status = make_lu_string(entry.friendly_name, &friendly, error);
+                status = make_lu_string(entry.friendly_name, friendly.out(), error);
             }
             if (status == LU_OK && out_registered_name != nullptr) {
-                status = make_lu_string(entry.registered_name, &registered, error);
+                status = make_lu_string(entry.registered_name, registered.out(), error);
             }
             if (status != LU_OK) {
-                lu_string_release(&key);
-                lu_string_release(&friendly);
-                lu_string_release(&registered);
                 return status;
             }
             if (out_key != nullptr) {
-                *out_key = key;
+                *out_key = key.release();
             }
             if (out_friendly_name != nullptr) {
-                *out_friendly_name = friendly;
+                *out_friendly_name = friendly.release();
             }
             if (out_registered_name != nullptr) {
-                *out_registered_name = registered;
+                *out_registered_name = registered.release();
             }
             *out_info = entry.info;
             out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));

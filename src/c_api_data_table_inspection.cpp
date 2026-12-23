@@ -394,16 +394,18 @@ lu_status lu_package_inspect_data_table(const lu_package* package, uint32_t expo
 
 lu_status lu_data_table_inspection_get_info(const lu_data_table_inspection* report,
                                             lu_data_table_inspection_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Inspection report and info output are required", GSection);
     }
     *out = report->info;
     out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable inspection info read failure");
 }
 
 uint32_t lu_data_table_inspection_property_count(const lu_data_table_inspection* report) {
@@ -417,6 +419,9 @@ lu_status lu_data_table_inspection_get_property(const lu_data_table_inspection* 
                                                 uint32_t index,
                                                 lu_data_table_property_info* out,
                                                 lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out == nullptr || index >= report->properties.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Inspection report, property index and output are required",
@@ -424,10 +429,9 @@ lu_status lu_data_table_inspection_get_property(const lu_data_table_inspection* 
     }
     *out = report->properties[index].info;
     out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable property read failure");
 }
 
 lu_status lu_data_table_inspection_get_property_name(const lu_data_table_inspection* report,
@@ -470,6 +474,9 @@ lu_status lu_data_table_inspection_get_property_type_name(
 lu_status lu_data_table_inspection_get_property_raw_value(
     const lu_data_table_inspection* report, uint32_t index, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out_data == nullptr || out_size == nullptr ||
         index >= report->properties.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -479,10 +486,9 @@ lu_status lu_data_table_inspection_get_property_raw_value(
     const std::vector<std::uint8_t>& raw = report->properties[index].raw_value;
     *out_data = raw.empty() ? nullptr : raw.data();
     *out_size = raw.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable property raw value read failure");
 }
 
 lu_status lu_data_table_inspection_get_property_value(
@@ -524,16 +530,18 @@ uint32_t lu_data_table_inspection_row_count(const lu_data_table_inspection* repo
 lu_status lu_data_table_inspection_get_row(const lu_data_table_inspection* report,
                                            uint32_t index, lu_data_table_row_info* out,
                                            lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out == nullptr || index >= report->rows.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Inspection report, row index and output are required", GSection);
     }
     *out = report->rows[index].info;
     out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable row read failure");
 }
 
 lu_status lu_data_table_inspection_get_row_name(const lu_data_table_inspection* report,
@@ -558,6 +566,9 @@ lu_status lu_data_table_inspection_get_row_name(const lu_data_table_inspection* 
 lu_status lu_data_table_inspection_get_row_raw_bytes(
     const lu_data_table_inspection* report, uint32_t index, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out_data == nullptr || out_size == nullptr ||
         index >= report->rows.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -574,15 +585,17 @@ lu_status lu_data_table_inspection_get_row_raw_bytes(
     const std::size_t size = static_cast<std::size_t>(row.raw_size);
     *out_data = size == 0U ? nullptr : report->data_section.data() + offset;
     *out_size = size;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable row raw bytes read failure");
 }
 
 lu_status lu_data_table_inspection_get_data_section_raw(
     const lu_data_table_inspection* report, const std::uint8_t** out_data,
     std::size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out_data == nullptr || out_size == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Inspection report and Data section outputs are required",
@@ -590,10 +603,9 @@ lu_status lu_data_table_inspection_get_data_section_raw(
     }
     *out_data = report->data_section.empty() ? nullptr : report->data_section.data();
     *out_size = report->data_section.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected DataTable Data section read failure");
 }
 
 void lu_data_table_inspection_release(lu_data_table_inspection* report) { delete report; }

@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_world_partition.h>
 
 #include <cstring>
+#include <memory>
 #include <new>
 #include <string>
 #include <utility>
@@ -150,8 +151,13 @@ lu_status lu_package_decode_world_partition_native(const lu_package* package, co
                 decoded.info.is_pie = is_pie ? 1U : 0U;
             }
             decoded.info.native_end_offset = reader.position();
-            *out_consumed = static_cast<size_t>(reader.position());
-            *out_state = new lu_wp_native_state(std::move(decoded));
+            const size_t consumed = static_cast<size_t>(reader.position());
+            std::unique_ptr<lu_wp_native_state> handle =
+                std::make_unique<lu_wp_native_state>();
+            handle->info = decoded.info;
+            handle->generated_names = std::move(decoded.generated_names);
+            *out_consumed = consumed;
+            *out_state = handle.release();
             return LU_OK;
         },
         GSection, "Unexpected UWorldPartition native decode failure");

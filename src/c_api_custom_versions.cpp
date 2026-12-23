@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_custom_versions.h>
 
 #include <new>
+#include <stdexcept>
 #include <string>
 
 #include "c_api_internal.h"
@@ -31,6 +32,12 @@ lu_status lu_package_find_custom_version(const lu_package* package, lu_custom_ve
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                             "custom-versions");
+} catch (...) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                             "Unexpected failure reading custom version", "custom-versions");
 }
 
 lu_status lu_package_custom_version_at_least(const lu_package* package, lu_custom_version_key key,
@@ -50,6 +57,12 @@ lu_status lu_package_custom_version_at_least(const lu_package* package, lu_custo
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                             "custom-versions");
+} catch (...) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                             "Unexpected failure evaluating custom version", "custom-versions");
 }
 
 lu_status lu_custom_version_register(lu_custom_version_key key, const char* name,
@@ -72,10 +85,12 @@ lu_status lu_custom_version_register(lu_custom_version_key key, const char* name
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
-} catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure registering custom version",
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              "custom-versions");
+} catch (...) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                             "Unexpected failure registering custom version", "custom-versions");
 }
 
 lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_version_key key,
@@ -119,4 +134,10 @@ lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_versi
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                             "custom-versions");
+} catch (...) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                             "Unexpected failure declaring custom version", "custom-versions");
 }

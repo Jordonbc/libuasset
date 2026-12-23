@@ -177,15 +177,18 @@ lu_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t
 
 lu_status lu_fstring_get_view(const lu_fstring_value* value, lu_fstring_view* out,
                               lu_error* error) {
-    if (!value || !out)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing FString value or view");
-    const bool wide = value->form == LU_FSTRING_UTF16;
-    *out = {value->form, wide ? value->utf16.size() : value->ansi.size(),
-            value->ansi.empty() ? nullptr : value->ansi.data(),
-            value->utf16.empty() ? nullptr : value->utf16.data()};
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing FString value or view");
+            const bool wide = value->form == LU_FSTRING_UTF16;
+            *out = {value->form, wide ? value->utf16.size() : value->ansi.size(),
+                    value->ansi.empty() ? nullptr : value->ansi.data(),
+                    value->utf16.empty() ? nullptr : value->utf16.data()};
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_fstring_encode(const lu_fstring_value* value, uint8_t swapped, uint8_t** out_data,

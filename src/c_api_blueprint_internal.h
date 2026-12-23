@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 
 #include "blueprint_objects_decode.h"
@@ -25,9 +26,9 @@ namespace libuasset::c_api_blueprint_detail {
 /** Copies a decoded variable into an owned public snapshot. */
 inline lu_blueprint_variable* clone_variable(
     const libuasset::blueprint_variable::DecodedVariable& source) {
-    lu_blueprint_variable* copy = new lu_blueprint_variable();
+    std::unique_ptr<lu_blueprint_variable> copy = std::make_unique<lu_blueprint_variable>();
     copy->data = source;
-    return copy;
+    return copy.release();
 }
 
 /** Finds a matched reflected tag by Blueprint field identity. */

@@ -188,16 +188,18 @@ lu_status lu_package_discover_actor_registry_metadata(
 lu_status lu_actor_registry_discovery_get_info(
     const lu_actor_registry_discovery* discovery, lu_actor_registry_discovery_info* out_info,
     lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (discovery == nullptr || out_info == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Discovery snapshot and info output are required", GSection);
-    }
-    *out_info = discovery->info;
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (discovery == nullptr || out_info == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Discovery snapshot and info output are required", GSection);
+            }
+            *out_info = discovery->info;
+            out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
+            return LU_OK;
+        },
+        GSection, "Unexpected actor registry discovery info read failure");
 }
 
 uint32_t lu_actor_registry_discovery_match_count(

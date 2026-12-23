@@ -183,6 +183,9 @@ lu_status lu_package_decode_enum_object(const lu_package* package, uint32_t expo
 
 lu_status lu_enum_object_get_info(const lu_enum_object* object, lu_enum_object_info* out_info,
                                   lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_enum(object, error);
     if (required != LU_OK) {
         return required;
@@ -192,10 +195,9 @@ lu_status lu_enum_object_get_info(const lu_enum_object* object, lu_enum_object_i
     }
     *out_info = object->info;
     out_info->struct_size = sizeof(*out_info);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected enum object info read failure");
 }
 
 lu_status lu_enum_object_get_class_path(const lu_enum_object* object, lu_string* out,
@@ -222,6 +224,9 @@ uint32_t lu_enum_object_property_count(const lu_enum_object* object) {
 
 lu_status lu_enum_object_get_property(const lu_enum_object* object, uint32_t ordinal,
                                       lu_enum_object_property_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_enum(object, error);
     if (required != LU_OK) {
         return required;
@@ -232,10 +237,9 @@ lu_status lu_enum_object_get_property(const lu_enum_object* object, uint32_t ord
     }
     *out = object->properties[ordinal];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected enum property read failure");
 }
 
 lu_status lu_enum_object_lookup_properties(const lu_package* package,
@@ -243,6 +247,9 @@ lu_status lu_enum_object_lookup_properties(const lu_package* package,
                                            const lu_property_lookup_key* key,
                                            lu_property_lookup_result** out_result,
                                            lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_enum(object, error);
     if (required != LU_OK) {
         return required;
@@ -252,12 +259,17 @@ lu_status lu_enum_object_lookup_properties(const lu_package* package,
     }
     return lu_package_lookup_export_properties(package, object->range.export_index, key,
                                                out_result, error);
+        },
+        GSection, "Unexpected enum property lookup failure");
 }
 
 lu_status lu_enum_object_decode_property_value(const lu_package* package,
                                                const lu_enum_object* object,
                                                uint32_t property_ordinal,
                                                lu_property_value** out_value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_enum(object, error);
     if (required != LU_OK) {
         return required;
@@ -269,6 +281,8 @@ lu_status lu_enum_object_decode_property_value(const lu_package* package,
     }
     const lu_tagged_stream_range range = object->range;
     return lu_package_decode_property_value(package, &range, property_ordinal, out_value, error);
+        },
+        GSection, "Unexpected enum property value decode failure");
 }
 
 void lu_enum_object_release(lu_enum_object* object) { delete object; }

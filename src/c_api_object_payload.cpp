@@ -83,6 +83,9 @@ lu_status lu_package_decode_object_payload(const lu_package* package, uint32_t e
 
 lu_status lu_object_payload_get_info(const lu_object_payload* payload,
                                      lu_object_payload_info* out_info, lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
@@ -93,10 +96,9 @@ lu_status lu_object_payload_get_info(const lu_object_payload* payload,
     }
     *out_info = payload->snapshot.info;
     out_info->struct_size = sizeof(*out_info);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected object payload info read failure");
 }
 
 lu_status lu_object_payload_get_class_path(const lu_object_payload* payload, lu_string* out,
@@ -121,56 +123,81 @@ lu_status lu_object_payload_get_class_path(const lu_object_payload* payload, lu_
 lu_status lu_object_payload_get_prefix_bytes(const lu_object_payload* payload,
                                              const uint8_t** out_data, size_t* out_size,
                                              lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
     }
     return get_region_bytes(payload, payload->snapshot.info.prefix_offset,
                             payload->snapshot.info.prefix_size, out_data, out_size, error);
+        },
+        GSection, "Unexpected object payload prefix read failure");
 }
 
 lu_status lu_object_payload_get_script_bytes(const lu_object_payload* payload,
                                              const uint8_t** out_data, size_t* out_size,
                                              lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
     }
     return get_region_bytes(payload, payload->snapshot.info.script_offset,
                             payload->snapshot.info.script_size, out_data, out_size, error);
+        },
+        GSection, "Unexpected object payload script read failure");
 }
 
 lu_status lu_object_payload_get_marker_bytes(const lu_object_payload* payload,
                                              const uint8_t** out_data, size_t* out_size,
                                              lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
     }
     return get_region_bytes(payload, payload->snapshot.info.marker_offset,
                             payload->snapshot.info.marker_size, out_data, out_size, error);
+        },
+        GSection, "Unexpected object payload marker read failure");
 }
 
 lu_status lu_object_payload_get_native_tail_bytes(const lu_object_payload* payload,
                                                   const uint8_t** out_data, size_t* out_size,
                                                   lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
     }
     return get_region_bytes(payload, payload->snapshot.info.native_tail_offset,
                             payload->snapshot.info.native_tail_size, out_data, out_size, error);
+        },
+        GSection, "Unexpected object payload native tail read failure");
 }
 
 lu_status lu_object_payload_get_payload_bytes(const lu_object_payload* payload,
                                               const uint8_t** out_data, size_t* out_size,
                                               lu_error* error) {
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_payload(payload, error);
     if (required != LU_OK) {
         return required;
     }
     return get_region_bytes(payload, 0U, payload->snapshot.info.payload_size, out_data, out_size,
                             error);
+        },
+        GSection, "Unexpected object payload byte read failure");
 }
 
 lu_status lu_object_payload_classify_guid_remap(

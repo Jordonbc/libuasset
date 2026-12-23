@@ -191,16 +191,18 @@ uint32_t lu_schema_list_node_extra_count(const lu_schema_list* list, uint32_t no
 lu_status lu_schema_list_get_node_extra(const lu_schema_list* list, uint32_t node_index,
                                         uint32_t extra_index, lu_schema_extra_info* out,
                                         lu_error* error) {
-    if (list == nullptr || out == nullptr || node_index >= list->nodes.size() ||
-        extra_index >= list->nodes[node_index].external_extras.size()) {
-        return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_INVALID_ARGUMENT, "Invalid schema external extra index or output",
-            GSection);
-    }
-    *out = list->nodes[node_index].external_extras[extra_index];
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (list == nullptr || out == nullptr || node_index >= list->nodes.size() ||
+                extra_index >= list->nodes[node_index].external_extras.size()) {
+                return libuasset::c_api_detail::tagged_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "Invalid schema external extra index or output", GSection);
+            }
+            *out = list->nodes[node_index].external_extras[extra_index];
+            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            return LU_OK;
+        },
+        GSection, "Unexpected schema extra read failure");
 }

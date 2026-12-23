@@ -225,6 +225,9 @@ lu_status lu_package_decode_class_layout(const lu_package* package,
 lu_status lu_class_object_decode_get_info(const lu_class_object_decode* decode,
                                           lu_class_object_decode_info* out_info,
                                           lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_decode(decode, error);
     if (required != LU_OK) {
         return required;
@@ -234,10 +237,9 @@ lu_status lu_class_object_decode_get_info(const lu_class_object_decode* decode,
     }
     *out_info = decode->snapshot.info;
     out_info->struct_size = sizeof(*out_info);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected decoded class info read failure");
 }
 
 lu_status lu_class_object_decode_get_class_path(const lu_class_object_decode* decode,
@@ -283,6 +285,9 @@ uint32_t lu_class_object_decode_field_count(const lu_class_object_decode* decode
 lu_status lu_class_object_decode_get_field(const lu_class_object_decode* decode,
                                            uint32_t field_ordinal,
                                            lu_class_decoded_field_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_decode(decode, error);
     if (required != LU_OK) {
         return required;
@@ -293,10 +298,9 @@ lu_status lu_class_object_decode_get_field(const lu_class_object_decode* decode,
     }
     *out = decode->snapshot.fields[field_ordinal];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected decoded class field read failure");
 }
 
 lu_status lu_class_object_decode_get_field_name(const lu_class_object_decode* decode,

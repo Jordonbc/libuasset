@@ -349,7 +349,12 @@ lu_status decode_level_reflected_impl(const lu_package* package, uint32_t export
 
 lu_status lu_package_decode_level_reflected(const lu_package* package, uint32_t export_index,
                                             lu_level_reflected_info* out, lu_error* error) {
-    return decode_level_reflected_impl(package, export_index, out, nullptr, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return decode_level_reflected_impl(package, export_index, out, nullptr, error);
+        },
+        GReflectedSection, "Unexpected reflected level fields decode failure");
 }
 
 lu_status lu_package_decode_level_reflected_extras(

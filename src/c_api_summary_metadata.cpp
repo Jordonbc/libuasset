@@ -2,20 +2,27 @@
 
 #include <cstdint>
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 #include "package.h"
 #include "package_summary.h"
 #include "versioning.h"
 
+namespace {
+
+/** Error section for summary metadata accessor failures. */
+constexpr const char* GSection = "summary-metadata";
+
+} // namespace
+
 lu_status lu_package_get_summary_metadata(const lu_package* package,
                                           lu_package_summary_metadata* out_metadata,
                                           lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected summary metadata read failure", [&]() -> lu_status {
     if (package == nullptr || out_metadata == nullptr) {
-        return libuasset::c_api_detail::make_error_status(
-            error, LU_ERROR_INVALID_ARGUMENT, libuasset::ErrorCategory::invalid_argument,
+        return libuasset::c_api_detail::set_bounded_error(
+            error, LU_ERROR_INVALID_ARGUMENT,
             "Package and summary metadata output must be non-NULL");
     }
     const libuasset::PackageSummary& summary = package->package.summary;
@@ -55,4 +62,5 @@ lu_status lu_package_get_summary_metadata(const lu_package* package,
     result.data_resource_offset = summary.data_resource_offset;
     *out_metadata = result;
     return LU_OK;
+    });
 }

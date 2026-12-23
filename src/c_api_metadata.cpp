@@ -346,13 +346,19 @@ lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string*
                                  "Section index is out of range");
     }
     const SectionDescriptor& section = sections[index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_section_info));
-    out_info->present = section.present ? 1U : 0U;
-    out_info->offset = section.offset;
-    out_info->end_offset = section.end;
-    out_info->size = section.end >= section.offset ? section.end - section.offset : 0U;
-    return make_lu_string(section.name, out_name, error);
+    lu_section_info staged_info;
+    std::memset(&staged_info, 0, sizeof(staged_info));
+    staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_section_info));
+    staged_info.present = section.present ? 1U : 0U;
+    staged_info.offset = section.offset;
+    staged_info.end_offset = section.end;
+    staged_info.size = section.end >= section.offset ? section.end - section.offset : 0U;
+    const lu_status string_status = make_lu_string(section.name, out_name, error);
+    if (string_status != LU_OK) {
+        return string_status;
+    }
+    *out_info = staged_info;
+    return LU_OK;
     });
 }
 
@@ -467,21 +473,27 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
             const libuasset::EngineVersion& raw =
                 raw_saved ? summary.raw_saved_by_engine_version
                           : summary.raw_compatible_with_engine_version;
-            std::memset(out_info, 0, sizeof(*out_info));
-            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
-            out_info->present = raw_present ? 1U : 0U;
+            lu_engine_version_info staged_info;
+            std::memset(&staged_info, 0, sizeof(staged_info));
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
+            staged_info.present = raw_present ? 1U : 0U;
             if (raw_present) {
-                out_info->major = raw.major;
-                out_info->minor = raw.minor;
-                out_info->patch = raw.patch;
-                out_info->is_licensee_build = raw.is_licensee_build() ? 1U : 0U;
-                out_info->changelist = raw.changelist;
-                out_info->changelist_number = raw.changelist_number();
+                staged_info.major = raw.major;
+                staged_info.minor = raw.minor;
+                staged_info.patch = raw.patch;
+                staged_info.is_licensee_build = raw.is_licensee_build() ? 1U : 0U;
+                staged_info.changelist = raw.changelist;
+                staged_info.changelist_number = raw.changelist_number();
             }
             const std::string raw_branch = raw_present ? raw.branch.to_utf8() : std::string();
-            return make_lu_string(raw_branch, out_branch, error);
+            const lu_status string_status = make_lu_string(raw_branch, out_branch, error);
+            if (string_status != LU_OK) {
+                return string_status;
+            }
+            *out_info = staged_info;
+            return LU_OK;
         } catch (const std::bad_alloc&) {
-            return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+            return set_bounded_error(error, LU_ERROR_INTERNAL,
                                      "Failed to allocate raw engine version result",
                                      "engine-version");
         }
@@ -502,19 +514,25 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
     const auto& stored = saved ? summary.saved_by_engine_version
                                : summary.compatible_with_engine_version;
     const auto& version = derived ? legacy : stored;
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
-    out_info->present = present ? 1U : 0U;
+    lu_engine_version_info staged_info;
+    std::memset(&staged_info, 0, sizeof(staged_info));
+    staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_engine_version_info));
+    staged_info.present = present ? 1U : 0U;
     if (present) {
-        out_info->major = version.major;
-        out_info->minor = version.minor;
-        out_info->patch = version.patch;
-        out_info->is_licensee_build = version.is_licensee_build() ? 1U : 0U;
-        out_info->changelist = version.changelist;
-        out_info->changelist_number = version.changelist_number();
+        staged_info.major = version.major;
+        staged_info.minor = version.minor;
+        staged_info.patch = version.patch;
+        staged_info.is_licensee_build = version.is_licensee_build() ? 1U : 0U;
+        staged_info.changelist = version.changelist;
+        staged_info.changelist_number = version.changelist_number();
     }
     const std::string branch = present ? version.branch.to_utf8() : std::string();
-    return make_lu_string(branch, out_branch, error);
+    const lu_status string_status = make_lu_string(branch, out_branch, error);
+    if (string_status != LU_OK) {
+        return string_status;
+    }
+    *out_info = staged_info;
+    return LU_OK;
     });
 }
 
@@ -587,18 +605,24 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
         guid = &summary.owner_persistent_guid;
         present = summary.has_owner_persistent_guid;
     }
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_guid_info));
-    out_info->present = present ? 1U : 0U;
+    lu_guid_info staged_info;
+    std::memset(&staged_info, 0, sizeof(staged_info));
+    staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_guid_info));
+    staged_info.present = present ? 1U : 0U;
     std::string formatted;
     if (present && guid != nullptr) {
-        out_info->a = guid->a;
-        out_info->b = guid->b;
-        out_info->c = guid->c;
-        out_info->d = guid->d;
+        staged_info.a = guid->a;
+        staged_info.b = guid->b;
+        staged_info.c = guid->c;
+        staged_info.d = guid->d;
         formatted = guid->to_string();
     }
-    return make_lu_string(formatted, out_formatted, error);
+    const lu_status string_status = make_lu_string(formatted, out_formatted, error);
+    if (string_status != LU_OK) {
+        return string_status;
+    }
+    *out_info = staged_info;
+    return LU_OK;
     });
 }
 
@@ -652,27 +676,33 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
                                  "Custom version index is out of range");
     }
     const libuasset::CustomVersionEntry& entry = entries[index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_custom_version_info));
-    out_info->key_a = entry.key.a;
-    out_info->key_b = entry.key.b;
-    out_info->key_c = entry.key.c;
-    out_info->key_d = entry.key.d;
-    out_info->version = entry.version;
-    out_info->has_friendly_name = entry.has_friendly_name ? 1U : 0U;
+    lu_custom_version_info staged_info;
+    std::memset(&staged_info, 0, sizeof(staged_info));
+    staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_custom_version_info));
+    staged_info.key_a = entry.key.a;
+    staged_info.key_b = entry.key.b;
+    staged_info.key_c = entry.key.c;
+    staged_info.key_d = entry.key.d;
+    staged_info.version = entry.version;
+    staged_info.has_friendly_name = entry.has_friendly_name ? 1U : 0U;
     std::string registered_name;
     if (const std::optional<libuasset::RegisteredCustomVersion> registered =
             libuasset::find_registered_custom_version(entry.key)) {
-        out_info->is_registered = 1U;
+        staged_info.is_registered = 1U;
         registered_name = registered->name;
     }
     const std::string formatted_key = entry.key.to_string();
     const std::string friendly_name =
         entry.has_friendly_name ? entry.friendly_name.to_utf8() : std::string();
-    return make_lu_strings({{&formatted_key, out_key},
-                            {&friendly_name, out_friendly_name},
-                            {&registered_name, out_registered_name}},
-                           error);
+    const lu_status strings_status = make_lu_strings({{&formatted_key, out_key},
+                                                      {&friendly_name, out_friendly_name},
+                                                      {&registered_name, out_registered_name}},
+                                                     error);
+    if (strings_status != LU_OK) {
+        return strings_status;
+    }
+    *out_info = staged_info;
+    return LU_OK;
     });
 }
 

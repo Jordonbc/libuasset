@@ -1,9 +1,12 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <initializer_list>
 #include <new>
+#include <stdexcept>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include <libuasset/libuasset_section_inspection.h>
@@ -21,6 +24,8 @@ namespace libuasset::inspection_api {
 
 /** Error section for selective inspection API argument and lookup failures. */
 inline constexpr const char* kInspectionSection = "section-inspection";
+/** Stack capacity for allocation-free inspection diagnostics. */
+inline constexpr std::size_t kInspectionMessageCapacity = 160U;
 
 /**
  * Returns true when a section bit was loaded into the snapshot.
@@ -42,9 +47,15 @@ inline bool loaded(const SectionInspectionSnapshot& snapshot,
  * @return LU_ERROR_INVALID_ARGUMENT status.
  */
 inline lu_status table_unavailable_error(lu_error* error, const char* table_name) {
-    return c_api_detail::make_error_status(
-        error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-        std::string(table_name) + " was not loaded by this inspection", kInspectionSection);
+    char message[kInspectionMessageCapacity] = {};
+    if (table_name != nullptr) {
+        c_api_detail::copy_c_string(message, sizeof(message), table_name);
+    }
+    const std::string_view copied(message);
+    constexpr const char* kSuffix = " was not loaded by this inspection";
+    c_api_detail::copy_c_string(message + copied.size(), sizeof(message) - copied.size(), kSuffix);
+    return c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, message,
+                                           kInspectionSection);
 }
 
 /**
@@ -63,9 +74,8 @@ inline lu_status section_ready(const lu_package_inspection* inspection,
         lu_error_clear(error);
     }
     if (inspection == nullptr) {
-        return c_api_detail::make_error_status(
-            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-            "Inspection must be non-NULL", kInspectionSection);
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                               "Inspection must be non-NULL", kInspectionSection);
     }
     if (!loaded(inspection->snapshot, section)) {
         return table_unavailable_error(error, table_name);
@@ -81,8 +91,7 @@ inline lu_status section_ready(const lu_package_inspection* inspection,
  * @return LU_ERROR_INVALID_ARGUMENT status.
  */
 inline lu_status invalid_get_argument(lu_error* error, const char* message) {
-    return c_api_detail::make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                           ErrorCategory::invalid_argument, message,
+    return c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, message,
                                            kInspectionSection);
 }
 
@@ -100,9 +109,12 @@ inline lu_status inspection_strings(
     try {
         return c_api_detail::make_lu_strings(outputs, error);
     } catch (const std::bad_alloc&) {
-        return c_api_detail::make_error_status(error, LU_ERROR_INTERNAL,
-                                               ErrorCategory::internal_error,
-                                               allocation_message, kInspectionSection);
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, allocation_message,
+                                               kInspectionSection);
+    } catch (...) {
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL,
+                                               "Unexpected inspection string copy failure",
+                                               kInspectionSection);
     }
 }
 
@@ -125,6 +137,10 @@ lu_status guarded_inspection_operation(lu_error* error, Operation operation,
         return operation();
     } catch (const std::bad_alloc&) {
         return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, "Allocation failed",
+                                               kInspectionSection);
+    } catch (const std::length_error&) {
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL,
+                                               "Operation exceeded supported bounds",
                                                kInspectionSection);
     } catch (...) {
         return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, unexpected,

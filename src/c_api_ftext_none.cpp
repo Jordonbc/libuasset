@@ -101,14 +101,17 @@ lu_status lu_package_get_ftext_none(lu_package* package, const lu_tagged_stream_
 
 lu_status lu_ftext_none_get_view(const lu_ftext_none_value* value, lu_ftext_none_view* out,
                                  lu_error* error) {
-    if (!value || !out)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing None FText value or output",
-                            GSection);
-    *out = {value->flags, static_cast<uint8_t>(value->marker_serialized),
-            value->invariant_string.get()};
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Missing None FText value or output", GSection);
+            *out = {value->flags, static_cast<uint8_t>(value->marker_serialized),
+                    value->invariant_string.get()};
+            return LU_OK;
+        },
+        GSection);
 }
 
 void lu_ftext_none_release(lu_ftext_none_value* value) {

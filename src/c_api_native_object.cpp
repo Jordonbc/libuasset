@@ -123,6 +123,9 @@ lu_status lu_package_decode_native_object_with_options(
 
 lu_status lu_native_object_get_info(const lu_native_object* object,
                                     lu_native_object_info* out_info, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -133,10 +136,9 @@ lu_status lu_native_object_get_info(const lu_native_object* object,
     }
     *out_info = object->snapshot.info;
     out_info->struct_size = sizeof(*out_info);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native object info read failure");
 }
 
 uint32_t lu_native_object_schema_node_count(const lu_native_object* object) {
@@ -148,6 +150,9 @@ uint32_t lu_native_object_schema_node_count(const lu_native_object* object) {
 
 lu_status lu_native_object_get_schema_node(const lu_native_object* object, uint32_t node_index,
                                            lu_schema_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -159,10 +164,9 @@ lu_status lu_native_object_get_schema_node(const lu_native_object* object, uint3
     const SchemaNodeRecord& node = object->snapshot.schema.nodes[node_index];
     *out = node.info;
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native schema node read failure");
 }
 
 lu_status lu_native_object_get_schema_metadata_value(const lu_native_object* object,
@@ -195,6 +199,9 @@ lu_status lu_native_object_get_schema_metadata_value(const lu_native_object* obj
 
 lu_status lu_native_object_get_child(const lu_native_object* object, uint32_t index,
                                      int32_t* out_package_index, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -204,10 +211,9 @@ lu_status lu_native_object_get_child(const lu_native_object* object, uint32_t in
                             "Invalid child index or output", GSection);
     }
     *out_package_index = object->snapshot.children[index];
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native object child read failure");
 }
 
 uint32_t lu_native_object_schema_node_extra_count(const lu_native_object* object,
@@ -223,6 +229,9 @@ uint32_t lu_native_object_schema_node_extra_count(const lu_native_object* object
 lu_status lu_native_object_get_schema_node_extra(const lu_native_object* object,
                                                  uint32_t node_index, uint32_t extra_index,
                                                  lu_schema_extra_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -234,14 +243,16 @@ lu_status lu_native_object_get_schema_node_extra(const lu_native_object* object,
     }
     *out = object->snapshot.schema.nodes[node_index].external_extras[extra_index];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native schema extra read failure");
 }
 
 lu_status lu_native_object_get_bytecode(const lu_native_object* object, const uint8_t** out_data,
                                         size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -253,15 +264,17 @@ lu_status lu_native_object_get_bytecode(const lu_native_object* object, const ui
     const std::vector<std::uint8_t>& bytes = object->snapshot.bytecode;
     *out_data = bytes.empty() ? nullptr : bytes.data();
     *out_size = bytes.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native bytecode read failure");
 }
 
 lu_status lu_native_object_get_trailing_bytes(const lu_native_object* object,
                                               const uint8_t** out_data, size_t* out_size,
                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -273,15 +286,17 @@ lu_status lu_native_object_get_trailing_bytes(const lu_native_object* object,
     const std::vector<std::uint8_t>& bytes = object->snapshot.trailing_bytes;
     *out_data = bytes.empty() ? nullptr : bytes.data();
     *out_size = bytes.size();
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native trailing bytes read failure");
 }
 
 lu_status lu_native_object_get_func_map_entry(const lu_native_object* object, uint32_t index,
                                               lu_native_object_func_map_entry* out_entry,
                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -291,15 +306,17 @@ lu_status lu_native_object_get_func_map_entry(const lu_native_object* object, ui
                             "Invalid FuncMap entry index or output", GSection);
     }
     *out_entry = object->snapshot.func_map[index];
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native FuncMap entry read failure");
 }
 
 lu_status lu_native_object_get_interface_entry(const lu_native_object* object, uint32_t index,
                                                lu_native_object_interface_entry* out_entry,
                                                lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status required = require_object(object, error);
     if (required != LU_OK) {
         return required;
@@ -309,10 +326,9 @@ lu_status lu_native_object_get_interface_entry(const lu_native_object* object, u
                             "Invalid interface entry index or output", GSection);
     }
     *out_entry = object->snapshot.interfaces[index];
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected native interface entry read failure");
 }
 
 void lu_native_object_release(lu_native_object* object) { delete object; }

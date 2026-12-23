@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -38,6 +39,13 @@ using libuasset::blueprint_reflected::classify_object_path;
 using libuasset::c_api_blueprint_detail::load_guid_bytes;
 using libuasset::c_api_blueprint_detail::store_guid_bytes;
 using libuasset::c_api_blueprint_detail::find_field_tag;
+using libuasset::c_api_blueprint_detail::GraphDeleter;
+using libuasset::c_api_blueprint_detail::GuidEntryGuard;
+using libuasset::c_api_blueprint_detail::LuStringReleaseGuard;
+using libuasset::c_api_blueprint_detail::ObjectDeleter;
+using libuasset::c_api_blueprint_detail::PinListDeleter;
+using libuasset::c_api_blueprint_detail::TagInfoGuard;
+using libuasset::c_api_blueprint_detail::VariableDeleter;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
@@ -223,6 +231,7 @@ Status collect_guid_map(const lu_blueprint_object* object, std::vector<MapEntryI
     out.reserve(count);
     for (uint32_t index = 0U; index < count; ++index) {
         lu_blueprint_guid_entry entry{};
+        GuidEntryGuard entry_guard(entry);
         lu_error error{};
         const lu_status status = lu_blueprint_object_get_guid_map_entry(
             object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, index, &entry, &error);
@@ -237,7 +246,6 @@ Status collect_guid_map(const lu_blueprint_object* object, std::vector<MapEntryI
             info.name.assign(entry.name_text.data, entry.name_text.length);
         }
         info.guid = load_guid_bytes(entry.guid);
-        lu_blueprint_guid_entry_release(&entry);
         out.push_back(std::move(info));
     }
     return {};
@@ -292,6 +300,7 @@ void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntry
     const uint32_t count = lu_blueprint_object_tag_count(object);
     for (uint32_t index = 0U; index < count; ++index) {
         lu_blueprint_tag_info tag{};
+        TagInfoGuard tag_guard(tag);
         lu_error error{};
         if (lu_blueprint_object_get_tag(object, index, &tag, &error) != LU_OK) {
             continue;
@@ -319,7 +328,6 @@ void validate_tags(const lu_blueprint_object* object, const std::vector<MapEntry
                                 static_cast<int32_t>(tag.matched_field), &tag_guid, &named->guid);
             }
         }
-        lu_blueprint_tag_info_release(&tag);
     }
 }
 
@@ -333,26 +341,28 @@ void validate_variables(const lu_blueprint_object* object, const std::vector<Map
     for (const uint32_t collection : collections) {
         const uint32_t count = lu_blueprint_object_variable_count(object, collection);
         for (uint32_t index = 0U; index < count; ++index) {
-            lu_blueprint_variable* variable = nullptr;
+            lu_blueprint_variable* raw_variable = nullptr;
             lu_error error{};
-            if (lu_blueprint_object_get_variable(object, collection, index, &variable, &error) !=
-                LU_OK) {
+            if (lu_blueprint_object_get_variable(object, collection, index, &raw_variable,
+                                                 &error) != LU_OK) {
                 continue;
             }
+            std::unique_ptr<lu_blueprint_variable, VariableDeleter> variable(raw_variable);
             ++variable_count;
             lu_blueprint_variable_info info{};
-            if (lu_blueprint_variable_get_info(variable, &info, &error) == LU_OK &&
+            if (lu_blueprint_variable_get_info(variable.get(), &info, &error) == LU_OK &&
                 info.has_var_guid != 0U) {
                 const Guid var_guid = load_guid_bytes(info.var_guid);
                 std::string var_name;
                 lu_string name_text{};
+                LuStringReleaseGuard name_guard(name_text);
                 if (info.has_var_name != 0U &&
-                    lu_blueprint_variable_get_string(
-                        variable, LU_BLUEPRINT_VAR_STRING_VAR_NAME, &name_text, &error) == LU_OK) {
+                    lu_blueprint_variable_get_string(variable.get(),
+                                                      LU_BLUEPRINT_VAR_STRING_VAR_NAME, &name_text,
+                                                      &error) == LU_OK) {
                     if (name_text.data != nullptr) {
                         var_name.assign(name_text.data, name_text.length);
                     }
-                    lu_string_release(&name_text);
                 }
                 if (is_zero_guid(var_guid)) {
                     diagnostics.add(LU_BP_VALIDATION_VAR_GUID_ZERO, LU_SEVERITY_ERROR, export_index,
@@ -386,7 +396,6 @@ void validate_variables(const lu_blueprint_object* object, const std::vector<Map
                     }
                 }
             }
-            lu_blueprint_variable_release(variable);
         }
     }
 }
@@ -482,17 +491,17 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                 }
                 if (kind == LU_BLUEPRINT_OBJECT_ED_GRAPH ||
                     kind == LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE) {
-                    lu_blueprint_graph* graph = nullptr;
+                    lu_blueprint_graph* raw_graph = nullptr;
                     const lu_status graph_status =
-                        lu_blueprint_decode_graph(package, export_index, format, &graph, error);
+                        lu_blueprint_decode_graph(package, export_index, format, &raw_graph, error);
                     if (graph_status != LU_OK) {
                         return graph_status;
                     }
+                    std::unique_ptr<lu_blueprint_graph, GraphDeleter> graph(raw_graph);
                     lu_blueprint_graph_info info{};
                     const lu_status info_status =
-                        lu_blueprint_graph_get_info(graph, &info, error);
+                        lu_blueprint_graph_get_info(graph.get(), &info, error);
                     if (info_status != LU_OK) {
-                        lu_blueprint_graph_release(graph);
                         return info_status;
                     }
                     if (info.kind == LU_BLUEPRINT_GRAPH_ED_GRAPH) {
@@ -504,26 +513,25 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                         record.interface_guid = load_guid_bytes(info.interface_guid);
                         uint32_t ref_count = 0U;
                         if (lu_blueprint_graph_ref_array_count(
-                                graph, LU_BLUEPRINT_FIELD_NODES, &ref_count, error) == LU_OK) {
+                                graph.get(), LU_BLUEPRINT_FIELD_NODES, &ref_count, error) == LU_OK) {
                             for (uint32_t index = 0U; index < ref_count; ++index) {
                                 int32_t ref = 0;
                                 if (lu_blueprint_graph_ref_array_get(
-                                        graph, LU_BLUEPRINT_FIELD_NODES, index, &ref, error) !=
-                                    LU_OK) {
-                                    lu_blueprint_graph_release(graph);
+                                        graph.get(), LU_BLUEPRINT_FIELD_NODES, index, &ref,
+                                        error) != LU_OK) {
                                     return LU_ERROR_INVALID_ARGUMENT;
                                 }
                                 record.node_refs.push_back(ref);
                             }
                         }
                         if (lu_blueprint_graph_ref_array_count(
-                                graph, LU_BLUEPRINT_FIELD_SUBGRAPHS, &ref_count, error) == LU_OK) {
+                                graph.get(), LU_BLUEPRINT_FIELD_SUBGRAPHS, &ref_count,
+                                error) == LU_OK) {
                             for (uint32_t index = 0U; index < ref_count; ++index) {
                                 int32_t ref = 0;
                                 if (lu_blueprint_graph_ref_array_get(
-                                        graph, LU_BLUEPRINT_FIELD_SUBGRAPHS, index, &ref,
+                                        graph.get(), LU_BLUEPRINT_FIELD_SUBGRAPHS, index, &ref,
                                         error) != LU_OK) {
-                                    lu_blueprint_graph_release(graph);
                                     return LU_ERROR_INVALID_ARGUMENT;
                                 }
                                 record.subgraph_refs.push_back(ref);
@@ -542,11 +550,10 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                         lu_error pins_error{};
                         const lu_status pins_status = lu_blueprint_decode_node_pins_auto(
                             package, export_index, format, &pins, &pins_offset, &pins_error);
+                        std::unique_ptr<lu_blueprint_pin_list, PinListDeleter> owned_pins(pins);
                         if (pins_status == LU_OK) {
-                            const Status collected = collect_pins(pins, record.pins);
-                            lu_blueprint_pin_list_release(pins);
+                            const Status collected = collect_pins(owned_pins.get(), record.pins);
                             if (!collected) {
-                                lu_blueprint_graph_release(graph);
                                 return set_error(error, collected.error());
                             }
                             record.pins_available = true;
@@ -558,7 +565,6 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                                             LU_SEVERITY_WARNING, export_index, kNoIndex, 0, 0,
                                             nullptr, nullptr);
                         } else {
-                            lu_blueprint_graph_release(graph);
                             const libuasset::Error converted =
                                 libuasset::c_api_detail::hook_error_from_status(
                                     pins_status, pins_error, GSection, 0U);
@@ -568,32 +574,31 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                             static_cast<int>(nodes.size());
                         nodes.push_back(std::move(record));
                     }
-                    lu_blueprint_graph_release(graph);
                     continue;
                 }
-                lu_blueprint_object* object = nullptr;
+                lu_blueprint_object* raw_object = nullptr;
                 const lu_status object_status =
-                    lu_blueprint_decode_object(package, export_index, format, context, &object,
-                                               error);
+                    lu_blueprint_decode_object(package, export_index, format, context,
+                                               &raw_object, error);
                 if (object_status != LU_OK) {
                     return object_status;
                 }
+                std::unique_ptr<lu_blueprint_object, ObjectDeleter> object(raw_object);
                 ++blueprint_count;
                 std::vector<MapEntryInfo> entries;
-                const Status map_status = collect_guid_map(object, entries);
+                const Status map_status = collect_guid_map(object.get(), entries);
                 if (!map_status) {
-                    lu_blueprint_object_release(object);
                     return set_error(error, map_status.error());
                 }
                 GuidIndex guid_index;
                 NameIndex name_index;
                 validate_guid_map(entries, export_index, diagnostics, guid_index, name_index);
-                validate_tags(object, entries, guid_index, name_index, export_index, diagnostics);
+                validate_tags(object.get(), entries, guid_index, name_index, export_index,
+                              diagnostics);
                 const bool has_map =
                     find_field_tag(object->data, LU_BLUEPRINT_FIELD_PROPERTY_GUIDS) != nullptr;
-                validate_variables(object, entries, guid_index, name_index, has_map, export_index,
-                                   diagnostics, seen_var_guids, variable_count);
-                lu_blueprint_object_release(object);
+                validate_variables(object.get(), entries, guid_index, name_index, has_map,
+                                   export_index, diagnostics, seen_var_guids, variable_count);
             }
 
             /* Validate duplicate node/node-pin/owning-node identity. */
@@ -694,7 +699,8 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
             }
 
             try {
-                lu_blueprint_graph_validation* report = new lu_blueprint_graph_validation();
+                std::unique_ptr<lu_blueprint_graph_validation> report =
+                    std::make_unique<lu_blueprint_graph_validation>();
                 report->diagnostics = std::move(diagnostics.items);
                 lu_blueprint_validation_summary& summary = report->summary;
                 summary.struct_size = static_cast<uint32_t>(sizeof(summary));
@@ -715,7 +721,7 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
                         ++summary.info_count;
                     }
                 }
-                *out = report;
+                *out = report.release();
                 return LU_OK;
             } catch (const std::bad_alloc&) {
                 return libuasset::c_api_blueprint_detail::fail(
@@ -728,12 +734,18 @@ lu_status lu_blueprint_validate_package_graphs(lu_package* package,
 lu_status lu_blueprint_graph_validation_get_summary(
     const lu_blueprint_graph_validation* validation, lu_blueprint_validation_summary* out,
     lu_error* error) {
-    if (validation == nullptr || out == nullptr) {
-        return libuasset::c_api_blueprint_detail::fail(
-            error, LU_ERROR_INVALID_ARGUMENT, "Validation report and output are required");
-    }
-    *out = validation->summary;
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (validation == nullptr || out == nullptr) {
+                return libuasset::c_api_blueprint_detail::fail(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "Validation report and output are required");
+            }
+            *out = validation->summary;
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint validation summary failure");
 }
 
 uint32_t lu_blueprint_graph_validation_diagnostic_count(
@@ -747,13 +759,19 @@ uint32_t lu_blueprint_graph_validation_diagnostic_count(
 lu_status lu_blueprint_graph_validation_get_diagnostic(
     const lu_blueprint_graph_validation* validation, uint32_t index,
     lu_blueprint_validation_diagnostic* out, lu_error* error) {
-    if (validation == nullptr || out == nullptr ||
-        static_cast<std::size_t>(index) >= validation->diagnostics.size()) {
-        return libuasset::c_api_blueprint_detail::fail(
-            error, LU_ERROR_INVALID_ARGUMENT, "Validation report, index or output is invalid");
-    }
-    *out = validation->diagnostics[index];
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (validation == nullptr || out == nullptr ||
+                static_cast<std::size_t>(index) >= validation->diagnostics.size()) {
+                return libuasset::c_api_blueprint_detail::fail(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "Validation report, index or output is invalid");
+            }
+            *out = validation->diagnostics[index];
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint validation diagnostic failure");
 }
 
 void lu_blueprint_graph_validation_release(lu_blueprint_graph_validation* validation) {

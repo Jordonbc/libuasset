@@ -77,17 +77,19 @@ uint32_t lu_schema_list_node_count(const lu_schema_list* list) {
 
 lu_status lu_schema_list_get_node(const lu_schema_list* list, uint32_t index,
                                   lu_schema_node_info* out, lu_error* error) {
-    if (list == nullptr || out == nullptr || index >= list->nodes.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid schema node index or output", GSection);
-    }
-    lu_schema_node_info result = list->nodes[static_cast<std::size_t>(index)].info;
-    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-    *out = result;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (list == nullptr || out == nullptr || index >= list->nodes.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid schema node index or output", GSection);
+            }
+            lu_schema_node_info result = list->nodes[static_cast<std::size_t>(index)].info;
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            *out = result;
+            return LU_OK;
+        },
+        GSection, "Unexpected schema node read failure");
 }
 
 lu_status lu_schema_list_get_metadata_value(const lu_schema_list* list, uint32_t index,

@@ -271,41 +271,56 @@ lu_status lu_data_asset_get_info(const lu_data_asset* asset, lu_data_asset_info*
 
 lu_status lu_data_asset_get_class_path(const lu_data_asset* asset, lu_string* out,
                                        lu_error* error) {
-    const lu_status required = require_asset(asset, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Class path output is required",
-                            kSection);
-    }
-    return copy_asset_string(asset->class_path, out, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_asset(asset, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Class path output is required", kSection);
+            }
+            return copy_asset_string(asset->class_path, out, error);
+        },
+        kSection, "Unexpected DataAsset class path read failure");
 }
 
 lu_status lu_data_asset_get_object_name(const lu_data_asset* asset, lu_string* out,
                                         lu_error* error) {
-    const lu_status required = require_asset(asset, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Object name output is required",
-                            kSection);
-    }
-    return copy_asset_string(asset->object_name, out, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_asset(asset, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Object name output is required", kSection);
+            }
+            return copy_asset_string(asset->object_name, out, error);
+        },
+        kSection, "Unexpected DataAsset object name read failure");
 }
 
 lu_status lu_data_asset_get_object_path(const lu_data_asset* asset, lu_string* out,
                                         lu_error* error) {
-    const lu_status required = require_asset(asset, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Object path output is required",
-                            kSection);
-    }
-    return copy_asset_string(asset->object_path, out, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_asset(asset, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Object path output is required", kSection);
+            }
+            return copy_asset_string(asset->object_path, out, error);
+        },
+        kSection, "Unexpected DataAsset object path read failure");
 }
 
 lu_status lu_data_asset_get_property_frame(const lu_data_asset* asset,
@@ -353,11 +368,16 @@ lu_status lu_data_asset_get_property_info(const lu_data_asset* asset, uint32_t o
 
 lu_status lu_data_asset_get_property_name(const lu_data_asset* asset, uint32_t ordinal,
                                           lu_string* out, lu_error* error) {
-    const lu_status valid = require_ordinal(asset, ordinal, out, error);
-    if (valid != LU_OK) {
-        return valid;
-    }
-    return copy_asset_string(asset->tags[ordinal].property_name, out, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status valid = require_ordinal(asset, ordinal, out, error);
+            if (valid != LU_OK) {
+                return valid;
+            }
+            return copy_asset_string(asset->tags[ordinal].property_name, out, error);
+        },
+        kSection, "Unexpected DataAsset property name read failure");
 }
 
 lu_status lu_data_asset_find_property(const lu_data_asset* asset, const char* name_utf8,

@@ -228,16 +228,18 @@ uint32_t lu_property_lookup_result_count(const lu_property_lookup_result* result
 lu_status lu_property_lookup_result_get(const lu_property_lookup_result* result,
                                         uint32_t match_index, lu_property_lookup_match* out,
                                         lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (result == nullptr || out == nullptr || match_index >= result->matches.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Invalid property lookup match index or output", GSection);
     }
     *out = result->matches[match_index];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property lookup match read failure");
 }
 
 lu_status lu_property_lookup_result_decode_value(const lu_package* package,

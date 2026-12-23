@@ -4,6 +4,7 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#include <stdexcept>
 #include <vector>
 
 #include "alignment_inspection.h"
@@ -15,6 +16,7 @@ using libuasset::AlignmentReport;
 using libuasset::AlignmentSpan;
 using libuasset::ErrorCategory;
 using libuasset::c_api_detail::make_error_status;
+using libuasset::c_api_detail::set_bounded_error;
 
 /** Error section used for alignment inspection failures. */
 constexpr const char* GSection = "alignment-inspection";
@@ -101,11 +103,14 @@ lu_status lu_package_get_alignment_span(const lu_package* package, uint32_t inde
     fill_span_info(spans[index], *out_info);
     return LU_OK;
 } catch (const std::bad_alloc&) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Failed to allocate alignment span result", GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate alignment span result",
+                             GSection);
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                             GSection);
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure reading alignment span", GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading alignment span",
+                             GSection);
 }
 
 lu_status lu_package_get_alignment_report(const lu_package* package,
@@ -123,11 +128,14 @@ lu_status lu_package_get_alignment_report(const lu_package* package,
     fill_report_info(report, *out_info);
     return LU_OK;
 } catch (const std::bad_alloc&) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Failed to allocate alignment report result", GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate alignment report result",
+                             GSection);
+} catch (const std::length_error&) {
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                             GSection);
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure reading alignment report", GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading alignment report",
+                             GSection);
 }
 
 lu_status lu_package_validate_alignment(const lu_package* package, lu_error* error) try {
@@ -146,8 +154,8 @@ lu_status lu_package_validate_alignment(const lu_package* package, lu_error* err
     }
     return LU_OK;
 } catch (...) {
-    return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                             "Unexpected failure validating alignment", GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure validating alignment",
+                             GSection);
 }
 
 } // extern "C"

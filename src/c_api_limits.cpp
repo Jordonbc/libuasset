@@ -6,6 +6,7 @@
 #include <memory>
 #include <new>
 #include <span>
+#include <stdexcept>
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
@@ -22,6 +23,7 @@ using libuasset::ValueResult;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::parse_open_options;
 using libuasset::c_api_detail::path_from_utf8;
+using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
 
 constexpr const char* GSection = "limits";
@@ -37,8 +39,15 @@ lu_package* allocate_handle(ValueResult<libuasset::Package> loaded, lu_error* er
         handle->package = std::move(*loaded);
         return handle.release();
     } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate package handle", GSection);
+        set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
+        return nullptr;
+    } catch (const std::length_error&) {
+        set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
+                          GSection);
+        return nullptr;
+    } catch (...) {
+        set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected package handle allocation failure",
+                          GSection);
         return nullptr;
     }
 }
@@ -66,7 +75,8 @@ void lu_parse_limits_init(lu_parse_limits* limits) {
 
 lu_package* lu_package_open_memory_with_limits(const uint8_t* data, size_t size,
                                                const lu_open_options* options,
-                                               const lu_parse_limits* limits, lu_error* error) {
+                                               const lu_parse_limits* limits,
+                                               lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
@@ -97,21 +107,23 @@ lu_package* lu_package_open_memory_with_limits(const uint8_t* data, size_t size,
     if (size != 0U) {
         bytes = std::span<const std::uint8_t>(data, size);
     }
-    try {
-        return allocate_handle(libuasset::load_package_from_memory(bytes, open_options), error);
-    } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate package handle", GSection);
-        return nullptr;
-    } catch (...) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Unexpected memory package load failure", GSection);
-        return nullptr;
-    }
+    return allocate_handle(libuasset::load_package_from_memory(bytes, open_options), error);
+} catch (const std::bad_alloc&) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
+    return nullptr;
+} catch (const std::length_error&) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    return nullptr;
+} catch (...) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected memory package load failure",
+                      GSection);
+    return nullptr;
 }
 
-lu_package* lu_package_open_file_with_limits(const char* path_utf8, const lu_open_options* options,
-                                             const lu_parse_limits* limits, lu_error* error) {
+lu_package* lu_package_open_file_with_limits(const char* path_utf8,
+                                             const lu_open_options* options,
+                                             const lu_parse_limits* limits,
+                                             lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
@@ -138,15 +150,14 @@ lu_package* lu_package_open_file_with_limits(const char* path_utf8, const lu_ope
     if (path_utf8 != nullptr) {
         open_options.source_name = path_utf8;
     }
-    try {
-        return allocate_handle(libuasset::load_package_from_file(*path, open_options), error);
-    } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate package handle", GSection);
-        return nullptr;
-    } catch (...) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Unexpected file package load failure", GSection);
-        return nullptr;
-    }
+    return allocate_handle(libuasset::load_package_from_file(*path, open_options), error);
+} catch (const std::bad_alloc&) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate package handle", GSection);
+    return nullptr;
+} catch (const std::length_error&) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
+    return nullptr;
+} catch (...) {
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected file package load failure", GSection);
+    return nullptr;
 }

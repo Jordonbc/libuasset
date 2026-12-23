@@ -661,16 +661,18 @@ uint32_t lu_schema_match_report_tag_count(const lu_schema_match_report* report) 
 
 lu_status lu_schema_match_report_get_tag(const lu_schema_match_report* report, uint32_t ordinal,
                                          lu_schema_match_tag_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out == nullptr || ordinal >= report->tags.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid tag match index or output",
                             GSection);
     }
     *out = report->tags[ordinal];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected tag match read failure");
 }
 
 lu_status lu_schema_match_report_get_tag_struct_path(const lu_schema_match_report* report,
@@ -721,16 +723,18 @@ uint32_t lu_schema_match_report_omitted_count(const lu_schema_match_report* repo
 
 lu_status lu_schema_match_report_get_omitted(const lu_schema_match_report* report, uint32_t ordinal,
                                              lu_schema_match_omitted_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (report == nullptr || out == nullptr || ordinal >= report->omitted.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Invalid omitted property index or output", GSection);
     }
     *out = report->omitted[ordinal];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected omitted property read failure");
 }
 
 void lu_schema_match_report_release(lu_schema_match_report* report) {

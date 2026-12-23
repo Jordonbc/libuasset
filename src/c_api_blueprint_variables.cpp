@@ -20,6 +20,8 @@ using libuasset::blueprint_variable::MetadataEntry;
 using libuasset::c_api_blueprint_detail::copy_string;
 using libuasset::c_api_blueprint_detail::fail;
 using libuasset::c_api_blueprint_detail::fill_pin_type;
+using libuasset::c_api_blueprint_detail::LuStringReleaseGuard;
+using libuasset::c_api_blueprint_detail::PinTypeReleaseGuard;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
 
@@ -168,11 +170,13 @@ lu_status lu_blueprint_variable_get_pin_type(const lu_blueprint_variable* variab
                             "Variable has no decoded VarType record");
             }
             lu_blueprint_pin_type result{};
+            PinTypeReleaseGuard result_guard(result);
             const lu_status status = fill_pin_type(variable->data.var_type, result, error);
             if (status != LU_OK) {
                 return status;
             }
             *out = result;
+            result_guard.dismiss();
             return LU_OK;
         },
         GSection, "Unexpected blueprint variable pin type failure");
@@ -185,6 +189,7 @@ lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variab
         error,
         [&]() -> lu_status {
             if (variable == nullptr || (out_key == nullptr && out_value == nullptr) ||
+                (out_key != nullptr && out_key == out_value) ||
                 static_cast<std::size_t>(index) >= variable->data.metadata.size()) {
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Variable, metadata index or output is invalid");
@@ -192,6 +197,8 @@ lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variab
             const MetadataEntry& entry = variable->data.metadata[index];
             lu_string key{};
             lu_string value{};
+            LuStringReleaseGuard key_guard(key);
+            LuStringReleaseGuard value_guard(value);
             if (out_key != nullptr) {
                 const lu_status status = copy_string(entry.key_text, &key, error);
                 if (status != LU_OK) {
@@ -201,15 +208,16 @@ lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variab
             if (out_value != nullptr) {
                 const lu_status status = copy_string(entry.value, &value, error);
                 if (status != LU_OK) {
-                    lu_string_release(&key);
                     return status;
                 }
             }
             if (out_key != nullptr) {
                 *out_key = key;
+                key_guard.dismiss();
             }
             if (out_value != nullptr) {
                 *out_value = value;
+                value_guard.dismiss();
             }
             return LU_OK;
         },
@@ -219,15 +227,18 @@ lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variab
 lu_status lu_blueprint_variable_get_raw(const lu_blueprint_variable* variable,
                                         const uint8_t** out_data, size_t* out_size,
                                         lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (variable == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Variable and output are required");
-    }
-    *out_data = variable->data.raw.empty() ? nullptr : variable->data.raw.data();
-    *out_size = variable->data.raw.size();
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (variable == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Variable and output are required");
+            }
+            *out_data = variable->data.raw.empty() ? nullptr : variable->data.raw.data();
+            *out_size = variable->data.raw.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected blueprint variable raw bytes failure");
 }
 
 void lu_blueprint_variable_release(lu_blueprint_variable* variable) { delete variable; }

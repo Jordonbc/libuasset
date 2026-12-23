@@ -430,14 +430,26 @@ void lu_validation_report_options_init(lu_validation_report_options* options) {
 
 lu_status lu_package_validate_layers(const lu_package* package, lu_validation_report** out_report,
                                      lu_error* error) {
-    return lu_package_validate_layers_with_options(package, nullptr, nullptr, out_report, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return lu_package_validate_layers_with_options(package, nullptr, nullptr, out_report,
+                                                           error);
+        },
+        GSection, "Unexpected layered validation failure");
 }
 
 lu_status lu_package_validate_layers_with_value(const lu_package* package,
                                                 const lu_property_value* value,
                                                 lu_validation_report** out_report,
                                                 lu_error* error) {
-    return lu_package_validate_layers_with_options(package, value, nullptr, out_report, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return lu_package_validate_layers_with_options(package, value, nullptr, out_report,
+                                                           error);
+        },
+        GSection, "Unexpected layered validation failure");
 }
 
 lu_status lu_package_validate_layers_with_options(const lu_package* package,

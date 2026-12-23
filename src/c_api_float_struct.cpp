@@ -6,10 +6,14 @@
 #include <limits>
 #include <string_view>
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 #include "versioning.h"
 
 namespace {
+
+/** Public API section name for float struct diagnostics. */
+constexpr const char* GSection = "float-struct";
 
 constexpr size_t GTwoLanes = 2;
 constexpr size_t GThreeLanes = 3;
@@ -62,7 +66,7 @@ struct Layout {
 
 /** Populate the library's bounded C diagnostic without allocation. */
 lu_status float_struct_error(lu_error* error, lu_status status, std::string_view message) noexcept {
-    return libuasset::c_api_detail::set_bounded_error(error, status, message, "float-struct");
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
 /** Resolve the actual wire layout from type and object versions, never data length. */
@@ -115,71 +119,83 @@ template <typename Word> void write_word(uint8_t* out, Word word, bool swapped) 
 
 lu_status lu_float_struct_wire_size(const lu_float_struct_format* format, size_t* out_size,
                                     lu_error* error) {
-    lu_error_clear(error);
-    if (out_size == nullptr)
-        return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
-    Layout layout{};
-    const lu_status status = layout_for(format, layout, error);
-    if (status != LU_OK)
-        return status;
-    *out_size = layout.size();
-    return LU_OK;
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected float struct size failure",
+        [&]() -> lu_status {
+            if (out_size == nullptr)
+                return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
+            Layout layout{};
+            const lu_status status = layout_for(format, layout, error);
+            if (status != LU_OK)
+                return status;
+            *out_size = layout.size();
+            return LU_OK;
+        });
 }
 
 lu_status lu_float_struct_decode(const lu_float_struct_format* format, const uint8_t* data,
                                  size_t size, lu_float_struct_value* out, lu_error* error) {
-    lu_error_clear(error);
-    if (data == nullptr || out == nullptr)
-        return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                  "Missing input bytes or value output");
-    Layout layout{};
-    const lu_status status = layout_for(format, layout, error);
-    if (status != LU_OK)
-        return status;
-    if (size != layout.size())
-        return float_struct_error(error, LU_ERROR_MALFORMED_PROPERTY, "Incorrect value length");
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected float struct decode failure",
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr)
+                return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                          "Missing input bytes or value output");
+            Layout layout{};
+            const lu_status status = layout_for(format, layout, error);
+            if (status != LU_OK)
+                return status;
+            if (size != layout.size())
+                return float_struct_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                          "Incorrect value length");
 
-    lu_float_struct_value value{};
-    value.kind = format->kind;
-    value.component_width = static_cast<uint32_t>(layout.width);
-    for (size_t lane = 0; lane < layout.lanes; ++lane) {
-        const uint8_t* word = data + lane * layout.width;
-        value.component_bits[lane] = layout.width == LU_FLOAT_STRUCT_BINARY64
-                                         ? read_word<uint64_t>(word, format->swapped != 0)
-                                         : read_word<uint32_t>(word, format->swapped != 0);
-    }
-    *out = value;
-    return LU_OK;
+            lu_float_struct_value value{};
+            value.kind = format->kind;
+            value.component_width = static_cast<uint32_t>(layout.width);
+            for (size_t lane = 0; lane < layout.lanes; ++lane) {
+                const uint8_t* word = data + lane * layout.width;
+                value.component_bits[lane] =
+                    layout.width == LU_FLOAT_STRUCT_BINARY64
+                        ? read_word<uint64_t>(word, format->swapped != 0)
+                        : read_word<uint32_t>(word, format->swapped != 0);
+            }
+            *out = value;
+            return LU_OK;
+        });
 }
 
 lu_status lu_float_struct_encode(const lu_float_struct_format* format,
                                  const lu_float_struct_value* value, uint8_t* out, size_t size,
                                  lu_error* error) {
-    lu_error_clear(error);
-    if (value == nullptr || out == nullptr)
-        return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing input or output");
-    Layout layout{};
-    const lu_status status = layout_for(format, layout, error);
-    if (status != LU_OK)
-        return status;
-    if (size != layout.size() || value->kind != format->kind ||
-        value->component_width != layout.width)
-        return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                  "Output size, kind or IEEE-754 component width mismatch");
-
-    std::array<uint8_t, GMaxWireSize> buffer{};
-    for (size_t lane = 0; lane < layout.lanes; ++lane) {
-        uint8_t* word = buffer.data() + lane * layout.width;
-        const uint64_t bits = value->component_bits[lane];
-        if (layout.width == LU_FLOAT_STRUCT_BINARY64) {
-            write_word(word, bits, format->swapped != 0);
-        } else {
-            if (bits > std::numeric_limits<uint32_t>::max())
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected float struct encode failure",
+        [&]() -> lu_status {
+            if (value == nullptr || out == nullptr)
                 return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                          "Binary32 component has nonzero high bits");
-            write_word(word, static_cast<uint32_t>(bits), format->swapped != 0);
-        }
-    }
-    std::memcpy(out, buffer.data(), size);
-    return LU_OK;
+                                          "Missing input or output");
+            Layout layout{};
+            const lu_status status = layout_for(format, layout, error);
+            if (status != LU_OK)
+                return status;
+            if (size != layout.size() || value->kind != format->kind ||
+                value->component_width != layout.width)
+                return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                          "Output size, kind or IEEE-754 component width mismatch");
+
+            std::array<uint8_t, GMaxWireSize> buffer{};
+            for (size_t lane = 0; lane < layout.lanes; ++lane) {
+                uint8_t* word = buffer.data() + lane * layout.width;
+                const uint64_t bits = value->component_bits[lane];
+                if (layout.width == LU_FLOAT_STRUCT_BINARY64) {
+                    write_word(word, bits, format->swapped != 0);
+                } else {
+                    if (bits > std::numeric_limits<uint32_t>::max())
+                        return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                  "Binary32 component has nonzero high bits");
+                    write_word(word, static_cast<uint32_t>(bits), format->swapped != 0);
+                }
+            }
+            std::memcpy(out, buffer.data(), size);
+            return LU_OK;
+        });
 }

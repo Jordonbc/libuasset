@@ -24,6 +24,7 @@ using libuasset::ParseLimits;
 using libuasset::SectionInspectionSnapshot;
 using libuasset::c_api_detail::make_error_status;
 using libuasset::c_api_detail::fill_export_info;
+using libuasset::c_api_detail::set_bounded_error;
 using libuasset::c_api_detail::set_error;
 using namespace libuasset::inspection_api;
 
@@ -79,12 +80,12 @@ lu_package_inspection* lu_package_inspection_open_memory(const uint8_t* data, si
         handle->snapshot = std::move(*snapshot);
         return handle.release();
     } catch (const std::bad_alloc&) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Failed to allocate selective inspection", kInspectionSection);
+        set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate selective inspection",
+                          kInspectionSection);
         return nullptr;
     } catch (...) {
-        make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
-                          "Unexpected selective inspection failure", kInspectionSection);
+        set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected selective inspection failure",
+                          kInspectionSection);
         return nullptr;
     }
 }
@@ -96,14 +97,14 @@ void lu_package_inspection_release(lu_package_inspection* inspection) {
 lu_status lu_package_inspection_get_summary(const lu_package_inspection* inspection,
                                             lu_package_inspection_summary* out_summary,
                                             lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     if (error != nullptr) {
         lu_error_clear(error);
     }
     if (inspection == nullptr || out_summary == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Inspection and output summary must be non-NULL",
-                                 kInspectionSection);
+        return invalid_get_argument(error, "Inspection and output summary must be non-NULL");
     }
     const SectionInspectionSnapshot& snapshot = inspection->snapshot;
     const libuasset::PackageSummary& summary = snapshot.summary;
@@ -151,6 +152,8 @@ lu_status lu_package_inspection_get_summary(const lu_package_inspection* inspect
     std::memcpy(out_summary->saved_hash, summary.saved_hash.data(), sizeof(out_summary->saved_hash));
     out_summary->diagnostic_count = snapshot.diagnostic_count;
     return LU_OK;
+        },
+        "Unexpected selective summary read failure");
 }
 
 lu_status lu_package_inspection_get_package_name(const lu_package_inspection* inspection,
@@ -206,6 +209,9 @@ uint32_t lu_package_inspection_import_count(const lu_package_inspection* inspect
 lu_status lu_package_inspection_get_import(const lu_package_inspection* inspection,
                                            uint32_t import_index, lu_import_info* out_info,
                                            lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_IMPORTS, "Import table", error);
     if (ready != LU_OK) {
@@ -219,6 +225,8 @@ lu_status lu_package_inspection_get_import(const lu_package_inspection* inspecti
     }
     fill_import_info(inspection->snapshot.imports[import_index], *out_info);
     return LU_OK;
+        },
+        "Unexpected import table read failure");
 }
 
 uint32_t lu_package_inspection_export_count(const lu_package_inspection* inspection) {
@@ -231,6 +239,9 @@ uint32_t lu_package_inspection_export_count(const lu_package_inspection* inspect
 lu_status lu_package_inspection_get_export(const lu_package_inspection* inspection,
                                            uint32_t export_index, lu_export_info* out_info,
                                            lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_EXPORTS, "Export table", error);
     if (ready != LU_OK) {
@@ -244,6 +255,8 @@ lu_status lu_package_inspection_get_export(const lu_package_inspection* inspecti
     }
     fill_export_info(inspection->snapshot.exports[export_index], *out_info);
     return LU_OK;
+        },
+        "Unexpected export table read failure");
 }
 
 uint32_t lu_package_inspection_depends_export_count(const lu_package_inspection* inspection) {
@@ -262,8 +275,7 @@ uint32_t lu_package_inspection_depends_count(const lu_package_inspection* inspec
         return 0U;
     }
     if (export_index >= inspection->snapshot.depends_export_dependencies.size()) {
-        make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                          "Export dependency index is out of range", kInspectionSection);
+        invalid_get_argument(error, "Export dependency index is out of range");
         return 0U;
     }
     return static_cast<std::uint32_t>(
@@ -273,6 +285,9 @@ uint32_t lu_package_inspection_depends_count(const lu_package_inspection* inspec
 lu_status lu_package_inspection_get_depends(const lu_package_inspection* inspection,
                                             uint32_t export_index, uint32_t dependency_index,
                                             int32_t* out_package_index, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_DEPENDS, "Depends map", error);
     if (ready != LU_OK) {
@@ -291,6 +306,8 @@ lu_status lu_package_inspection_get_depends(const lu_package_inspection* inspect
     }
     *out_package_index = dependencies[dependency_index];
     return LU_OK;
+        },
+        "Unexpected depends map read failure");
 }
 
 uint32_t lu_package_inspection_preload_dependency_count(const lu_package_inspection* inspection) {
@@ -305,6 +322,9 @@ lu_status lu_package_inspection_get_preload_dependency(const lu_package_inspecti
                                                        uint32_t dependency_index,
                                                        int32_t* out_package_index,
                                                        lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready = section_ready(inspection, LU_INSPECTION_PRELOAD_DEPENDENCIES,
                                           "Preload dependency table", error);
     if (ready != LU_OK) {
@@ -318,6 +338,8 @@ lu_status lu_package_inspection_get_preload_dependency(const lu_package_inspecti
     }
     *out_package_index = inspection->snapshot.preload_dependencies[dependency_index];
     return LU_OK;
+        },
+        "Unexpected preload dependency read failure");
 }
 
 uint32_t
@@ -333,6 +355,9 @@ lu_status lu_package_inspection_get_soft_package_reference(const lu_package_insp
                                                            uint32_t reference_index,
                                                            lu_name_ref* out_name,
                                                            lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready = section_ready(inspection, LU_INSPECTION_SOFT_PACKAGE_REFERENCES,
                                           "Soft package reference table", error);
     if (ready != LU_OK) {
@@ -348,6 +373,8 @@ lu_status lu_package_inspection_get_soft_package_reference(const lu_package_insp
         inspection->snapshot.soft_package_references[reference_index];
     *out_name = lu_name_ref{reference.index, reference.number};
     return LU_OK;
+        },
+        "Unexpected soft package reference read failure");
 }
 
 uint32_t lu_package_inspection_soft_object_path_count(
@@ -378,193 +405,42 @@ lu_status lu_package_inspection_get_soft_object_path(
     }
     const libuasset::SoftObjectPath& path =
         inspection->snapshot.soft_object_paths[path_index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(*out_info));
+    lu_inspection_soft_object_path_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
     switch (path.variant) {
     case libuasset::SoftObjectPath::Variant::modern_direct:
-        out_info->variant = static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_MODERN_DIRECT);
+        info.variant = static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_MODERN_DIRECT);
         break;
     case libuasset::SoftObjectPath::Variant::legacy_fname_fstring:
-        out_info->variant =
-            static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_LEGACY_FNAME_FSTRING);
+        info.variant = static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_LEGACY_FNAME_FSTRING);
         break;
     case libuasset::SoftObjectPath::Variant::legacy_fstring_only:
-        out_info->variant = static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_LEGACY_FSTRING_ONLY);
+        info.variant = static_cast<uint32_t>(LU_INSPECTION_SOFT_PATH_LEGACY_FSTRING_ONLY);
         break;
     }
-    out_info->package_name = lu_name_ref{path.package_name.index, path.package_name.number};
-    out_info->asset_name = lu_name_ref{path.asset_name.index, path.asset_name.number};
-    out_info->legacy_asset_path =
+    info.package_name = lu_name_ref{path.package_name.index, path.package_name.number};
+    info.asset_name = lu_name_ref{path.asset_name.index, path.asset_name.number};
+    info.legacy_asset_path =
         lu_name_ref{path.legacy_asset_path.index, path.legacy_asset_path.number};
-    out_info->has_legacy_raw_sub_path_wire =
-        path.legacy_raw_sub_path_wire.empty() ? 0U : 1U;
+    info.has_legacy_raw_sub_path_wire = path.legacy_raw_sub_path_wire.empty() ? 0U : 1U;
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string sub_path = path.sub_path.bytes;
             const std::string legacy_sub_path = path.legacy_sub_path.to_utf8();
             const std::string legacy_full_path = path.legacy_full_path.to_utf8();
-            return inspection_strings({{&sub_path, out_sub_path},
-                                       {&legacy_sub_path, out_legacy_sub_path},
-                                       {&legacy_full_path, out_legacy_full_path}},
-                                      error, "Failed to allocate soft object path text");
+            const lu_status status =
+                inspection_strings({{&sub_path, out_sub_path},
+                                    {&legacy_sub_path, out_legacy_sub_path},
+                                    {&legacy_full_path, out_legacy_full_path}},
+                                   error, "Failed to allocate soft object path text");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
         },
         "Unexpected soft object path failure");
-}
-
-uint32_t lu_package_inspection_searchable_name_entry_count(
-    const lu_package_inspection* inspection) {
-    if (inspection == nullptr ||
-        !loaded(inspection->snapshot, LU_INSPECTION_SEARCHABLE_NAMES)) {
-        return 0U;
-    }
-    return static_cast<uint32_t>(inspection->snapshot.searchable_names.size());
-}
-
-lu_status lu_package_inspection_get_searchable_name_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index,
-    int32_t* out_package_index, uint32_t* out_name_count, lu_error* error) {
-    const lu_status ready = section_ready(inspection, LU_INSPECTION_SEARCHABLE_NAMES,
-                                          "Searchable names map", error);
-    if (ready != LU_OK) {
-        return ready;
-    }
-    if (out_package_index == nullptr || out_name_count == nullptr) {
-        return invalid_get_argument(
-            error, "Inspection and searchable-name entry outputs must be non-NULL");
-    }
-    if (entry_index >= inspection->snapshot.searchable_names.size()) {
-        return invalid_get_argument(error, "Searchable name entry index is out of range");
-    }
-    const libuasset::SearchableNameEntry& entry =
-        inspection->snapshot.searchable_names[entry_index];
-    *out_package_index = entry.package_index;
-    *out_name_count = static_cast<uint32_t>(entry.names.size());
-    return LU_OK;
-}
-
-lu_status lu_package_inspection_get_searchable_name(
-    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t name_index,
-    lu_string* out_name, lu_error* error) {
-    const lu_status ready = section_ready(inspection, LU_INSPECTION_SEARCHABLE_NAMES,
-                                          "Searchable names map", error);
-    if (ready != LU_OK) {
-        return ready;
-    }
-    if (out_name == nullptr) {
-        return invalid_get_argument(error, "Inspection and name output must be non-NULL");
-    }
-    if (entry_index >= inspection->snapshot.searchable_names.size() ||
-        name_index >= inspection->snapshot.searchable_names[entry_index].names.size()) {
-        return invalid_get_argument(error, "Searchable name index is out of range");
-    }
-    return guarded_inspection_operation(
-        error,
-        [&]() -> lu_status {
-            std::string resolved;
-            if (!libuasset::resolve_inspection_name(
-                    inspection->snapshot,
-                    inspection->snapshot.searchable_names[entry_index].names[name_index],
-                    resolved)) {
-                return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                         ErrorCategory::malformed_structure,
-                                         "Searchable name reference is unavailable in the name table",
-                                         kInspectionSection);
-            }
-            return inspection_strings({{&resolved, out_name}}, error,
-                                      "Failed to allocate searchable name");
-        },
-        "Unexpected searchable name failure");
-}
-
-uint32_t lu_package_inspection_import_type_hierarchy_count(
-    const lu_package_inspection* inspection) {
-    if (inspection == nullptr ||
-        !loaded(inspection->snapshot, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES)) {
-        return 0U;
-    }
-    return static_cast<uint32_t>(inspection->snapshot.import_type_hierarchies.size());
-}
-
-lu_status lu_package_inspection_get_import_type_hierarchy_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index,
-    int32_t* out_package_index, uint32_t* out_super_type_count, lu_error* error) {
-    const lu_status ready = section_ready(inspection, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES,
-                                          "Import type hierarchy table", error);
-    if (ready != LU_OK) {
-        return ready;
-    }
-    if (out_package_index == nullptr || out_super_type_count == nullptr) {
-        return invalid_get_argument(
-            error, "Inspection and hierarchy entry outputs must be non-NULL");
-    }
-    if (entry_index >= inspection->snapshot.import_type_hierarchies.size()) {
-        return invalid_get_argument(error, "Import type hierarchy entry index is out of range");
-    }
-    const libuasset::ImportTypeHierarchyEntry& entry =
-        inspection->snapshot.import_type_hierarchies[entry_index];
-    *out_package_index = entry.package_index;
-    *out_super_type_count = static_cast<uint32_t>(entry.super_types.size());
-    return LU_OK;
-}
-
-lu_status lu_package_inspection_get_import_type_resource(
-    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t resource_index,
-    lu_inspection_import_type_resource_info* out_info, lu_string* out_type_name,
-    lu_string* out_package_name, lu_string* out_class_name, lu_string* out_class_package_name,
-    lu_error* error) {
-    const lu_status ready = section_ready(inspection, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES,
-                                          "Import type hierarchy table", error);
-    if (ready != LU_OK) {
-        return ready;
-    }
-    if (out_info == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
-        out_class_name == nullptr || out_class_package_name == nullptr) {
-        return invalid_get_argument(error,
-                                    "Inspection and all type-resource outputs must be non-NULL");
-    }
-    if (entry_index >= inspection->snapshot.import_type_hierarchies.size() ||
-        resource_index >=
-            inspection->snapshot.import_type_hierarchies[entry_index].super_types.size()) {
-        return invalid_get_argument(error, "Import type resource index is out of range");
-    }
-    const libuasset::TypeResource& resource =
-        inspection->snapshot.import_type_hierarchies[entry_index].super_types[resource_index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(*out_info));
-    out_info->type_name = lu_name_ref{resource.type_name.index, resource.type_name.number};
-    out_info->package_name = lu_name_ref{resource.package_name.index, resource.package_name.number};
-    out_info->class_name = lu_name_ref{resource.class_name.index, resource.class_name.number};
-    out_info->class_package_name =
-        lu_name_ref{resource.class_package_name.index, resource.class_package_name.number};
-    return guarded_inspection_operation(
-        error,
-        [&]() -> lu_status {
-            std::string type_text;
-            std::string package_text;
-            std::string class_text;
-            std::string class_package_text;
-            if (!libuasset::resolve_inspection_name(inspection->snapshot, resource.type_name,
-                                                    type_text) ||
-                !libuasset::resolve_inspection_name(inspection->snapshot, resource.package_name,
-                                                    package_text) ||
-                !libuasset::resolve_inspection_name(inspection->snapshot, resource.class_name,
-                                                    class_text) ||
-                !libuasset::resolve_inspection_name(inspection->snapshot,
-                                                    resource.class_package_name,
-                                                    class_package_text)) {
-                return make_error_status(
-                    error, LU_ERROR_MALFORMED_STRUCTURE, ErrorCategory::malformed_structure,
-                    "Import type resource name is unavailable in the name table",
-                    kInspectionSection);
-            }
-            return inspection_strings({{&type_text, out_type_name},
-                                       {&package_text, out_package_name},
-                                       {&class_text, out_class_name},
-                                       {&class_package_text, out_class_package_name}},
-                                      error, "Failed to allocate import type resource text");
-        },
-        "Unexpected import type resource failure");
 }
 
 uint32_t lu_package_inspection_gatherable_text_count(const lu_package_inspection* inspection) {
@@ -592,18 +468,24 @@ lu_status lu_package_inspection_get_gatherable_text(
     }
     const libuasset::GatherableTextData& entry =
         inspection->snapshot.gatherable_text[entry_index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(*out_info));
-    out_info->context_count = static_cast<uint32_t>(entry.contexts.size());
-    out_info->source_metadata_entry_count =
+    lu_gatherable_text_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
+    info.context_count = static_cast<uint32_t>(entry.contexts.size());
+    info.source_metadata_entry_count =
         static_cast<uint32_t>(entry.source_metadata.entries.size());
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string ns = entry.namespace_name.to_utf8();
             const std::string source = entry.source_string.to_utf8();
-            return inspection_strings({{&ns, out_namespace}, {&source, out_source_string}}, error,
-                                      "Failed to allocate gatherable text strings");
+            const lu_status status =
+                inspection_strings({{&ns, out_namespace}, {&source, out_source_string}}, error,
+                                   "Failed to allocate gatherable text strings");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
         },
         "Unexpected gatherable text failure");
 }
@@ -627,24 +509,31 @@ lu_status lu_package_inspection_get_gatherable_text_context(
     }
     const libuasset::TextSourceSiteContext& context =
         inspection->snapshot.gatherable_text[entry_index].contexts[context_index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(*out_info));
-    out_info->info_metadata_entry_count =
+    lu_gatherable_text_context_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
+    info.info_metadata_entry_count =
         static_cast<uint32_t>(context.info_metadata.entries.size());
-    out_info->key_metadata_entry_count =
+    info.key_metadata_entry_count =
         static_cast<uint32_t>(context.key_metadata.entries.size());
-    out_info->is_editor_only = context.is_editor_only ? 1U : 0U;
-    out_info->is_optional = context.is_optional ? 1U : 0U;
-    out_info->has_dev_notes = context.has_dev_notes ? 1U : 0U;
+    info.is_editor_only = context.is_editor_only ? 1U : 0U;
+    info.is_optional = context.is_optional ? 1U : 0U;
+    info.has_dev_notes = context.has_dev_notes ? 1U : 0U;
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string key = context.key_name.to_utf8();
             const std::string site = context.site_description.to_utf8();
             const std::string notes = context.dev_notes.to_utf8();
-            return inspection_strings(
-                {{&key, out_key_name}, {&site, out_site_description}, {&notes, out_dev_notes}},
-                error, "Failed to allocate gatherable context strings");
+            const lu_status status =
+                inspection_strings({{&key, out_key_name},
+                                    {&site, out_site_description},
+                                    {&notes, out_dev_notes}},
+                                   error, "Failed to allocate gatherable context strings");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
         },
         "Unexpected gatherable context failure");
 }
@@ -674,14 +563,20 @@ lu_status lu_package_inspection_get_metadata_object(
     }
     const libuasset::MetadataObjectEntry& entry =
         inspection->snapshot.metadata.object_entries[object_index];
-    *out_tag_count = static_cast<uint32_t>(entry.tags.size());
+    const uint32_t tag_count = static_cast<uint32_t>(entry.tags.size());
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string path = libuasset::format_inspection_soft_object_path(
                 inspection->snapshot, entry.object_path);
-            return inspection_strings({{&path, out_object_path}}, error,
-                                      "Failed to allocate metadata object path");
+            const lu_status status =
+                inspection_strings({{&path, out_object_path}}, error,
+                                   "Failed to allocate metadata object path");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_tag_count = tag_count;
+            return LU_OK;
         },
         "Unexpected metadata object path failure");
 }

@@ -115,39 +115,47 @@ ValueResult<Field> locate(const Package& package, const lu_tagged_stream_range& 
 
 lu_status lu_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
                             lu_numeric_value* out, lu_error* error) {
-    if (error != nullptr)
-        lu_error_clear(error);
-    if (!out || !data || swapped > 1)
-        return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar input");
-    for (const NumericType& type : GNumericTypes) {
-        if (kind != type.kind)
-            continue;
-        if (size != type.width)
-            return numeric_error(error, LU_ERROR_MALFORMED_PROPERTY, "Wrong scalar wire width");
-        lu_numeric_value result{};
-        select_member(result, type.kind);
-        transfer_scalar(data, &result.value, size, swapped != 0);
-        std::memcpy(out, &result, sizeof(result));
-        return LU_OK;
-    }
-    return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!out || !data || swapped > 1)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar input");
+            for (const NumericType& type : GNumericTypes) {
+                if (kind != type.kind)
+                    continue;
+                if (size != type.width)
+                    return numeric_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                         "Wrong scalar wire width");
+                lu_numeric_value result{};
+                select_member(result, type.kind);
+                transfer_scalar(data, &result.value, size, swapped != 0);
+                std::memcpy(out, &result, sizeof(result));
+                return LU_OK;
+            }
+            return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+        },
+        kNumericSection, "Unexpected numeric scalar decode error");
 }
 
 lu_status lu_numeric_encode(const lu_numeric_value* value, uint8_t swapped, uint8_t* out,
                             size_t size, lu_error* error) {
-    if (error != nullptr)
-        lu_error_clear(error);
-    if (!value || !out || swapped > 1)
-        return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar output");
-    for (const NumericType& type : GNumericTypes) {
-        if (value->kind != type.kind)
-            continue;
-        if (size != type.width)
-            return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Wrong scalar output width");
-        transfer_scalar(&value->value, out, size, swapped != 0);
-        return LU_OK;
-    }
-    return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out || swapped > 1)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar output");
+            for (const NumericType& type : GNumericTypes) {
+                if (value->kind != type.kind)
+                    continue;
+                if (size != type.width)
+                    return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                         "Wrong scalar output width");
+                transfer_scalar(&value->value, out, size, swapped != 0);
+                return LU_OK;
+            }
+            return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+        },
+        kNumericSection, "Unexpected numeric scalar encode error");
 }
 
 lu_status lu_package_get_numeric_property(lu_package* package, const lu_tagged_stream_range* range,

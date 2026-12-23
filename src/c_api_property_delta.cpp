@@ -615,31 +615,35 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
 lu_status lu_property_delta_result_get_summary(const lu_property_delta_result* result,
                                                lu_property_delta_summary* out_summary,
                                                lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (result == nullptr || out_summary == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Result and output are required",
                             GSection);
     }
     *out_summary = result->summary;
     out_summary->struct_size = sizeof(*out_summary);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property delta summary read failure");
 }
 
 lu_status lu_property_delta_result_get_filter_summary(const lu_property_delta_result* result,
                                                       lu_property_delta_filter_summary* out_summary,
                                                       lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (result == nullptr || out_summary == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Result and output are required",
                             GSection);
     }
     *out_summary = result->filter_summary;
     out_summary->struct_size = sizeof(*out_summary);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property delta filter summary read failure");
 }
 
 uint32_t lu_property_delta_result_field_count(const lu_property_delta_result* result) {
@@ -649,30 +653,34 @@ uint32_t lu_property_delta_result_field_count(const lu_property_delta_result* re
 lu_status lu_property_delta_result_get_field(const lu_property_delta_result* result,
                                              uint32_t field_index,
                                              lu_property_delta_field_result* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (result == nullptr || out == nullptr || field_index >= result->fields.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta field index or output",
                             GSection);
     }
     *out = result->fields[field_index];
     out->struct_size = sizeof(*out);
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property delta field read failure");
 }
 
 lu_status lu_property_delta_result_get_value(const lu_property_delta_result* result,
                                              uint32_t field_index,
                                              const lu_property_value** out_value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (result == nullptr || out_value == nullptr || field_index >= result->values.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid delta value index or output",
                             GSection);
     }
     *out_value = result->values[field_index];
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected property delta value read failure");
 }
 
 void lu_property_delta_result_release(lu_property_delta_result* result) {

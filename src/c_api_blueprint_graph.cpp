@@ -387,49 +387,57 @@ lu_status lu_blueprint_graph_get_tag(const lu_blueprint_graph* graph, uint32_t i
 lu_status lu_blueprint_graph_get_tag_raw(const lu_blueprint_graph* graph, uint32_t index,
                                          const uint8_t** out_data, size_t* out_size,
                                          lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (graph == nullptr || out_data == nullptr || out_size == nullptr ||
-        static_cast<std::size_t>(index) >= graph->data.tags.size()) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph, tag index or output is invalid");
-    }
-    const ReflectedTag& tag = graph->data.tags[index];
-    const std::uint64_t end = tag.tag.value_offset + tag.tag.value_size;
-    const std::vector<std::uint8_t>& stream = graph->data.stream_bytes;
-    if (tag.tag.tag_offset > stream.size() || end > stream.size() || tag.tag.tag_offset > end) {
-        return fail(error, LU_ERROR_INTERNAL, "Stored tag raw extent is invalid");
-    }
-    *out_data = stream.data() + static_cast<std::size_t>(tag.tag.tag_offset);
-    *out_size = static_cast<size_t>(end - tag.tag.tag_offset);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (graph == nullptr || out_data == nullptr || out_size == nullptr ||
+                static_cast<std::size_t>(index) >= graph->data.tags.size()) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Graph, tag index or output is invalid");
+            }
+            const ReflectedTag& tag = graph->data.tags[index];
+            const std::uint64_t end = tag.tag.value_offset + tag.tag.value_size;
+            const std::vector<std::uint8_t>& stream = graph->data.stream_bytes;
+            if (tag.tag.tag_offset > stream.size() || end > stream.size() ||
+                tag.tag.tag_offset > end) {
+                return fail(error, LU_ERROR_INTERNAL, "Stored tag raw extent is invalid");
+            }
+            *out_data = stream.data() + static_cast<std::size_t>(tag.tag.tag_offset);
+            *out_size = static_cast<size_t>(end - tag.tag.tag_offset);
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint graph tag raw failure");
 }
 
 lu_status lu_blueprint_graph_get_trailing_bytes(const lu_blueprint_graph* graph,
                                                 const uint8_t** out_data, size_t* out_size,
                                                 lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (graph == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
-    }
-    const std::vector<std::uint8_t>& trailing = graph->data.trailing_bytes;
-    *out_data = trailing.empty() ? nullptr : trailing.data();
-    *out_size = trailing.size();
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (graph == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
+            }
+            const std::vector<std::uint8_t>& trailing = graph->data.trailing_bytes;
+            *out_data = trailing.empty() ? nullptr : trailing.data();
+            *out_size = trailing.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint graph trailing bytes failure");
 }
 
 lu_status lu_blueprint_graph_ref_array_count(const lu_blueprint_graph* graph, uint32_t field_id,
                                              uint32_t* out_count, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (graph == nullptr || out_count == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
-    }
-    *out_count = array_count(graph->data, field_id);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (graph == nullptr || out_count == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
+            }
+            *out_count = array_count(graph->data, field_id);
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint graph reference array count failure");
 }
 
 lu_status lu_blueprint_graph_ref_array_get(const lu_blueprint_graph* graph, uint32_t field_id,
@@ -498,16 +506,18 @@ lu_status lu_blueprint_graph_get_string(const lu_blueprint_graph* graph, uint32_
 lu_status lu_blueprint_graph_get_raw_stream(const lu_blueprint_graph* graph,
                                             const uint8_t** out_data, size_t* out_size,
                                             lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (graph == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
-    }
-    const std::vector<std::uint8_t>& stream = graph->data.stream_bytes;
-    *out_data = stream.empty() ? nullptr : stream.data();
-    *out_size = stream.size();
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (graph == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Graph and output are required");
+            }
+            const std::vector<std::uint8_t>& stream = graph->data.stream_bytes;
+            *out_data = stream.empty() ? nullptr : stream.data();
+            *out_size = stream.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint graph raw stream failure");
 }
 
 void lu_blueprint_graph_release(lu_blueprint_graph* graph) { delete graph; }

@@ -95,6 +95,23 @@ void test_make_lu_strings_validation_atomicity() {
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
 }
 
+/** Verifies make_lu_strings rejects duplicate destinations without allocations. */
+void test_make_lu_strings_duplicate_destination_rejected() {
+    const std::string first_text = "first";
+    const std::string second_text = "second";
+    const long baseline = live_allocations();
+    char first_sentinel[] = "first-sentinel";
+    lu_string first{first_sentinel, sizeof(first_sentinel) - 1U};
+    const lu_string before_first = first;
+    lu_error error{};
+    const lu_status status = libuasset::c_api_detail::make_lu_strings(
+        {{&first_text, &first}, {&second_text, &first}}, &error);
+    CHECK(status == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(first.data == before_first.data && first.length == before_first.length);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(live_allocations() == baseline);
+}
+
 /** Verifies make_lu_strings commits all outputs on success. */
 void test_make_lu_strings_success_commit() {
     const std::string first_text = "first";
@@ -268,6 +285,7 @@ void operator delete[](void* pointer, std::size_t) noexcept {
 
 int main() {
     test_make_lu_strings_validation_atomicity();
+    test_make_lu_strings_duplicate_destination_rejected();
     test_make_lu_strings_success_commit();
     test_make_lu_strings_allocation_failure();
     test_diagnostic_detail_allocation_failures();

@@ -93,6 +93,9 @@ uint32_t lu_string_container_count(const lu_string_container* container) {
 
 lu_status lu_string_container_get(const lu_string_container* container, uint32_t node_index,
                                   lu_string_container_node_info* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (container == nullptr || node_index >= container->nodes.size() || out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid container node or output",
                             GSection);
@@ -110,16 +113,18 @@ lu_status lu_string_container_get(const lu_string_container* container, uint32_t
         result.string_units = string->units;
     }
     *out = result;
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected string container node read failure");
 }
 
 lu_status lu_string_container_get_fstring_wire(const lu_string_container* container,
                                                uint32_t node_index,
                                                lu_container_fstring_wire_view* out,
                                                lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
     if (container == nullptr || node_index >= container->nodes.size() || out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid container node or output",
                             GSection);
@@ -133,12 +138,12 @@ lu_status lu_string_container_get_fstring_wire(const lu_string_container* contai
     if (string->offset > container->encoded.size() || size > container->encoded.size() - string->offset) {
         return tagged_error(error, LU_ERROR_INTERNAL, "FString snapshot range is invalid", GSection);
     }
-    *out = {container->encoded.data() + string->offset, static_cast<std::size_t>(size),
+    const std::uint8_t* data = container->encoded.data() + string->offset;
+    *out = {data, static_cast<std::size_t>(size),
             static_cast<std::uint8_t>(container->byte_swapped)};
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
     return LU_OK;
+        },
+        GSection, "Unexpected string container FString wire read failure");
 }
 
 void lu_string_container_release(lu_string_container* container) {

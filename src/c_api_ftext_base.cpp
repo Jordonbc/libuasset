@@ -111,13 +111,16 @@ lu_status lu_package_get_ftext_base(lu_package* package, const lu_tagged_stream_
 
 lu_status lu_ftext_base_get_view(const lu_ftext_base_value* value, lu_ftext_base_view* out,
                                  lu_error* error) {
-    if (!value || !out)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing FText value or output");
-    *out = {value->flags, value->name_space.get(), value->key.get(), value->source.get(),
-            value->dev_notes.get()};
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing FText value or output");
+            *out = {value->flags, value->name_space.get(), value->key.get(), value->source.get(),
+                    value->dev_notes.get()};
+            return LU_OK;
+        },
+        GSection);
 }
 
 void lu_ftext_base_release(lu_ftext_base_value* value) {

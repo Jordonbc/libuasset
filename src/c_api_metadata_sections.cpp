@@ -125,6 +125,14 @@ void extract_reference_property(const libuasset::Package& package,
     out_state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
 }
 
+/**
+ * Sets both class metadata states on a staged export metadata result.
+ */
+void set_export_class_state(lu_export_metadata& metadata, std::uint8_t state) {
+    metadata.parent_class_state = state;
+    metadata.generated_class_state = state;
+}
+
 } // namespace
 
 extern "C" {
@@ -513,19 +521,24 @@ lu_status lu_package_get_thumbnail(lu_package* package, uint32_t index, lu_thumb
                                          "Thumbnail index is out of range");
             }
             const libuasset::ThumbnailTableEntry& entry = entries[index];
-            std::memset(out_info, 0, sizeof(*out_info));
-            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_thumbnail_info));
-            out_info->width = entry.thumbnail.width;
-            out_info->height = entry.thumbnail.height;
-            out_info->is_jpeg = entry.thumbnail.is_jpeg ? 1U : 0U;
-            out_info->original_file_offset = entry.original_file_offset;
-            out_info->compressed_size =
-                static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
-            out_info->payload_offset = entry.original_payload_offset;
             const std::string class_name = entry.object_class_name.to_utf8();
             const std::string object_path = entry.object_path_without_package_name.to_utf8();
-            return make_lu_strings(
+            lu_thumbnail_info staged_info{};
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_thumbnail_info));
+            staged_info.width = entry.thumbnail.width;
+            staged_info.height = entry.thumbnail.height;
+            staged_info.is_jpeg = entry.thumbnail.is_jpeg ? 1U : 0U;
+            staged_info.original_file_offset = entry.original_file_offset;
+            staged_info.compressed_size =
+                static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
+            staged_info.payload_offset = entry.original_payload_offset;
+            const lu_status status = make_lu_strings(
                 {{&class_name, out_object_class_name}, {&object_path, out_object_path}}, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = staged_info;
+            return LU_OK;
         });
 }
 
@@ -541,34 +554,39 @@ lu_status lu_package_get_world_tile_info(lu_package* package, lu_world_tile_info
                                          "Package and output pointers must be non-NULL");
             }
             const libuasset::WorldTileInfoSection& section = package->package.world_tile_info;
-            std::memset(out_info, 0, sizeof(*out_info));
-            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_world_tile_info));
-            out_info->present = section.present ? 1U : 0U;
+            lu_world_tile_info staged_info{};
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_world_tile_info));
+            staged_info.present = section.present ? 1U : 0U;
             std::string layer_name;
             std::string parent_tile;
             if (section.present) {
                 const libuasset::WorldTileInfo& info = section.info;
-                out_info->position_x = info.position_x;
-                out_info->position_y = info.position_y;
-                out_info->position_z = info.position_z;
+                staged_info.position_x = info.position_x;
+                staged_info.position_y = info.position_y;
+                staged_info.position_z = info.position_z;
                 for (std::size_t index = 0; index < info.bounds.size(); ++index) {
-                    out_info->bounds[index] = info.bounds[index];
+                    staged_info.bounds[index] = info.bounds[index];
                 }
-                out_info->layer_reserved0 = info.layer.reserved0;
-                out_info->layer_reserved1_x = info.layer.reserved1_x;
-                out_info->layer_reserved1_y = info.layer.reserved1_y;
-                out_info->layer_streaming_distance = info.layer.streaming_distance;
-                out_info->z_order = info.z_order;
-                out_info->lod_count = static_cast<std::uint32_t>(info.lod_info.size());
-                out_info->hide_in_tile_view = info.hide_in_tile_view ? 1U : 0U;
-                out_info->layer_distance_streaming_enabled =
+                staged_info.layer_reserved0 = info.layer.reserved0;
+                staged_info.layer_reserved1_x = info.layer.reserved1_x;
+                staged_info.layer_reserved1_y = info.layer.reserved1_y;
+                staged_info.layer_streaming_distance = info.layer.streaming_distance;
+                staged_info.z_order = info.z_order;
+                staged_info.lod_count = static_cast<std::uint32_t>(info.lod_info.size());
+                staged_info.hide_in_tile_view = info.hide_in_tile_view ? 1U : 0U;
+                staged_info.layer_distance_streaming_enabled =
                     info.layer.distance_streaming_enabled ? 1U : 0U;
                 layer_name = info.layer.name.to_utf8();
                 parent_tile = info.parent_tile_package_name.to_utf8();
             }
-            return make_lu_strings(
+            const lu_status status = make_lu_strings(
                 {{&layer_name, out_layer_name}, {&parent_tile, out_parent_tile_package_name}},
                 error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = staged_info;
+            return LU_OK;
         });
 }
 
@@ -642,17 +660,22 @@ lu_status lu_package_get_trailer_entry(lu_package* package, uint32_t index,
                     "Trailer entry index is out of range or trailer is absent");
             }
             const libuasset::TrailerLookupEntry& entry = trailer.entries[index];
-            std::memset(out_info, 0, sizeof(*out_info));
-            out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_trailer_entry_info));
-            out_info->flags = entry.flags;
-            out_info->filter_flags = entry.filter_flags;
-            out_info->access_mode = entry.access_mode;
-            out_info->offset_in_file = entry.offset_in_file;
-            out_info->compressed_size = entry.compressed_size;
-            out_info->raw_size = entry.raw_size;
-            std::memcpy(out_info->identifier, entry.identifier.data(), entry.identifier.size());
             const std::string mode_name = trailer_access_mode_name(entry.access_mode);
-            return make_lu_string(mode_name, out_access_mode_name, error);
+            lu_trailer_entry_info staged_info{};
+            staged_info.struct_size = static_cast<std::uint32_t>(sizeof(lu_trailer_entry_info));
+            staged_info.flags = entry.flags;
+            staged_info.filter_flags = entry.filter_flags;
+            staged_info.access_mode = entry.access_mode;
+            staged_info.offset_in_file = entry.offset_in_file;
+            staged_info.compressed_size = entry.compressed_size;
+            staged_info.raw_size = entry.raw_size;
+            std::memcpy(staged_info.identifier, entry.identifier.data(), entry.identifier.size());
+            const lu_status status = make_lu_string(mode_name, out_access_mode_name, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = staged_info;
+            return LU_OK;
         });
 }
 
@@ -674,40 +697,30 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
                                          ErrorCategory::invalid_argument,
                                          "Export index is out of range");
             }
-            std::memset(out_metadata, 0, sizeof(*out_metadata));
-            out_metadata->struct_size = static_cast<std::uint32_t>(sizeof(lu_export_metadata));
-            out_metadata->parent_class_state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
-            out_metadata->generated_class_state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
+            lu_export_metadata staged{};
+            staged.struct_size = static_cast<std::uint32_t>(sizeof(lu_export_metadata));
+            set_export_class_state(staged, static_cast<std::uint8_t>(LU_METADATA_ABSENT));
             std::string parent_path;
             std::string generated_path;
 
             const libuasset::ExportEntry& entry = p.exports.entries()[export_index];
             if (!entry.has_script_offsets) {
-                out_metadata->parent_class_state =
-                    static_cast<std::uint8_t>(LU_METADATA_UNSUPPORTED);
-                out_metadata->generated_class_state =
-                    static_cast<std::uint8_t>(LU_METADATA_UNSUPPORTED);
+                set_export_class_state(staged, static_cast<std::uint8_t>(LU_METADATA_UNSUPPORTED));
             } else if (entry.script_serialization_start_offset == 0 &&
                        entry.script_serialization_end_offset == 0) {
-                out_metadata->parent_class_state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
-                out_metadata->generated_class_state = static_cast<std::uint8_t>(LU_METADATA_ABSENT);
+                set_export_class_state(staged, static_cast<std::uint8_t>(LU_METADATA_ABSENT));
             } else if (entry.script_serialization_start_offset < 0 ||
                        entry.script_serialization_end_offset < 0 ||
                        entry.script_serialization_start_offset >
                            entry.script_serialization_end_offset) {
-                out_metadata->parent_class_state =
-                    static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
-                out_metadata->generated_class_state =
-                    static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
+                set_export_class_state(staged, static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
             } else {
                 std::span<const std::uint8_t> payload;
                 if (!p.get_export_payload(export_index, payload) ||
                     static_cast<std::uint64_t>(entry.script_serialization_end_offset) >
                         payload.size()) {
-                    out_metadata->parent_class_state =
-                        static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
-                    out_metadata->generated_class_state =
-                        static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
+                    set_export_class_state(staged,
+                                           static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
                 } else {
                     const std::span<const std::uint8_t> stream_bytes = payload.subspan(
                         static_cast<std::size_t>(entry.script_serialization_start_offset),
@@ -722,21 +735,24 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
                                                                 p.names, limits, diagnostics,
                                                                 p.byte_swapped);
                     if (!parsed || parsed->consumed_size != stream_bytes.size()) {
-                        out_metadata->parent_class_state =
-                            static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
-                        out_metadata->generated_class_state =
-                            static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE);
+                        set_export_class_state(
+                            staged, static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
                     } else {
                         extract_reference_property(p, *parsed, stream_bytes, "ParentClass",
-                                                   out_metadata->parent_class_state, parent_path);
+                                                   staged.parent_class_state, parent_path);
                         extract_reference_property(p, *parsed, stream_bytes, "GeneratedClass",
-                                                   out_metadata->generated_class_state,
-                                                   generated_path);
+                                                   staged.generated_class_state, generated_path);
                     }
                 }
             }
-            return make_lu_strings(
-                {{&parent_path, out_parent_class}, {&generated_path, out_generated_class}}, error);
+            const lu_status status = make_lu_strings(
+                {{&parent_path, out_parent_class}, {&generated_path, out_generated_class}},
+                error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_metadata = staged;
+            return LU_OK;
         });
 }
 

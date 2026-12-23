@@ -1,6 +1,7 @@
 #include "libuasset/libuasset_kismet.h"
 
 #include <cstring>
+#include <memory>
 #include <new>
 #include <span>
 #include <vector>
@@ -43,6 +44,13 @@ constexpr const char* GSection = "kismet";
 constexpr uint64_t kInt32Bytes = 4U;
 constexpr uint64_t kNameBytes = 8U;
 constexpr uint64_t kGuidBytes = 16U;
+
+/** Releases an owned decoded native object handle. */
+struct NativeObjectDeleter {
+    void operator()(lu_native_object* value) const noexcept {
+        lu_native_object_release(value);
+    }
+};
 
 lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
     return libuasset::c_api_detail::tagged_error(error, code, message, GSection);
@@ -129,27 +137,27 @@ lu_status lu_kismet_decode_bytecode(lu_package* package, uint32_t export_index,
             if (package == nullptr || out == nullptr) {
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
-            lu_native_object* native = nullptr;
+            lu_native_object* raw_native = nullptr;
             const lu_status decoded =
-                lu_package_decode_native_object(package, export_index, &native, error);
+                lu_package_decode_native_object(package, export_index, &raw_native, error);
             if (decoded != LU_OK) {
                 return decoded;
             }
+            std::unique_ptr<lu_native_object, NativeObjectDeleter> native(raw_native);
             lu_native_object_info info{};
-            lu_status status = lu_native_object_get_info(native, &info, error);
+            lu_status status = lu_native_object_get_info(native.get(), &info, error);
             if (status != LU_OK) {
-                lu_native_object_release(native);
                 return status;
             }
             const uint8_t* bytes = nullptr;
             size_t size = 0U;
-            status = lu_native_object_get_bytecode(native, &bytes, &size, error);
+            status = lu_native_object_get_bytecode(native.get(), &bytes, &size, error);
             if (status != LU_OK) {
-                lu_native_object_release(native);
                 return status;
             }
             try {
-                lu_kismet_bytecode* snapshot = new lu_kismet_bytecode();
+                std::unique_ptr<lu_kismet_bytecode> snapshot =
+                    std::make_unique<lu_kismet_bytecode>();
                 snapshot->export_index = export_index;
                 snapshot->native_kind = info.kind;
                 snapshot->script_bytecode_size = info.script_bytecode_size;
@@ -160,11 +168,9 @@ lu_status lu_kismet_decode_bytecode(lu_package* package, uint32_t export_index,
                 }
                 (void)derive_offsets(package->package, export_index, info, snapshot->bytes,
                                      *snapshot);
-                lu_native_object_release(native);
-                *out = snapshot;
+                *out = snapshot.release();
                 return LU_OK;
             } catch (const std::bad_alloc&) {
-                lu_native_object_release(native);
                 return fail(error, LU_ERROR_INTERNAL, "Failed to allocate Kismet bytecode snapshot");
             }
         },
@@ -216,15 +222,18 @@ lu_status lu_kismet_bytecode_get_info(const lu_kismet_bytecode* bytecode,
 lu_status lu_kismet_bytecode_get_bytes(const lu_kismet_bytecode* bytecode,
                                        const uint8_t** out_data, size_t* out_size,
                                        lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (bytecode == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Bytecode snapshot and outputs are required");
-    }
-    *out_data = bytecode->bytes.empty() ? nullptr : bytecode->bytes.data();
-    *out_size = bytecode->bytes.size();
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (bytecode == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Bytecode snapshot and outputs are required");
+            }
+            *out_data = bytecode->bytes.empty() ? nullptr : bytecode->bytes.data();
+            *out_size = bytecode->bytes.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected Kismet bytecode bytes failure");
 }
 
 lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
@@ -232,31 +241,35 @@ lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
                                               uint32_t serialized_script_size,
                                               lu_kismet_framing_validation* out,
                                               lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (out == nullptr || (data == nullptr && size != 0U)) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Validation output and data are required");
-    }
-    lu_kismet_framing_validation result{};
-    result.struct_size = static_cast<uint32_t>(sizeof(result));
-    result.script_bytecode_size = script_bytecode_size;
-    result.serialized_script_size = serialized_script_size;
-    result.stored_bytecode_size = static_cast<uint64_t>(size);
-    result.serialized_size_matches_blob =
-        (static_cast<uint64_t>(serialized_script_size) == static_cast<uint64_t>(size)) ? 1U : 0U;
-    result.size_fields_equal = (script_bytecode_size == serialized_script_size) ? 1U : 0U;
-    result.size_fields_consistent =
-        (script_bytecode_size >= serialized_script_size &&
-         result.serialized_size_matches_blob != 0U)
-            ? 1U
-            : 0U;
-    *out = result;
-    if (result.size_fields_consistent == 0U) {
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "Kismet bytecode size fields are inconsistent with the stored blob");
-    }
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || (data == nullptr && size != 0U)) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Validation output and data are required");
+            }
+            lu_kismet_framing_validation result{};
+            result.struct_size = static_cast<uint32_t>(sizeof(result));
+            result.script_bytecode_size = script_bytecode_size;
+            result.serialized_script_size = serialized_script_size;
+            result.stored_bytecode_size = static_cast<uint64_t>(size);
+            result.serialized_size_matches_blob =
+                (static_cast<uint64_t>(serialized_script_size) == static_cast<uint64_t>(size)) ? 1U
+                                                                                               : 0U;
+            result.size_fields_equal = (script_bytecode_size == serialized_script_size) ? 1U : 0U;
+            result.size_fields_consistent =
+                (script_bytecode_size >= serialized_script_size &&
+                 result.serialized_size_matches_blob != 0U)
+                    ? 1U
+                    : 0U;
+            *out = result;
+            if (result.size_fields_consistent == 0U) {
+                return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "Kismet bytecode size fields are inconsistent with the stored blob");
+            }
+            return LU_OK;
+        },
+        GSection, "Unexpected Kismet framing validation failure");
 }
 
 void lu_kismet_bytecode_release(lu_kismet_bytecode* bytecode) { delete bytecode; }

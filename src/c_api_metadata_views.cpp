@@ -107,7 +107,9 @@ void fill_loc_metadata_info(lu_loc_metadata_value_info* out_info, std::int32_t t
 /** Resolves a gatherable localization metadata root object. */
 libuasset::ValueResult<const libuasset::LocMetadataObject*>
 resolve_loc_metadata_root(const Package& package, std::uint32_t text_index,
-                          std::uint32_t context_index, lu_loc_metadata_slot slot) {
+                          std::uint32_t context_index,
+                          std::underlying_type_t<lu_loc_metadata_slot> slot_bits) {
+    using SlotUnderlying = std::underlying_type_t<lu_loc_metadata_slot>;
     const std::vector<libuasset::GatherableTextData>& entries = package.gatherable_text.entries;
     if (text_index >= entries.size()) {
         return std::unexpected(
@@ -115,10 +117,11 @@ resolve_loc_metadata_root(const Package& package, std::uint32_t text_index,
                                   "Gatherable text index is out of range"));
     }
     const libuasset::GatherableTextData& entry = entries[text_index];
-    if (slot == LU_LOC_METADATA_SOURCE) {
+    if (slot_bits == static_cast<SlotUnderlying>(LU_LOC_METADATA_SOURCE)) {
         return &entry.source_metadata;
     }
-    if (slot != LU_LOC_METADATA_CONTEXT_INFO && slot != LU_LOC_METADATA_CONTEXT_KEY) {
+    if (slot_bits != static_cast<SlotUnderlying>(LU_LOC_METADATA_CONTEXT_INFO) &&
+        slot_bits != static_cast<SlotUnderlying>(LU_LOC_METADATA_CONTEXT_KEY)) {
         return std::unexpected(
             libuasset::make_error(ErrorCategory::invalid_argument,
                                   "Localization metadata slot is invalid"));
@@ -129,7 +132,7 @@ resolve_loc_metadata_root(const Package& package, std::uint32_t text_index,
                                   "Gatherable text context index is out of range"));
     }
     const libuasset::TextSourceSiteContext& context = entry.contexts[context_index];
-    if (slot == LU_LOC_METADATA_CONTEXT_INFO) {
+    if (slot_bits == static_cast<SlotUnderlying>(LU_LOC_METADATA_CONTEXT_INFO)) {
         return &context.info_metadata;
     }
     return &context.key_metadata;
@@ -532,7 +535,8 @@ lu_status lu_package_get_gatherable_text_metadata_views(
         return invalid_view(error, "Localization metadata path must be non-NULL when non-empty");
     }
     const libuasset::ValueResult<const libuasset::LocMetadataObject*> root =
-        resolve_loc_metadata_root(package->package, text_index, context_index, slot);
+        resolve_loc_metadata_root(package->package, text_index, context_index,
+                                  enum_storage_bits(slot));
     if (!root) {
         set_error(error, root.error());
         return status_from_category(root.error().category);

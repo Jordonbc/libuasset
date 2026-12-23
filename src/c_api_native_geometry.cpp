@@ -5,9 +5,13 @@
 #include <cstring>
 #include <string_view>
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 
 namespace {
+
+/** Public API section name for native geometry diagnostics. */
+constexpr const char* GSection = "native-geometry";
 
 constexpr std::size_t GMatrixRows = 4;
 constexpr std::size_t GMatrixColumns = 4;
@@ -40,7 +44,7 @@ struct Layout {
 
 /** Populate fixed-size public errors without throwing. */
 lu_status geometry_error(lu_error* error, lu_status status, std::string_view message) noexcept {
-    return libuasset::c_api_detail::set_bounded_error(error, status, message, "native-geometry");
+    return libuasset::c_api_detail::set_bounded_error(error, status, message, GSection);
 }
 
 /** Use the same already-verified packed scalar lanes as each native vector.
@@ -87,79 +91,92 @@ Pointer lanes_at(Value& value, const Layout& layout, size_t row) noexcept {
 
 lu_status lu_native_geometry_wire_size(const lu_native_geometry_format* format, size_t* out_size,
                                        lu_error* error) {
-    lu_error_clear(error);
-    if (out_size == nullptr)
-        return geometry_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
-    Layout layout;
-    const lu_status status = layout_for(format, layout, error);
-    if (status == LU_OK)
-        *out_size = layout.size();
-    return status;
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected native geometry size failure",
+        [&]() -> lu_status {
+            if (out_size == nullptr)
+                return geometry_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
+            Layout layout;
+            const lu_status status = layout_for(format, layout, error);
+            if (status == LU_OK)
+                *out_size = layout.size();
+            return status;
+        });
 }
 
 lu_status lu_native_geometry_decode(const lu_native_geometry_format* format, const uint8_t* data,
                                     size_t size, lu_native_geometry_value* out, lu_error* error) {
-    lu_error_clear(error);
-    if (data == nullptr || out == nullptr)
-        return geometry_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing geometry input or output");
-    Layout layout;
-    const lu_status status = layout_for(format, layout, error);
-    if (status != LU_OK)
-        return status;
-    if (size != layout.size())
-        return geometry_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                              "Incorrect native geometry length");
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected native geometry decode failure",
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr)
+                return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                      "Missing geometry input or output");
+            Layout layout;
+            const lu_status status = layout_for(format, layout, error);
+            if (status != LU_OK)
+                return status;
+            if (size != layout.size())
+                return geometry_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                      "Incorrect native geometry length");
 
-    lu_native_geometry_value value{};
-    value.kind = format->kind;
-    value.component_width = static_cast<uint32_t>(layout.width());
-    if (layout.is_box) {
-        value.value.box = {};
-        value.value.box.is_valid_byte = data[layout.lanes_bytes()];
-    }
-    for (size_t row = 0; row < layout.rows; ++row) {
-        lu_float_struct_value words{};
-        const lu_status decoded = lu_float_struct_decode(
-            &layout.row_format, data + row * layout.row_size, layout.row_size, &words, error);
-        if (decoded != LU_OK)
-            return decoded;
-        std::copy_n(words.component_bits, layout.lanes,
-                    lanes_at<lu_native_geometry_value, uint64_t*>(value, layout, row));
-    }
-    *out = value;
-    return LU_OK;
+            lu_native_geometry_value value{};
+            value.kind = format->kind;
+            value.component_width = static_cast<uint32_t>(layout.width());
+            if (layout.is_box) {
+                value.value.box = {};
+                value.value.box.is_valid_byte = data[layout.lanes_bytes()];
+            }
+            for (size_t row = 0; row < layout.rows; ++row) {
+                lu_float_struct_value words{};
+                const lu_status decoded = lu_float_struct_decode(
+                    &layout.row_format, data + row * layout.row_size, layout.row_size, &words,
+                    error);
+                if (decoded != LU_OK)
+                    return decoded;
+                std::copy_n(words.component_bits, layout.lanes,
+                            lanes_at<lu_native_geometry_value, uint64_t*>(value, layout, row));
+            }
+            *out = value;
+            return LU_OK;
+        });
 }
 
 lu_status lu_native_geometry_encode(const lu_native_geometry_format* format,
                                     const lu_native_geometry_value* value, uint8_t* out,
                                     size_t size, lu_error* error) {
-    lu_error_clear(error);
-    if (value == nullptr || out == nullptr)
-        return geometry_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing geometry input or output");
-    Layout layout;
-    const lu_status status = layout_for(format, layout, error);
-    if (status != LU_OK)
-        return status;
-    if (size != layout.size() || value->kind != format->kind ||
-        value->component_width != layout.width())
-        return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
-                              "Output size, kind or IEEE-754 component width mismatch");
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected native geometry encode failure",
+        [&]() -> lu_status {
+            if (value == nullptr || out == nullptr)
+                return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                      "Missing geometry input or output");
+            Layout layout;
+            const lu_status status = layout_for(format, layout, error);
+            if (status != LU_OK)
+                return status;
+            if (size != layout.size() || value->kind != format->kind ||
+                value->component_width != layout.width())
+                return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                      "Output size, kind or IEEE-754 component width mismatch");
 
-    std::array<uint8_t, GMaxWireWidth> buffer{};
-    for (size_t row = 0; row < layout.rows; ++row) {
-        lu_float_struct_value words{};
-        words.kind = layout.row_format.kind;
-        words.component_width = value->component_width;
-        std::copy_n(lanes_at<const lu_native_geometry_value, const uint64_t*>(*value, layout, row),
+            std::array<uint8_t, GMaxWireWidth> buffer{};
+            for (size_t row = 0; row < layout.rows; ++row) {
+                lu_float_struct_value words{};
+                words.kind = layout.row_format.kind;
+                words.component_width = value->component_width;
+                std::copy_n(
+                    lanes_at<const lu_native_geometry_value, const uint64_t*>(*value, layout, row),
                     layout.lanes, words.component_bits);
-        const lu_status encoded =
-            lu_float_struct_encode(&layout.row_format, &words,
-                                   buffer.data() + row * layout.row_size, layout.row_size, error);
-        if (encoded != LU_OK)
-            return encoded;
-    }
-    if (layout.is_box)
-        buffer[layout.lanes_bytes()] = value->value.box.is_valid_byte;
-    std::memcpy(out, buffer.data(), size);
-    return LU_OK;
+                const lu_status encoded = lu_float_struct_encode(
+                    &layout.row_format, &words, buffer.data() + row * layout.row_size,
+                    layout.row_size, error);
+                if (encoded != LU_OK)
+                    return encoded;
+            }
+            if (layout.is_box)
+                buffer[layout.lanes_bytes()] = value->value.box.is_valid_byte;
+            std::memcpy(out, buffer.data(), size);
+            return LU_OK;
+        });
 }

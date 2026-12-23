@@ -104,16 +104,26 @@ lu_status lu_package_decode_material_interface_cached_stream(
     const lu_package* package, const uint8_t* data, size_t size,
     uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
     size_t* out_consumed, lu_error* error) {
-    return decode_cached_stream(package, data, size, has_saved_cached_data_gate, out,
-                                out_consumed, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return decode_cached_stream(package, data, size, has_saved_cached_data_gate, out,
+                                        out_consumed, error);
+        },
+        GSection, "Unexpected material interface cached stream decode failure");
 }
 
 lu_status lu_package_decode_material_instance_cached_stream(
     const lu_package* package, const uint8_t* data, size_t size,
     uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
     size_t* out_consumed, lu_error* error) {
-    return decode_cached_stream(package, data, size, has_saved_cached_data_gate, out,
-                                out_consumed, error);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            return decode_cached_stream(package, data, size, has_saved_cached_data_gate, out,
+                                        out_consumed, error);
+        },
+        GSection, "Unexpected material instance cached stream decode failure");
 }
 
 lu_status lu_package_find_material_editor_only_data_export(

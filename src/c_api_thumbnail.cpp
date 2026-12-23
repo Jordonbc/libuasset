@@ -1,10 +1,20 @@
 #include "libuasset/libuasset_thumbnail.h"
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
+
+namespace {
+
+/** Public API section name for thumbnail payload diagnostics. */
+constexpr const char* GSection = "thumbnails";
+
+} // namespace
 
 extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package, uint32_t index,
                                                       const uint8_t** out_data, size_t* out_size,
                                                       lu_error* error) {
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected thumbnail payload read failure", [&]() -> lu_status {
     if (out_data != nullptr) {
         *out_data = nullptr;
     }
@@ -28,5 +38,6 @@ extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package,
     }
     // Populate the fixed C diagnostic without allocating on an argument error.
     return libuasset::c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, problem,
-                                                       "thumbnails");
+                                                       GSection);
+    });
 }

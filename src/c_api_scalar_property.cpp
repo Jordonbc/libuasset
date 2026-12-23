@@ -199,15 +199,14 @@ lu_status lu_package_read_export_scalar(lu_package* package, uint32_t export_ind
 
 lu_status lu_scalar_property_snapshot_get_info(const lu_scalar_property_snapshot* snapshot,
                                                 lu_scalar_property_info* out, lu_error* error) {
-    if (!snapshot || !out) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing scalar snapshot or output",
-                            GSection);
-    }
-    if (error) {
-        lu_error_clear(error);
-    }
-    std::memcpy(out, &snapshot->binding.info, sizeof(*out));
-    return LU_OK;
+    return guard_tagged_operation(error, [&]() -> lu_status {
+        if (!snapshot || !out) {
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                "Missing scalar snapshot or output", GSection);
+        }
+        std::memcpy(out, &snapshot->binding.info, sizeof(*out));
+        return LU_OK;
+    }, GSection);
 }
 
 lu_status lu_package_set_export_scalar(lu_package* package, const lu_scalar_property_snapshot* snapshot,

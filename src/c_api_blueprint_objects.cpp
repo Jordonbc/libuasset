@@ -447,95 +447,109 @@ void lu_blueprint_tag_info_release(lu_blueprint_tag_info* value) {
 lu_status lu_blueprint_object_get_tag_raw(const lu_blueprint_object* object, uint32_t index,
                                           const uint8_t** out_data, size_t* out_size,
                                           lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (object == nullptr || out_data == nullptr || out_size == nullptr ||
-        static_cast<std::size_t>(index) >= object->data.reflected.tags.size()) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object, tag index or output is invalid");
-    }
-    const ReflectedTag& tag = object->data.reflected.tags[index];
-    const std::uint64_t end = tag.tag.value_offset + tag.tag.value_size;
-    const std::vector<std::uint8_t>& stream = object->data.reflected.stream_bytes;
-    if (tag.tag.tag_offset > stream.size() || end > stream.size() ||
-        tag.tag.tag_offset > end) {
-        return fail(error, LU_ERROR_INTERNAL, "Stored tag raw extent is invalid");
-    }
-    *out_data = stream.data() + static_cast<std::size_t>(tag.tag.tag_offset);
-    *out_size = static_cast<size_t>(end - tag.tag.tag_offset);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (object == nullptr || out_data == nullptr || out_size == nullptr ||
+                static_cast<std::size_t>(index) >= object->data.reflected.tags.size()) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Object, tag index or output is invalid");
+            }
+            const ReflectedTag& tag = object->data.reflected.tags[index];
+            const std::uint64_t end = tag.tag.value_offset + tag.tag.value_size;
+            const std::vector<std::uint8_t>& stream = object->data.reflected.stream_bytes;
+            if (tag.tag.tag_offset > stream.size() || end > stream.size() ||
+                tag.tag.tag_offset > end) {
+                return fail(error, LU_ERROR_INTERNAL, "Stored tag raw extent is invalid");
+            }
+            *out_data = stream.data() + static_cast<std::size_t>(tag.tag.tag_offset);
+            *out_size = static_cast<size_t>(end - tag.tag.tag_offset);
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint object tag raw failure");
 }
 
 lu_status lu_blueprint_object_get_trailing_bytes(const lu_blueprint_object* object,
                                                  const uint8_t** out_data, size_t* out_size,
                                                  lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (object == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
-    }
-    const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
-    const std::uint64_t consumed = object->data.native_tail_consumed;
-    if (consumed > trailing.size()) {
-        return fail(error, LU_ERROR_INTERNAL, "Consumed native tail exceeds trailing bytes");
-    }
-    const std::size_t start = static_cast<std::size_t>(consumed);
-    *out_data = trailing.empty() || start == trailing.size() ? nullptr : trailing.data() + start;
-    *out_size = trailing.size() - start;
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (object == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+            }
+            const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
+            const std::uint64_t consumed = object->data.native_tail_consumed;
+            if (consumed > trailing.size()) {
+                return fail(error, LU_ERROR_INTERNAL,
+                            "Consumed native tail exceeds trailing bytes");
+            }
+            const std::size_t start = static_cast<std::size_t>(consumed);
+            *out_data =
+                trailing.empty() || start == trailing.size() ? nullptr : trailing.data() + start;
+            *out_size = trailing.size() - start;
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint object trailing bytes failure");
 }
 
 lu_status lu_blueprint_object_get_sparse_class_data_bytes(const lu_blueprint_object* object,
                                                           const uint8_t** out_data,
                                                           size_t* out_size, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (object == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
-    }
-    *out_data = nullptr;
-    *out_size = 0U;
-    if (!object->data.has_sparse_class_data) {
-        return LU_OK;
-    }
-    const std::uint64_t base = object->data.reflected.frame.native_tail_offset;
-    const std::uint64_t offset = object->data.sparse_class_data_offset;
-    const std::uint64_t size = object->data.sparse_class_data_size;
-    const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
-    if (offset < base || offset - base > trailing.size() || size > trailing.size() - (offset - base)) {
-        return fail(error, LU_ERROR_INTERNAL, "Stored sparse data range is invalid");
-    }
-    *out_data = trailing.data() + static_cast<std::size_t>(offset - base);
-    *out_size = static_cast<size_t>(size);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (object == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+            }
+            *out_data = nullptr;
+            *out_size = 0U;
+            if (!object->data.has_sparse_class_data) {
+                return LU_OK;
+            }
+            const std::uint64_t base = object->data.reflected.frame.native_tail_offset;
+            const std::uint64_t offset = object->data.sparse_class_data_offset;
+            const std::uint64_t size = object->data.sparse_class_data_size;
+            const std::vector<std::uint8_t>& trailing = object->data.reflected.trailing_bytes;
+            if (offset < base || offset - base > trailing.size() ||
+                size > trailing.size() - (offset - base)) {
+                return fail(error, LU_ERROR_INTERNAL, "Stored sparse data range is invalid");
+            }
+            *out_data = trailing.data() + static_cast<std::size_t>(offset - base);
+            *out_size = static_cast<size_t>(size);
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint sparse class data failure");
 }
 
 lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
                                                          const uint8_t** out_data,
                                                          size_t* out_size, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (object == nullptr || out_data == nullptr || out_size == nullptr) {
-        return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
-    }
-    *out_data = nullptr;
-    *out_size = 0U;
-    if (!object->data.has_user_struct_data) {
-        return LU_OK;
-    }
-    const std::uint64_t base = object->data.reflected.frame.stream.offset;
-    const std::uint64_t offset = object->data.user_struct_data_offset;
-    const std::uint64_t size = object->data.user_struct_data_size;
-    const std::vector<std::uint8_t>& stream = object->data.reflected.stream_bytes;
-    if (offset < base || offset - base > stream.size() || size > stream.size() - (offset - base)) {
-        return fail(error, LU_ERROR_INTERNAL, "Stored UserDefinedStruct Data range is invalid");
-    }
-    *out_data = stream.data() + static_cast<std::size_t>(offset - base);
-    *out_size = static_cast<size_t>(size);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (object == nullptr || out_data == nullptr || out_size == nullptr) {
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
+            }
+            *out_data = nullptr;
+            *out_size = 0U;
+            if (!object->data.has_user_struct_data) {
+                return LU_OK;
+            }
+            const std::uint64_t base = object->data.reflected.frame.stream.offset;
+            const std::uint64_t offset = object->data.user_struct_data_offset;
+            const std::uint64_t size = object->data.user_struct_data_size;
+            const std::vector<std::uint8_t>& stream = object->data.reflected.stream_bytes;
+            if (offset < base || offset - base > stream.size() ||
+                size > stream.size() - (offset - base)) {
+                return fail(error, LU_ERROR_INTERNAL,
+                            "Stored UserDefinedStruct Data range is invalid");
+            }
+            *out_data = stream.data() + static_cast<std::size_t>(offset - base);
+            *out_size = static_cast<size_t>(size);
+            return LU_OK;
+        },
+        GSection, "Unexpected Blueprint user struct data failure");
 }
 
 lu_status lu_blueprint_object_get_ref(const lu_blueprint_object* object, uint32_t field_id,

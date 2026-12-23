@@ -12,7 +12,9 @@
 
 namespace {
 
+using libuasset::ErrorCategory;
 using libuasset::SectionInspectionSnapshot;
+using libuasset::c_api_detail::make_error_status;
 using namespace libuasset::inspection_api;
 
 /** Serialized size of an offset-table FourCC field. */
@@ -44,12 +46,14 @@ const char* trailer_access_mode_name(std::uint8_t access_mode) {
  * @param kind Bitset selector.
  * @return Selected bitset, or nullptr for an invalid selector.
  */
-const libuasset::BitArray* select_inspection_bitset(const SectionInspectionSnapshot& snapshot,
-                                                     lu_asset_registry_bitset kind) {
-    switch (kind) {
-    case LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME:
+const libuasset::BitArray* select_inspection_bitset(
+    const SectionInspectionSnapshot& snapshot,
+    std::underlying_type_t<lu_asset_registry_bitset> kind_bits) {
+    using BitsetUnderlying = std::underlying_type_t<lu_asset_registry_bitset>;
+    switch (kind_bits) {
+    case static_cast<BitsetUnderlying>(LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME):
         return &snapshot.asset_registry.dependency.import_used_in_game;
-    case LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME:
+    case static_cast<BitsetUnderlying>(LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME):
         return &snapshot.asset_registry.dependency.soft_package_used_in_game;
     default:
         return nullptr;
@@ -84,23 +88,27 @@ lu_status lu_package_inspection_get_thumbnail(const lu_package_inspection* inspe
         return invalid_get_argument(error, "Thumbnail index is out of range");
     }
     const libuasset::ThumbnailTableEntry& entry = inspection->snapshot.thumbnails[index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(lu_thumbnail_info));
-    out_info->width = entry.thumbnail.width;
-    out_info->height = entry.thumbnail.height;
-    out_info->is_jpeg = entry.thumbnail.is_jpeg ? 1U : 0U;
-    out_info->original_file_offset = entry.original_file_offset;
-    out_info->compressed_size =
-        static_cast<uint64_t>(entry.thumbnail.compressed_data.size());
-    out_info->payload_offset = entry.original_payload_offset;
+    lu_thumbnail_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
+    info.width = entry.thumbnail.width;
+    info.height = entry.thumbnail.height;
+    info.is_jpeg = entry.thumbnail.is_jpeg ? 1U : 0U;
+    info.original_file_offset = entry.original_file_offset;
+    info.compressed_size = static_cast<uint64_t>(entry.thumbnail.compressed_data.size());
+    info.payload_offset = entry.original_payload_offset;
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string class_name = entry.object_class_name.to_utf8();
             const std::string object_path = entry.object_path_without_package_name.to_utf8();
-            return inspection_strings(
+            const lu_status status = inspection_strings(
                 {{&class_name, out_object_class_name}, {&object_path, out_object_path}}, error,
                 "Failed to allocate thumbnail strings");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
         },
         "Unexpected thumbnail string failure");
 }
@@ -119,38 +127,44 @@ lu_status lu_package_inspection_world_tile_info(
             error, "Inspection and world tile info outputs must be non-NULL");
     }
     const libuasset::WorldTileInfoSection& section = inspection->snapshot.world_tile_info;
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(lu_world_tile_info));
-    out_info->present = section.present ? 1U : 0U;
+    lu_world_tile_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
+    info.present = section.present ? 1U : 0U;
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             std::string layer_name;
             std::string parent_tile;
             if (section.present) {
-                const libuasset::WorldTileInfo& info = section.info;
-                out_info->position_x = info.position_x;
-                out_info->position_y = info.position_y;
-                out_info->position_z = info.position_z;
-                for (std::size_t bound_index = 0; bound_index < info.bounds.size();
+                const libuasset::WorldTileInfo& source = section.info;
+                info.position_x = source.position_x;
+                info.position_y = source.position_y;
+                info.position_z = source.position_z;
+                for (std::size_t bound_index = 0; bound_index < source.bounds.size();
                      ++bound_index) {
-                    out_info->bounds[bound_index] = info.bounds[bound_index];
+                    info.bounds[bound_index] = source.bounds[bound_index];
                 }
-                out_info->layer_reserved0 = info.layer.reserved0;
-                out_info->layer_reserved1_x = info.layer.reserved1_x;
-                out_info->layer_reserved1_y = info.layer.reserved1_y;
-                out_info->layer_streaming_distance = info.layer.streaming_distance;
-                out_info->z_order = info.z_order;
-                out_info->lod_count = static_cast<uint32_t>(info.lod_info.size());
-                out_info->hide_in_tile_view = info.hide_in_tile_view ? 1U : 0U;
-                out_info->layer_distance_streaming_enabled =
-                    info.layer.distance_streaming_enabled ? 1U : 0U;
-                layer_name = info.layer.name.to_utf8();
-                parent_tile = info.parent_tile_package_name.to_utf8();
+                info.layer_reserved0 = source.layer.reserved0;
+                info.layer_reserved1_x = source.layer.reserved1_x;
+                info.layer_reserved1_y = source.layer.reserved1_y;
+                info.layer_streaming_distance = source.layer.streaming_distance;
+                info.z_order = source.z_order;
+                info.lod_count = static_cast<uint32_t>(source.lod_info.size());
+                info.hide_in_tile_view = source.hide_in_tile_view ? 1U : 0U;
+                info.layer_distance_streaming_enabled =
+                    source.layer.distance_streaming_enabled ? 1U : 0U;
+                layer_name = source.layer.name.to_utf8();
+                parent_tile = source.parent_tile_package_name.to_utf8();
             }
-            return inspection_strings({{&layer_name, out_layer_name},
-                                       {&parent_tile, out_parent_tile_package_name}},
-                                      error, "Failed to allocate world tile strings");
+            const lu_status status =
+                inspection_strings({{&layer_name, out_layer_name},
+                                    {&parent_tile, out_parent_tile_package_name}},
+                                   error, "Failed to allocate world tile strings");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
         },
         "Unexpected world tile string failure");
 }
@@ -167,6 +181,9 @@ lu_status lu_package_inspection_get_world_tile_lod(const lu_package_inspection* 
                                                    uint32_t index,
                                                    lu_world_tile_lod_info* out_info,
                                                    lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_WORLD_TILE_INFO, "World tile info section", error);
     if (ready != LU_OK) {
@@ -180,14 +197,17 @@ lu_status lu_package_inspection_get_world_tile_lod(const lu_package_inspection* 
         return invalid_get_argument(error, "World tile LOD index is out of range or absent");
     }
     const libuasset::WorldTileLodInfo& lod = section.info.lod_info[index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->struct_size = static_cast<uint32_t>(sizeof(lu_world_tile_lod_info));
-    out_info->relative_streaming_distance = lod.relative_streaming_distance;
-    out_info->reserved0 = lod.reserved0;
-    out_info->reserved1 = lod.reserved1;
-    out_info->reserved2 = lod.reserved2;
-    out_info->reserved3 = lod.reserved3;
+    lu_world_tile_lod_info info{};
+    info.struct_size = static_cast<uint32_t>(sizeof(info));
+    info.relative_streaming_distance = lod.relative_streaming_distance;
+    info.reserved0 = lod.reserved0;
+    info.reserved1 = lod.reserved1;
+    info.reserved2 = lod.reserved2;
+    info.reserved3 = lod.reserved3;
+    *out_info = info;
     return LU_OK;
+        },
+        "Unexpected world tile LOD read failure");
 }
 
 uint32_t
@@ -216,15 +236,20 @@ lu_status lu_package_inspection_get_asset_registry_object(
     }
     const libuasset::RegistryObjectEntry& entry =
         inspection->snapshot.asset_registry.objects[index];
-    *out_tag_count = static_cast<uint32_t>(entry.tags.size());
+    const uint32_t tag_count = static_cast<uint32_t>(entry.tags.size());
     return guarded_inspection_operation(
         error,
         [&]() -> lu_status {
             const std::string object_path = entry.object_path.to_utf8();
             const std::string class_name = entry.object_class_name.to_utf8();
-            return inspection_strings(
+            const lu_status status = inspection_strings(
                 {{&object_path, out_object_path}, {&class_name, out_class_name}}, error,
                 "Failed to allocate asset registry object strings");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_tag_count = tag_count;
+            return LU_OK;
         },
         "Unexpected asset registry object string failure");
 }
@@ -266,13 +291,17 @@ uint32_t lu_package_inspection_asset_registry_bitset_word_count(
         !loaded(inspection->snapshot, LU_INSPECTION_ASSET_REGISTRY)) {
         return 0U;
     }
-    const libuasset::BitArray* bits = select_inspection_bitset(inspection->snapshot, kind);
+    const libuasset::BitArray* bits =
+        select_inspection_bitset(inspection->snapshot, libuasset::c_api_detail::enum_storage_bits(kind));
     return bits == nullptr ? 0U : static_cast<uint32_t>(bits->words.size());
 }
 
 lu_status lu_package_inspection_get_asset_registry_bitset_word(
     const lu_package_inspection* inspection, lu_asset_registry_bitset kind, uint32_t word_index,
     uint32_t* out_word, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_ASSET_REGISTRY, "Asset registry section", error);
     if (ready != LU_OK) {
@@ -281,7 +310,8 @@ lu_status lu_package_inspection_get_asset_registry_bitset_word(
     if (out_word == nullptr) {
         return invalid_get_argument(error, "Inspection and output pointer must be non-NULL");
     }
-    const libuasset::BitArray* bits = select_inspection_bitset(inspection->snapshot, kind);
+    const libuasset::BitArray* bits =
+        select_inspection_bitset(inspection->snapshot, libuasset::c_api_detail::enum_storage_bits(kind));
     if (bits == nullptr) {
         return invalid_get_argument(error, "Asset registry bitset kind is invalid");
     }
@@ -290,6 +320,8 @@ lu_status lu_package_inspection_get_asset_registry_bitset_word(
     }
     *out_word = bits->words[word_index];
     return LU_OK;
+        },
+        "Unexpected asset registry bitset word read failure");
 }
 
 uint32_t lu_package_inspection_asset_registry_extra_dependency_count(
@@ -305,6 +337,9 @@ uint32_t lu_package_inspection_asset_registry_extra_dependency_count(
 lu_status lu_package_inspection_get_asset_registry_extra_dependency(
     const lu_package_inspection* inspection, uint32_t index, lu_name_ref* out_name,
     uint32_t* out_flags, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_ASSET_REGISTRY, "Asset registry section", error);
     if (ready != LU_OK) {
@@ -324,6 +359,8 @@ lu_status lu_package_inspection_get_asset_registry_extra_dependency(
     out_name->number = dependency.name.number;
     *out_flags = dependency.flags;
     return LU_OK;
+        },
+        "Unexpected asset registry extra dependency read failure");
 }
 
 uint32_t lu_package_inspection_offset_table_row_count(const lu_package_inspection* inspection) {
@@ -338,6 +375,9 @@ lu_status lu_package_inspection_get_offset_table_row(const lu_package_inspection
                                                      uint32_t index,
                                                      lu_offset_table_row_info* out_info,
                                                      lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_OFFSET_TABLE, "Offset table", error);
     if (ready != LU_OK) {
@@ -362,6 +402,8 @@ lu_status lu_package_inspection_get_offset_table_row(const lu_package_inspection
     info.size = row.size;
     *out_info = info;
     return LU_OK;
+        },
+        "Unexpected offset table row read failure");
 }
 
 uint32_t lu_package_inspection_offset_table_range_count(
@@ -376,6 +418,9 @@ uint32_t lu_package_inspection_offset_table_range_count(
 lu_status lu_package_inspection_get_offset_table_range(
     const lu_package_inspection* inspection, uint32_t index,
     lu_offset_table_range_info* out_info, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_OFFSET_TABLE, "Offset table", error);
     if (ready != LU_OK) {
@@ -395,6 +440,8 @@ lu_status lu_package_inspection_get_offset_table_range(
     range.end = ranges[index].end;
     *out_info = range;
     return LU_OK;
+        },
+        "Unexpected offset table range read failure");
 }
 
 uint32_t lu_package_inspection_offset_table_nested_offset_count(
@@ -409,6 +456,9 @@ uint32_t lu_package_inspection_offset_table_nested_offset_count(
 lu_status lu_package_inspection_get_offset_table_nested_offset(
     const lu_package_inspection* inspection, uint32_t index, uint64_t* out_offset,
     lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_OFFSET_TABLE, "Offset table", error);
     if (ready != LU_OK) {
@@ -424,10 +474,15 @@ lu_status lu_package_inspection_get_offset_table_nested_offset(
     }
     *out_offset = offsets[index];
     return LU_OK;
+        },
+        "Unexpected offset table nested offset read failure");
 }
 
 lu_status lu_package_inspection_trailer_info(const lu_package_inspection* inspection,
                                              lu_trailer_info* out_info, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
     const lu_status ready =
         section_ready(inspection, LU_INSPECTION_TRAILER, "Package trailer", error);
     if (ready != LU_OK) {
@@ -451,6 +506,8 @@ lu_status lu_package_inspection_trailer_info(const lu_package_inspection* inspec
     }
     *out_info = info;
     return LU_OK;
+        },
+        "Unexpected trailer info read failure");
 }
 
 uint32_t lu_package_inspection_trailer_entry_count(const lu_package_inspection* inspection) {
@@ -502,6 +559,179 @@ lu_status lu_package_inspection_get_trailer_entry(const lu_package_inspection* i
             return LU_OK;
         },
         "Unexpected trailer entry string failure");
+}
+
+uint32_t lu_package_inspection_searchable_name_entry_count(
+    const lu_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, LU_INSPECTION_SEARCHABLE_NAMES)) {
+        return 0U;
+    }
+    return static_cast<uint32_t>(inspection->snapshot.searchable_names.size());
+}
+
+lu_status lu_package_inspection_get_searchable_name_entry(
+    const lu_package_inspection* inspection, uint32_t entry_index,
+    int32_t* out_package_index, uint32_t* out_name_count, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+    const lu_status ready = section_ready(inspection, LU_INSPECTION_SEARCHABLE_NAMES,
+                                          "Searchable names map", error);
+    if (ready != LU_OK) {
+        return ready;
+    }
+    if (out_package_index == nullptr || out_name_count == nullptr) {
+        return invalid_get_argument(
+            error, "Inspection and searchable-name entry outputs must be non-NULL");
+    }
+    if (entry_index >= inspection->snapshot.searchable_names.size()) {
+        return invalid_get_argument(error, "Searchable name entry index is out of range");
+    }
+    const libuasset::SearchableNameEntry& entry =
+        inspection->snapshot.searchable_names[entry_index];
+    *out_package_index = entry.package_index;
+    *out_name_count = static_cast<uint32_t>(entry.names.size());
+    return LU_OK;
+        },
+        "Unexpected searchable name entry read failure");
+}
+
+lu_status lu_package_inspection_get_searchable_name(
+    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t name_index,
+    lu_string* out_name, lu_error* error) {
+    const lu_status ready = section_ready(inspection, LU_INSPECTION_SEARCHABLE_NAMES,
+                                          "Searchable names map", error);
+    if (ready != LU_OK) {
+        return ready;
+    }
+    if (out_name == nullptr) {
+        return invalid_get_argument(error, "Inspection and name output must be non-NULL");
+    }
+    if (entry_index >= inspection->snapshot.searchable_names.size() ||
+        name_index >= inspection->snapshot.searchable_names[entry_index].names.size()) {
+        return invalid_get_argument(error, "Searchable name index is out of range");
+    }
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string resolved;
+            if (!libuasset::resolve_inspection_name(
+                    inspection->snapshot,
+                    inspection->snapshot.searchable_names[entry_index].names[name_index],
+                    resolved)) {
+                return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                         ErrorCategory::malformed_structure,
+                                         "Searchable name reference is unavailable in the name table",
+                                         kInspectionSection);
+            }
+            return inspection_strings({{&resolved, out_name}}, error,
+                                      "Failed to allocate searchable name");
+        },
+        "Unexpected searchable name failure");
+}
+
+uint32_t lu_package_inspection_import_type_hierarchy_count(
+    const lu_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES)) {
+        return 0U;
+    }
+    return static_cast<uint32_t>(inspection->snapshot.import_type_hierarchies.size());
+}
+
+lu_status lu_package_inspection_get_import_type_hierarchy_entry(
+    const lu_package_inspection* inspection, uint32_t entry_index,
+    int32_t* out_package_index, uint32_t* out_super_type_count, lu_error* error) {
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+    const lu_status ready = section_ready(inspection, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES,
+                                          "Import type hierarchy table", error);
+    if (ready != LU_OK) {
+        return ready;
+    }
+    if (out_package_index == nullptr || out_super_type_count == nullptr) {
+        return invalid_get_argument(
+            error, "Inspection and hierarchy entry outputs must be non-NULL");
+    }
+    if (entry_index >= inspection->snapshot.import_type_hierarchies.size()) {
+        return invalid_get_argument(error, "Import type hierarchy entry index is out of range");
+    }
+    const libuasset::ImportTypeHierarchyEntry& entry =
+        inspection->snapshot.import_type_hierarchies[entry_index];
+    *out_package_index = entry.package_index;
+    *out_super_type_count = static_cast<uint32_t>(entry.super_types.size());
+    return LU_OK;
+        },
+        "Unexpected import type hierarchy entry read failure");
+}
+
+lu_status lu_package_inspection_get_import_type_resource(
+    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t resource_index,
+    lu_inspection_import_type_resource_info* out_info, lu_string* out_type_name,
+    lu_string* out_package_name, lu_string* out_class_name, lu_string* out_class_package_name,
+    lu_error* error) {
+    const lu_status ready = section_ready(inspection, LU_INSPECTION_IMPORT_TYPE_HIERARCHIES,
+                                          "Import type hierarchy table", error);
+    if (ready != LU_OK) {
+        return ready;
+    }
+    if (out_info == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
+        out_class_name == nullptr || out_class_package_name == nullptr) {
+        return invalid_get_argument(error,
+                                    "Inspection and all type-resource outputs must be non-NULL");
+    }
+    if (entry_index >= inspection->snapshot.import_type_hierarchies.size() ||
+        resource_index >=
+            inspection->snapshot.import_type_hierarchies[entry_index].super_types.size()) {
+        return invalid_get_argument(error, "Import type resource index is out of range");
+    }
+    const libuasset::TypeResource& resource =
+        inspection->snapshot.import_type_hierarchies[entry_index].super_types[resource_index];
+    lu_inspection_import_type_resource_info resource_info{};
+    resource_info.struct_size = static_cast<uint32_t>(sizeof(resource_info));
+    resource_info.type_name = lu_name_ref{resource.type_name.index, resource.type_name.number};
+    resource_info.package_name =
+        lu_name_ref{resource.package_name.index, resource.package_name.number};
+    resource_info.class_name =
+        lu_name_ref{resource.class_name.index, resource.class_name.number};
+    resource_info.class_package_name =
+        lu_name_ref{resource.class_package_name.index, resource.class_package_name.number};
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string type_text;
+            std::string package_text;
+            std::string class_text;
+            std::string class_package_text;
+            if (!libuasset::resolve_inspection_name(inspection->snapshot, resource.type_name,
+                                                    type_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot, resource.package_name,
+                                                    package_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot, resource.class_name,
+                                                    class_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot,
+                                                    resource.class_package_name,
+                                                    class_package_text)) {
+                return make_error_status(
+                    error, LU_ERROR_MALFORMED_STRUCTURE, ErrorCategory::malformed_structure,
+                    "Import type resource name is unavailable in the name table",
+                    kInspectionSection);
+            }
+            const lu_status status =
+                inspection_strings({{&type_text, out_type_name},
+                                    {&package_text, out_package_name},
+                                    {&class_text, out_class_name},
+                                    {&class_package_text, out_class_package_name}},
+                                   error, "Failed to allocate import type resource text");
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = resource_info;
+            return LU_OK;
+        },
+        "Unexpected import type resource failure");
 }
 
 } // extern "C"

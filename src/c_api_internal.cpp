@@ -308,12 +308,11 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8) {
 
 lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error) {
     if (out == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Output lu_string is NULL");
+        return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Output lu_string is NULL");
     }
     char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
     if (buffer == nullptr) {
-        return make_error_status(error, LU_ERROR_INTERNAL, ErrorCategory::internal_error,
+        return set_bounded_error(error, LU_ERROR_INTERNAL,
                                  "Failed to allocate string result");
     }
     if (!text.empty()) {
@@ -329,9 +328,24 @@ lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu
                           lu_error* error) {
     for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
         if (entry.second == nullptr) {
-            return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                     ErrorCategory::invalid_argument, "Output lu_string is NULL");
+            return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Output lu_string is NULL");
         }
+    }
+    std::size_t current_index = 0U;
+    for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
+        std::size_t prior_index = 0U;
+        for (const std::pair<const std::string*, lu_string*>& prior : outputs) {
+            if (prior_index == current_index) {
+                break;
+            }
+            if (prior.second == entry.second) {
+                return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                         "Output lu_string destinations must be distinct");
+            }
+            ++prior_index;
+        }
+        ++current_index;
     }
     StagedLuStrings staged(outputs.size());
     std::size_t index = 0U;

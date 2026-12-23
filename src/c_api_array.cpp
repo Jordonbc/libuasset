@@ -118,49 +118,59 @@ ValueResult<Field> find_array(const Package& package, const lu_tagged_stream_ran
 
 lu_status lu_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_size,
                                      lu_error* error) {
-    const auto* type = numeric_type(kind);
-    size_t size = 0;
-    if (!out_size || !type || !bytes_needed(*type, count, size))
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array kind, count or output");
-    *out_size = size;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const auto* type = numeric_type(kind);
+            size_t size = 0;
+            if (!out_size || !type || !bytes_needed(*type, count, size))
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array kind, count or output");
+            *out_size = size;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
                                   lu_numeric_value* values, uint32_t capacity, uint32_t* out_count,
                                   lu_error* error) {
-    const auto* type = numeric_type(kind);
-    if (!type || swapped > 1 || !data || !out_count || (!values && capacity))
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
-    uint32_t count = 0;
-    const auto status = read_count(*type, swapped != 0, {data, size}, count, error);
-    if (status != LU_OK)
-        return status;
-    if (values && capacity < count)
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Array output is too small");
-    if (values)
-        for (uint32_t i = 0; i < count; ++i)
-            lu_numeric_decode(kind, swapped, data + kCountSize + i * type->width, type->width,
-                              &values[i], nullptr);
-    *out_count = count;
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const auto* type = numeric_type(kind);
+            if (!type || swapped > 1 || !data || !out_count || (!values && capacity))
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
+            uint32_t count = 0;
+            const auto status = read_count(*type, swapped != 0, {data, size}, count, error);
+            if (status != LU_OK)
+                return status;
+            if (values && capacity < count)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Array output is too small");
+            if (values)
+                for (uint32_t i = 0; i < count; ++i)
+                    lu_numeric_decode(kind, swapped, data + kCountSize + i * type->width, type->width,
+                                      &values[i], nullptr);
+            *out_count = count;
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_numeric_array_encode(uint32_t kind, uint8_t swapped, const lu_numeric_value* values,
                                   uint32_t count, uint8_t* out, size_t size, lu_error* error) {
-    const auto* type = numeric_type(kind);
-    size_t expected = 0;
-    if (!type || swapped > 1 || !out || !bytes_needed(*type, count, expected) || expected != size ||
-        !check_values(*type, values, count))
-        return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array kind, count or output");
-    encode_checked(*type, swapped != 0, values, count, out);
-    if (error)
-        lu_error_clear(error);
-    return LU_OK;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const auto* type = numeric_type(kind);
+            size_t expected = 0;
+            if (!type || swapped > 1 || !out || !bytes_needed(*type, count, expected) ||
+                expected != size || !check_values(*type, values, count))
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Invalid array kind, count or output");
+            encode_checked(*type, swapped != 0, values, count, out);
+            return LU_OK;
+        },
+        kSection);
 }
 
 lu_status lu_package_get_numeric_array(lu_package* package, const lu_tagged_stream_range* range,
