@@ -1,8 +1,11 @@
 #pragma once
 
-// Sparse package fixtures shared by opt-in multi-GiB file and memory-path
-// tests. The helpers build valid package prefixes and trailing end tags over
-// sparse holes in files or anonymous mapped buffers.
+/**
+ * Sparse package fixtures shared by opt-in multi-GiB file and memory-path tests.
+ *
+ * The helpers build valid package prefixes and trailing end tags over sparse
+ * holes in files or anonymous mapped buffers.
+ */
 
 #include <cerrno>
 #include <cstddef>
