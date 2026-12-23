@@ -121,7 +121,7 @@ lu_status lu_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            const auto* type = numeric_type(kind);
+            const NumericType* type = numeric_type(kind);
             size_t size = 0;
             if (!out_size || !type || !bytes_needed(*type, count, size))
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
@@ -138,11 +138,11 @@ lu_status lu_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t*
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            const auto* type = numeric_type(kind);
+            const NumericType* type = numeric_type(kind);
             if (!type || swapped > 1 || !data || !out_count || (!values && capacity))
                 return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array input or output");
             uint32_t count = 0;
-            const auto status = read_count(*type, swapped != 0, {data, size}, count, error);
+            const lu_status status = read_count(*type, swapped != 0, {data, size}, count, error);
             if (status != LU_OK)
                 return status;
             if (values && capacity < count)
@@ -162,7 +162,7 @@ lu_status lu_numeric_array_encode(uint32_t kind, uint8_t swapped, const lu_numer
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            const auto* type = numeric_type(kind);
+            const NumericType* type = numeric_type(kind);
             size_t expected = 0;
             if (!type || swapped > 1 || !out || !bytes_needed(*type, count, expected) ||
                 expected != size || !check_values(*type, values, count))

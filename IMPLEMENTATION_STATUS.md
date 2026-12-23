@@ -1,6 +1,6 @@
 # libuasset implementation status
 
-Audit: working tree on `0008fb9` · 23 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
+Audit: working tree on `d93db0f` · 23 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
 
 ## Coverage
 
@@ -9,14 +9,14 @@ shared capabilities once. These figures measure requirements, not effort or code
 
 | Dimension | Applicable | Yes | Partial | No | Unverified | Complete | N/A | Unsupported |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Deser | 1401 | 1276 | 21 | 100 | 4 | 91.1% | 610 | 53 |
+| Deser | 1401 | 1277 | 20 | 100 | 4 | 91.1% | 610 | 53 |
 | Ser | 1021 | 563 | 66 | 387 | 5 | 55.1% | 1011 | 32 |
-| ABI | 1937 | 1586 | 20 | 328 | 3 | 81.9% | 105 | 22 |
-| Tests | 2032 | 1596 | 13 | 415 | 8 | 78.5% | 32 | 0 |
+| ABI | 1937 | 1587 | 19 | 328 | 3 | 81.9% | 105 | 22 |
+| Tests | 2032 | 1597 | 12 | 415 | 8 | 78.6% | 32 | 0 |
 
 | Area | Reporting category | Rows | Deser Yes/applicable (%) | Ser Yes/applicable (%) | ABI Yes/applicable (%) | Tests Yes/applicable (%) |
 |---|---|---:|---|---|---|---|
-| PKG | Package-level structures | 467 | 300/322 (93.2%) | 233/337 (69.1%) | 355/427 (83.1%) | 376/456 (82.5%) |
+| PKG | Package-level structures | 467 | 301/322 (93.5%) | 233/337 (69.1%) | 356/427 (83.4%) | 377/456 (82.7%) |
 | PROP | Property values | 128 | 105/108 (97.2%) | 28/103 (27.2%) | 115/126 (91.3%) | 118/128 (92.2%) |
 | NSTRUCT | Native structures | 91 | 64/69 (92.8%) | 16/39 (41.0%) | 73/91 (80.2%) | 71/91 (78.0%) |
 | OBJ | Generic object serialization | 82 | 54/59 (91.5%) | 17/37 (45.9%) | 64/82 (78.0%) | 63/82 (76.8%) |
@@ -58,9 +58,9 @@ VCS, application tooling or Blueprint execution.
 
 Target/base: 1,401 applicable Deser capabilities after resolving the four unclassified writer-only rows
 (VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as Deser N/A with specification/code evidence;
-the original ledger denominator was 1,405. Current: 1,276 Yes (91.1% of 1,401; 90.8% on the original 1,405
-basis), 125 remaining = 21 Partial, 100 No, 4 Unverified. Remaining blockers: 86 Missing specification only,
-3 mixed Missing specification plus implementation/documentation, and 36 non-specification (implementation,
+the original ledger denominator was 1,405. Current: 1,277 Yes (91.1% of 1,401; 90.9% on the original 1,405
+basis), 124 remaining = 20 Partial, 100 No, 4 Unverified. Remaining blockers: 86 Missing specification only,
+3 mixed Missing specification plus implementation/documentation, and 35 non-specification (implementation,
 caller-schema, architectural/cross-package, deliberate-scope or documentation; includes the 4 Unverified).
 Use the §12.3 area table and gap register. Unsupported and excluded items are not targets.
 - D0 — Complete: four unclassified rows resolved to writer-only N/A; the 11 Unverified rows were investigated
@@ -72,7 +72,9 @@ Use the §12.3 area table and gap register. Unsupported and excluded items are n
   physical span validation, CDO/property-delta resolution and save-context filtering, world/level/WP
   reflected/runtime/grid/identity validation, per-codec configured limits, and scale/memory/real-package
   verification. Added comprehensive synthetic, swap-endian, malformed/boundary, C ABI and allocation-failure
-  tests; 418/418 normal, 4/4 extended.
+  tests; 418/418 normal, 7/7 extended.
+- D2b — Verification wave: `REL-010.002` moved to Yes after real multi-GiB sparse fixtures exercised mapped,
+  regular-file-copy and memory-copy opens above 2 GiB and 4 GiB, plus address-space-capped structured failures.
 - D3/D4 — Remaining blockers are clean-room specification gaps and documented non-spec limitations: legacy
   pre-FProperties UProperty, Kismet opcode streams, FText NamedFormat/delegate payloads, named-only
   custom-version ordinals/GUIDs, asset-native blocks/codecs, WP descriptor/hash-set payloads, GameplayTag and
@@ -373,9 +375,16 @@ enumerator display data, and post-load migration/preservation behavior.
   spec 31 should be corrected rather than listed as a missing layout (the pre-dependency boundary is recorded
   as narrow residual `DESGAP-037`). U-011 merge policy is out of scope. These items are not counted as missing
   specification layouts except where explicitly cross-referenced.
+- **C ABI exception containment:** every public `LU_API` export was audited; release/count/pointer helpers
+  without allocation are the explicit non-throwing exceptions. Status and allocation paths use
+  allocation-free guard/catch handlers with staged outputs; allocation-failure injection covers
+  representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
+  injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
 Reported Linux synthetic runs: 418/418 normal tests across GCC Debug, Release, shared, Clang and GCC sanitizer
-(ASan+UBSan) configurations; 4/4 extended. Clang sanitizers remain blocked by missing compiler-rt. Manual
+(ASan+UBSan) configurations; 7/7 extended, including multi-GiB sparse package opens above 2 GiB and 4 GiB
+through the mapped, regular-file-copy and memory-copy paths, plus address-space-capped opens that fail
+with structured internal errors. Clang sanitizers remain blocked by missing compiler-rt. Manual
 read-only validation of 74 local editor-authored uncooked packages (UE 4.24 / UE 5.4-5.9) passed `validate
 --verify-hash` and byte-identical round-trip; that corpus is not part of automated tests or build configuration.
 No native Windows or editor runtime interoperability inference. Remaining Unverified rows require Windows

@@ -15,106 +15,20 @@
 #include <string>
 #include <vector>
 
-#if !defined(_WIN32)
-#include <fcntl.h>
-#include <sys/resource.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include <unistd.h>
-#endif
-
 #include "support/golden_packages.h"
+#include "support/sparse_package_fixture.h"
 
 namespace {
 
-constexpr std::uint64_t kGiB = 1024ULL * 1024ULL * 1024ULL;
-constexpr std::uint64_t kAboveTwoGiB = 2ULL * kGiB + 64ULL * 1024ULL;
-constexpr std::uint64_t kAboveFourGiB = 4ULL * kGiB + 64ULL * 1024ULL;
+constexpr std::uint64_t kAboveTwoGiB = test_fixtures::kSparseAboveTwoGiB;
+constexpr std::uint64_t kAboveFourGiB = test_fixtures::kSparseAboveFourGiB;
 constexpr std::uint64_t kModerateSparseSize = 8ULL * 1024ULL * 1024ULL;
-constexpr std::size_t kEndTagBytes = 4U;
+constexpr std::size_t kEndTagBytes = test_fixtures::kSparseEndTagBytes;
 constexpr std::uint64_t kMaximumElapsedMilliseconds = 120000U;
 constexpr long kMaximumResidentKiB = 1536L * 1024L;
 
 bool GSparseExecuted = false;
 bool GSparsePassed = false;
-
-struct SparseOutcome {
-    bool passed = true;
-    bool skipped = false;
-};
-
-/** Returns peak resident set size in KiB on POSIX, or zero when unavailable. */
-long max_resident_kib() {
-#if !defined(_WIN32)
-    struct rusage usage{};
-    if (getrusage(RUSAGE_SELF, &usage) == 0) {
-        return static_cast<long>(usage.ru_maxrss);
-    }
-#endif
-    return 0;
-}
-
-#if !defined(_WIN32)
-/** Writes a complete buffer at an absolute offset, retrying short writes. */
-bool write_all_at(int fd, const std::uint8_t* data, std::size_t size, off_t offset) {
-    std::size_t written_total = 0U;
-    while (written_total < size) {
-        const ssize_t written =
-            ::pwrite(fd, data + written_total, size - written_total,
-                     static_cast<off_t>(static_cast<std::uint64_t>(offset) + written_total));
-        if (written < 0) {
-            return false;
-        }
-        if (written == 0) {
-            return false;
-        }
-        written_total += static_cast<std::size_t>(written);
-    }
-    return true;
-}
-
-/**
- * Creates a sparse package file with a valid prefix and trailing end tag.
- *
- * Returns skipped when the platform or filesystem cannot create the sparse
- * hole; otherwise the file contains the complete package layout validated by
- * the mapped/regular readers.
- */
-SparseOutcome create_sparse_package(const std::string& path, std::uint64_t file_size,
-                                    const std::vector<std::uint8_t>& package_prefix) {
-    const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0) {
-        return SparseOutcome{true, true};
-    }
-    bool ok = ::ftruncate(fd, static_cast<off_t>(file_size)) == 0;
-    if (ok && package_prefix.size() <= file_size) {
-        ok = write_all_at(fd, package_prefix.data(), package_prefix.size(), 0);
-    }
-    if (ok) {
-        ok = write_all_at(fd, package_prefix.data() + package_prefix.size() - kEndTagBytes,
-                          kEndTagBytes, static_cast<off_t>(file_size - kEndTagBytes));
-    }
-    if (::close(fd) != 0) {
-        ok = false;
-    }
-    if (!ok) {
-        ::unlink(path.c_str());
-        return SparseOutcome{true, true};
-    }
-    struct stat status{};
-    if (::stat(path.c_str(), &status) != 0) {
-        ::unlink(path.c_str());
-        return SparseOutcome{true, true};
-    }
-    // Reject filesystems that materialized the hole rather than allocating sparsely.
-    if (status.st_blocks > 0 &&
-        static_cast<std::uint64_t>(status.st_blocks) * 512ULL >= file_size / 2ULL) {
-        ::unlink(path.c_str());
-        return SparseOutcome{true, true};
-    }
-    return SparseOutcome{true, false};
-}
-#endif
 
 /** Opens a large sparse file through the mapped path and checks borrowed views. */
 void verify_mapped_package(const std::string& path, std::uint64_t expected_size,
@@ -202,12 +116,9 @@ bool run_sparse_probe(const std::string& base_path) {
     if (prefix.size() <= kEndTagBytes) {
         return false;
     }
-#if defined(_WIN32)
-    std::printf("[SKIP] extended.sparse_large_file: sparse file creation requires POSIX\n");
-    return true;
-#else
-    if (sizeof(void*) < sizeof(std::uint64_t) || sizeof(off_t) < sizeof(std::uint64_t)) {
-        std::printf("[SKIP] extended.sparse_large_file: 64-bit address/file offset required\n");
+    const char* unsupported = test_fixtures::sparse_files_unsupported_reason();
+    if (unsupported != nullptr) {
+        std::printf("[SKIP] extended.sparse_large_file: %s\n", unsupported);
         return true;
     }
     bool failed = false;
@@ -216,19 +127,20 @@ bool run_sparse_probe(const std::string& base_path) {
         char suffix[32];
         std::snprintf(suffix, sizeof(suffix), ".sparse_%zu.uasset", index);
         const std::string path = base_path + suffix;
-        const SparseOutcome outcome = create_sparse_package(path, verified_sizes[index], prefix);
+        const test_fixtures::SparseFixtureOutcome outcome =
+            test_fixtures::create_sparse_package(path, verified_sizes[index], prefix);
         if (outcome.skipped) {
             std::printf("[SKIP] extended.sparse_large_file: sparse file unavailable for %s\n",
                         path.c_str());
-            ::unlink(path.c_str());
+            test_fixtures::sparse_remove_package(path);
             return true;
         }
-        const long rss_before = max_resident_kib();
+        const long rss_before = test_fixtures::sparse_max_resident_kib();
         verify_mapped_package(path, verified_sizes[index], prefix, failed);
-        const long rss_after = max_resident_kib();
+        const long rss_after = test_fixtures::sparse_max_resident_kib();
         std::printf("[INFO] sparse mapped size=%llu rss_before_kib=%ld rss_after_kib=%ld\n",
                     static_cast<unsigned long long>(verified_sizes[index]), rss_before, rss_after);
-        ::unlink(path.c_str());
+        test_fixtures::sparse_remove_package(path);
     }
 
     // lu_package_open_file copies the complete file into memory, so multi-GiB
@@ -236,19 +148,19 @@ bool run_sparse_probe(const std::string& base_path) {
     // the regular path at a moderate sparse boundary and leave the multi-GiB
     // coverage to the memory-mapped path.
     const std::string moderate_path = base_path + ".sparse_moderate.uasset";
-    const SparseOutcome moderate =
-        create_sparse_package(moderate_path, kModerateSparseSize, prefix);
+    const test_fixtures::SparseFixtureOutcome moderate =
+        test_fixtures::create_sparse_package(moderate_path, kModerateSparseSize, prefix);
     if (!moderate.skipped) {
         verify_regular_package(moderate_path, kModerateSparseSize, prefix, failed);
     } else {
         std::printf("[SKIP] extended.sparse_large_file: moderate sparse file unavailable\n");
     }
-    ::unlink(moderate_path.c_str());
+    test_fixtures::sparse_remove_package(moderate_path);
 
     const std::chrono::steady_clock::time_point finished = std::chrono::steady_clock::now();
     const long long elapsed =
         std::chrono::duration_cast<std::chrono::milliseconds>(finished - started).count();
-    const long peak_rss = max_resident_kib();
+    const long peak_rss = test_fixtures::sparse_max_resident_kib();
     std::printf("[INFO] extended.sparse_large_file elapsed_ms=%lld peak_rss_kib=%ld\n", elapsed,
                 peak_rss);
     if (static_cast<std::uint64_t>(elapsed) > kMaximumElapsedMilliseconds) {
@@ -261,7 +173,6 @@ bool run_sparse_probe(const std::string& base_path) {
         failed = true;
     }
     return !failed;
-#endif
 }
 
 /** Memoizes the deterministic sparse-file probe across property iterations. */
