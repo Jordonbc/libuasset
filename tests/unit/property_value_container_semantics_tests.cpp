@@ -383,8 +383,10 @@ void test_duplicate_diagnostics() {
             std::vector<std::uint8_t> field_value;
             append_i32(field_value, 5, swapped);
             append_modern_tag_bytes(value, swapped, N_FIELD, leaf_type(N_INT), 0U, field_value);
-            append_i32(field_value, 6, swapped);
-            append_modern_tag_bytes(value, swapped, N_FIELD, leaf_type(N_INT), 0U, field_value);
+            std::vector<std::uint8_t> second_field_value;
+            append_i32(second_field_value, 6, swapped);
+            append_modern_tag_bytes(value, swapped, N_FIELD, leaf_type(N_INT), 0U,
+                                    second_field_value);
             append_terminator(value, swapped);
             const libuasset::TaggedPropertyTag tag =
                 make_modern_tag(N_VALUE, struct_type(N_MYSTRUCT, N_MYGAME), value.size());

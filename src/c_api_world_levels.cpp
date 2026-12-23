@@ -270,7 +270,7 @@ lu_status lu_level_native_actors_decode(uint8_t swapped, const uint8_t* data, si
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "ULevel Actors count is invalid", GSection);
             }
-            const std::uint64_t needed = static_cast<std::uint64_t>(count) * 4U;
+            const std::uint64_t needed = static_cast<std::uint64_t>(count) * GLevelRefBytes;
             if (needed > reader.remaining()) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "ULevel Actors array is truncated", GSection);
