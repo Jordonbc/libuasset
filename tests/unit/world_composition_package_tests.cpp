@@ -47,27 +47,29 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Class", "/Script/Engine",
-    "WorldComposition", "World", "Tiles", "ArrayProperty",
-    "StructProperty", "WorldCompositionTile", "OtherProp", "ExtraProp",
-    "IntProperty", "TilePkgA", "TilePkgB", "LodPkg",
-    "NeighborExport", "WorldCompositionExport", "SecondWorldCompositionExport"
-};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Class",
+                                     "/Script/Engine",
+                                     "WorldComposition",
+                                     "World",
+                                     "Tiles",
+                                     "ArrayProperty",
+                                     "StructProperty",
+                                     "WorldCompositionTile",
+                                     "OtherProp",
+                                     "ExtraProp",
+                                     "IntProperty",
+                                     "TilePkgA",
+                                     "TilePkgB",
+                                     "LodPkg",
+                                     "NeighborExport",
+                                     "WorldCompositionExport",
+                                     "SecondWorldCompositionExport"};
 
-enum class PayloadKind {
-    normal,
-    missing_tiles,
-    wrong_tiles_type,
-    truncated_tiles,
-    trailing_tiles
-};
+enum class PayloadKind { normal, missing_tiles, wrong_tiles_type, truncated_tiles, trailing_tiles };
 
-enum class ExportLayout {
-    unique,
-    no_world_composition,
-    duplicate_world_composition
-};
+enum class ExportLayout { unique, no_world_composition, duplicate_world_composition };
 
 constexpr std::uint32_t GIntPropertyBytes = 4U;
 constexpr std::size_t GTruncatedValueBytes = 12U;
@@ -154,8 +156,8 @@ void put_fstring(std::vector<std::uint8_t>& out, const std::string& text, bool s
 }
 
 /** Appends one modern leaf IntProperty tag and value. */
-void append_int_property(std::vector<std::uint8_t>& out, std::uint32_t name,
-                         int32_t value, bool swapped) {
+void append_int_property(std::vector<std::uint8_t>& out, std::uint32_t name, int32_t value,
+                         bool swapped) {
     put_name(out, name, swapped);
     put_name(out, N_INT_PROPERTY, swapped);
     put_u32(out, 0U, swapped);
@@ -165,8 +167,8 @@ void append_int_property(std::vector<std::uint8_t>& out, std::uint32_t name,
 }
 
 /** Appends the modern Tiles ArrayProperty tag with nested struct type nodes. */
-void append_tiles_property(std::vector<std::uint8_t>& out,
-                           const std::vector<std::uint8_t>& value, bool swapped) {
+void append_tiles_property(std::vector<std::uint8_t>& out, const std::vector<std::uint8_t>& value,
+                           bool swapped) {
     put_name(out, N_TILES, swapped);
     put_name(out, N_ARRAY_PROPERTY, swapped);
     put_u32(out, 1U, swapped);
@@ -246,9 +248,8 @@ std::vector<std::uint8_t> build_payload(bool swapped, PayloadKind kind,
     } else if (kind == PayloadKind::truncated_tiles) {
         const std::size_t length =
             full_tiles.size() < GTruncatedValueBytes ? full_tiles.size() : GTruncatedValueBytes;
-        const std::vector<std::uint8_t> truncated(full_tiles.begin(),
-                                                  full_tiles.begin() +
-                                                      static_cast<std::ptrdiff_t>(length));
+        const std::vector<std::uint8_t> truncated(
+            full_tiles.begin(), full_tiles.begin() + static_cast<std::ptrdiff_t>(length));
         append_tiles_property(tags, truncated, swapped);
     } else if (kind == PayloadKind::trailing_tiles) {
         std::vector<std::uint8_t> trailing = full_tiles;
@@ -270,8 +271,7 @@ std::vector<std::uint8_t> build_payload(bool swapped, PayloadKind kind,
 }
 
 struct Fixture {
-    std::unique_ptr<lu_package, decltype(&lu_package_release)> owner{nullptr,
-                                                                     lu_package_release};
+    std::unique_ptr<lu_package, decltype(&lu_package_release)> owner{nullptr, lu_package_release};
     std::uint32_t target_export = 0U;
 };
 
@@ -294,8 +294,8 @@ std::uint32_t add_composition_export(lu_package* package, std::uint32_t import_i
 }
 
 /** Builds a synthetic package with World and WorldComposition class imports and exports. */
-Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload,
-                     std::size_t script_end, ExportLayout layout) {
+Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload, std::size_t script_end,
+                     ExportLayout layout) {
     Fixture fixture;
     fixture.owner.reset(lu_package_create(nullptr));
     CHECK(fixture.owner != nullptr);
@@ -314,8 +314,8 @@ Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload,
     world_import.package_name.index = N_ENGINE;
     world_import.has_package_name = 1U;
     std::uint32_t world_import_index = 0U;
-    CHECK(lu_package_add_import(fixture.owner.get(), &world_import, &world_import_index,
-                                nullptr) == LU_OK);
+    CHECK(lu_package_add_import(fixture.owner.get(), &world_import, &world_import_index, nullptr) ==
+          LU_OK);
     lu_import_info composition_import{};
     composition_import.class_package.index = N_CORE;
     composition_import.class_name.index = N_CLASS;
@@ -323,8 +323,8 @@ Fixture make_fixture(bool swapped, const std::vector<std::uint8_t>& payload,
     composition_import.package_name.index = N_ENGINE;
     composition_import.has_package_name = 1U;
     std::uint32_t composition_import_index = 0U;
-    CHECK(lu_package_add_import(fixture.owner.get(), &composition_import,
-                                &composition_import_index, nullptr) == LU_OK);
+    CHECK(lu_package_add_import(fixture.owner.get(), &composition_import, &composition_import_index,
+                                nullptr) == LU_OK);
 
     const std::uint8_t neighbor_payload[1] = {GNeighborPayloadByte};
     lu_export_info neighbor_export{};
@@ -454,20 +454,19 @@ void test_success(bool swapped) {
     }
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
-    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export,
-                                        &before_data, &before_size, nullptr) == LU_OK);
+    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export, &before_data,
+                                        &before_size, nullptr) == LU_OK);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
 
     lu_world_composition_tiles* tiles = nullptr;
-    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == LU_OK);
     verify_tiles(tiles);
     lu_world_composition_tiles_release(tiles);
 
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
-    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export,
-                                        &after_data, &after_size, nullptr) == LU_OK);
+    CHECK(lu_package_get_export_payload(fixture.owner.get(), fixture.target_export, &after_data,
+                                        &after_size, nullptr) == LU_OK);
     CHECK(after_size == before.size() &&
           std::memcmp(after_data, before.data(), before.size()) == 0);
 }
@@ -482,14 +481,12 @@ void test_missing_tiles(bool swapped) {
         return;
     }
     lu_world_composition_tiles* tiles = nullptr;
-    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_decode_world_composition_tiles(fixture.owner.get(), &tiles, nullptr) == LU_OK);
     CHECK(tiles != nullptr && lu_world_composition_tiles_count(tiles) == 0U);
     lu_world_composition_tiles_release(tiles);
 }
 
-void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout,
-                         lu_status expected) {
+void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout, lu_status expected) {
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = build_payload(swapped, kind, script_end);
     Fixture fixture = make_fixture(swapped, payload, script_end, layout);
@@ -506,8 +503,7 @@ void expect_decode_error(bool swapped, PayloadKind kind, ExportLayout layout,
 void test_rejections(bool swapped) {
     expect_decode_error(swapped, PayloadKind::normal, ExportLayout::no_world_composition,
                         LU_ERROR_UNSUPPORTED_OPERATION);
-    expect_decode_error(swapped, PayloadKind::normal,
-                        ExportLayout::duplicate_world_composition,
+    expect_decode_error(swapped, PayloadKind::normal, ExportLayout::duplicate_world_composition,
                         LU_ERROR_UNSUPPORTED_OPERATION);
     expect_decode_error(swapped, PayloadKind::wrong_tiles_type, ExportLayout::unique,
                         LU_ERROR_UNSUPPORTED_OPERATION);
@@ -524,8 +520,7 @@ void test_rejections(bool swapped) {
     if (old_fixture.owner != nullptr) {
         old_fixture.owner->package.summary.versions.ue4 = GOldUnsupportedUe4;
         lu_world_composition_tiles* tiles = nullptr;
-        CHECK(lu_package_decode_world_composition_tiles(old_fixture.owner.get(), &tiles,
-                                                        nullptr) ==
+        CHECK(lu_package_decode_world_composition_tiles(old_fixture.owner.get(), &tiles, nullptr) ==
               LU_ERROR_UNSUPPORTED_OPERATION);
         CHECK(tiles == nullptr);
     }

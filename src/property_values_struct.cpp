@@ -68,47 +68,86 @@ NativeKind native_kind(std::string_view name) noexcept {
         std::string_view name;
         NativeKind kind;
     };
-    static constexpr Entry GEntries[] = {
-        {"Vector", NativeKind::vector}, {"FVector", NativeKind::vector},
-        {"Vector3d", NativeKind::vector}, {"FVector3d", NativeKind::vector},
-        {"Vector3f", NativeKind::vector3f}, {"FVector3f", NativeKind::vector3f},
-        {"Vector2D", NativeKind::vector2d}, {"FVector2D", NativeKind::vector2d},
-        {"Vector2d", NativeKind::vector2d}, {"FVector2d", NativeKind::vector2d},
-        {"Vector2f", NativeKind::vector2f}, {"FVector2f", NativeKind::vector2f},
-        {"Vector4", NativeKind::vector4}, {"FVector4", NativeKind::vector4},
-        {"Vector4d", NativeKind::vector4}, {"FVector4d", NativeKind::vector4},
-        {"Vector4f", NativeKind::vector4f}, {"FVector4f", NativeKind::vector4f},
-        {"Quat", NativeKind::quat}, {"FQuat", NativeKind::quat},
-        {"Quat4d", NativeKind::quat}, {"FQuat4d", NativeKind::quat},
-        {"Quat4f", NativeKind::quat4f}, {"FQuat4f", NativeKind::quat4f},
-        {"Rotator", NativeKind::rotator}, {"FRotator", NativeKind::rotator},
-        {"Rotator3d", NativeKind::rotator}, {"FRotator3d", NativeKind::rotator},
-        {"Rotator3f", NativeKind::rotator3f}, {"FRotator3f", NativeKind::rotator3f},
-        {"Matrix", NativeKind::matrix}, {"FMatrix", NativeKind::matrix},
-        {"Matrix44d", NativeKind::matrix}, {"FMatrix44d", NativeKind::matrix},
-        {"Matrix44f", NativeKind::matrix44f}, {"FMatrix44f", NativeKind::matrix44f},
-        {"Color", NativeKind::color}, {"FColor", NativeKind::color},
-        {"LinearColor", NativeKind::linear_color}, {"FLinearColor", NativeKind::linear_color},
-        {"Box", NativeKind::box}, {"FBox", NativeKind::box},
-        {"Box3d", NativeKind::box}, {"FBox3d", NativeKind::box},
-        {"Box3f", NativeKind::box3f}, {"FBox3f", NativeKind::box3f},
-        {"IntPoint", NativeKind::int_point}, {"FIntPoint", NativeKind::int_point},
-        {"IntVector", NativeKind::int_vector}, {"FIntVector", NativeKind::int_vector},
-        {"IntVector4", NativeKind::int_vector4}, {"FIntVector4", NativeKind::int_vector4},
-        {"Guid", NativeKind::guid}, {"FGuid", NativeKind::guid},
-        {"DateTime", NativeKind::datetime}, {"FDateTime", NativeKind::datetime},
-        {"Timespan", NativeKind::timespan}, {"FTimespan", NativeKind::timespan},
-        {"FrameNumber", NativeKind::frame_number}, {"FFrameNumber", NativeKind::frame_number},
-        {"Plane", NativeKind::plane}, {"FPlane", NativeKind::plane},
-        {"Plane4d", NativeKind::plane}, {"FPlane4d", NativeKind::plane},
-        {"Plane4f", NativeKind::plane4f}, {"FPlane4f", NativeKind::plane4f},
-        {"TwoVectors", NativeKind::two_vectors}, {"FTwoVectors", NativeKind::two_vectors},
-        {"Sphere", NativeKind::sphere}, {"FSphere", NativeKind::sphere},
-        {"Sphere3d", NativeKind::sphere}, {"FSphere3d", NativeKind::sphere},
-        {"Sphere3f", NativeKind::sphere3f}, {"FSphere3f", NativeKind::sphere3f},
-        {"Ray", NativeKind::ray}, {"FRay", NativeKind::ray},
-        {"Ray3d", NativeKind::ray}, {"FRay3d", NativeKind::ray},
-        {"Ray3f", NativeKind::ray3f}, {"FRay3f", NativeKind::ray3f}};
+    static constexpr Entry GEntries[] = {{"Vector", NativeKind::vector},
+                                         {"FVector", NativeKind::vector},
+                                         {"Vector3d", NativeKind::vector},
+                                         {"FVector3d", NativeKind::vector},
+                                         {"Vector3f", NativeKind::vector3f},
+                                         {"FVector3f", NativeKind::vector3f},
+                                         {"Vector2D", NativeKind::vector2d},
+                                         {"FVector2D", NativeKind::vector2d},
+                                         {"Vector2d", NativeKind::vector2d},
+                                         {"FVector2d", NativeKind::vector2d},
+                                         {"Vector2f", NativeKind::vector2f},
+                                         {"FVector2f", NativeKind::vector2f},
+                                         {"Vector4", NativeKind::vector4},
+                                         {"FVector4", NativeKind::vector4},
+                                         {"Vector4d", NativeKind::vector4},
+                                         {"FVector4d", NativeKind::vector4},
+                                         {"Vector4f", NativeKind::vector4f},
+                                         {"FVector4f", NativeKind::vector4f},
+                                         {"Quat", NativeKind::quat},
+                                         {"FQuat", NativeKind::quat},
+                                         {"Quat4d", NativeKind::quat},
+                                         {"FQuat4d", NativeKind::quat},
+                                         {"Quat4f", NativeKind::quat4f},
+                                         {"FQuat4f", NativeKind::quat4f},
+                                         {"Rotator", NativeKind::rotator},
+                                         {"FRotator", NativeKind::rotator},
+                                         {"Rotator3d", NativeKind::rotator},
+                                         {"FRotator3d", NativeKind::rotator},
+                                         {"Rotator3f", NativeKind::rotator3f},
+                                         {"FRotator3f", NativeKind::rotator3f},
+                                         {"Matrix", NativeKind::matrix},
+                                         {"FMatrix", NativeKind::matrix},
+                                         {"Matrix44d", NativeKind::matrix},
+                                         {"FMatrix44d", NativeKind::matrix},
+                                         {"Matrix44f", NativeKind::matrix44f},
+                                         {"FMatrix44f", NativeKind::matrix44f},
+                                         {"Color", NativeKind::color},
+                                         {"FColor", NativeKind::color},
+                                         {"LinearColor", NativeKind::linear_color},
+                                         {"FLinearColor", NativeKind::linear_color},
+                                         {"Box", NativeKind::box},
+                                         {"FBox", NativeKind::box},
+                                         {"Box3d", NativeKind::box},
+                                         {"FBox3d", NativeKind::box},
+                                         {"Box3f", NativeKind::box3f},
+                                         {"FBox3f", NativeKind::box3f},
+                                         {"IntPoint", NativeKind::int_point},
+                                         {"FIntPoint", NativeKind::int_point},
+                                         {"IntVector", NativeKind::int_vector},
+                                         {"FIntVector", NativeKind::int_vector},
+                                         {"IntVector4", NativeKind::int_vector4},
+                                         {"FIntVector4", NativeKind::int_vector4},
+                                         {"Guid", NativeKind::guid},
+                                         {"FGuid", NativeKind::guid},
+                                         {"DateTime", NativeKind::datetime},
+                                         {"FDateTime", NativeKind::datetime},
+                                         {"Timespan", NativeKind::timespan},
+                                         {"FTimespan", NativeKind::timespan},
+                                         {"FrameNumber", NativeKind::frame_number},
+                                         {"FFrameNumber", NativeKind::frame_number},
+                                         {"Plane", NativeKind::plane},
+                                         {"FPlane", NativeKind::plane},
+                                         {"Plane4d", NativeKind::plane},
+                                         {"FPlane4d", NativeKind::plane},
+                                         {"Plane4f", NativeKind::plane4f},
+                                         {"FPlane4f", NativeKind::plane4f},
+                                         {"TwoVectors", NativeKind::two_vectors},
+                                         {"FTwoVectors", NativeKind::two_vectors},
+                                         {"Sphere", NativeKind::sphere},
+                                         {"FSphere", NativeKind::sphere},
+                                         {"Sphere3d", NativeKind::sphere},
+                                         {"FSphere3d", NativeKind::sphere},
+                                         {"Sphere3f", NativeKind::sphere3f},
+                                         {"FSphere3f", NativeKind::sphere3f},
+                                         {"Ray", NativeKind::ray},
+                                         {"FRay", NativeKind::ray},
+                                         {"Ray3d", NativeKind::ray},
+                                         {"FRay3d", NativeKind::ray},
+                                         {"Ray3f", NativeKind::ray3f},
+                                         {"FRay3f", NativeKind::ray3f}};
     for (const Entry& entry : GEntries) {
         if (entry.name == name) {
             return entry.kind;
@@ -122,16 +161,34 @@ bool known_tagged_struct(std::string_view name) noexcept {
     struct Entry {
         std::string_view name;
     };
-    static constexpr Entry GEntries[] = {
-        {"Transform"}, {"FTransform"}, {"Transform3f"}, {"FTransform3f"},
-        {"Box2D"}, {"FBox2D"}, {"Box2f"}, {"FBox2f"},
-        {"BoxSphereBounds"}, {"FBoxSphereBounds"},
-        {"BoxSphereBounds3f"}, {"FBoxSphereBounds3f"},
-        {"TopLevelAssetPath"}, {"FTopLevelAssetPath"},
-        {"FrameRate"}, {"FFrameRate"}, {"FrameTime"}, {"FFrameTime"},
-        {"QualifiedFrameTime"}, {"FQualifiedFrameTime"},
-        {"Timecode"}, {"FTimecode"}, {"RandomStream"}, {"FRandomStream"},
-        {"OrientedBox"}, {"FOrientedBox"}, {"SoftObjectPath"}, {"FSoftObjectPath"}};
+    static constexpr Entry GEntries[] = {{"Transform"},
+                                         {"FTransform"},
+                                         {"Transform3f"},
+                                         {"FTransform3f"},
+                                         {"Box2D"},
+                                         {"FBox2D"},
+                                         {"Box2f"},
+                                         {"FBox2f"},
+                                         {"BoxSphereBounds"},
+                                         {"FBoxSphereBounds"},
+                                         {"BoxSphereBounds3f"},
+                                         {"FBoxSphereBounds3f"},
+                                         {"TopLevelAssetPath"},
+                                         {"FTopLevelAssetPath"},
+                                         {"FrameRate"},
+                                         {"FFrameRate"},
+                                         {"FrameTime"},
+                                         {"FFrameTime"},
+                                         {"QualifiedFrameTime"},
+                                         {"FQualifiedFrameTime"},
+                                         {"Timecode"},
+                                         {"FTimecode"},
+                                         {"RandomStream"},
+                                         {"FRandomStream"},
+                                         {"OrientedBox"},
+                                         {"FOrientedBox"},
+                                         {"SoftObjectPath"},
+                                         {"FSoftObjectPath"}};
     for (const Entry& entry : GEntries) {
         if (entry.name == name) {
             return true;
@@ -153,9 +210,8 @@ Status decode_native_scalar_field(DecodeState& state, BinaryReader& reader,
                                   std::string_view field_name, std::string_view type_name,
                                   std::size_t depth) {
     const PropertyTypeSpec type = leaf_type(type_name);
-    const ValueResult<std::uint32_t> node =
-        decode_typed_value(state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD,
-                           depth + 1U, true, nullptr);
+    const ValueResult<std::uint32_t> node = decode_typed_value(
+        state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -172,9 +228,8 @@ Status decode_prelwc_double_field(DecodeState& state, BinaryReader& reader,
                                   std::uint64_t base_offset, std::uint32_t parent,
                                   std::string_view field_name, std::size_t depth) {
     const PropertyTypeSpec type = leaf_type("FloatProperty");
-    const ValueResult<std::uint32_t> node =
-        decode_typed_value(state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD,
-                           depth + 1U, true, nullptr);
+    const ValueResult<std::uint32_t> node = decode_typed_value(
+        state, reader, base_offset, type, parent, LU_VALUE_ROLE_FIELD, depth + 1U, true, nullptr);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -204,17 +259,15 @@ Status decode_native_float_field(DecodeState& state, BinaryReader& reader,
         return decode_prelwc_double_field(state, reader, base_offset, parent, field_name, depth);
     }
     return decode_native_scalar_field(state, reader, base_offset, parent, field_name,
-                                      double_variant ? "DoubleProperty" : "FloatProperty",
-                                      depth);
+                                      double_variant ? "DoubleProperty" : "FloatProperty", depth);
 }
 
 /** Creates and attaches a named nested native struct node. */
 ValueResult<std::uint32_t> create_native_child(DecodeState& state, std::uint32_t parent,
                                                std::string_view field_name,
                                                std::string_view type_name) {
-    const ValueResult<std::uint32_t> node =
-        state.create_node(parent, LU_VALUE_STRUCT, LU_VALUE_ROLE_FIELD,
-                          LU_VALUE_FLAG_BINARY_OR_NATIVE);
+    const ValueResult<std::uint32_t> node = state.create_node(
+        parent, LU_VALUE_STRUCT, LU_VALUE_ROLE_FIELD, LU_VALUE_FLAG_BINARY_OR_NATIVE);
     if (!node) {
         return std::unexpected(node.error());
     }
@@ -233,9 +286,8 @@ ValueResult<std::uint32_t> create_native_child(DecodeState& state, std::uint32_t
 /** Decodes a vector-like field sequence into an existing struct node. */
 Status decode_component_sequence(DecodeState& state, BinaryReader& reader,
                                  std::uint64_t base_offset, std::uint32_t parent,
-                                 const std::array<std::string_view, 4>& names,
-                                 std::size_t count, bool double_variant, bool lwc,
-                                 std::size_t depth) {
+                                 const std::array<std::string_view, 4>& names, std::size_t count,
+                                 bool double_variant, bool lwc, std::size_t depth) {
     for (std::size_t index = 0; index < count; ++index) {
         const Status field = decode_native_float_field(state, reader, base_offset, parent,
                                                        names[index], double_variant, lwc, depth);
@@ -292,32 +344,32 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
             decode_component_sequence(state, reader, base_offset, node, xyzw, 3, true, lwc, depth);
         break;
     case NativeKind::vector3f:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 3, false, lwc,
-                                           depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 3, false, lwc, depth);
         break;
     case NativeKind::vector2d:
         status =
             decode_component_sequence(state, reader, base_offset, node, xyzw, 2, true, lwc, depth);
         break;
     case NativeKind::vector2f:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 2, false, lwc,
-                                           depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 2, false, lwc, depth);
         break;
     case NativeKind::vector4:
         status =
             decode_component_sequence(state, reader, base_offset, node, xyzw, 4, true, lwc, depth);
         break;
     case NativeKind::vector4f:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc,
-                                           depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc, depth);
         break;
     case NativeKind::quat:
         status =
             decode_component_sequence(state, reader, base_offset, node, xyzw, 4, true, lwc, depth);
         break;
     case NativeKind::quat4f:
-        status = decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc,
-                                           depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, xyzw, 4, false, lwc, depth);
         break;
     case NativeKind::rotator:
     case NativeKind::rotator3f: {
@@ -363,8 +415,8 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
         break;
     case NativeKind::linear_color: {
         const std::array<std::string_view, 4> rgba = {"R", "G", "B", "A"};
-        status = decode_component_sequence(state, reader, base_offset, node, rgba, 4, false, lwc,
-                                           depth);
+        status =
+            decode_component_sequence(state, reader, base_offset, node, rgba, 4, false, lwc, depth);
         break;
     }
     case NativeKind::box:
@@ -426,8 +478,7 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
                                             "IntProperty", depth);
         break;
     case NativeKind::two_vectors:
-        status =
-            decode_nested_vector(state, reader, base_offset, node, "V1", 3, true, lwc, depth);
+        status = decode_nested_vector(state, reader, base_offset, node, "V1", 3, true, lwc, depth);
         if (status) {
             status =
                 decode_nested_vector(state, reader, base_offset, node, "V2", 3, true, lwc, depth);
@@ -447,8 +498,8 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
     case NativeKind::ray:
     case NativeKind::ray3f: {
         const bool double_variant = kind == NativeKind::ray;
-        status = decode_nested_vector(state, reader, base_offset, node, "Origin", 3,
-                                      double_variant, lwc, depth);
+        status = decode_nested_vector(state, reader, base_offset, node, "Origin", 3, double_variant,
+                                      lwc, depth);
         if (status) {
             status = decode_nested_vector(state, reader, base_offset, node, "Direction", 3,
                                           double_variant, lwc, depth);
@@ -551,21 +602,20 @@ Status apply_struct_identity(DecodeState& state, std::uint32_t node_index,
 }
 
 /** Parses a nested tagged struct stream and decodes its fields. */
-ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, BinaryReader& reader,
-                                                       std::uint64_t base_offset,
-                                                       const StructIdentity& identity,
-                                                       bool known, bool require_exact_unknown,
-                                                       std::uint32_t parent, std::uint32_t role,
-                                                       std::size_t depth) {
+ValueResult<std::uint32_t>
+decode_tagged_struct_stream(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
+                            const StructIdentity& identity, bool known, bool require_exact_unknown,
+                            std::uint32_t parent, std::uint32_t role, std::size_t depth) {
     const std::uint64_t stream_position = reader.position();
     if (state.strict_struct_proof &&
         !state.strict_struct_proof->covers(base_offset, stream_position, reader.remaining())) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Nested tagged struct coordinates exceed the proof extent",
-                                          GStructSection, base_offset));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_property,
+                       "Nested tagged struct coordinates exceed the proof extent", GStructSection,
+                       base_offset));
     }
-    const std::span<const std::uint8_t> remaining(
-        reader.data() + stream_position, static_cast<std::size_t>(reader.remaining()));
+    const std::span<const std::uint8_t> remaining(reader.data() + stream_position,
+                                                  static_cast<std::size_t>(reader.remaining()));
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed =
         parse_tagged_property_stream(remaining, false, state.versions, state.package.names,
@@ -575,8 +625,7 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
             return std::unexpected(normalize_value_error(parsed.error()));
         }
         return std::unexpected(struct_error(
-            ErrorCategory::schema_unresolved,
-            "Unrecognized struct value is not a tagged stream",
+            ErrorCategory::schema_unresolved, "Unrecognized struct value is not a tagged stream",
             base_offset + stream_position, "struct.tagged-stream", "unknown-struct-not-tagged"));
     }
     state.diagnostics.merge(diagnostics);
@@ -586,19 +635,18 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
             base_offset + stream_position, "struct.tagged-stream", "value-region"));
     }
     if (!known && require_exact_unknown && parsed->consumed_size != remaining.size()) {
-        return std::unexpected(struct_error(
-            ErrorCategory::schema_unresolved,
-            "Unrecognized struct value has trailing bytes after its tagged stream",
-            base_offset + stream_position, "struct.tagged-stream", "exact-size"));
+        return std::unexpected(
+            struct_error(ErrorCategory::schema_unresolved,
+                         "Unrecognized struct value has trailing bytes after its tagged stream",
+                         base_offset + stream_position, "struct.tagged-stream", "exact-size"));
     }
     if (state.strict_struct_proof && parsed->consumed_size != remaining.size()) {
-        return std::unexpected(struct_error(
-            ErrorCategory::malformed_property,
-            "Nested tagged struct does not consume its exact value",
-            base_offset + stream_position, "struct.tagged-stream", "exact-size"));
+        return std::unexpected(struct_error(ErrorCategory::malformed_property,
+                                            "Nested tagged struct does not consume its exact value",
+                                            base_offset + stream_position, "struct.tagged-stream",
+                                            "exact-size"));
     }
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_STRUCT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_STRUCT, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -635,17 +683,16 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
         if (!field_type) {
             return std::unexpected(field_type.error());
         }
-        const std::uint64_t field_offset =
-            base_offset + stream_position + tag.value_offset;
-        const ValueResult<std::uint32_t> field = decode_tagged_field(
-            state, tag, *field_type, field_offset, tag.value_size, struct_node, LU_VALUE_ROLE_FIELD,
-            false, depth + 1U);
+        const std::uint64_t field_offset = base_offset + stream_position + tag.value_offset;
+        const ValueResult<std::uint32_t> field =
+            decode_tagged_field(state, tag, *field_type, field_offset, tag.value_size, struct_node,
+                                LU_VALUE_ROLE_FIELD, false, depth + 1U);
         if (!field) {
             return std::unexpected(field.error());
         }
         if (state.strict_struct_proof) {
-            const Status proved = state.strict_struct_proof->verify_decoded(
-                tag, state.doc.nodes[*field].kind);
+            const Status proved =
+                state.strict_struct_proof->verify_decoded(tag, state.doc.nodes[*field].kind);
             if (!proved) {
                 return std::unexpected(proved.error());
             }
@@ -672,9 +719,8 @@ Status apply_struct_type_identity(DecodeState& state, std::uint32_t node_index,
 
 ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader& reader,
                                                std::uint64_t base_offset,
-                                               const PropertyTypeSpec& type,
-                                               std::uint32_t parent, std::uint32_t role,
-                                               std::size_t depth, bool bare,
+                                               const PropertyTypeSpec& type, std::uint32_t parent,
+                                               std::uint32_t role, std::size_t depth, bool bare,
                                                const TaggedPropertyTag* source_tag) {
     const ValueResult<StructIdentity> identity = extract_struct_identity(type);
     if (!identity) {
@@ -693,33 +739,30 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
                                               "Cannot prove bare or built-in struct serialization",
                                               GStructSection));
         }
-        const Status gated = state.strict_struct_proof->validate_struct_tag(state.package, *source_tag);
+        const Status gated =
+            state.strict_struct_proof->validate_struct_tag(state.package, *source_tag);
         if (!gated) {
             return std::unexpected(gated.error());
         }
-        const ValueResult<std::uint32_t> decoded =
-            decode_tagged_struct_stream(state, reader, base_offset, *identity, true, !bare, parent,
-                                        role, depth);
+        const ValueResult<std::uint32_t> decoded = decode_tagged_struct_stream(
+            state, reader, base_offset, *identity, true, !bare, parent, role, depth);
         if (!decoded) {
             return std::unexpected(decoded.error());
         }
         return finish(*decoded);
     }
     const NativeKind kind = native_kind(identity->name);
-    const bool modern =
-        state.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
+    const bool modern = state.versions.ue5_at_least(ue5_version::kPropertyTagCompleteTypeName);
     const bool native_core_enabled =
         state.versions.ue4_at_least(ue4_version::kNativeImmutableStructs);
-    const bool binary_flag = source_tag != nullptr &&
-                             source_tag->has_binary_or_native_serialize;
+    const bool binary_flag = source_tag != nullptr && source_tag->has_binary_or_native_serialize;
     const bool bare_element = source_tag == nullptr;
-    if (identity->core_stock && (identity->name == "SoftObjectPath" ||
-                                 identity->name == "FSoftObjectPath")) {
+    if (identity->core_stock &&
+        (identity->name == "SoftObjectPath" || identity->name == "FSoftObjectPath")) {
         if (binary_flag || !modern || bare_element) {
             const PropertyTypeSpec soft_type = leaf_type("SoftObjectProperty");
-            const ValueResult<std::uint32_t> decoded =
-                decode_typed_value(state, reader, base_offset, soft_type, parent, role, depth + 1U,
-                                   true, nullptr);
+            const ValueResult<std::uint32_t> decoded = decode_typed_value(
+                state, reader, base_offset, soft_type, parent, role, depth + 1U, true, nullptr);
             if (!decoded) {
                 return std::unexpected(decoded.error());
             }
@@ -748,9 +791,8 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     // native bytes.
     if (identity->core_stock && kind != NativeKind::none && native_core_enabled) {
         if (!modern || binary_flag || bare_element) {
-            const ValueResult<std::uint32_t> decoded =
-                decode_native_structure(state, reader, base_offset, kind, identity->name,
-                                        parent, role, depth);
+            const ValueResult<std::uint32_t> decoded = decode_native_structure(
+                state, reader, base_offset, kind, identity->name, parent, role, depth);
             if (!decoded) {
                 return std::unexpected(decoded.error());
             }
@@ -759,16 +801,14 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     }
     if (binary_flag) {
         return std::unexpected(struct_error(
-            ErrorCategory::schema_unresolved,
-            "Unknown binary/native struct requires its schema",
+            ErrorCategory::schema_unresolved, "Unknown binary/native struct requires its schema",
             base_offset + reader.position(), "struct.identity", "binary/native-schema-required"));
     }
-    const bool known = identity->core_stock &&
-                       (kind != NativeKind::none || known_tagged_struct(identity->name));
+    const bool known =
+        identity->core_stock && (kind != NativeKind::none || known_tagged_struct(identity->name));
     const bool require_exact_unknown = !bare && source_tag != nullptr;
-    const ValueResult<std::uint32_t> decoded =
-        decode_tagged_struct_stream(state, reader, base_offset, *identity, known,
-                                    require_exact_unknown, parent, role, depth);
+    const ValueResult<std::uint32_t> decoded = decode_tagged_struct_stream(
+        state, reader, base_offset, *identity, known, require_exact_unknown, parent, role, depth);
     if (!decoded) {
         return std::unexpected(decoded.error());
     }

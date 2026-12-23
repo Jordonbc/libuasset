@@ -120,8 +120,7 @@ template <typename Word> void write_word(uint8_t* out, Word word, bool swapped) 
 lu_status lu_float_struct_wire_size(const lu_float_struct_format* format, size_t* out_size,
                                     lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected float struct size failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected float struct size failure", [&]() -> lu_status {
             if (out_size == nullptr)
                 return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
             Layout layout{};
@@ -136,8 +135,7 @@ lu_status lu_float_struct_wire_size(const lu_float_struct_format* format, size_t
 lu_status lu_float_struct_decode(const lu_float_struct_format* format, const uint8_t* data,
                                  size_t size, lu_float_struct_value* out, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected float struct decode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected float struct decode failure", [&]() -> lu_status {
             if (data == nullptr || out == nullptr)
                 return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
                                           "Missing input bytes or value output");
@@ -154,10 +152,9 @@ lu_status lu_float_struct_decode(const lu_float_struct_format* format, const uin
             value.component_width = static_cast<uint32_t>(layout.width);
             for (size_t lane = 0; lane < layout.lanes; ++lane) {
                 const uint8_t* word = data + lane * layout.width;
-                value.component_bits[lane] =
-                    layout.width == LU_FLOAT_STRUCT_BINARY64
-                        ? read_word<uint64_t>(word, format->swapped != 0)
-                        : read_word<uint32_t>(word, format->swapped != 0);
+                value.component_bits[lane] = layout.width == LU_FLOAT_STRUCT_BINARY64
+                                                 ? read_word<uint64_t>(word, format->swapped != 0)
+                                                 : read_word<uint32_t>(word, format->swapped != 0);
             }
             *out = value;
             return LU_OK;
@@ -168,8 +165,7 @@ lu_status lu_float_struct_encode(const lu_float_struct_format* format,
                                  const lu_float_struct_value* value, uint8_t* out, size_t size,
                                  lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected float struct encode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected float struct encode failure", [&]() -> lu_status {
             if (value == nullptr || out == nullptr)
                 return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
                                           "Missing input or output");

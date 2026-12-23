@@ -19,9 +19,9 @@ using libuasset::ErrorCategory;
 using libuasset::ParseLimits;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -33,7 +33,8 @@ lu_status copy_text(const libuasset::DecodedPropertyValue& document,
                     const libuasset::ValueTextSpan& span, lu_string* out, lu_error* error) {
     if (span.offset > document.text_pool.size() ||
         span.length > document.text_pool.size() - span.offset) {
-        return tagged_error(error, LU_ERROR_INTERNAL, "Decoded text span is out of range", GSection);
+        return tagged_error(error, LU_ERROR_INTERNAL, "Decoded text span is out of range",
+                            GSection);
     }
     const std::string text(document.text_pool.data() + span.offset, span.length);
     return libuasset::c_api_detail::make_lu_string(text, out, error);
@@ -102,8 +103,7 @@ void fill_node_info(const DecodedValueNode& node, lu_value_node_info& info) noex
 
 /** Decodes one property value using already parsed options inside a guard. */
 lu_status decode_property_value(const lu_package* package, const lu_tagged_stream_range* range,
-                                uint32_t property_ordinal,
-                                const lu_value_decode_options* options,
+                                uint32_t property_ordinal, const lu_value_decode_options* options,
                                 lu_property_value** out_value, lu_error* error) {
     if (package == nullptr || range == nullptr || out_value == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -118,8 +118,7 @@ lu_status decode_property_value(const lu_package* package, const lu_tagged_strea
     if (option_status != LU_OK) {
         return option_status;
     }
-    const ValueResult<ParsedTaggedExport> parsed =
-        parse_tagged_export(package->package, *range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package->package, *range);
     if (!parsed) {
         return set_error(error, parsed.error());
     }
@@ -178,8 +177,8 @@ lu_status parse_value_decode_options(const lu_value_decode_options* source,
 
 lu_status lu_package_decode_property_value(const lu_package* package,
                                            const lu_tagged_stream_range* range,
-                                           uint32_t property_ordinal,
-                                           lu_property_value** out_value, lu_error* error) {
+                                           uint32_t property_ordinal, lu_property_value** out_value,
+                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -268,16 +267,17 @@ lu_status lu_property_value_get_node(const lu_property_value* value, uint32_t no
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Node output is required", GSection);
-    }
-    const DecodedValueNode* node = nullptr;
-    const lu_status status = lookup_node(value, node_index, node, error);
-    if (status != LU_OK) {
-        return status;
-    }
-    fill_node_info(*node, *out);
-    return LU_OK;
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Node output is required",
+                                    GSection);
+            }
+            const DecodedValueNode* node = nullptr;
+            const lu_status status = lookup_node(value, node_index, node, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            fill_node_info(*node, *out);
+            return LU_OK;
         },
         GSection, "Unexpected property value node read failure");
 }
@@ -287,26 +287,30 @@ lu_status lu_property_value_get_wire(const lu_property_value* value, uint32_t no
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Wire view output is required",
-                            GSection);
-    }
-    const DecodedValueNode* node = nullptr;
-    const lu_status status = lookup_node(value, node_index, node, error);
-    if (status != LU_OK) {
-        return status;
-    }
-    const std::vector<std::uint8_t>& bytes = value->document.value_bytes;
-    if (node->value_offset > bytes.size() || node->value_size > bytes.size() - node->value_offset) {
-        return tagged_error(error, LU_ERROR_INTERNAL, "Decoded node wire range is invalid",
-                            GSection);
-    }
-    const std::uint8_t* data = node->value_size == 0U
-                                   ? nullptr
-                                   : bytes.data() + static_cast<std::size_t>(node->value_offset);
-    *out = {data, static_cast<std::size_t>(node->value_size),
-            static_cast<std::uint8_t>(value->document.byte_swapped ? 1U : 0U), {0, 0, 0}};
-    return LU_OK;
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Wire view output is required", GSection);
+            }
+            const DecodedValueNode* node = nullptr;
+            const lu_status status = lookup_node(value, node_index, node, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            const std::vector<std::uint8_t>& bytes = value->document.value_bytes;
+            if (node->value_offset > bytes.size() ||
+                node->value_size > bytes.size() - node->value_offset) {
+                return tagged_error(error, LU_ERROR_INTERNAL, "Decoded node wire range is invalid",
+                                    GSection);
+            }
+            const std::uint8_t* data =
+                node->value_size == 0U
+                    ? nullptr
+                    : bytes.data() + static_cast<std::size_t>(node->value_offset);
+            *out = {data,
+                    static_cast<std::size_t>(node->value_size),
+                    static_cast<std::uint8_t>(value->document.byte_swapped ? 1U : 0U),
+                    {0, 0, 0}};
+            return LU_OK;
         },
         GSection, "Unexpected property value wire view read failure");
 }
@@ -364,9 +368,8 @@ lu_status lu_property_value_get_name_text(const lu_property_value* value, uint32
         GSection, "Unexpected text copy failure");
 }
 
-lu_status lu_property_value_get_reference_path(const lu_property_value* value,
-                                               uint32_t node_index, lu_string* out,
-                                               lu_error* error) {
+lu_status lu_property_value_get_reference_path(const lu_property_value* value, uint32_t node_index,
+                                               lu_string* out, lu_error* error) {
     if (out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
                             GSection);
@@ -378,9 +381,7 @@ lu_status lu_property_value_get_reference_path(const lu_property_value* value,
     }
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
-            return copy_text(value->document, node->reference_path, out, error);
-        },
+        [&]() -> lu_status { return copy_text(value->document, node->reference_path, out, error); },
         GSection, "Unexpected text copy failure");
 }
 
@@ -402,7 +403,7 @@ lu_status lu_property_value_get_sub_path(const lu_property_value* value, uint32_
 }
 
 lu_status lu_property_value_get_string(const lu_property_value* value, uint32_t node_index,
-                                        lu_string* out, lu_error* error) {
+                                       lu_string* out, lu_error* error) {
     if (out == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
                             GSection);
@@ -419,40 +420,36 @@ lu_status lu_property_value_get_string(const lu_property_value* value, uint32_t 
     }
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
-            return copy_text(value->document, node->string_text, out, error);
-        },
+        [&]() -> lu_status { return copy_text(value->document, node->string_text, out, error); },
         GSection, "Unexpected string copy failure");
 }
 
-lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
-                                                 uint32_t node_index,
-                                                 lu_value_struct_identity* out,
-                                                 lu_error* error) {
+lu_status lu_property_value_get_struct_identity(const lu_property_value* value, uint32_t node_index,
+                                                lu_value_struct_identity* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct identity output is required", GSection);
-    }
-    const DecodedValueNode* node = nullptr;
-    const lu_status status = lookup_node(value, node_index, node, error);
-    if (status != LU_OK) {
-        return status;
-    }
-    if (node->kind != LU_VALUE_STRUCT && node->kind != LU_VALUE_TEXT) {
-        return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                            "Value node is not a struct node", GSection);
-    }
-    lu_value_struct_identity info{};
-    info.struct_size = sizeof(info);
-    info.has_legacy_struct_guid = node->has_legacy_struct_guid ? 1U : 0U;
-    std::memcpy(info.legacy_struct_guid, node->legacy_struct_guid,
-                sizeof(info.legacy_struct_guid));
-    info.has_type_tree_guid = node->has_type_tree_struct_guid ? 1U : 0U;
-    *out = info;
-    return LU_OK;
+            if (out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Struct identity output is required", GSection);
+            }
+            const DecodedValueNode* node = nullptr;
+            const lu_status status = lookup_node(value, node_index, node, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            if (node->kind != LU_VALUE_STRUCT && node->kind != LU_VALUE_TEXT) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Value node is not a struct node", GSection);
+            }
+            lu_value_struct_identity info{};
+            info.struct_size = sizeof(info);
+            info.has_legacy_struct_guid = node->has_legacy_struct_guid ? 1U : 0U;
+            std::memcpy(info.legacy_struct_guid, node->legacy_struct_guid,
+                        sizeof(info.legacy_struct_guid));
+            info.has_type_tree_guid = node->has_type_tree_struct_guid ? 1U : 0U;
+            *out = info;
+            return LU_OK;
         },
         GSection, "Unexpected property value struct identity read failure");
 }
@@ -461,8 +458,8 @@ lu_status lu_property_value_get_struct_type_guid_name(const lu_property_value* v
                                                       uint32_t node_index, lu_string* out,
                                                       lu_error* error) {
     if (out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Struct GUID name output is required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Struct GUID name output is required",
+                            GSection);
     }
     const DecodedValueNode* node = nullptr;
     const lu_status status = lookup_node(value, node_index, node, error);
@@ -493,8 +490,8 @@ uint32_t lu_property_value_diagnostic_count(const lu_property_value* value) {
 }
 
 lu_status lu_property_value_get_diagnostic(const lu_property_value* value, uint32_t index,
-                                            lu_severity* out_severity, lu_string* out_message,
-                                            lu_error* error) {
+                                           lu_severity* out_severity, lu_string* out_message,
+                                           lu_error* error) {
     if (out_severity == nullptr || out_message == nullptr) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Diagnostic severity and message outputs are required", GSection);
@@ -561,4 +558,6 @@ lu_status lu_property_value_get_fstring(const lu_property_value* value, uint32_t
         GSection, "Unexpected FString decode failure");
 }
 
-void lu_property_value_release(lu_property_value* value) { delete value; }
+void lu_property_value_release(lu_property_value* value) {
+    delete value;
+}

@@ -1,7 +1,7 @@
+#include <libuasset/libuasset.h>
 #include <libuasset/libuasset_bulk_data.h>
 #include <libuasset/libuasset_bulk_editor.h>
 #include <libuasset/libuasset_compressed_buffer.h>
-#include <libuasset/libuasset.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -111,8 +111,8 @@ std::vector<std::uint8_t> build_compressed_header(std::uint8_t method, std::uint
     append_u64(header, raw_size, true);
     append_u64(header, compressed_size, true);
     append_zeros(header, 32U);
-    const std::uint32_t crc = test_fcompressed_crc(
-        header.data() + GCompressedCrcCoverOffset, GCompressedCrcCoverBytes);
+    const std::uint32_t crc =
+        test_fcompressed_crc(header.data() + GCompressedCrcCoverOffset, GCompressedCrcCoverBytes);
     write_be32_at(header, GCompressedCrcOffset, crc);
     return header;
 }
@@ -152,17 +152,17 @@ SummaryPrefix build_summary_prefix(bool swapped, std::uint32_t compression_flags
     for (int field = 0; field < 4; ++field) {
         append_i32(out, 0, swapped); // cell counts/offsets
     }
-    append_i32(out, 0, swapped);           // MetaDataOffset
-    append_i32(out, 0, swapped);           // DependsOffset
-    append_i32(out, 0, swapped);           // SoftPackageReferencesCount
-    append_i32(out, 0, swapped);           // SoftPackageReferencesOffset
-    append_i32(out, 0, swapped);           // SearchableNamesOffset
-    append_i32(out, 0, swapped);           // ThumbnailTableOffset
-    append_i32(out, 0, swapped);           // ImportTypeHierarchiesCount
-    append_i32(out, 0, swapped);           // ImportTypeHierarchiesOffset
-    append_zeros(out, 16U);                // PersistentGuid
-    append_i32(out, 0, swapped);           // GenerationCount
-    append_zeros(out, 28U);                // SavedBy + Compatible empty engine versions
+    append_i32(out, 0, swapped); // MetaDataOffset
+    append_i32(out, 0, swapped); // DependsOffset
+    append_i32(out, 0, swapped); // SoftPackageReferencesCount
+    append_i32(out, 0, swapped); // SoftPackageReferencesOffset
+    append_i32(out, 0, swapped); // SearchableNamesOffset
+    append_i32(out, 0, swapped); // ThumbnailTableOffset
+    append_i32(out, 0, swapped); // ImportTypeHierarchiesCount
+    append_i32(out, 0, swapped); // ImportTypeHierarchiesOffset
+    append_zeros(out, 16U);      // PersistentGuid
+    append_i32(out, 0, swapped); // GenerationCount
+    append_zeros(out, 28U);      // SavedBy + Compatible empty engine versions
     result.compression_flags_offset = out.size();
     append_u32(out, compression_flags, swapped);
     result.compressed_chunks_count_offset = out.size();
@@ -173,8 +173,7 @@ SummaryPrefix build_summary_prefix(bool swapped, std::uint32_t compression_flags
 
 void check_summary_rejection(bool swapped, bool flags_case) {
     const SummaryPrefix prefix =
-        flags_case ? build_summary_prefix(swapped, 7U, 0)
-                   : build_summary_prefix(swapped, 0U, 1);
+        flags_case ? build_summary_prefix(swapped, 7U, 0) : build_summary_prefix(swapped, 0U, 1);
     lu_error error = {};
     CHECK(lu_package_open_memory(prefix.bytes.data(), prefix.bytes.size(), nullptr, &error) ==
           nullptr);
@@ -208,9 +207,8 @@ void build_bulk_record(bool swapped, std::uint32_t flags, std::vector<std::uint8
 
 void check_bulk_record_rejection(bool swapped) {
     std::vector<std::uint8_t> bytes;
-    build_bulk_record(swapped, LU_BULK_FLAG_FORCE_INLINE_PAYLOAD |
-                                   LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB,
-                      bytes);
+    build_bulk_record(
+        swapped, LU_BULK_FLAG_FORCE_INLINE_PAYLOAD | LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB, bytes);
     lu_bulk_record_info record;
     std::memset(&record, 0x5A, sizeof(record));
     std::size_t consumed = 99U;
@@ -252,11 +250,9 @@ void check_bulk_record_rejection(bool swapped) {
         LU_BULK_FLAG_FORCE_INLINE_PAYLOAD | LU_BULK_FLAG_MEMORY_MAPPED_PAYLOAD,
         LU_BULK_FLAG_FORCE_INLINE_PAYLOAD | LU_BULK_FLAG_DUPLICATE_NON_OPTIONAL_PAYLOAD,
         LU_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD};
-    const lu_status placement_status[] = {
-        LU_ERROR_UNSUPPORTED_SEGMENT,
-        LU_ERROR_UNSUPPORTED_COOKED,
-        LU_ERROR_UNSUPPORTED_OPERATION,
-        LU_ERROR_UNSUPPORTED_OPERATION};
+    const lu_status placement_status[] = {LU_ERROR_UNSUPPORTED_SEGMENT, LU_ERROR_UNSUPPORTED_COOKED,
+                                          LU_ERROR_UNSUPPORTED_OPERATION,
+                                          LU_ERROR_UNSUPPORTED_OPERATION};
     for (std::size_t index = 0U; index < 4U; ++index) {
         record.flags = placement_flags[index];
         error = lu_error{};
@@ -290,9 +286,8 @@ void check_bulk_framing_rejection(bool swapped) {
     std::vector<std::uint8_t> truncated;
     append_u64(truncated, 0x9E2A83C1ULL, swapped);
     error = lu_error{};
-    CHECK(lu_bulk_compressed_framing_decode(swapped ? 1U : 0U, truncated.data(),
-                                            truncated.size(), &info, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_bulk_compressed_framing_decode(swapped ? 1U : 0U, truncated.data(), truncated.size(),
+                                            &info, &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "BulkCompressed.Header");
     CHECK(std::string(error.limit) == "minimum=16");
     CHECK(error.has_offset == 1U && error.offset == 8U);
@@ -306,7 +301,7 @@ void check_compressed_buffer_rejection() {
     lu_error error = {};
     const std::uint8_t truncated_bytes[4] = {0U, 0U, 0U, 0U};
     CHECK(lu_compressed_buffer_decode(truncated_bytes, sizeof(truncated_bytes), &info, &consumed,
-                                     &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                      &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -319,7 +314,7 @@ void check_compressed_buffer_rejection() {
     bad_magic[0] ^= 0xFFU;
     error = lu_error{};
     CHECK(lu_compressed_buffer_decode(bad_magic.data(), bad_magic.size(), &info, &consumed,
-                                     &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                      &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.section) == "compressed-buffer");
     CHECK(std::string(error.path) == "CompressedBuffer.Magic");
     CHECK(std::string(error.limit) == "0xB7756362");
@@ -329,7 +324,7 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> unknown_method = build_compressed_header(9U, 0U, 0U, 64U);
     error = lu_error{};
     CHECK(lu_compressed_buffer_decode(unknown_method.data(), unknown_method.size(), &info,
-                                     &consumed, &error) == LU_ERROR_UNSUPPORTED_COMPRESSION);
+                                      &consumed, &error) == LU_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(error.code == LU_ERROR_UNSUPPORTED_COMPRESSION);
     CHECK(std::string(error.category) == "unsupported-compression");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -340,8 +335,8 @@ void check_compressed_buffer_rejection() {
 
     std::vector<std::uint8_t> out_of_bounds = build_compressed_header(0U, 0U, 0U, 63U);
     error = lu_error{};
-    CHECK(lu_compressed_buffer_decode(out_of_bounds.data(), out_of_bounds.size(), &info,
-                                     &consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_compressed_buffer_decode(out_of_bounds.data(), out_of_bounds.size(), &info, &consumed,
+                                      &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.TotalCompressedSize");
     CHECK(std::string(error.limit) == "minimum=64|maximum=2^48|<=input-size");
     CHECK(error.has_offset == 1U && error.offset == 24U && error.no_output == 1U);
@@ -349,7 +344,7 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> mismatched_none = build_compressed_header(0U, 0U, 2U, 64U);
     error = lu_error{};
     CHECK(lu_compressed_buffer_decode(mismatched_none.data(), mismatched_none.size(), &info,
-                                     &consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                      &consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.TotalCompressedSize");
     CHECK(std::string(error.limit) == "TotalRawSize+64");
     CHECK(error.has_offset == 1U && error.offset == 24U && error.no_output == 1U);
@@ -359,7 +354,7 @@ void check_compressed_buffer_rejection() {
     append_zeros(bad_block_table, 4U);
     error = lu_error{};
     CHECK(lu_compressed_buffer_decode(bad_block_table.data(), bad_block_table.size(), &info,
-                                     &consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
+                                      &consumed, &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.BlockTable");
     CHECK(std::string(error.limit) == "sum(block-sizes)==payload-bytes");
     CHECK(error.has_offset == 1U && error.offset == GCompressedBufferHeaderBytes &&
@@ -369,12 +364,11 @@ void check_compressed_buffer_rejection() {
     std::vector<std::uint8_t> bad_crc = build_compressed_header(0U, 0U, 0U, 64U);
     bad_crc[GCompressedRawHashOffset] ^= 0xFFU;
     error = lu_error{};
-    CHECK(lu_compressed_buffer_decode(bad_crc.data(), bad_crc.size(), &info, &consumed,
-                                     &error) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_compressed_buffer_decode(bad_crc.data(), bad_crc.size(), &info, &consumed, &error) ==
+          LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.path) == "CompressedBuffer.Crc32");
     CHECK(std::string(error.limit) == "crc32==computed");
-    CHECK(error.has_offset == 1U && error.offset == GCompressedCrcOffset &&
-          error.no_output == 1U);
+    CHECK(error.has_offset == 1U && error.offset == GCompressedCrcOffset && error.no_output == 1U);
 
     std::vector<std::uint8_t> uncompressed = build_compressed_header(0U, 0U, 3U, 67U);
     append_zeros(uncompressed, 3U);
@@ -382,8 +376,8 @@ void check_compressed_buffer_rejection() {
     std::uint64_t block_size = 99U;
     error = lu_error{};
     CHECK(lu_compressed_buffer_get_block(uncompressed.data(), uncompressed.size(), 1U,
-                                         &block_offset, &block_size, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                         &block_offset, &block_size,
+                                         &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::string(error.category) == "invalid-argument");
     CHECK(std::string(error.section) == "compressed-buffer");
@@ -394,17 +388,17 @@ void check_compressed_buffer_rejection() {
 }
 
 void check_trailer_compressed_buffer_rejection() {
-    using test_fixtures::trailer::TrailerEntry;
     using test_fixtures::trailer::attach_trailer;
     using test_fixtures::trailer::build_trailer;
     using test_fixtures::trailer::build_uncompressed_buffer;
     using test_fixtures::trailer::make_local_entry;
+    using test_fixtures::trailer::TrailerEntry;
 
     const std::vector<std::uint8_t> raw_data = {'H', 'i'};
     const std::vector<std::uint8_t> payload_buffer = build_uncompressed_buffer(raw_data);
-    const TrailerEntry local = make_local_entry(
-        0x10U, static_cast<std::uint64_t>(payload_buffer.size()),
-        static_cast<std::uint64_t>(raw_data.size()));
+    const TrailerEntry local =
+        make_local_entry(0x10U, static_cast<std::uint64_t>(payload_buffer.size()),
+                         static_cast<std::uint64_t>(raw_data.size()));
     const std::vector<std::uint8_t> bytes = attach_trailer(
         test_fixtures::build_f1_package(), build_trailer(2, {local}, payload_buffer));
     const std::vector<std::uint8_t>::const_iterator payload_position =
@@ -413,8 +407,7 @@ void check_trailer_compressed_buffer_rejection() {
     if (payload_position == bytes.end()) {
         return;
     }
-    const std::size_t payload_offset =
-        static_cast<std::size_t>(payload_position - bytes.begin());
+    const std::size_t payload_offset = static_cast<std::size_t>(payload_position - bytes.begin());
 
     lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, nullptr);
     CHECK(package != nullptr);

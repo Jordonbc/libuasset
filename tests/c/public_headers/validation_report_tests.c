@@ -10,13 +10,13 @@ int main(void) {
 
     lu_validation_report_options options;
     lu_validation_report_options_init(&options);
-    const lu_status options_status = options.struct_size == sizeof(options) &&
-                                             options.verify_saved_hash == 0U
-                                         ? LU_OK
-                                         : LU_ERROR_INTERNAL;
+    const lu_status options_status =
+        options.struct_size == sizeof(options) && options.verify_saved_hash == 0U
+            ? LU_OK
+            : LU_ERROR_INTERNAL;
     lu_validation_report* options_report = NULL;
-    const lu_status with_options_status = lu_package_validate_layers_with_options(
-        NULL, value, &options, &options_report, NULL);
+    const lu_status with_options_status =
+        lu_package_validate_layers_with_options(NULL, value, &options, &options_report, NULL);
 
     lu_validation_saved_hash_info hash_info = {0};
     const lu_status hash_status = lu_validation_report_saved_hash_info(NULL, &hash_info, NULL);

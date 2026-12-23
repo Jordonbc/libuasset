@@ -83,7 +83,8 @@ static void test_graph_and_node_reflected(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, pkg.obj_ed_graph_schema_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_schema, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_schema, n_object_property, 0U, value.data,
+                                     value.size);
 
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 2);
@@ -102,65 +103,83 @@ static void test_graph_and_node_reflected(void) {
     blueprint_fixture_put_i32(&value, pkg.class_ed_graph_ref);
     {
         const blueprint_fixture_type_node nodes[] = {{n_array_property, 1}, {n_object_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_subgraphs, nodes, 2U, 0U, NULL, value.data, value.size);
+        blueprint_fixture_put_tag(&payload, n_subgraphs, nodes, 2U, 0U, NULL, value.data,
+                                  value.size);
     }
 
     value.size = 0U;
     blueprint_fixture_put_guid(&value, 0x55U, 0x66U, 0x77U, 0x88U);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&payload, n_graph_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_graph_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
     }
     value.size = 0U;
     blueprint_fixture_put_guid(&value, 0x99U, 0xAAU, 0xBBU, 0xCCU);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&payload, n_interface_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_interface_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
     }
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 9);
-    blueprint_fixture_put_tag_simple(&payload, n_unknown, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_unknown, n_int_property, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_terminator(&payload);
     const int64_t graph_script_end = (int64_t)payload.size;
     blueprint_fixture_put_bool32(&payload, 0);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref, blueprint_fixture_tag_name(&pkg, "GraphAsset"),
-                        payload.data, payload.size, graph_script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref,
+                                       blueprint_fixture_tag_name(&pkg, "GraphAsset"), payload.data,
+                                       payload.size, graph_script_end, 0U) == 0);
 
     /* Node export payload: reflected node fields, lazy marker, then Pins. */
     blueprint_fixture_buf node_payload = {0};
     blueprint_fixture_put_u8(&node_payload, 0U);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, -120);
-    blueprint_fixture_put_tag_simple(&node_payload, n_pos_x, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_pos_x, n_int_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 45);
-    blueprint_fixture_put_tag_simple(&node_payload, n_pos_y, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_pos_y, n_int_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 200);
-    blueprint_fixture_put_tag_simple(&node_payload, n_width, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_width, n_int_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 80);
-    blueprint_fixture_put_tag_simple(&node_payload, n_height, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_height, n_int_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_u8(&value, 1U);
-    blueprint_fixture_put_tag_simple(&node_payload, n_advanced, n_byte_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_advanced, n_byte_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_u8(&value, 2U);
-    blueprint_fixture_put_tag_simple(&node_payload, n_enabled, n_byte_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_enabled, n_byte_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_fstring(&value, "Node Comment");
-    blueprint_fixture_put_tag_simple(&node_payload, n_comment, n_str_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_comment, n_str_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 3);
-    blueprint_fixture_put_tag_simple(&node_payload, n_error_type, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_error_type, n_int_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_fstring(&value, "Error Text");
-    blueprint_fixture_put_tag_simple(&node_payload, n_error_msg, n_str_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&node_payload, n_error_msg, n_str_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_guid(&value, 0xDEU, 0xADU, 0xBEU, 0xEFU);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&node_payload, n_node_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid, 1}, {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&node_payload, n_node_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
     }
     blueprint_fixture_put_terminator(&node_payload);
     const int64_t node_script_end = (int64_t)node_payload.size;
@@ -209,8 +228,9 @@ static void test_graph_and_node_reflected(void) {
     const uint64_t expected_pins_offset = (uint64_t)node_payload.size;
     blueprint_fixture_put_bytes(&node_payload, pins.data, pins.size);
     const size_t node_payload_size = node_payload.size;
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeAsset"),
-                        node_payload.data, node_payload_size, node_script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeAsset"),
+              node_payload.data, node_payload_size, node_script_end, 0U) == 1);
 
     lu_blueprint_format format = make_format(10);
     lu_error error = {0};
@@ -225,8 +245,7 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.has_editable == 1U && ginfo.editable == 1U && ginfo.has_allow_deletion == 1U &&
           ginfo.allow_deletion == 0U && ginfo.has_allow_renaming == 1U &&
           ginfo.allow_renaming == 1U);
-    CHECK(ginfo.has_graph_guid == 1U &&
-          guid_is(ginfo.graph_guid, 0x55U, 0x66U, 0x77U, 0x88U));
+    CHECK(ginfo.has_graph_guid == 1U && guid_is(ginfo.graph_guid, 0x55U, 0x66U, 0x77U, 0x88U));
     CHECK(ginfo.has_interface_guid == 1U &&
           guid_is(ginfo.interface_guid, 0x99U, 0xAAU, 0xBBU, 0xCCU));
     CHECK(ginfo.unknown_field_count == 1U && ginfo.has_lazy_guid_marker == 1U &&
@@ -260,8 +279,7 @@ static void test_graph_and_node_reflected(void) {
     CHECK(ginfo.has_advanced_pin_display == 1U && ginfo.advanced_pin_display == 1U);
     CHECK(ginfo.has_enabled_state == 1U && ginfo.enabled_state == 2U);
     CHECK(ginfo.has_error_type == 1U && ginfo.error_type == 3);
-    CHECK(ginfo.has_node_guid == 1U &&
-          guid_is(ginfo.node_guid, 0xDEU, 0xADU, 0xBEU, 0xEFU));
+    CHECK(ginfo.has_node_guid == 1U && guid_is(ginfo.node_guid, 0xDEU, 0xADU, 0xBEU, 0xEFU));
     CHECK(lu_blueprint_graph_get_string(graph, LU_BLUEPRINT_FIELD_NODE_COMMENT, &text, &error) ==
               LU_OK &&
           string_is(&text, "Node Comment"));
@@ -283,9 +301,8 @@ static void test_graph_and_node_reflected(void) {
           guid_is(real_pin->pin_id, 0x21U, 0x22U, 0x23U, 0x24U));
     CHECK(real_pin->has_friendly_name == 1U && real_pin->has_source_index == 1U &&
           real_pin->source_index == 5);
-    CHECK(real_pin->has_flags == 1U && real_pin->flags == 0xA5U &&
-          real_pin->is_hidden == 1U && real_pin->is_not_connectable == 0U &&
-          real_pin->is_default_value_read_only == 1U &&
+    CHECK(real_pin->has_flags == 1U && real_pin->flags == 0xA5U && real_pin->is_hidden == 1U &&
+          real_pin->is_not_connectable == 0U && real_pin->is_default_value_read_only == 1U &&
           real_pin->is_default_value_ignored == 0U && real_pin->is_advanced_view == 0U &&
           real_pin->is_orphaned_pin == 1U && real_pin->has_snapped_child == 0U &&
           real_pin->has_snapped_parent == 1U);
@@ -302,8 +319,8 @@ static void test_graph_and_node_reflected(void) {
     list = NULL;
     consumed = 777U;
     CHECK(lu_blueprint_decode_node_pins_explicit(pkg.package, 1U, expected_pins_offset, &old_format,
-                                                 &list, &consumed, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+                                                 &list, &consumed,
+                                                 &error) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(list == NULL && consumed == 777U);
     lu_blueprint_pin_list* unchanged = (lu_blueprint_pin_list*)(uintptr_t)0x55U;
     lu_blueprint_pin_list* sentinel = unchanged;
@@ -321,8 +338,9 @@ static void test_graph_and_node_reflected(void) {
     blueprint_fixture_put_i32(&extra_payload, 1);
     blueprint_fixture_put_bool32(&extra_payload, 1);
     blueprint_fixture_put_u8(&extra_payload, 0xCCU);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeExtra"),
-                        extra_payload.data, extra_payload.size, extra_script_end, 0U) == 2);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeExtra"),
+              extra_payload.data, extra_payload.size, extra_script_end, 0U) == 2);
     unchanged = sentinel;
     pins_offset = 999U;
     CHECK(lu_blueprint_decode_node_pins_auto(pkg.package, 2U, &format, &unchanged, &pins_offset,

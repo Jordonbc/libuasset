@@ -61,8 +61,7 @@ ValueResult<ActorMetaDataParsed> parse_actor_metadata_base64(std::string_view ba
     if (!decoded) {
         return std::unexpected(decoded.error());
     }
-    const std::uint8_t* bytes =
-        reinterpret_cast<const std::uint8_t*>(decoded->data());
+    const std::uint8_t* bytes = reinterpret_cast<const std::uint8_t*>(decoded->data());
     if (decoded->size() < 4U) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ActorMetaData is shorter than its version count",
@@ -72,11 +71,10 @@ ValueResult<ActorMetaDataParsed> parse_actor_metadata_base64(std::string_view ba
     const std::int32_t count = std::bit_cast<std::int32_t>(raw_count);
     if (count < 0 || static_cast<std::uint32_t>(count) > GMaxVersionEntries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "ActorMetaData custom-version count is invalid",
-                                          GSection, 0U));
+                                          "ActorMetaData custom-version count is invalid", GSection,
+                                          0U));
     }
-    const std::uint64_t required =
-        4U + static_cast<std::uint64_t>(count) * GVersionEntryBytes;
+    const std::uint64_t required = 4U + static_cast<std::uint64_t>(count) * GVersionEntryBytes;
     if (required > decoded->size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "ActorMetaData custom-version container is truncated",
@@ -85,8 +83,7 @@ ValueResult<ActorMetaDataParsed> parse_actor_metadata_base64(std::string_view ba
     ActorMetaDataParsed parsed;
     parsed.versions.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
-        const std::size_t offset =
-            4U + static_cast<std::size_t>(index) * GVersionEntryBytes;
+        const std::size_t offset = 4U + static_cast<std::size_t>(index) * GVersionEntryBytes;
         ActorMetaDataVersion entry;
         entry.key.a = read_le32(bytes + offset);
         entry.key.b = read_le32(bytes + offset + 4U);
@@ -128,12 +125,13 @@ Status inspect_actor_metadata_versions(const std::vector<ActorMetaDataVersion>& 
         }
         if (entry.version < 0) {
             return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                              "ActorMetaData custom version is negative", GSection));
+                                              "ActorMetaData custom version is negative",
+                                              GSection));
         }
         if (entry.version > gate->max_version) {
-            return std::unexpected(make_error(ErrorCategory::unsupported_version,
-                                              "ActorMetaData custom version is newer than supported",
-                                              GSection));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_version,
+                           "ActorMetaData custom version is newer than supported", GSection));
         }
         if (entry.version < gate->max_version) {
             ++out_report.historical_count;
@@ -192,18 +190,17 @@ Status validate_world_partition_gate_versions(const lu_world_partition_versions&
          &versions.fortnite_main, true, GFortniteMainMaxGate},
         {"FFortniteSeasonBranchObjectVersion", versions.has_fortnite_season != 0U,
          &versions.fortnite_season, true, GFortniteSeasonMaxGate},
-        {"FUE5ReleaseStreamObjectVersion", versions.has_ue5_release != 0U,
-         &versions.ue5_release, true, GUe5ReleaseMaxGate},
-        {"FUE5MainStreamObjectVersion", versions.has_ue5_main != 0U, &versions.ue5_main,
-         true, GUe5MainMaxGate},
+        {"FUE5ReleaseStreamObjectVersion", versions.has_ue5_release != 0U, &versions.ue5_release,
+         true, GUe5ReleaseMaxGate},
+        {"FUE5MainStreamObjectVersion", versions.has_ue5_main != 0U, &versions.ue5_main, true,
+         GUe5MainMaxGate},
         {"FUE5SpecialProjectStreamObjectVersion", versions.has_ue5_special != 0U,
          &versions.ue5_special, false, 0},
         {"FFortniteReleaseBranchCustomObjectVersion", versions.has_fortnite_release != 0U,
          &versions.fortnite_release, false, 0},
         {"FReleaseObjectVersion", versions.has_release != 0U, &versions.release, false, 0},
         {"FEditorObjectVersion", versions.has_editor != 0U, &versions.editor, false, 0},
-        {"FBlueprintsObjectVersion", versions.has_blueprints != 0U, &versions.blueprints, false,
-         0},
+        {"FBlueprintsObjectVersion", versions.has_blueprints != 0U, &versions.blueprints, false, 0},
         {"FCoreObjectVersion", versions.has_core != 0U, &versions.core, false, 0},
         {"WorldSettingVer", versions.has_world_setting != 0U, &versions.world_setting, false, 0},
     };
@@ -221,19 +218,19 @@ Status validate_world_partition_gate_versions(const lu_world_partition_versions&
         }
         const std::int32_t value = *stream.value;
         if (value < 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_version,
-                std::string("World Partition gate stream ") + stream.name +
-                    " has a negative stored value " + std::to_string(value),
-                GSection));
+            return std::unexpected(make_error(ErrorCategory::unsupported_version,
+                                              std::string("World Partition gate stream ") +
+                                                  stream.name + " has a negative stored value " +
+                                                  std::to_string(value),
+                                              GSection));
         }
         if (stream.descriptor_stream && value > stream.maximum) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_version,
-                std::string("World Partition gate stream ") + stream.name + " value " +
-                    std::to_string(value) + " exceeds the highest documented gate " +
-                    std::to_string(stream.maximum),
-                GSection));
+            return std::unexpected(make_error(ErrorCategory::unsupported_version,
+                                              std::string("World Partition gate stream ") +
+                                                  stream.name + " value " + std::to_string(value) +
+                                                  " exceeds the highest documented gate " +
+                                                  std::to_string(stream.maximum),
+                                              GSection));
         }
     }
     return {};

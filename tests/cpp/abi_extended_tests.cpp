@@ -22,16 +22,13 @@ void check_impl(bool condition, const char* expression, int line) {
 #define CHECK(expression) check_impl((expression), #expression, __LINE__)
 constexpr std::uint32_t kPackageTag = 0x9E2A83C1u;
 constexpr std::uint8_t kCoreObjectVersionGuid[16] = {
-    0x3C, 0xC1, 0x5E, 0x37, 0xFB, 0x48, 0xE4, 0x06,
-    0xF0, 0x84, 0x00, 0xB5, 0x7E, 0x71, 0x2A, 0x26,
+    0x3C, 0xC1, 0x5E, 0x37, 0xFB, 0x48, 0xE4, 0x06, 0xF0, 0x84, 0x00, 0xB5, 0x7E, 0x71, 0x2A, 0x26,
 };
 constexpr std::uint8_t kEditorObjectVersionGuid[16] = {
-    0xED, 0x68, 0xB0, 0xE4, 0xE9, 0x42, 0x94, 0xF4,
-    0x0B, 0xDA, 0x31, 0xA2, 0x41, 0xBB, 0x46, 0x2E,
+    0xED, 0x68, 0xB0, 0xE4, 0xE9, 0x42, 0x94, 0xF4, 0x0B, 0xDA, 0x31, 0xA2, 0x41, 0xBB, 0x46, 0x2E,
 };
 constexpr std::uint8_t kFortniteMainBranchGuid[16] = {
-    0x86, 0x18, 0x1D, 0x60, 0x84, 0x4F, 0x64, 0xAC,
-    0xDE, 0xD3, 0x16, 0xAA, 0xD6, 0xC7, 0xEA, 0x0D,
+    0x86, 0x18, 0x1D, 0x60, 0x84, 0x4F, 0x64, 0xAC, 0xDE, 0xD3, 0x16, 0xAA, 0xD6, 0xC7, 0xEA, 0x0D,
 };
 
 constexpr std::size_t kExtendedSummarySize = 328;
@@ -52,17 +49,17 @@ constexpr std::int32_t kExtendedDependsOffset = 784;
 constexpr std::int32_t kExtendedSearchableNamesOffset = 804;
 constexpr std::int32_t kExtendedImportTypeHierarchiesOffset = 808;
 constexpr std::size_t kExtendedRegistryDependencyOffset = 824U;
-constexpr std::size_t kTrailerHeaderFixedSize = 28U, kTrailerLength = 48U,
-                      kTrailerFooterSize = 20U, kPayloadTocFieldOffset = 296U;
+constexpr std::size_t kTrailerHeaderFixedSize = 28U, kTrailerLength = 48U, kTrailerFooterSize = 20U,
+                      kPayloadTocFieldOffset = 296U;
 constexpr std::uint64_t kTrailerHeaderMagic = 0xD1C43B2E80A5F697ULL,
-                       kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
+                        kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
 constexpr std::size_t kTruncatedPrefixSize = 300U, kEndTagPaddingSize = 4U,
                       kSentinelPayloadSize = 123U;
 constexpr std::int32_t kMissingExportReference = 3;
 constexpr std::int64_t kExtendedScriptSerializationEnd = 9;
 constexpr std::uint32_t kTrailerVersion = 2U, kLegacyUe3Version = 864U, kPackageUe4Version = 522U,
-                       kPackageUe5Version = 1018U, kCustomVersionCount = 3U,
-                       kAllBits32 = 0xFFFFFFFFU;
+                        kPackageUe5Version = 1018U, kCustomVersionCount = 3U,
+                        kAllBits32 = 0xFFFFFFFFU;
 constexpr std::size_t kGuidSize = 16U, kEngineVersionSize = 14U;
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     out.push_back(static_cast<std::uint8_t>(value & 0xFFu));
@@ -84,8 +81,7 @@ void append_zeros(std::vector<std::uint8_t>& out, std::size_t count) {
         out.push_back(0);
     }
 }
-void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data,
-                  std::size_t count) {
+void append_bytes(std::vector<std::uint8_t>& out, const std::uint8_t* data, std::size_t count) {
     for (std::size_t index = 0; index < count; ++index) {
         out.push_back(data[index]);
     }
@@ -109,8 +105,7 @@ void append_name_entry(std::vector<std::uint8_t>& out, const char* text) {
     append_fstring(out, text);
     append_zeros(out, 4);
 }
-void append_name_ref(std::vector<std::uint8_t>& out, std::uint32_t index,
-                     std::uint32_t number) {
+void append_name_ref(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint32_t number) {
     append_u32(out, index);
     append_u32(out, number);
 }
@@ -214,10 +209,8 @@ void append_export(std::vector<std::uint8_t>& out, std::int32_t outer_index,
 }
 std::vector<std::uint8_t> build_extended_fixture() {
     const char* names[kExtendedNameCount] = {
-        "None", "/Script/CoreUObject", "Class", "Object",
-        "Package", "TV01", "SoftPkgA", "SoftPkgB",
-        "SoftPackage", "SoftAsset", "OtherPkg", "OtherAsset"
-    };
+        "None",     "/Script/CoreUObject", "Class",     "Object",   "Package",   "TV01", "SoftPkgA",
+        "SoftPkgB", "SoftPackage",         "SoftAsset", "OtherPkg", "OtherAsset"};
 
     std::vector<std::uint8_t> names_section;
     for (std::size_t index = 0; index < kExtendedNameCount; ++index) {
@@ -305,10 +298,8 @@ std::vector<std::uint8_t> build_trailer_fixture() {
     const std::uint32_t payload_toc_field = static_cast<std::uint32_t>(kPayloadTocFieldOffset);
     out[payload_toc_field] = static_cast<std::uint8_t>(trailer_offset & 0xFFu);
     out[payload_toc_field + 1U] = static_cast<std::uint8_t>((trailer_offset >> 8u) & 0xFFu);
-    out[payload_toc_field + 2U] =
-        static_cast<std::uint8_t>((trailer_offset >> 16u) & 0xFFu);
-    out[payload_toc_field + 3U] =
-        static_cast<std::uint8_t>((trailer_offset >> 24u) & 0xFFu);
+    out[payload_toc_field + 2U] = static_cast<std::uint8_t>((trailer_offset >> 16u) & 0xFFu);
+    out[payload_toc_field + 3U] = static_cast<std::uint8_t>((trailer_offset >> 24u) & 0xFFu);
     out[payload_toc_field + 4U] = 0;
     out[payload_toc_field + 5U] = 0;
     out[payload_toc_field + 6U] = 0;
@@ -346,8 +337,7 @@ void test_extended_soft_reference_fixture() {
 
     lu_open_options options;
     lu_open_options_init(&options);
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "extended fixture open error: " << error.message << "\n";
@@ -374,12 +364,10 @@ void test_extended_soft_reference_fixture() {
     CHECK(info.name_count == static_cast<std::uint32_t>(kExtendedNameCount));
     CHECK(info.import_count == static_cast<std::uint32_t>(kExtendedImportCount));
     CHECK(info.export_count == static_cast<std::uint32_t>(kExtendedExportCount));
-    CHECK(info.soft_package_reference_count ==
-          static_cast<std::uint32_t>(kExtendedSoftRefCount));
+    CHECK(info.soft_package_reference_count == static_cast<std::uint32_t>(kExtendedSoftRefCount));
     CHECK(info.soft_object_path_count == static_cast<std::uint32_t>(kExtendedSoftPathCount));
     CHECK(info.total_header_size == static_cast<std::int32_t>(kExtendedPayloadOffset));
-    CHECK(info.bulk_data_start_offset ==
-          static_cast<std::int64_t>(kExtendedBulkDataStart));
+    CHECK(info.bulk_data_start_offset == static_cast<std::int64_t>(kExtendedBulkDataStart));
     CHECK(info.payload_toc_offset == -1);
     CHECK(info.data_resource_offset == -1);
     CHECK(info.has_saved_hash == 1U);
@@ -436,8 +424,7 @@ void test_extended_soft_reference_fixture() {
 
     const std::uint8_t* payload = nullptr;
     std::size_t payload_size = 0;
-    CHECK(lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) ==
-          LU_OK);
+    CHECK(lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) == LU_OK);
     CHECK(payload_size == kExtendedPayloadSize);
     CHECK(payload != nullptr);
     if (payload != nullptr) {
@@ -449,8 +436,8 @@ void test_extended_soft_reference_fixture() {
     lu_open_options_init(&verify_options);
     verify_options.verify_saved_hash = 1U;
     std::vector<std::uint8_t> rebuilt = build_extended_fixture();
-    lu_package* unverified = lu_package_open_memory(rebuilt.data(), rebuilt.size(),
-                                                    &verify_options, &error);
+    lu_package* unverified =
+        lu_package_open_memory(rebuilt.data(), rebuilt.size(), &verify_options, &error);
     CHECK(unverified == nullptr);
     CHECK(error.code == LU_ERROR_HASH_MISMATCH);
     CHECK(std::string(error.category) == "hash-mismatch");
@@ -465,14 +452,12 @@ void test_trailer_and_info_fields() {
     lu_open_options options;
     lu_open_options_init(&options);
     options.verify_saved_hash = 1U;
-    lu_package* rejected =
-        lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    lu_package* rejected = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(rejected == nullptr);
     CHECK(error.code == LU_ERROR_HASH_MISMATCH);
 
     options.verify_saved_hash = 0U;
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::cerr << "trailer fixture open error: " << error.message << "\n";
@@ -510,8 +495,7 @@ void test_open_memory_options_and_errors() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
 
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     CHECK(error.code == LU_OK);
     lu_package_release(package);
@@ -541,8 +525,7 @@ void test_open_memory_options_and_errors() {
         lu_open_options bad_options;
         lu_open_options_init(&bad_options);
         bad_options.struct_size = small_sizes[index];
-        lu_package* bad = lu_package_open_memory(bytes.data(), bytes.size(), &bad_options,
-                                                 &error);
+        lu_package* bad = lu_package_open_memory(bytes.data(), bytes.size(), &bad_options, &error);
         CHECK(bad == nullptr);
         CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
         CHECK(error.struct_size == static_cast<std::uint32_t>(sizeof(lu_error)));
@@ -553,8 +536,7 @@ void test_open_memory_options_and_errors() {
     CHECK(lu_package_open_memory(nullptr, 8U, nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
 
-    lu_package* empty_null =
-        lu_package_open_memory(nullptr, 0U, nullptr, &error);
+    lu_package* empty_null = lu_package_open_memory(nullptr, 0U, nullptr, &error);
     CHECK(empty_null == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
@@ -562,14 +544,12 @@ void test_open_memory_options_and_errors() {
     const std::uint8_t short_buffer[8] = {0};
     CHECK(lu_package_open_memory(short_buffer, 0U, nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(lu_package_open_memory(short_buffer, sizeof(short_buffer), nullptr, &error) ==
-          nullptr);
+    CHECK(lu_package_open_memory(short_buffer, sizeof(short_buffer), nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<std::uint8_t> truncated = bytes;
     truncated.resize(kTruncatedPrefixSize);
-    CHECK(lu_package_open_memory(truncated.data(), truncated.size(), nullptr, &error) ==
-          nullptr);
+    CHECK(lu_package_open_memory(truncated.data(), truncated.size(), nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.category[0] != '\0');
 
@@ -608,8 +588,7 @@ void test_open_memory_options_and_errors() {
 void test_validate_malformed_and_hash() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -630,8 +609,7 @@ void test_validate_malformed_and_hash() {
         lu_package_open_memory(tampered.data(), tampered.size(), nullptr, &error);
     CHECK(tampered_package != nullptr);
     if (tampered_package != nullptr) {
-        CHECK(lu_package_validate(tampered_package, 1U, &error) ==
-              LU_ERROR_HASH_MISMATCH);
+        CHECK(lu_package_validate(tampered_package, 1U, &error) == LU_ERROR_HASH_MISMATCH);
         CHECK(error.code == LU_ERROR_HASH_MISMATCH);
         lu_package_release(tampered_package);
     }
@@ -643,8 +621,8 @@ void test_validate_malformed_and_hash() {
     corrupt_offset[export_offset_field + 1U] = 0xFFU;
     corrupt_offset[export_offset_field + 2U] = 0xFFU;
     corrupt_offset[export_offset_field + 3U] = 0x7FU;
-    lu_package* malformed = lu_package_open_memory(corrupt_offset.data(),
-                                                   corrupt_offset.size(), nullptr, &error);
+    lu_package* malformed =
+        lu_package_open_memory(corrupt_offset.data(), corrupt_offset.size(), nullptr, &error);
     CHECK(malformed == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code != LU_ERROR_HASH_MISMATCH);
@@ -674,8 +652,7 @@ void test_validate_malformed_and_hash() {
 void test_queries_invalid_arguments_and_lifetimes() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     lu_error error;
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -683,35 +660,26 @@ void test_queries_invalid_arguments_and_lifetimes() {
 
     lu_reference_kind kind = LU_REFERENCE_EXPORT;
     std::int32_t resolved_index = 42;
-    const std::int32_t invalid_indexes[5] = {
-        std::numeric_limits<std::int32_t>::min(),
-        -3,
-        3,
-        std::numeric_limits<std::int32_t>::max(),
-        100
-    };
+    const std::int32_t invalid_indexes[5] = {std::numeric_limits<std::int32_t>::min(), -3, 3,
+                                             std::numeric_limits<std::int32_t>::max(), 100};
     for (std::size_t index = 0; index < 5U; ++index) {
-        CHECK(lu_package_classify_reference(package, invalid_indexes[index], &kind,
-                                            &resolved_index, &error) == LU_OK);
+        CHECK(lu_package_classify_reference(package, invalid_indexes[index], &kind, &resolved_index,
+                                            &error) == LU_OK);
         CHECK(kind == LU_REFERENCE_INVALID);
         CHECK(resolved_index == -1);
         CHECK(error.code == LU_OK);
     }
 
-    CHECK(lu_package_classify_reference(package, 0, &kind, &resolved_index, &error) ==
-          LU_OK);
+    CHECK(lu_package_classify_reference(package, 0, &kind, &resolved_index, &error) == LU_OK);
     CHECK(kind == LU_REFERENCE_NULL);
     CHECK(resolved_index == -1);
-    CHECK(lu_package_classify_reference(package, 1, &kind, &resolved_index, &error) ==
-          LU_OK);
+    CHECK(lu_package_classify_reference(package, 1, &kind, &resolved_index, &error) == LU_OK);
     CHECK(kind == LU_REFERENCE_EXPORT);
     CHECK(resolved_index == 0);
-    CHECK(lu_package_classify_reference(package, -1, &kind, &resolved_index, &error) ==
-          LU_OK);
+    CHECK(lu_package_classify_reference(package, -1, &kind, &resolved_index, &error) == LU_OK);
     CHECK(kind == LU_REFERENCE_IMPORT);
     CHECK(resolved_index == 0);
-    CHECK(lu_package_classify_reference(package, -2, &kind, &resolved_index, &error) ==
-          LU_OK);
+    CHECK(lu_package_classify_reference(package, -2, &kind, &resolved_index, &error) == LU_OK);
     CHECK(kind == LU_REFERENCE_IMPORT);
     CHECK(resolved_index == 1);
 
@@ -758,8 +726,7 @@ void test_queries_invalid_arguments_and_lifetimes() {
     lu_write_options zero_write{};
     uint8_t* output = nullptr;
     std::size_t output_size = 0;
-    CHECK(lu_package_write_memory(package, &zero_write, &output, &output_size, &error) ==
-          LU_OK);
+    CHECK(lu_package_write_memory(package, &zero_write, &output, &output_size, &error) == LU_OK);
     CHECK(output != nullptr);
     CHECK(output_size > 32U);
     lu_buffer_release(output);

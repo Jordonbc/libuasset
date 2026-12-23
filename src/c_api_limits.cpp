@@ -75,8 +75,7 @@ void lu_parse_limits_init(lu_parse_limits* limits) {
 
 lu_package* lu_package_open_memory_with_limits(const uint8_t* data, size_t size,
                                                const lu_open_options* options,
-                                               const lu_parse_limits* limits,
-                                               lu_error* error) try {
+                                               const lu_parse_limits* limits, lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
@@ -115,15 +114,12 @@ lu_package* lu_package_open_memory_with_limits(const uint8_t* data, size_t size,
     set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds", GSection);
     return nullptr;
 } catch (...) {
-    set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected memory package load failure",
-                      GSection);
+    set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected memory package load failure", GSection);
     return nullptr;
 }
 
-lu_package* lu_package_open_file_with_limits(const char* path_utf8,
-                                             const lu_open_options* options,
-                                             const lu_parse_limits* limits,
-                                             lu_error* error) try {
+lu_package* lu_package_open_file_with_limits(const char* path_utf8, const lu_open_options* options,
+                                             const lu_parse_limits* limits, lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }

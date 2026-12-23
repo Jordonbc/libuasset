@@ -65,11 +65,23 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",     "/Script/CoreUObject", "Package",       "Class", "Object",
-    "Asset",    "StructProperty",      "FloatProperty", "Vector", "Field",
-    "X",        "Y",                    "Z",             "EnumProperty", "ByteProperty",
-    "EStatus",  "EStatus::First"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "StructProperty",
+                                          "FloatProperty",
+                                          "Vector",
+                                          "Field",
+                                          "X",
+                                          "Y",
+                                          "Z",
+                                          "EnumProperty",
+                                          "ByteProperty",
+                                          "EStatus",
+                                          "EStatus::First"};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word) {
     for (std::uint32_t index = 0U; index < GWordBytes; ++index) {
@@ -379,8 +391,8 @@ void test_schema_properties_version_gate() {
     std::vector<std::uint8_t> schema;
     put_word(schema, 0U);
     const std::span<const std::uint8_t> bytes(schema.data(), schema.size());
-    package->package.summary.custom_versions.set(
-        libuasset::kCoreObjectVersionKey, libuasset::custom_version::kCoreFProperties - 1);
+    package->package.summary.custom_versions.set(libuasset::kCoreObjectVersionKey,
+                                                 libuasset::custom_version::kCoreFProperties - 1);
     libuasset::ValueResult<libuasset::ParsedSchemaList> rejected =
         libuasset::decode_schema_list(package->package, bytes, true);
     CHECK(!rejected.has_value());

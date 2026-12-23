@@ -38,8 +38,7 @@ void word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
     }
 }
 
-void fname(std::vector<std::uint8_t>& out, std::uint32_t index, std::int32_t number,
-           bool swapped) {
+void fname(std::vector<std::uint8_t>& out, std::uint32_t index, std::int32_t number, bool swapped) {
     word(out, index, swapped);
     word(out, static_cast<std::uint32_t>(number), swapped);
 }
@@ -85,7 +84,7 @@ Owner fixture(std::uint32_t ue5, bool swapped, const std::vector<std::uint8_t>& 
     p->package.summary.versions.ue5 = static_cast<std::int32_t>(ue5);
     p->package.summary.byte_swapped = swapped;
     p->package.byte_swapped = swapped;
-    const char* names[]{"None",    "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+    const char* names[]{"None",    "/Script/CoreUObject", "Package",   "Class", "Object", "Asset",
                         "Caption", "TextProperty",        "StoryTable"};
     std::uint32_t index = 0;
     for (const char* name : names)
@@ -105,8 +104,8 @@ Owner fixture(std::uint32_t ue5, bool swapped, const std::vector<std::uint8_t>& 
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
+          LU_OK);
     return p;
 }
 
@@ -125,8 +124,8 @@ void test_legacy_table_edit(std::uint32_t ue5, bool swapped) {
     CHECK(lu_package_get_ftext_table(p.get(), &range, 0, &value, nullptr) == LU_OK && value);
     if (value != nullptr) {
         lu_ftext_table_view view{};
-        CHECK(lu_ftext_table_get_view(value, &view, nullptr) == LU_OK &&
-              view.flags == GTextFlags && view.table_id.index == static_cast<std::int32_t>(GTableName) &&
+        CHECK(lu_ftext_table_get_view(value, &view, nullptr) == LU_OK && view.flags == GTextFlags &&
+              view.table_id.index == static_cast<std::int32_t>(GTableName) &&
               view.table_id.number == GTableNumber);
         lu_fstring_view key{};
         CHECK(lu_fstring_get_view(view.key, &key, nullptr) == LU_OK && key.ansi &&

@@ -12,9 +12,8 @@ constexpr const char* GContainerSection = "property-container";
 /** Decodes an OptionalProperty without or with a legacy inner tag. */
 ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReader& reader,
                                                  std::uint64_t base_offset,
-                                                 const PropertyTypeSpec& type,
-                                                 std::uint32_t parent, std::uint32_t role,
-                                                 std::size_t depth) {
+                                                 const PropertyTypeSpec& type, std::uint32_t parent,
+                                                 std::uint32_t role, std::size_t depth) {
     if (type.children.size() != 1U) {
         if (type.legacy && type.children.empty()) {
             return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -58,9 +57,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         return *created;
     }
     Diagnostics diagnostics;
-    ValueResult<TaggedPropertyTag> inner_tag =
-        parse_single_legacy_property_tag(reader, state.versions, state.package.names,
-                                         state.limits, diagnostics);
+    ValueResult<TaggedPropertyTag> inner_tag = parse_single_legacy_property_tag(
+        reader, state.versions, state.package.names, state.limits, diagnostics);
     if (!inner_tag) {
         return std::unexpected(normalize_value_error(inner_tag.error()));
     }
@@ -87,8 +85,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
                 return std::unexpected(normalize_value_error(skipped.error()));
             }
         }
-        state.doc.nodes[*created].flags &= ~static_cast<std::uint32_t>(
-            LU_VALUE_FLAG_OPTIONAL_PRESENT);
+        state.doc.nodes[*created].flags &=
+            ~static_cast<std::uint32_t>(LU_VALUE_FLAG_OPTIONAL_PRESENT);
         state.doc.nodes[*created].flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
         state.diagnostics.warning(
             ErrorCategory::schema_unresolved,
@@ -125,9 +123,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
     }
     if (!inner_tag->has_value_bytes || inner_tag->value_size > reader.remaining()) {
         return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Legacy optional inner tag exceeds value region", GContainerSection,
-            base_offset + reader.position(), "optional.value", "value-region"));
+            ErrorCategory::malformed_property, "Legacy optional inner tag exceeds value region",
+            GContainerSection, base_offset + reader.position(), "optional.value", "value-region"));
     }
     const ValueResult<PropertyTypeSpec> inner_type =
         build_property_type_spec(state.package, *inner_tag);
@@ -161,8 +158,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
             "Legacy optional inner value did not consume its inner tag Size", GContainerSection,
             value_offset + inner_reader->position(), "optional.value", "exact-size"));
     }
-    const bool keep_inner_type = destination.legacy && destination.children.empty() &&
-                                 destination.name == inner_type->name;
+    const bool keep_inner_type =
+        destination.legacy && destination.children.empty() && destination.name == inner_type->name;
     if (!keep_inner_type) {
         ConvertContext context{state.package, state.doc, state.diagnostics, state.enum_resolver,
                                state.limits};
@@ -179,8 +176,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         }
     }
     const PropertyTypeSpec& display_type = keep_inner_type ? *inner_type : destination;
-    Status status = state.set_text(state.doc.nodes[*child].type_text,
-                                   render_property_type(display_type));
+    Status status =
+        state.set_text(state.doc.nodes[*child].type_text, render_property_type(display_type));
     if (!status) {
         return std::unexpected(status.error());
     }

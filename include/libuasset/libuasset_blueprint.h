@@ -97,7 +97,8 @@ typedef struct lu_blueprint_pin_type {
     uint8_t pin_category_is_fname;
     /** Owned resolved TerminalCategory text as stored; empty when has_terminal_type is 0. */
     lu_string terminal_category;
-    /** Owned resolved TerminalCategory text after version fixups; empty when has_terminal_type is 0. */
+    /** Owned resolved TerminalCategory text after version fixups; empty when has_terminal_type is
+     * 0. */
     lu_string terminal_category_normalized;
     /** Owned resolved TerminalSubCategory text; empty when has_terminal_type is 0. */
     lu_string terminal_sub_category;

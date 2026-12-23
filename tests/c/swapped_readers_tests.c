@@ -78,13 +78,13 @@ static uint8_t* build_swapped_package(size_t* out_size) {
         return NULL;
     }
     size_t at = 0U;
-    put_be32(bytes, &at, 0x9E2A83C1U); /* swapped package tag */
+    put_be32(bytes, &at, 0x9E2A83C1U);  /* swapped package tag */
     put_be32(bytes, &at, (uint32_t)-9); /* LegacyFileVersion */
     put_be32(bytes, &at, 864U);         /* LegacyUE3Version */
     put_be32(bytes, &at, 522U);         /* FileVersionUE4 */
     put_be32(bytes, &at, 1018U);        /* FileVersionUE5 */
     put_be32(bytes, &at, 0U);           /* Licensee */
-    at += 20U;                           /* SavedHash zeros */
+    at += 20U;                          /* SavedHash zeros */
     const size_t total_header_pos = at;
     put_be32(bytes, &at, 0U); /* TotalHeaderSize patched later */
     put_be32(bytes, &at, 0U); /* custom versions count */
@@ -114,7 +114,7 @@ static uint8_t* build_swapped_package(size_t* out_size) {
     put_be32(bytes, &at, 0U); /* ThumbnailTableOffset */
     put_be32(bytes, &at, 0U); /* ImportTypeHierarchiesCount */
     put_be32(bytes, &at, 0U); /* ImportTypeHierarchiesOffset */
-    at += 16U;                 /* PersistentGuid zeros */
+    at += 16U;                /* PersistentGuid zeros */
     put_be32(bytes, &at, 1U); /* GenerationCount */
     put_be32(bytes, &at, 0U); /* Generation export count */
     put_be32(bytes, &at, 1U); /* Generation name count */
@@ -127,11 +127,11 @@ static uint8_t* build_swapped_package(size_t* out_size) {
     put_be32(bytes, &at, 0U); /* AssetRegistryDataOffset */
     put_be64(bytes, &at, 0U); /* BulkDataStartOffset */
     const size_t world_tile_offset_pos = at;
-    put_be32(bytes, &at, 0U); /* WorldTileInfoDataOffset patched later */
-    put_be32(bytes, &at, 0U); /* ChunkIDs count */
+    put_be32(bytes, &at, 0U);           /* WorldTileInfoDataOffset patched later */
+    put_be32(bytes, &at, 0U);           /* ChunkIDs count */
     put_be32(bytes, &at, (uint32_t)-1); /* PreloadDependencyCount */
-    put_be32(bytes, &at, 0U); /* PreloadDependencyOffset */
-    put_be32(bytes, &at, 1U); /* NamesReferencedFromExportDataCount */
+    put_be32(bytes, &at, 0U);           /* PreloadDependencyOffset */
+    put_be32(bytes, &at, 1U);           /* NamesReferencedFromExportDataCount */
     put_be64(bytes, &at, (uint64_t)-1); /* PayloadTocOffset */
     put_be32(bytes, &at, (uint32_t)-1); /* DataResourceOffset */
 
@@ -148,14 +148,14 @@ static uint8_t* build_swapped_package(size_t* out_size) {
         put_be_f32(bytes, &at, (float)(bound + 1U));
     }
     put_fstring_ascii(bytes, &at, "L");
-    put_be32(bytes, &at, 5U);  /* layer reserved0 */
-    put_be32(bytes, &at, 6U);  /* layer reserved1 X */
-    put_be32(bytes, &at, 7U);  /* layer reserved1 Y */
-    put_be32(bytes, &at, 8U);  /* layer streaming distance */
-    put_be32(bytes, &at, 1U);  /* layer distance streaming enabled */
-    put_be32(bytes, &at, 1U);  /* hide in tile view */
+    put_be32(bytes, &at, 5U); /* layer reserved0 */
+    put_be32(bytes, &at, 6U); /* layer reserved1 X */
+    put_be32(bytes, &at, 7U); /* layer reserved1 Y */
+    put_be32(bytes, &at, 8U); /* layer streaming distance */
+    put_be32(bytes, &at, 1U); /* layer distance streaming enabled */
+    put_be32(bytes, &at, 1U); /* hide in tile view */
     put_fstring_ascii(bytes, &at, "P");
-    put_be32(bytes, &at, 1U); /* LOD count */
+    put_be32(bytes, &at, 1U);           /* LOD count */
     put_be32(bytes, &at, (uint32_t)-9); /* LOD relative distance */
     put_be_f32(bytes, &at, 1.5F);       /* LOD reserved0 */
     put_be_f32(bytes, &at, -2.5F);      /* LOD reserved1 */
@@ -208,15 +208,14 @@ static void test_swapped_section_readers(void) {
         CHECK(lu_package_get_world_tile_lod(package, 0U, &lod, NULL) == LU_OK);
         CHECK(lod.relative_streaming_distance == -9 && lod.reserved0 == 1.5F &&
               lod.reserved1 == -2.5F && lod.reserved2 == 11 && lod.reserved3 == 12);
-        CHECK(lu_package_get_world_tile_lod(package, 1U, &lod, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_get_world_tile_lod(package, 1U, &lod, NULL) == LU_ERROR_INVALID_ARGUMENT);
         lu_package_release(package);
     }
 
     lu_error error;
     memset(&error, 0, sizeof(error));
-    lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        bytes, size, LU_INSPECTION_NAMES, NULL, &error);
+    lu_package_inspection* inspection =
+        lu_package_inspection_open_memory(bytes, size, LU_INSPECTION_NAMES, NULL, &error);
     CHECK(inspection != NULL);
     if (inspection != NULL) {
         lu_package_inspection_summary summary;
@@ -245,8 +244,8 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&bulk_info, 0x5A, sizeof(bulk_info));
     size_t consumed = 99U;
     CHECK(lu_bulk_record_decode(1U, bulk, sizeof(bulk), &bulk_info, &consumed, NULL) == LU_OK);
-    CHECK(consumed == sizeof(bulk) && bulk_info.flags == 0x40U &&
-          bulk_info.element_count == 2 && bulk_info.size_on_disk == 8 && bulk_info.offset == 40 &&
+    CHECK(consumed == sizeof(bulk) && bulk_info.flags == 0x40U && bulk_info.element_count == 2 &&
+          bulk_info.size_on_disk == 8 && bulk_info.offset == 40 &&
           bulk_info.placement == LU_BULK_PLACEMENT_INLINE);
     lu_bulk_record_info bulk_sentinel = bulk_info;
     consumed = 77U;
@@ -275,9 +274,8 @@ static void test_swapped_public_buffer_readers(void) {
     CHECK(consumed == 48U && editor_info.flags == 0x00000300U &&
           editor_info.bulk_data_id_words[0] == 0x11111111U &&
           editor_info.bulk_data_id_words[3] == 0x44444444U &&
-          editor_info.payload_content_id[0] == 1U &&
-          editor_info.payload_size == 123456 && editor_info.has_offset_in_file == 0U &&
-          editor_info.references_workspace_domain == 1U &&
+          editor_info.payload_content_id[0] == 1U && editor_info.payload_size == 123456 &&
+          editor_info.has_offset_in_file == 0U && editor_info.references_workspace_domain == 1U &&
           editor_info.stored_in_package_trailer == 1U);
     lu_editor_bulk_data_info editor_sentinel = editor_info;
     consumed = 66U;
@@ -330,9 +328,8 @@ static void test_swapped_public_buffer_readers(void) {
     memset(&framing_info, 0, sizeof(framing_info));
     CHECK(lu_bulk_compressed_framing_decode(1U, framing, sizeof(framing), &framing_info, NULL) ==
           LU_OK);
-    CHECK(framing_info.format == LU_BULK_COMPRESSED_FORMAT_V2 &&
-          framing_info.chunk_size == 65536 && framing_info.compressor_name.index == 5 &&
-          framing_info.summary_compressed_size == 100 &&
+    CHECK(framing_info.format == LU_BULK_COMPRESSED_FORMAT_V2 && framing_info.chunk_size == 65536 &&
+          framing_info.compressor_name.index == 5 && framing_info.summary_compressed_size == 100 &&
           framing_info.summary_uncompressed_size == 12345 &&
           framing_info.opaque_tail_offset == 40U && framing_info.opaque_tail_size == 3U);
     lu_bulk_compressed_framing_info framing_sentinel = framing_info;
@@ -420,18 +417,17 @@ static void test_swapped_public_buffer_readers(void) {
     size_t expr_consumed = 0U;
     CHECK(lu_expression_input_decode(1U, expr, at, 1U, 1U, &expr_info, &expr_consumed, NULL) ==
           LU_OK);
-    CHECK(expr_consumed == at && expr_info.expression_ref == -2 &&
-          expr_info.output_index == 3 && expr_info.has_input_name == 1U &&
-          expr_info.input_name_index == 7 && expr_info.input_name_number == 1 &&
-          expr_info.mask == 0x11 && expr_info.mask_r == 0x22 && expr_info.mask_g == 0x33 &&
-          expr_info.mask_b == 0x44 && expr_info.mask_a == 0x55 &&
+    CHECK(expr_consumed == at && expr_info.expression_ref == -2 && expr_info.output_index == 3 &&
+          expr_info.has_input_name == 1U && expr_info.input_name_index == 7 &&
+          expr_info.input_name_number == 1 && expr_info.mask == 0x11 && expr_info.mask_r == 0x22 &&
+          expr_info.mask_g == 0x33 && expr_info.mask_b == 0x44 && expr_info.mask_a == 0x55 &&
           expr_info.has_use_constant == 1U && expr_info.use_constant == 1U &&
           expr_info.opaque_tail_offset == at);
     lu_expression_input_info expr_sentinel = expr_info;
     expr_sentinel.expression_ref = 1234;
     expr_consumed = 44U;
-    CHECK(lu_expression_input_decode(1U, expr, at - 1U, 1U, 1U, &expr_sentinel,
-                                     &expr_consumed, NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
+    CHECK(lu_expression_input_decode(1U, expr, at - 1U, 1U, 1U, &expr_sentinel, &expr_consumed,
+                                     NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
           expr_sentinel.expression_ref == 1234 && expr_consumed == 44U);
 
     /* UTexture2D swapped bCooked and bSerializeMipData. */
@@ -559,8 +555,8 @@ static void test_swapped_public_buffer_readers(void) {
     instance_sentinel.saved_cached_data = 0U;
     instance_consumed = 66U;
     CHECK(lu_material_instance_prefix_decode(1U, bool_buf, 3U, 1U, &instance_sentinel,
-                                             &instance_consumed, NULL) ==
-              LU_ERROR_MALFORMED_STRUCTURE &&
+                                             &instance_consumed,
+                                             NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
           instance_sentinel.saved_cached_data == 0U && instance_consumed == 66U);
 
     /* Raw strip bytes unaffected by byte order. */

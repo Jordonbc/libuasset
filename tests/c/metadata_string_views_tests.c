@@ -40,8 +40,8 @@ static void test_identity_and_empty(void) {
     const uint8_t* alpha_pointer = view.ansi;
     lu_fstring_view second = {0};
     CHECK(lu_package_get_name_view(package, 1U, &second, &error) == LU_OK);
-    CHECK(second.form == LU_FSTRING_ANSI && second.units == 5U &&
-          second.ansi == alpha_pointer && second.utf16 == NULL);
+    CHECK(second.form == LU_FSTRING_ANSI && second.units == 5U && second.ansi == alpha_pointer &&
+          second.utf16 == NULL);
 
     CHECK(lu_package_get_name_view(package, 2U, &view, &error) == LU_OK);
     CHECK(view.form == LU_FSTRING_UTF16 && view.units == 4U && view.ansi == NULL &&
@@ -49,8 +49,7 @@ static void test_identity_and_empty(void) {
           view.utf16[2] == 'f' && view.utf16[3] == 0x00E9U);
     const uint16_t* wide_pointer = view.utf16;
     CHECK(lu_package_get_name_view(package, 2U, &second, &error) == LU_OK);
-    CHECK(second.form == LU_FSTRING_UTF16 && second.utf16 == wide_pointer &&
-          second.ansi == NULL);
+    CHECK(second.form == LU_FSTRING_UTF16 && second.utf16 == wide_pointer && second.ansi == NULL);
 
     CHECK(lu_package_get_package_name_view(package, &view, &error) == LU_OK);
     CHECK(view_is_empty(&view));
@@ -82,8 +81,7 @@ static void test_failures_preserve_outputs(void) {
     out = sentinel;
     CHECK(lu_package_get_package_name_view(NULL, &out, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
-    CHECK(lu_package_get_localization_id_view(package, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_localization_id_view(package, NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_additional_package_view(package, 0U, &out, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
@@ -143,22 +141,19 @@ static void test_extended_view_failures(void) {
     if (package == NULL) {
         return;
     }
-    const lu_fstring_view sentinel = {77U, 88U, (const uint8_t*)0x1234U,
-                                      (const uint16_t*)0x5678U};
+    const lu_fstring_view sentinel = {77U, 88U, (const uint8_t*)0x1234U, (const uint16_t*)0x5678U};
     lu_fstring_view out = sentinel;
     lu_fstring_view second = sentinel;
     lu_fstring_view third = sentinel;
     lu_fstring_view fourth = sentinel;
-    CHECK(lu_package_get_import_type_resource_views(NULL, 0U, 0U, &out, &second, &third,
-                                                    &fourth, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_import_type_resource_views(NULL, 0U, 0U, &out, &second, &third, &fourth,
+                                                    &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0 &&
           memcmp(&second, &sentinel, sizeof(second)) == 0 &&
           memcmp(&third, &sentinel, sizeof(third)) == 0 &&
           memcmp(&fourth, &sentinel, sizeof(fourth)) == 0);
-    CHECK(lu_package_get_import_type_resource_views(package, 0U, 0U, &out, &second, &third,
-                                                    &fourth, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_import_type_resource_views(package, 0U, 0U, &out, &second, &third, &fourth,
+                                                    &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_import_type_resource_views(package, 0U, 0U, &out, &second, &third, NULL,
                                                     &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
@@ -168,12 +163,10 @@ static void test_extended_view_failures(void) {
     CHECK(lu_package_get_asset_registry_extra_dependency_views(NULL, 0U, &out, &flags, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0 && flags == 123U);
-    CHECK(lu_package_get_asset_registry_extra_dependency_views(package, 0U, &out, &flags,
-                                                               &error) ==
+    CHECK(lu_package_get_asset_registry_extra_dependency_views(package, 0U, &out, &flags, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0 && flags == 123U);
-    CHECK(lu_package_get_asset_registry_extra_dependency_views(package, 0U, &out, NULL,
-                                                               &error) ==
+    CHECK(lu_package_get_asset_registry_extra_dependency_views(package, 0U, &out, NULL, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
 
@@ -182,36 +175,36 @@ static void test_extended_view_failures(void) {
     lu_loc_metadata_value_info info_sentinel = info;
     out = sentinel;
     second = sentinel;
-    CHECK(lu_package_get_gatherable_text_metadata_views(
-              NULL, 0U, 0U, LU_LOC_METADATA_SOURCE, NULL, 0U, &info, &out, &second, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata_views(NULL, 0U, 0U, LU_LOC_METADATA_SOURCE, NULL,
+                                                        0U, &info, &out, &second,
+                                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&info, &info_sentinel, sizeof(info)) == 0 &&
           memcmp(&out, &sentinel, sizeof(out)) == 0 &&
           memcmp(&second, &sentinel, sizeof(second)) == 0);
     const uint32_t path[1] = {0U};
-    CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, 0U, 0U, LU_LOC_METADATA_SOURCE, NULL, 1U, &info, &out, &second,
-              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata_views(package, 0U, 0U, LU_LOC_METADATA_SOURCE,
+                                                        NULL, 1U, &info, &out, &second,
+                                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&info, &info_sentinel, sizeof(info)) == 0 &&
           memcmp(&out, &sentinel, sizeof(out)) == 0 &&
           memcmp(&second, &sentinel, sizeof(second)) == 0);
-    CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, 0U, 0U, LU_LOC_METADATA_SOURCE, path, 1U, &info, &out, &second,
-              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata_views(package, 0U, 0U, LU_LOC_METADATA_SOURCE,
+                                                        path, 1U, &info, &out, &second,
+                                                        &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&info, &info_sentinel, sizeof(info)) == 0 &&
           memcmp(&out, &sentinel, sizeof(out)) == 0 &&
           memcmp(&second, &sentinel, sizeof(second)) == 0);
-    CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, 0U, 0U, LU_LOC_METADATA_SOURCE, NULL, 0U, &info, &out, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_gatherable_text_metadata_views(package, 0U, 0U, LU_LOC_METADATA_SOURCE,
+                                                        NULL, 0U, &info, &out, NULL,
+                                                        &error) == LU_ERROR_INVALID_ARGUMENT);
 
     lu_custom_version_info version_info = {0};
     memset(&version_info, 0xAA, sizeof(version_info));
     lu_custom_version_info version_sentinel = version_info;
     out = sentinel;
     second = sentinel;
-    CHECK(lu_package_get_custom_version_views(package, 0U, &version_info, &out, &second,
-                                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_custom_version_views(package, 0U, &version_info, &out, &second, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&version_info, &version_sentinel, sizeof(version_info)) == 0 &&
           memcmp(&out, &sentinel, sizeof(out)) == 0 &&
           memcmp(&second, &sentinel, sizeof(second)) == 0);
@@ -222,11 +215,11 @@ static void test_extended_view_failures(void) {
                                                     &error) == LU_OK);
     CHECK(view_is_empty(&out));
     out = sentinel;
-    CHECK(lu_package_get_engine_version_branch_view(
-              package, (lu_engine_version_kind)99, &out, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
-    CHECK(lu_package_get_engine_version_branch_view(NULL, LU_ENGINE_VERSION_SAVED, &out,
+    CHECK(lu_package_get_engine_version_branch_view(package, (lu_engine_version_kind)99, &out,
                                                     &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
+    CHECK(lu_package_get_engine_version_branch_view(NULL, LU_ENGINE_VERSION_SAVED, &out, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     CHECK(memcmp(&out, &sentinel, sizeof(out)) == 0);
     lu_package_release(package);
 }

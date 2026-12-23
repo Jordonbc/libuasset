@@ -12,10 +12,16 @@
  * Explicit locations below build non-default wire fixtures without using the
  * uncooked writer as an oracle for the fields under test. */
 enum {
-    EXPORTS = 3, DEPENDENCIES = 4, FIELD_BYTES = 4, PRELOAD_BYTES = DEPENDENCIES * FIELD_BYTES,
-    HEADER_SIZE_FIELD = 44, BULK_OFFSET_FROM_SUMMARY_END = 40,
-    COUNT_FROM_SUMMARY_END = 24, PRELOAD_OFFSET_FROM_SUMMARY_END = 20,
-    EXPORT_BYTES = 112, PAYLOAD_OFFSET_IN_EXPORT = 36,
+    EXPORTS = 3,
+    DEPENDENCIES = 4,
+    FIELD_BYTES = 4,
+    PRELOAD_BYTES = DEPENDENCIES * FIELD_BYTES,
+    HEADER_SIZE_FIELD = 44,
+    BULK_OFFSET_FROM_SUMMARY_END = 40,
+    COUNT_FROM_SUMMARY_END = 24,
+    PRELOAD_OFFSET_FROM_SUMMARY_END = 20,
+    EXPORT_BYTES = 112,
+    PAYLOAD_OFFSET_IN_EXPORT = 36,
     PRELOAD_FIELDS_IN_EXPORT = 76,
 };
 
@@ -199,11 +205,10 @@ static int run_preload_value_case(struct fixture* f, int32_t value, int accepted
     lu_open_options options;
     lu_open_options_init(&options);
     lu_package* package = lu_package_open_memory(f->bytes, f->size, &options, &error);
-    int ok = accepted
-                 ? package != NULL
-                 : package == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
-                       strcmp(error.section, "preload dependency") == 0 &&
-                       strstr(error.message, "out of range") != NULL;
+    int ok = accepted ? package != NULL
+                      : package == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+                            strcmp(error.section, "preload dependency") == 0 &&
+                            strstr(error.message, "out of range") != NULL;
     if (!ok) {
         fprintf(stderr, "preload value=%d: package=%s code=%d section=%s error=%s\n", (int)value,
                 package == NULL ? "rejected" : "accepted", (int)error.code, error.section,
@@ -230,14 +235,14 @@ static int run_case(struct fixture* f, const char* name,
     unchecked_seed.verify_saved_hash = 0;
     lu_error error = {0};
     lu_package* read = lu_package_open_memory(f->bytes, f->size, &unchecked_seed, &error);
-    int ok = expected_error == NULL
-                 ? read != NULL && verify_round_trip(read, ranges, &error)
-                 : read == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
-                       strcmp(error.section, "export-table") == 0 &&
-                       strstr(error.message, expected_error) != NULL;
+    int ok = expected_error == NULL ? read != NULL && verify_round_trip(read, ranges, &error)
+                                    : read == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+                                          strcmp(error.section, "export-table") == 0 &&
+                                          strstr(error.message, expected_error) != NULL;
     if (!ok) {
         fprintf(stderr, "%s: package=%s code=%d section=%s error=%s\n", name,
-                read == NULL ? "rejected" : "accepted", (int)error.code, error.section, error.message);
+                read == NULL ? "rejected" : "accepted", (int)error.code, error.section,
+                error.message);
     }
     lu_package_release(read);
     return ok;
@@ -250,31 +255,44 @@ int main(void) {
         const char* error;
     } cases[] = {
         {"unordered adjacent blocks and terminal empty range",
-         {{2, {1, 0, 0, 1}}, {0, {0, 2, 0, 0}}, {4, {0, 0, 0, 0}}}, NULL},
+         {{2, {1, 0, 0, 1}}, {0, {0, 2, 0, 0}}, {4, {0, 0, 0, 0}}},
+         NULL},
         {"empty range shares occupied start; unclaimed slots are allowed",
-         {{1, {0, 0, 0, 0}}, {1, {0, 0, 1, 0}}, {-1, {0, 0, 0, 0}}}, NULL},
+         {{1, {0, 0, 0, 0}}, {1, {0, 0, 1, 0}}, {-1, {0, 0, 0, 0}}},
+         NULL},
         {"identical starts and duplicate slot ownership",
-         {{1, {1, 0, 0, 0}}, {1, {0, 0, 0, 1}}, {-1, {0, 0, 0, 0}}}, "overlap"},
+         {{1, {1, 0, 0, 0}}, {1, {0, 0, 0, 1}}, {-1, {0, 0, 0, 0}}},
+         "overlap"},
         {"partial overlap crosses category boundary",
-         {{0, {1, 1, 0, 0}}, {1, {0, 0, 2, 0}}, {-1, {0, 0, 0, 0}}}, "overlap"},
+         {{0, {1, 1, 0, 0}}, {1, {0, 0, 2, 0}}, {-1, {0, 0, 0, 0}}},
+         "overlap"},
         {"contained and unordered",
-         {{1, {0, 0, 0, 1}}, {0, {4, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "overlap"},
+         {{1, {0, 0, 0, 1}}, {0, {4, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "overlap"},
         {"overlap after disjoint interval",
-         {{0, {1, 0, 0, 0}}, {2, {1, 0, 1, 0}}, {3, {1, 0, 0, 0}}}, "overlap"},
+         {{0, {1, 0, 0, 0}}, {2, {1, 0, 1, 0}}, {3, {1, 0, 0, 0}}},
+         "overlap"},
         {"in-bounds start, out-of-bounds end",
-         {{4, {1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
+         {{4, {1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "exceeds"},
         {"sum of category counts exceeds int32",
-         {{0, {INT32_MAX, INT32_MAX, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
+         {{0, {INT32_MAX, INT32_MAX, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "exceeds"},
         {"negative category count",
-         {{0, {-1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "negative"},
+         {{0, {-1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "negative"},
         {"absent start with a nonempty category",
-         {{-1, {0, 1, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "nonzero"},
+         {{-1, {0, 1, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "nonzero"},
         {"negative start below absent sentinel",
-         {{-2, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "negative"},
+         {{-2, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "negative"},
         {"start beyond preload array with empty categories",
-         {{5, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
+         {{5, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "exceeds"},
         {"terminal start with nonempty category",
-         {{4, {1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
+         {{4, {1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}},
+         "exceeds"},
     };
     struct fixture f = {0};
     int ok = make_fixture(&f);
@@ -283,14 +301,7 @@ int main(void) {
             int32_t value;
             int accepted;
         } value_cases[] = {
-            {1, 1},
-            {3, 1},
-            {-1, 1},
-            {-2, 1},
-            {4, 0},
-            {-3, 0},
-            {INT32_MIN, 0},
-            {INT32_MAX, 0},
+            {1, 1}, {3, 1}, {-1, 1}, {-2, 1}, {4, 0}, {-3, 0}, {INT32_MIN, 0}, {INT32_MAX, 0},
         };
         for (size_t i = 0; i < sizeof(value_cases) / sizeof(value_cases[0]); ++i) {
             if (!run_preload_value_case(&f, value_cases[i].value, value_cases[i].accepted)) {

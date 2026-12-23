@@ -33,12 +33,16 @@ enum text_name {
     N_SPARSEVAL
 };
 
-static const char* const GNames[] = {
-    "TextProperty", "StrProperty", "DelegateProperty", "MulticastInlineDelegateProperty",
-    "FieldPathProperty", "Caption", "TransformVal", "TableVal", "OrderedVal", "DelegateVal",
-    "MultiVal", "FieldVal", "FunctionName", "TableId", "Segment", "Segment2", "ArgName",
-    "MulticastSparseDelegateProperty", "SparseVal"
-};
+static const char* const GNames[] = {"TextProperty",      "StrProperty",
+                                     "DelegateProperty",  "MulticastInlineDelegateProperty",
+                                     "FieldPathProperty", "Caption",
+                                     "TransformVal",      "TableVal",
+                                     "OrderedVal",        "DelegateVal",
+                                     "MultiVal",          "FieldVal",
+                                     "FunctionName",      "TableId",
+                                     "Segment",           "Segment2",
+                                     "ArgName",           "MulticastSparseDelegateProperty",
+                                     "SparseVal"};
 
 static size_t none_text(uint8_t* out, size_t pos) {
     pos = pv_word(out, pos, 0U);
@@ -115,8 +119,8 @@ static void test_text_delegates_and_field_paths(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

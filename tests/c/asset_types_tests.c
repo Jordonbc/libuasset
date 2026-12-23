@@ -27,14 +27,12 @@ static void test_classification(void) {
     lu_asset_class_info info;
     memset(&info, 0, sizeof(info));
     CHECK(lu_asset_classify_class_path("/Script/Engine.DataTable", &info, NULL) == LU_OK);
-    CHECK(info.struct_size == (uint32_t)sizeof(info) &&
-          info.family == LU_ASSET_FAMILY_DATA_TABLE && info.has_tagged_properties == 1U &&
-          info.has_native_prefix == 1U && info.requires_schema == 1U &&
-          info.has_opaque_native_block == 1U);
+    CHECK(info.struct_size == (uint32_t)sizeof(info) && info.family == LU_ASSET_FAMILY_DATA_TABLE &&
+          info.has_tagged_properties == 1U && info.has_native_prefix == 1U &&
+          info.requires_schema == 1U && info.has_opaque_native_block == 1U);
     CHECK(lu_asset_classify_class_path("/Script/Engine.Texture2D", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_TEXTURE2D && info.reject_if_cooked == 1U);
-    CHECK(lu_asset_classify_class_path("/Script/Engine.MaterialExpression", &info, NULL) ==
-          LU_OK);
+    CHECK(lu_asset_classify_class_path("/Script/Engine.MaterialExpression", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_MATERIAL_EXPRESSION && info.has_native_prefix == 0U);
     CHECK(lu_asset_classify_class_path("/Script/Engine.PrimaryDataAsset", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_PRIMARY_DATA_ASSET && info.has_native_prefix == 0U);
@@ -42,8 +40,7 @@ static void test_classification(void) {
     CHECK(info.family == LU_ASSET_FAMILY_SOUND_WAVE && info.reject_if_cooked == 1U);
     CHECK(lu_asset_classify_class_path("/Script/UMG.UserWidget", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_USER_WIDGET);
-    CHECK(lu_asset_classify_class_path("/Script/EnhancedInput.InputAction", &info, NULL) ==
-          LU_OK);
+    CHECK(lu_asset_classify_class_path("/Script/EnhancedInput.InputAction", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_INPUT_ACTION);
     CHECK(lu_asset_classify_class_path("/Script/Niagara.NiagaraSystem", &info, NULL) == LU_OK);
     CHECK(info.family == LU_ASSET_FAMILY_NIAGARA && info.has_opaque_native_block == 1U);
@@ -104,8 +101,8 @@ static void test_material_and_expression(void) {
     uint8_t bad[8] = {0};
     le32(bad, 1U);
     le32(bad + 4U, 5U);
-    CHECK(lu_material_shader_maps_decode(0U, bad, sizeof(bad), NULL, 0U, &count, &consumed,
-                                         NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_material_shader_maps_decode(0U, bad, sizeof(bad), NULL, 0U, &count, &consumed, NULL) ==
+          LU_ERROR_MALFORMED_STRUCTURE);
     uint8_t negative[4] = {0};
     le32(negative, 0xFFFFFFFFU);
     CHECK(lu_material_shader_maps_decode(0U, negative, sizeof(negative), NULL, 0U, &count,
@@ -130,31 +127,31 @@ static void test_material_and_expression(void) {
     lu_expression_input_info info;
     memset(&info, 0, sizeof(info));
     size_t input_consumed = 0U;
-    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed,
-                                     NULL) == LU_OK);
+    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed, NULL) ==
+          LU_OK);
     CHECK(input_consumed == 40U && info.expression_ref == 5 && info.output_index == 2 &&
           info.has_input_name == 1U && info.has_use_constant == 1U && info.use_constant == 1U &&
           info.input_name_index == 7 && info.input_name_number == 0 && info.mask == 1 &&
           info.mask_a == 5 && info.opaque_tail_offset == 40U);
     le32(input + 36U, 0U); /* material-input UseConstant false */
     memset(&info, 0, sizeof(info));
-    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed,
-                                     NULL) == LU_OK);
+    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed, NULL) ==
+          LU_OK);
     CHECK(input_consumed == 40U && info.has_use_constant == 1U && info.use_constant == 0U &&
           info.opaque_tail_offset == 40U);
     memset(&info, 0, sizeof(info));
-    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 0U, &info, &input_consumed,
-                                     NULL) == LU_OK);
+    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 0U, &info, &input_consumed, NULL) ==
+          LU_OK);
     CHECK(input_consumed == 36U && info.has_input_name == 1U && info.has_use_constant == 0U &&
           info.use_constant == 0U && info.opaque_tail_offset == 36U);
     memset(&info, 0, sizeof(info));
-    CHECK(lu_expression_input_decode(0U, input, input_pos, 0U, 0U, &info, &input_consumed,
-                                     NULL) == LU_OK);
-    CHECK(input_consumed == 28U && info.has_input_name == 0U &&
-          info.has_use_constant == 0U && info.opaque_tail_offset == 28U);
+    CHECK(lu_expression_input_decode(0U, input, input_pos, 0U, 0U, &info, &input_consumed, NULL) ==
+          LU_OK);
+    CHECK(input_consumed == 28U && info.has_input_name == 0U && info.has_use_constant == 0U &&
+          info.opaque_tail_offset == 28U);
     le32(input + 36U, 2U); /* invalid generic bool */
-    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed,
-                                     NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_expression_input_decode(0U, input, input_pos, 1U, 1U, &info, &input_consumed, NULL) ==
+          LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_expression_input_decode(0U, input, 39U, 1U, 1U, &info, &input_consumed, NULL) ==
           LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_expression_input_decode(0U, input, 7U, 0U, 0U, &info, &input_consumed, NULL) ==
@@ -207,8 +204,7 @@ static void test_texture_and_sound(void) {
     sound_pos += 4U;
     lu_sound_wave_prefix_info wave;
     memset(&wave, 0, sizeof(wave));
-    CHECK(lu_sound_wave_prefix_decode(0U, sound, sound_pos, 1U, &wave, &consumed, NULL) ==
-          LU_OK);
+    CHECK(lu_sound_wave_prefix_decode(0U, sound, sound_pos, 1U, &wave, &consumed, NULL) == LU_OK);
     CHECK(consumed == 12U && wave.flags == 0x17U && wave.is_cooked == 1U &&
           wave.has_owner_loading_behavior == 1U && wave.loading_behavior == 5U &&
           wave.has_legacy_compression_name == 1U && wave.legacy_compression_index == 3 &&
@@ -271,10 +267,10 @@ static void test_texture_and_sound(void) {
     memset(&mesh_info, 0, sizeof(mesh_info));
     CHECK(lu_static_mesh_prefix_decode(0U, mesh, mesh_pos, 1U, &mesh_info, &consumed, NULL) ==
           LU_OK);
-    CHECK(consumed == 30U && mesh_info.b_cooked == 1U &&
-          mesh_info.has_nav_collision_ref == 1U && mesh_info.body_setup_ref == -1 &&
-          mesh_info.nav_collision_ref == -1 && mesh_info.lighting_guid_words[0] == 0x11U &&
-          mesh_info.lighting_guid_words[3] == 0x44U && mesh_info.opaque_tail_offset == 30U);
+    CHECK(consumed == 30U && mesh_info.b_cooked == 1U && mesh_info.has_nav_collision_ref == 1U &&
+          mesh_info.body_setup_ref == -1 && mesh_info.nav_collision_ref == -1 &&
+          mesh_info.lighting_guid_words[0] == 0x11U && mesh_info.lighting_guid_words[3] == 0x44U &&
+          mesh_info.opaque_tail_offset == 30U);
     memset(&mesh_info, 0, sizeof(mesh_info));
     CHECK(lu_static_mesh_prefix_decode(0U, mesh, 26U, 0U, &mesh_info, &consumed, NULL) == LU_OK);
     CHECK(consumed == 26U && mesh_info.has_nav_collision_ref == 0U);
@@ -378,9 +374,11 @@ static void test_anim_header(void) {
     CHECK(consumed == header_end + 4U && info.has_bulk_data_flag == 1U &&
           info.uses_bulk_data_for_load == 1U && info.byte_stream_offset == 0U);
     CHECK(info.has_bulk_record == 1U && info.bulk_record_offset == header_end + 4U &&
-          info.bulk_record_size == 20U && info.bulk_record.struct_size == sizeof(info.bulk_record) &&
+          info.bulk_record_size == 20U &&
+          info.bulk_record.struct_size == sizeof(info.bulk_record) &&
           info.bulk_record.flags == 0x40U && info.bulk_record.element_count == 8 &&
-          info.bulk_record.size_on_disk == 8 && info.bulk_record.placement == LU_BULK_PLACEMENT_INLINE);
+          info.bulk_record.size_on_disk == 8 &&
+          info.bulk_record.placement == LU_BULK_PLACEMENT_INLINE);
     /* Bulk record truncated. */
     CHECK(lu_anim_compressed_header_decode(0U, bytes, header_end + 4U + 8U, 1U, 1U, &info,
                                            &consumed, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
@@ -514,8 +512,8 @@ static void test_anim_semantic_decode(void) {
             build_indexed_anim(indexed_bytes, swapped, &indexed_header_end);
         memset(&header, 0, sizeof(header));
         handle = NULL;
-        CHECK(lu_anim_compressed_data_decode(swapped, indexed_bytes, indexed_total, 0U, 0U,
-                                             &header, &handle, NULL) == LU_OK);
+        CHECK(lu_anim_compressed_data_decode(swapped, indexed_bytes, indexed_total, 0U, 0U, &header,
+                                             &handle, NULL) == LU_OK);
         CHECK(handle != NULL && header.compressed_raw_data_size == 50 &&
               header.track_map_count == 1U && header.curve_count == 2U &&
               header.curve_name_storage == (uint32_t)LU_CURVE_NAME_STORAGE_INDEXED_FNAME &&
@@ -554,24 +552,21 @@ static void test_anim_semantic_decode(void) {
     failed_header.curve_count = 99U;
     lu_anim_compressed_data* failed_handle = NULL;
     CHECK(lu_anim_compressed_data_decode(0U, truncated_indexed, indexed_header_end - 5U, 0U, 0U,
-                                         &failed_header, &failed_handle, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                         &failed_header, &failed_handle,
+                                         NULL) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(failed_handle == NULL && failed_header.struct_size == 123U &&
           failed_header.curve_count == 99U);
     CHECK(lu_anim_compressed_data_decode(0U, NULL, 4U, 1U, 0U, &failed_header, &failed_handle,
                                          NULL) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_anim_compressed_data_decode(0U, truncated_indexed, sizeof(truncated_indexed), 1U,
-                                         0U, NULL, &failed_handle, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_anim_compressed_data_decode(0U, truncated_indexed, sizeof(truncated_indexed), 1U,
-                                         0U, &failed_header, NULL, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_anim_compressed_data_decode(0U, truncated_indexed, sizeof(truncated_indexed), 1U, 0U,
+                                         NULL, &failed_handle, NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_anim_compressed_data_decode(0U, truncated_indexed, sizeof(truncated_indexed), 1U, 0U,
+                                         &failed_header, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_anim_compressed_data_track_count(NULL) == 0U &&
           lu_anim_compressed_data_curve_count(NULL) == 0U &&
           lu_anim_compressed_data_curve_name_storage(NULL) == 0U);
     lu_anim_compressed_data_release(NULL);
-    CHECK(lu_anim_compressed_data_get_track(NULL, 0U, NULL, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_anim_compressed_data_get_track(NULL, 0U, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_anim_compressed_data_get_curve_string(NULL, 0U, NULL, NULL) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_anim_compressed_data_get_curve_name_ref(NULL, 0U, NULL, NULL) ==

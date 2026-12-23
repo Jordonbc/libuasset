@@ -292,8 +292,7 @@ ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryRea
         segments.clear();
         flags |= LU_VALUE_FLAG_NORMALIZED_EMPTY;
     }
-    const std::uint64_t required_nodes =
-        1U + static_cast<std::uint64_t>(segments.size());
+    const std::uint64_t required_nodes = 1U + static_cast<std::uint64_t>(segments.size());
     if (required_nodes > effective_max_value_nodes(state.limits)) {
         return std::unexpected(value_node_limit_error(
             "FieldPath segment count exceeds the decoded value node budget", "property-value"));

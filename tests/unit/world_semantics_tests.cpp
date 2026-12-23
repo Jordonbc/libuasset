@@ -40,20 +40,11 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {"None",
-                                     "/Script/CoreUObject",
-                                     "Package",
-                                     "Class",
-                                     "Object",
-                                     "/Script/Engine",
-                                     "World",
-                                     "Level",
-                                     "WorldSettings",
-                                     "WorldPartition",
-                                     "ObjectProperty",
-                                     "WorldExport",
-                                     "SettingsExport",
-                                     "TargetExport"};
+const char* const GNames[N_COUNT] = {
+    "None",           "/Script/CoreUObject", "Package",        "Class",
+    "Object",         "/Script/Engine",      "World",          "Level",
+    "WorldSettings",  "WorldPartition",      "ObjectProperty", "WorldExport",
+    "SettingsExport", "TargetExport"};
 
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 
@@ -91,9 +82,9 @@ void tag_object_property(std::vector<std::uint8_t>& out, std::uint32_t field, st
     put_word(out, static_cast<std::uint32_t>(ref), swapped);
 }
 
-std::vector<std::uint8_t> build_property_payload(
-    const std::vector<std::uint32_t>& fields, const std::vector<std::int32_t>& refs, bool swapped,
-    std::size_t& script_end) {
+std::vector<std::uint8_t> build_property_payload(const std::vector<std::uint32_t>& fields,
+                                                 const std::vector<std::int32_t>& refs,
+                                                 bool swapped, std::size_t& script_end) {
     std::vector<std::uint8_t> payload;
     payload.push_back(0U); /* class stream root control byte */
     for (std::size_t index = 0U; index < fields.size(); ++index)
@@ -133,10 +124,9 @@ bool add_class_import(lu_package* package, std::uint32_t class_name, std::uint32
     return lu_package_add_import(package, &imported, &out_index, nullptr) == LU_OK;
 }
 
-bool add_script_export(lu_package* package, std::int32_t class_index,
-                       std::uint32_t object_name, std::vector<std::uint8_t> payload,
-                       std::size_t script_start, std::size_t script_end,
-                       std::uint32_t& out_index) {
+bool add_script_export(lu_package* package, std::int32_t class_index, std::uint32_t object_name,
+                       std::vector<std::uint8_t> payload, std::size_t script_start,
+                       std::size_t script_end, std::uint32_t& out_index) {
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
@@ -171,8 +161,7 @@ Fixture make_native_fixture(bool swapped, std::vector<std::uint8_t> payload,
         return Fixture{};
     std::uint32_t export_index = 0U;
     if (!add_script_export(fixture.package.get(), -static_cast<std::int32_t>(import_index) - 1,
-                           N_EXPORT, std::move(payload), script_start, script_end,
-                           export_index))
+                           N_EXPORT, std::move(payload), script_start, script_end, export_index))
         return Fixture{};
     return fixture;
 }
@@ -186,9 +175,8 @@ void test_world_native_loading(bool swapped) {
     if (fixture.package == nullptr)
         return;
     lu_world_native* native = nullptr;
-    CHECK(lu_package_decode_world_native(fixture.package.get(), 0U,
-                                         LU_WORLD_ARCHIVE_LOADING_SAVING, &native,
-                                         nullptr) == LU_OK);
+    CHECK(lu_package_decode_world_native(fixture.package.get(), 0U, LU_WORLD_ARCHIVE_LOADING_SAVING,
+                                         &native, nullptr) == LU_OK);
     CHECK(native != nullptr);
     if (native != nullptr) {
         CHECK(lu_world_native_persistent_level(native) == -1);
@@ -211,18 +199,17 @@ void test_world_native_loading(bool swapped) {
 void test_world_native_non_loading(bool swapped) {
     const char* url_text = "Map";
     std::vector<std::uint8_t> payload;
-    put_word(payload, 0U, swapped); /* PersistentLevel null */
-    put_word(payload, 2U, swapped); /* Levels count */
-    put_word(payload, 0U, swapped); /* Level[0] null */
+    put_word(payload, 0U, swapped);                             /* PersistentLevel null */
+    put_word(payload, 2U, swapped);                             /* Levels count */
+    put_word(payload, 0U, swapped);                             /* Level[0] null */
     put_word(payload, static_cast<std::uint32_t>(-1), swapped); /* Level[1] import */
-    put_word(payload, 0U, swapped); /* CurrentLevel */
+    put_word(payload, 0U, swapped);                             /* CurrentLevel */
     put_word(payload, static_cast<std::uint32_t>(std::strlen(url_text) + 1U), swapped);
     payload.insert(payload.end(), url_text, url_text + std::strlen(url_text));
     payload.push_back(0U);
     const std::size_t native_end = payload.size();
     payload.push_back(0U); /* script byte */
-    Fixture fixture = make_native_fixture(swapped, std::move(payload), native_end,
-                                          native_end + 1U);
+    Fixture fixture = make_native_fixture(swapped, std::move(payload), native_end, native_end + 1U);
     CHECK(fixture.package != nullptr);
     if (fixture.package == nullptr)
         return;
@@ -274,9 +261,8 @@ Fixture make_partition_fixture(bool swapped, bool include_settings_field,
     std::vector<std::uint8_t> level_payload =
         build_property_payload(level_fields, level_refs, swapped, level_end);
     std::uint32_t export_index = 0U;
-    if (!add_script_export(fixture.package.get(),
-                           -static_cast<std::int32_t>(level_import) - 1, N_EXPORT,
-                           std::move(level_payload), 0U, level_end, export_index))
+    if (!add_script_export(fixture.package.get(), -static_cast<std::int32_t>(level_import) - 1,
+                           N_EXPORT, std::move(level_payload), 0U, level_end, export_index))
         return Fixture{};
 
     std::vector<std::uint32_t> settings_fields;
@@ -288,22 +274,19 @@ Fixture make_partition_fixture(bool swapped, bool include_settings_field,
     std::size_t settings_end = 0U;
     std::vector<std::uint8_t> settings_payload =
         build_property_payload(settings_fields, settings_refs, swapped, settings_end);
-    if (!add_script_export(fixture.package.get(),
-                           -static_cast<std::int32_t>(settings_import) - 1,
+    if (!add_script_export(fixture.package.get(), -static_cast<std::int32_t>(settings_import) - 1,
                            N_SETTINGS_EXPORT, std::move(settings_payload), 0U, settings_end,
                            export_index))
         return Fixture{};
-    if (!add_dummy_export(fixture.package.get(),
-                          -static_cast<std::int32_t>(settings_import) - 1, N_TARGET_EXPORT,
-                          export_index))
+    if (!add_dummy_export(fixture.package.get(), -static_cast<std::int32_t>(settings_import) - 1,
+                          N_TARGET_EXPORT, export_index))
         return Fixture{};
     return fixture;
 }
 
 void test_partition_status_cases(bool swapped) {
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, true, 3, true, N_WORLD_SETTINGS);
+        Fixture fixture = make_partition_fixture(swapped, true, 3, true, N_WORLD_SETTINGS);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;
@@ -311,51 +294,44 @@ void test_partition_status_cases(bool swapped) {
             CHECK(lu_package_classify_world_partition(fixture.package.get(), 0U, &status,
                                                       nullptr) == LU_OK);
             CHECK(status.struct_size == sizeof(status) && status.has_world_settings == 1U &&
-                  status.world_settings_ref == 2 &&
-                  status.world_settings_is_local == 1U &&
+                  status.world_settings_ref == 2 && status.world_settings_is_local == 1U &&
                   status.world_settings_export_index == 1U &&
-                  status.has_world_partition_property == 1U &&
-                  status.world_partition_ref == 3 &&
+                  status.has_world_partition_property == 1U && status.world_partition_ref == 3 &&
                   status.world_partition_reference_kind == LU_REFERENCE_EXPORT &&
                   status.world_partition_is_local == 1U &&
                   status.world_partition_export_index == 2U && status.is_partitioned == 1U);
         }
     }
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, true, 0, true, N_WORLD_SETTINGS);
+        Fixture fixture = make_partition_fixture(swapped, true, 0, true, N_WORLD_SETTINGS);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;
             std::memset(&status, 0, sizeof(status));
             CHECK(lu_package_classify_world_partition(fixture.package.get(), 0U, &status,
                                                       nullptr) == LU_OK);
-            CHECK(status.has_world_partition_property == 1U &&
-                  status.world_partition_ref == 0 &&
+            CHECK(status.has_world_partition_property == 1U && status.world_partition_ref == 0 &&
                   status.world_partition_reference_kind == LU_REFERENCE_NULL &&
                   status.world_partition_is_local == 0U &&
                   status.world_partition_export_index == 0U && status.is_partitioned == 0U);
         }
     }
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, true, -1, true, N_WORLD_SETTINGS);
+        Fixture fixture = make_partition_fixture(swapped, true, -1, true, N_WORLD_SETTINGS);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;
             std::memset(&status, 0, sizeof(status));
             CHECK(lu_package_classify_world_partition(fixture.package.get(), 0U, &status,
                                                       nullptr) == LU_OK);
-            CHECK(status.has_world_partition_property == 1U &&
-                  status.world_partition_ref == -1 &&
+            CHECK(status.has_world_partition_property == 1U && status.world_partition_ref == -1 &&
                   status.world_partition_reference_kind == LU_REFERENCE_IMPORT &&
                   status.world_partition_is_local == 0U &&
                   status.world_partition_export_index == 0U && status.is_partitioned == 1U);
         }
     }
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, false, 0, false, N_WORLD_SETTINGS);
+        Fixture fixture = make_partition_fixture(swapped, false, 0, false, N_WORLD_SETTINGS);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;
@@ -367,8 +343,7 @@ void test_partition_status_cases(bool swapped) {
         }
     }
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, true, 3, true, N_WORLD);
+        Fixture fixture = make_partition_fixture(swapped, true, 3, true, N_WORLD);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;
@@ -380,8 +355,7 @@ void test_partition_status_cases(bool swapped) {
         }
     }
     {
-        Fixture fixture =
-            make_partition_fixture(swapped, true, 3, true, N_LEVEL);
+        Fixture fixture = make_partition_fixture(swapped, true, 3, true, N_LEVEL);
         CHECK(fixture.package != nullptr);
         if (fixture.package != nullptr) {
             lu_world_partition_status status;

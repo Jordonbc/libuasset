@@ -15,7 +15,9 @@ static void put_u32(wire* w, uint32_t value) {
         w->bytes[w->pos++] = (uint8_t)((value >> (8U * i)) & 0xFFU);
     }
 }
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_name(wire* w, uint32_t index) {
     put_u32(w, index);
     put_u32(w, 0U);
@@ -73,8 +75,9 @@ static void tag_str(wire* w, uint32_t name, uint32_t type, const char* value, ui
 }
 
 static int test_lookup(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-                           "IntProperty", "StrProperty", "PropA", "PropB", "MissingProp"};
+    const char* names[] = {"None",       "/Script/CoreUObject", "Package",     "Class", "Object",
+                           "Asset",      "IntProperty",         "StrProperty", "PropA", "PropB",
+                           "MissingProp"};
     uint32_t ni[11];
     size_t i = 0U;
     lu_error error;
@@ -125,8 +128,7 @@ static int test_lookup(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
-            LU_OK ||
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK ||
         index != 0U) {
         goto fail;
     }
@@ -269,8 +271,8 @@ fail:
 }
 
 static int test_malformed_stream(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-                           "IntProperty", "PropA"};
+    const char* names[] = {"None",  "/Script/CoreUObject", "Package", "Class", "Object",
+                           "Asset", "IntProperty",         "PropA"};
     uint32_t ni[8];
     size_t i = 0U;
     lu_error error;
@@ -321,8 +323,7 @@ static int test_malformed_stream(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
-        LU_OK) {
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK) {
         goto fail;
     }
     memset(&key, 0, sizeof(key));

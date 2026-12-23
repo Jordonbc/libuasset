@@ -98,8 +98,7 @@ std::string upper_hex32(std::uint32_t value) {
     std::string text;
     bool started = false;
     for (int shift = 28; shift >= 0; shift -= 4) {
-        const std::uint32_t nibble =
-            (value >> static_cast<unsigned>(shift)) & 0xFU;
+        const std::uint32_t nibble = (value >> static_cast<unsigned>(shift)) & 0xFU;
         if (nibble != 0U || started || shift == 0) {
             text.push_back(GHexDigits[nibble]);
             started = true;
@@ -144,16 +143,14 @@ ValueResult<std::array<std::uint32_t, 4>> ofpa_actor_path_guid(std::string_view 
     const std::span<const std::uint8_t> bytes(
         reinterpret_cast<const std::uint8_t*>(serialized->data()), serialized->size());
     const std::array<std::uint8_t, 16> digest = md5_digest(bytes);
-    return std::array<std::uint32_t, 4>{
-        read_le32(digest.data()), read_le32(digest.data() + 4U),
-        read_le32(digest.data() + 8U), read_le32(digest.data() + 12U)};
+    return std::array<std::uint32_t, 4>{read_le32(digest.data()), read_le32(digest.data() + 4U),
+                                        read_le32(digest.data() + 8U),
+                                        read_le32(digest.data() + 12U)};
 }
 
 std::string world_partition_guid_base36(const std::uint32_t* words) {
-    const std::uint64_t hi =
-        (static_cast<std::uint64_t>(words[0]) << GShift32) | words[1];
-    const std::uint64_t lo =
-        (static_cast<std::uint64_t>(words[2]) << GShift32) | words[3];
+    const std::uint64_t hi = (static_cast<std::uint64_t>(words[0]) << GShift32) | words[1];
+    const std::uint64_t lo = (static_cast<std::uint64_t>(words[2]) << GShift32) | words[3];
     return format_base36(hi, lo);
 }
 
@@ -165,12 +162,10 @@ ValueResult<std::string> ofpa_actor_key_base36(std::string_view actor_path) {
     return world_partition_guid_base36(words->data());
 }
 
-ValueResult<std::string> ofpa_actor_package_path(std::string_view actor_path,
-                                                 std::string_view mount_point,
-                                                 std::string_view package_path,
-                                                 std::string_view short_name,
-                                                 OfpaPackagingScheme scheme,
-                                                 bool external_objects) {
+ValueResult<std::string>
+ofpa_actor_package_path(std::string_view actor_path, std::string_view mount_point,
+                        std::string_view package_path, std::string_view short_name,
+                        OfpaPackagingScheme scheme, bool external_objects) {
     if (mount_point.empty() || short_name.empty()) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Mount point and short name are required", GSection));
@@ -248,9 +243,10 @@ std::string format_spatial_cell_name(std::string_view world_short_name, std::str
     return name;
 }
 
-ValueResult<std::array<std::uint32_t, 4>> spatial_cell_guid(
-    std::string_view grid_name, std::int64_t x, std::int64_t y, std::int64_t z,
-    std::uint32_t data_layer_id, std::uint32_t content_bundle_hash, std::int32_t cell_size) {
+ValueResult<std::array<std::uint32_t, 4>>
+spatial_cell_guid(std::string_view grid_name, std::int64_t x, std::int64_t y, std::int64_t z,
+                  std::uint32_t data_layer_id, std::uint32_t content_bundle_hash,
+                  std::int32_t cell_size) {
     ValueResult<std::string> grid = serialize_lower_wide_fstring(grid_name);
     if (!grid) {
         return std::unexpected(grid.error());
@@ -279,8 +275,8 @@ std::uint64_t guid_cityhash64(const std::uint32_t* words) noexcept {
     std::array<std::uint8_t, 16> bytes{};
     for (std::size_t word_index = 0U; word_index < 4U; ++word_index) {
         for (std::size_t byte_index = 0U; byte_index < 4U; ++byte_index) {
-            bytes[word_index * 4U + byte_index] = static_cast<std::uint8_t>(
-                (words[word_index] >> (byte_index * GByteBits)) & 0xFFU);
+            bytes[word_index * 4U + byte_index] =
+                static_cast<std::uint8_t>((words[word_index] >> (byte_index * GByteBits)) & 0xFFU);
         }
     }
     return cityhash64_16(bytes);

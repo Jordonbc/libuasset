@@ -92,8 +92,8 @@ void check_selected_gatherable(lu_package_inspection* inspection, lu_error& erro
     lu_gatherable_text_info text_info{};
     lu_string namespace_name{};
     lu_string source_string{};
-    CHECK(lu_package_inspection_get_gatherable_text(
-              inspection, 0U, &text_info, &namespace_name, &source_string, &error) == LU_OK);
+    CHECK(lu_package_inspection_get_gatherable_text(inspection, 0U, &text_info, &namespace_name,
+                                                    &source_string, &error) == LU_OK);
     CHECK(text_info.struct_size == static_cast<std::uint32_t>(sizeof(text_info)));
     CHECK(text_info.context_count == kExpectedGatherableContextCount);
     CHECK(text_info.source_metadata_entry_count == kExpectedGatherableSourceMetadataEntries);
@@ -104,9 +104,9 @@ void check_selected_gatherable(lu_package_inspection* inspection, lu_error& erro
     lu_string key_name{};
     lu_string site_description{};
     lu_string dev_notes{};
-    CHECK(lu_package_inspection_get_gatherable_text_context(
-              inspection, 0U, 0U, &context_info, &key_name, &site_description, &dev_notes,
-              &error) == LU_OK);
+    CHECK(lu_package_inspection_get_gatherable_text_context(inspection, 0U, 0U, &context_info,
+                                                            &key_name, &site_description,
+                                                            &dev_notes, &error) == LU_OK);
     CHECK(context_info.struct_size == static_cast<std::uint32_t>(sizeof(context_info)));
     CHECK(context_info.is_editor_only == 0U && context_info.is_optional != 0U &&
           context_info.has_dev_notes == 0U);
@@ -118,8 +118,7 @@ void check_selected_gatherable(lu_package_inspection* inspection, lu_error& erro
 }
 
 void check_selected_metadata(lu_package_inspection* inspection, lu_error& error) {
-    CHECK(lu_package_inspection_metadata_object_count(inspection) ==
-          kExpectedMetadataObjectCount);
+    CHECK(lu_package_inspection_metadata_object_count(inspection) == kExpectedMetadataObjectCount);
     lu_string object_path{};
     std::uint32_t tag_count = 0U;
     CHECK(lu_package_inspection_get_metadata_object(inspection, 0U, &object_path, &tag_count,
@@ -128,15 +127,15 @@ void check_selected_metadata(lu_package_inspection* inspection, lu_error& error)
     CHECK(tag_count == kExpectedMetadataTagCount);
     lu_string tag_key{};
     lu_string tag_value{};
-    CHECK(lu_package_inspection_get_metadata_object_tag(
-              inspection, 0U, 0U, &tag_key, &tag_value, &error) == LU_OK);
+    CHECK(lu_package_inspection_get_metadata_object_tag(inspection, 0U, 0U, &tag_key, &tag_value,
+                                                        &error) == LU_OK);
     CHECK(take_string(tag_key) == kExpectedMetadataTagKey);
     CHECK(take_string(tag_value) == kExpectedMetadataTagValue);
     CHECK(lu_package_inspection_metadata_root_count(inspection) == kExpectedMetadataRootCount);
     lu_string root_key{};
     lu_string root_value{};
-    CHECK(lu_package_inspection_get_metadata_root(inspection, 0U, &root_key, &root_value,
-                                                  &error) == LU_OK);
+    CHECK(lu_package_inspection_get_metadata_root(inspection, 0U, &root_key, &root_value, &error) ==
+          LU_OK);
     CHECK(take_string(root_key) == kExpectedMetadataRootKey);
     CHECK(take_string(root_value) == kExpectedMetadataRootValue);
 }
@@ -189,8 +188,8 @@ void test_selected_values() {
         CHECK(reference.index == static_cast<std::int32_t>(kExpectedSoftReferenceNameIndex));
         CHECK(reference.number == static_cast<std::int32_t>(kExpectedSoftReferenceNumber));
         lu_string name{};
-        CHECK(lu_package_inspection_get_name(soft, kExpectedSoftReferenceNameIndex, &name, &error) ==
-              LU_OK);
+        CHECK(lu_package_inspection_get_name(soft, kExpectedSoftReferenceNameIndex, &name,
+                                             &error) == LU_OK);
         CHECK(name.data != nullptr && std::string(name.data) == kExpectedSoftReferenceName);
         lu_string_release(&name);
         std::int32_t dependency = 99;
@@ -228,8 +227,8 @@ void test_selected_values() {
     }
 
     lu_package_inspection* soft_paths = lu_package_inspection_open_memory(
-        package.data(), package.size(),
-        static_cast<std::uint32_t>(LU_INSPECTION_SOFT_OBJECT_PATHS), nullptr, &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(LU_INSPECTION_SOFT_OBJECT_PATHS),
+        nullptr, &error);
     CHECK(soft_paths != nullptr);
     if (soft_paths != nullptr) {
         lu_package_inspection_summary summary{};
@@ -237,27 +236,23 @@ void test_selected_values() {
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(LU_INSPECTION_SOFT_OBJECT_PATHS));
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_NAMES |
-                                         LU_INSPECTION_SOFT_OBJECT_PATHS));
+              static_cast<std::uint32_t>(LU_INSPECTION_NAMES | LU_INSPECTION_SOFT_OBJECT_PATHS));
         CHECK(summary.soft_object_path_count == kExpectedSoftPathCount);
         CHECK(lu_package_inspection_name_count(soft_paths) == kExpectedNameCount);
-        CHECK(lu_package_inspection_soft_object_path_count(soft_paths) ==
-              kExpectedSoftPathCount);
+        CHECK(lu_package_inspection_soft_object_path_count(soft_paths) == kExpectedSoftPathCount);
         lu_inspection_soft_object_path_info info{};
         lu_string sub_path{};
         lu_string legacy_sub_path{};
         lu_string legacy_full_path{};
-        CHECK(lu_package_inspection_get_soft_object_path(
-                  soft_paths, 0U, &info, &sub_path, &legacy_sub_path, &legacy_full_path,
-                  &error) == LU_OK);
+        CHECK(lu_package_inspection_get_soft_object_path(soft_paths, 0U, &info, &sub_path,
+                                                         &legacy_sub_path, &legacy_full_path,
+                                                         &error) == LU_OK);
         CHECK(info.struct_size == sizeof(info));
-        CHECK(info.variant == static_cast<std::uint32_t>(
-                                  LU_INSPECTION_SOFT_PATH_MODERN_DIRECT));
+        CHECK(info.variant == static_cast<std::uint32_t>(LU_INSPECTION_SOFT_PATH_MODERN_DIRECT));
         CHECK(info.package_name.index == kExpectedSoftPathPackageNameIndex);
         CHECK(info.asset_name.index == kExpectedSoftPathAssetNameIndex);
         CHECK(info.has_legacy_raw_sub_path_wire == 0U);
-        CHECK(sub_path.data != nullptr &&
-              std::string(sub_path.data) == kExpectedSoftPathSubPath);
+        CHECK(sub_path.data != nullptr && std::string(sub_path.data) == kExpectedSoftPathSubPath);
         CHECK(legacy_sub_path.data == nullptr || legacy_sub_path.length == 0U);
         CHECK(legacy_full_path.data == nullptr || legacy_full_path.length == 0U);
         lu_string_release(&sub_path);
@@ -269,35 +264,31 @@ void test_selected_values() {
     }
 
     lu_package_inspection* searchable = lu_package_inspection_open_memory(
-        package.data(), package.size(),
-        static_cast<std::uint32_t>(LU_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(LU_INSPECTION_SEARCHABLE_NAMES),
+        nullptr, &error);
     CHECK(searchable != nullptr);
     if (searchable != nullptr) {
         lu_package_inspection_summary summary{};
         CHECK(lu_package_inspection_get_summary(searchable, &summary, &error) == LU_OK);
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_NAMES |
-                                         LU_INSPECTION_SEARCHABLE_NAMES));
+              static_cast<std::uint32_t>(LU_INSPECTION_NAMES | LU_INSPECTION_SEARCHABLE_NAMES));
         CHECK(lu_package_inspection_searchable_name_entry_count(searchable) ==
               kExpectedSearchableEntryCount);
         int32_t entry_package_index = 0;
         uint32_t entry_name_count = 0U;
-        CHECK(lu_package_inspection_get_searchable_name_entry(
-                  searchable, 0U, &entry_package_index, &entry_name_count, &error) == LU_OK);
+        CHECK(lu_package_inspection_get_searchable_name_entry(searchable, 0U, &entry_package_index,
+                                                              &entry_name_count, &error) == LU_OK);
         CHECK(entry_package_index == kExpectedHierarchyPackageIndex);
         CHECK(entry_name_count == 1U);
         lu_string name{};
         CHECK(lu_package_inspection_get_searchable_name(searchable, 0U, 0U, &name, &error) ==
               LU_OK);
-        CHECK(name.data != nullptr &&
-              std::string(name.data) == kExpectedSearchableNameText);
+        CHECK(name.data != nullptr && std::string(name.data) == kExpectedSearchableNameText);
         lu_string_release(&name);
         CHECK(lu_package_inspection_get_name(
-                  searchable,
-                  static_cast<std::uint32_t>(kExpectedSearchableNameIndex), &name, &error) ==
-              LU_OK);
-        CHECK(name.data != nullptr &&
-              std::string(name.data) == kExpectedSearchableNameText);
+                  searchable, static_cast<std::uint32_t>(kExpectedSearchableNameIndex), &name,
+                  &error) == LU_OK);
+        CHECK(name.data != nullptr && std::string(name.data) == kExpectedSearchableNameText);
         lu_string_release(&name);
         lu_package_inspection_release(searchable);
     }
@@ -326,9 +317,9 @@ void test_selected_values() {
         lu_string package_name{};
         lu_string class_name{};
         lu_string class_package_name{};
-        CHECK(lu_package_inspection_get_import_type_resource(
-                  hierarchies, 0U, 0U, &resource_info, &type_name, &package_name, &class_name,
-                  &class_package_name, &error) == LU_OK);
+        CHECK(lu_package_inspection_get_import_type_resource(hierarchies, 0U, 0U, &resource_info,
+                                                             &type_name, &package_name, &class_name,
+                                                             &class_package_name, &error) == LU_OK);
         CHECK(resource_info.struct_size == sizeof(resource_info));
         CHECK(resource_info.type_name.index == kExpectedHierarchyTypeNameIndex);
         CHECK(resource_info.package_name.index == kExpectedSoftPathPackageNameIndex);
@@ -358,8 +349,7 @@ void test_selected_values() {
         CHECK(lu_package_inspection_get_summary(gatherable, &summary, &error) == LU_OK);
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT));
-        CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT));
+        CHECK(summary.loaded_sections == static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT));
         CHECK(summary.gatherable_text_count == kExpectedGatherableCount);
         CHECK(lu_package_inspection_name_count(gatherable) == 0U);
         check_selected_gatherable(gatherable, error);
@@ -452,8 +442,8 @@ void test_selected_unselected_failures() {
     CHECK(skipped_soft != nullptr);
     if (skipped_soft != nullptr) {
         std::int32_t dependency = 0;
-        CHECK(lu_package_inspection_get_preload_dependency(skipped_soft, 0U, &dependency,
-                                                           &error) == LU_OK);
+        CHECK(lu_package_inspection_get_preload_dependency(skipped_soft, 0U, &dependency, &error) ==
+              LU_OK);
         CHECK(dependency == kExpectedPreloadDependency);
         CHECK(lu_package_inspection_soft_package_reference_count(skipped_soft) == 0U);
         lu_package_inspection_release(skipped_soft);
@@ -498,9 +488,9 @@ void test_selected_unselected_failures() {
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_preload.data(), bad_preload.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_EXPORTS), nullptr, &error) == nullptr);
+    CHECK(lu_package_inspection_open_memory(bad_preload.data(), bad_preload.size(),
+                                            static_cast<std::uint32_t>(LU_INSPECTION_EXPORTS),
+                                            nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
 
     std::vector<std::uint8_t> bad_soft_path = base;
@@ -540,8 +530,8 @@ void test_selected_unselected_failures() {
     if (soft_paths_with_bad_searchable != nullptr) {
         CHECK(lu_package_inspection_soft_object_path_count(soft_paths_with_bad_searchable) ==
               kExpectedSoftPathCount);
-        CHECK(lu_package_inspection_searchable_name_entry_count(
-                  soft_paths_with_bad_searchable) == 0U);
+        CHECK(lu_package_inspection_searchable_name_entry_count(soft_paths_with_bad_searchable) ==
+              0U);
         lu_package_inspection_release(soft_paths_with_bad_searchable);
     }
     error = {};
@@ -560,10 +550,10 @@ void test_selected_unselected_failures() {
         static_cast<std::uint32_t>(LU_INSPECTION_SEARCHABLE_NAMES), nullptr, &error);
     CHECK(searchable_with_bad_hierarchy != nullptr);
     if (searchable_with_bad_hierarchy != nullptr) {
-        CHECK(lu_package_inspection_searchable_name_entry_count(
-                  searchable_with_bad_hierarchy) == kExpectedSearchableEntryCount);
-        CHECK(lu_package_inspection_import_type_hierarchy_count(
-                  searchable_with_bad_hierarchy) == 0U);
+        CHECK(lu_package_inspection_searchable_name_entry_count(searchable_with_bad_hierarchy) ==
+              kExpectedSearchableEntryCount);
+        CHECK(lu_package_inspection_import_type_hierarchy_count(searchable_with_bad_hierarchy) ==
+              0U);
         lu_package_inspection_release(searchable_with_bad_hierarchy);
     }
     error = {};
@@ -586,10 +576,10 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(metadata_with_bad_gatherable);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_gatherable.data(), bad_gatherable.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT), nullptr,
-              &error) == nullptr);
+    CHECK(
+        lu_package_inspection_open_memory(bad_gatherable.data(), bad_gatherable.size(),
+                                          static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT),
+                                          nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -619,9 +609,8 @@ void test_selected_unselected_failures() {
     limits.max_metadata_entries = kGatherableMetadataEntryLimit;
     error = {};
     CHECK(lu_package_inspection_open_memory(
-              base.data(), base.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT), &limits,
-              &error) == nullptr);
+              base.data(), base.size(), static_cast<std::uint32_t>(LU_INSPECTION_GATHERABLE_TEXT),
+              &limits, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 
@@ -629,11 +618,9 @@ void test_selected_unselected_failures() {
     patch_i32(over_limit_metadata, metadata_section.offset, kMetadataOverLimitObjectCount);
     lu_parse_limits_init(&limits);
     limits.max_section_entries = kSectionEntryLimit;
-    lu_package_inspection* names_with_over_limit_metadata =
-        lu_package_inspection_open_memory(over_limit_metadata.data(),
-                                          over_limit_metadata.size(),
-                                          static_cast<std::uint32_t>(LU_INSPECTION_NAMES), &limits,
-                                          &error);
+    lu_package_inspection* names_with_over_limit_metadata = lu_package_inspection_open_memory(
+        over_limit_metadata.data(), over_limit_metadata.size(),
+        static_cast<std::uint32_t>(LU_INSPECTION_NAMES), &limits, &error);
     CHECK(names_with_over_limit_metadata != nullptr);
     if (names_with_over_limit_metadata != nullptr) {
         CHECK(lu_package_inspection_metadata_object_count(names_with_over_limit_metadata) == 0U);
@@ -675,22 +662,20 @@ void test_invalid_arguments() {
     lu_string sub_path{};
     lu_string legacy_sub_path{};
     lu_string legacy_full_path{};
-    CHECK(lu_package_inspection_get_soft_object_path(
-              inspection, 0U, &path_info, &sub_path, &legacy_sub_path, &legacy_full_path,
-              &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_inspection_get_soft_object_path(inspection, 0U, &path_info, &sub_path,
+                                                     &legacy_sub_path, &legacy_full_path,
+                                                     &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::string(error.message).find("was not loaded") != std::string::npos);
     int32_t package_index = 0;
     uint32_t name_count = 0U;
     CHECK(lu_package_inspection_get_searchable_name_entry(
-              inspection, 0U, &package_index, &name_count, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+              inspection, 0U, &package_index, &name_count, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_string name{};
     CHECK(lu_package_inspection_get_searchable_name(inspection, 0U, 0U, &name, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     uint32_t super_count = 0U;
     CHECK(lu_package_inspection_get_import_type_hierarchy_entry(
-              inspection, 0U, &package_index, &super_count, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+              inspection, 0U, &package_index, &super_count, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_inspection_import_type_resource_info resource_info{};
     lu_string type_name{};
     lu_string package_name{};
@@ -705,9 +690,8 @@ void test_invalid_arguments() {
     lu_gatherable_text_info text_info{};
     lu_string text_a{};
     lu_string text_b{};
-    CHECK(lu_package_inspection_get_gatherable_text(
-              inspection, 0U, &text_info, &text_a, &text_b, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_inspection_get_gatherable_text(inspection, 0U, &text_info, &text_a, &text_b,
+                                                    &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_string object_path{};
     uint32_t tag_count = 0U;
     CHECK(lu_package_inspection_get_metadata_object(inspection, 0U, &object_path, &tag_count,
@@ -735,11 +719,10 @@ void test_swapped_selection() {
     lu_string sub_path{};
     lu_string legacy_sub_path{};
     lu_string legacy_full_path{};
-    CHECK(lu_package_inspection_get_soft_object_path(
-              inspection, 0U, &path_info, &sub_path, &legacy_sub_path, &legacy_full_path,
-              &error) == LU_OK);
-    CHECK(path_info.variant ==
-          static_cast<std::uint32_t>(LU_INSPECTION_SOFT_PATH_MODERN_DIRECT));
+    CHECK(lu_package_inspection_get_soft_object_path(inspection, 0U, &path_info, &sub_path,
+                                                     &legacy_sub_path, &legacy_full_path,
+                                                     &error) == LU_OK);
+    CHECK(path_info.variant == static_cast<std::uint32_t>(LU_INSPECTION_SOFT_PATH_MODERN_DIRECT));
     CHECK(sub_path.data != nullptr && std::string(sub_path.data) == kExpectedSoftPathSubPath);
     lu_string_release(&sub_path);
     lu_string_release(&legacy_sub_path);
@@ -752,8 +735,8 @@ void test_swapped_selection() {
     lu_string_release(&searchable);
     int32_t package_index = 0;
     uint32_t resource_count = 0U;
-    CHECK(lu_package_inspection_get_import_type_hierarchy_entry(
-              inspection, 0U, &package_index, &resource_count, &error) == LU_OK);
+    CHECK(lu_package_inspection_get_import_type_hierarchy_entry(inspection, 0U, &package_index,
+                                                                &resource_count, &error) == LU_OK);
     CHECK(package_index == kExpectedHierarchyPackageIndex &&
           resource_count == kExpectedHierarchyResourceCount);
     check_selected_gatherable(inspection, error);

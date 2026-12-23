@@ -170,9 +170,10 @@ typedef struct lu_package_inspection_summary {
  * @param error Optional structured error output.
  * @return New inspection handle, or NULL on failure.
  */
-LU_API lu_package_inspection* lu_package_inspection_open_memory(
-    const uint8_t* data, size_t size, uint32_t section_flags, const lu_parse_limits* limits,
-    lu_error* error);
+LU_API lu_package_inspection* lu_package_inspection_open_memory(const uint8_t* data, size_t size,
+                                                                uint32_t section_flags,
+                                                                const lu_parse_limits* limits,
+                                                                lu_error* error);
 
 /**
  * Releases a selective inspection handle; NULL is ignored.
@@ -229,8 +230,8 @@ LU_API uint32_t lu_package_inspection_import_count(const lu_package_inspection* 
  *         index, or LU_ERROR_INTERNAL on allocation failure.
  */
 LU_API lu_status lu_package_inspection_get_import(const lu_package_inspection* inspection,
-                                                  uint32_t import_index,
-                                                  lu_import_info* out_info, lu_error* error);
+                                                  uint32_t import_index, lu_import_info* out_info,
+                                                  lu_error* error);
 
 /**
  * Returns the number of decoded export entries, or 0 when not loaded.
@@ -244,14 +245,13 @@ LU_API uint32_t lu_package_inspection_export_count(const lu_package_inspection* 
  *         index, or LU_ERROR_INTERNAL on allocation failure.
  */
 LU_API lu_status lu_package_inspection_get_export(const lu_package_inspection* inspection,
-                                                  uint32_t export_index,
-                                                  lu_export_info* out_info, lu_error* error);
+                                                  uint32_t export_index, lu_export_info* out_info,
+                                                  lu_error* error);
 
 /**
  * Returns the number of decoded per-export dependency lists, or 0 when not loaded.
  */
-LU_API uint32_t lu_package_inspection_depends_export_count(
-    const lu_package_inspection* inspection);
+LU_API uint32_t lu_package_inspection_depends_export_count(const lu_package_inspection* inspection);
 
 /**
  * Returns the dependency count for one decoded export list.
@@ -269,8 +269,7 @@ LU_API uint32_t lu_package_inspection_depends_count(const lu_package_inspection*
  *         index.
  */
 LU_API lu_status lu_package_inspection_get_depends(const lu_package_inspection* inspection,
-                                                   uint32_t export_index,
-                                                   uint32_t dependency_index,
+                                                   uint32_t export_index, uint32_t dependency_index,
                                                    int32_t* out_package_index, lu_error* error);
 
 /**
@@ -287,8 +286,8 @@ lu_package_inspection_preload_dependency_count(const lu_package_inspection* insp
  *         index.
  */
 LU_API lu_status lu_package_inspection_get_preload_dependency(
-    const lu_package_inspection* inspection, uint32_t dependency_index,
-    int32_t* out_package_index, lu_error* error);
+    const lu_package_inspection* inspection, uint32_t dependency_index, int32_t* out_package_index,
+    lu_error* error);
 
 /**
  * Returns the number of decoded soft package references, or 0 when the soft
@@ -357,13 +356,14 @@ lu_package_inspection_searchable_name_entry_count(const lu_package_inspection* i
 
 /** Copies one searchable-name map package index and contained name count. */
 LU_API lu_status lu_package_inspection_get_searchable_name_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index,
-    int32_t* out_package_index, uint32_t* out_name_count, lu_error* error);
+    const lu_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
+    uint32_t* out_name_count, lu_error* error);
 
 /** Copies one resolved searchable name from a searchable-name map entry. */
-LU_API lu_status lu_package_inspection_get_searchable_name(
-    const lu_package_inspection* inspection, uint32_t entry_index, uint32_t name_index,
-    lu_string* out_name, lu_error* error);
+LU_API lu_status lu_package_inspection_get_searchable_name(const lu_package_inspection* inspection,
+                                                           uint32_t entry_index,
+                                                           uint32_t name_index, lu_string* out_name,
+                                                           lu_error* error);
 
 /** Returns the number of decoded import type hierarchy entries, or 0 when not loaded. */
 LU_API uint32_t
@@ -371,8 +371,8 @@ lu_package_inspection_import_type_hierarchy_count(const lu_package_inspection* i
 
 /** Copies one import type hierarchy entry package index and supertype count. */
 LU_API lu_status lu_package_inspection_get_import_type_hierarchy_entry(
-    const lu_package_inspection* inspection, uint32_t entry_index,
-    int32_t* out_package_index, uint32_t* out_super_type_count, lu_error* error);
+    const lu_package_inspection* inspection, uint32_t entry_index, int32_t* out_package_index,
+    uint32_t* out_super_type_count, lu_error* error);
 
 /** Decoded import type resource name references. */
 typedef struct lu_inspection_import_type_resource_info {
@@ -395,18 +395,20 @@ typedef struct lu_inspection_import_type_resource_info {
 LU_API lu_status lu_package_inspection_get_import_type_resource(
     const lu_package_inspection* inspection, uint32_t entry_index, uint32_t resource_index,
     lu_inspection_import_type_resource_info* out_info, lu_string* out_type_name,
-    lu_string* out_package_name, lu_string* out_class_name,
-    lu_string* out_class_package_name, lu_error* error);
+    lu_string* out_package_name, lu_string* out_class_name, lu_string* out_class_package_name,
+    lu_error* error);
 
 /** Returns the number of decoded gatherable text entries, or 0 when not loaded. */
 LU_API uint32_t
 lu_package_inspection_gatherable_text_count(const lu_package_inspection* inspection);
 
 /** Copies one gatherable text entry summary and its namespace/source strings. */
-LU_API lu_status lu_package_inspection_get_gatherable_text(
-    const lu_package_inspection* inspection, uint32_t entry_index,
-    lu_gatherable_text_info* out_info, lu_string* out_namespace,
-    lu_string* out_source_string, lu_error* error);
+LU_API lu_status lu_package_inspection_get_gatherable_text(const lu_package_inspection* inspection,
+                                                           uint32_t entry_index,
+                                                           lu_gatherable_text_info* out_info,
+                                                           lu_string* out_namespace,
+                                                           lu_string* out_source_string,
+                                                           lu_error* error);
 
 /** Copies one gatherable text site context summary and its text fields. */
 LU_API lu_status lu_package_inspection_get_gatherable_text_context(
@@ -422,9 +424,11 @@ lu_package_inspection_metadata_object_count(const lu_package_inspection* inspect
  * Copies one package metadata object path (formatted from the decoded soft
  * object path) and its tag count.
  */
-LU_API lu_status lu_package_inspection_get_metadata_object(
-    const lu_package_inspection* inspection, uint32_t object_index,
-    lu_string* out_object_path, uint32_t* out_tag_count, lu_error* error);
+LU_API lu_status lu_package_inspection_get_metadata_object(const lu_package_inspection* inspection,
+                                                           uint32_t object_index,
+                                                           lu_string* out_object_path,
+                                                           uint32_t* out_tag_count,
+                                                           lu_error* error);
 
 /** Copies one key/value tag of a package metadata object entry. */
 LU_API lu_status lu_package_inspection_get_metadata_object_tag(
@@ -432,26 +436,25 @@ LU_API lu_status lu_package_inspection_get_metadata_object_tag(
     lu_string* out_key, lu_string* out_value, lu_error* error);
 
 /** Returns the number of decoded package metadata root entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_metadata_root_count(const lu_package_inspection* inspection);
+LU_API uint32_t lu_package_inspection_metadata_root_count(const lu_package_inspection* inspection);
 
 /** Copies one package metadata root key/value entry. */
-LU_API lu_status lu_package_inspection_get_metadata_root(
-    const lu_package_inspection* inspection, uint32_t root_index, lu_string* out_key,
-    lu_string* out_value, lu_error* error);
+LU_API lu_status lu_package_inspection_get_metadata_root(const lu_package_inspection* inspection,
+                                                         uint32_t root_index, lu_string* out_key,
+                                                         lu_string* out_value, lu_error* error);
 
 /** Returns the number of decoded thumbnail entries, or 0 when not loaded. */
-LU_API uint32_t
-lu_package_inspection_thumbnail_count(const lu_package_inspection* inspection);
+LU_API uint32_t lu_package_inspection_thumbnail_count(const lu_package_inspection* inspection);
 
 /**
  * Copies one thumbnail entry summary, object class name and object path.
  *
  * Outputs are unchanged on error; all output pointers are required.
  */
-LU_API lu_status lu_package_inspection_get_thumbnail(
-    const lu_package_inspection* inspection, uint32_t index, lu_thumbnail_info* out_info,
-    lu_string* out_object_class_name, lu_string* out_object_path, lu_error* error);
+LU_API lu_status lu_package_inspection_get_thumbnail(const lu_package_inspection* inspection,
+                                                     uint32_t index, lu_thumbnail_info* out_info,
+                                                     lu_string* out_object_class_name,
+                                                     lu_string* out_object_path, lu_error* error);
 
 /**
  * Copies decoded world tile info metadata, layer name and parent tile name.
@@ -460,20 +463,22 @@ LU_API lu_status lu_package_inspection_get_thumbnail(
  * present as zero and both output strings are empty. Outputs are unchanged on
  * error.
  */
-LU_API lu_status lu_package_inspection_world_tile_info(
-    const lu_package_inspection* inspection, lu_world_tile_info* out_info,
-    lu_string* out_layer_name, lu_string* out_parent_tile_package_name, lu_error* error);
+LU_API lu_status lu_package_inspection_world_tile_info(const lu_package_inspection* inspection,
+                                                       lu_world_tile_info* out_info,
+                                                       lu_string* out_layer_name,
+                                                       lu_string* out_parent_tile_package_name,
+                                                       lu_error* error);
 
 /** Returns the number of decoded world tile LOD records, or 0 when unavailable. */
-LU_API uint32_t
-lu_package_inspection_world_tile_lod_count(const lu_package_inspection* inspection);
+LU_API uint32_t lu_package_inspection_world_tile_lod_count(const lu_package_inspection* inspection);
 
 /**
  * Copies one world tile LOD record. The output is unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_world_tile_lod(
-    const lu_package_inspection* inspection, uint32_t index, lu_world_tile_lod_info* out_info,
-    lu_error* error);
+LU_API lu_status lu_package_inspection_get_world_tile_lod(const lu_package_inspection* inspection,
+                                                          uint32_t index,
+                                                          lu_world_tile_lod_info* out_info,
+                                                          lu_error* error);
 
 /** Returns the number of decoded asset registry objects, or 0 when not loaded. */
 LU_API uint32_t
@@ -532,9 +537,10 @@ lu_package_inspection_offset_table_row_count(const lu_package_inspection* inspec
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_offset_table_row(
-    const lu_package_inspection* inspection, uint32_t index,
-    lu_offset_table_row_info* out_info, lu_error* error);
+LU_API lu_status lu_package_inspection_get_offset_table_row(const lu_package_inspection* inspection,
+                                                            uint32_t index,
+                                                            lu_offset_table_row_info* out_info,
+                                                            lu_error* error);
 
 /** Returns the number of decoded offset-table block ranges, or 0 when not loaded. */
 LU_API uint32_t
@@ -544,8 +550,8 @@ lu_package_inspection_offset_table_range_count(const lu_package_inspection* insp
  * Copies one decoded offset-table block range. The output is unchanged on error.
  */
 LU_API lu_status lu_package_inspection_get_offset_table_range(
-    const lu_package_inspection* inspection, uint32_t index,
-    lu_offset_table_range_info* out_info, lu_error* error);
+    const lu_package_inspection* inspection, uint32_t index, lu_offset_table_range_info* out_info,
+    lu_error* error);
 
 /** Returns the number of decoded offset-table block offsets, or 0 when not loaded. */
 LU_API uint32_t
@@ -555,8 +561,7 @@ lu_package_inspection_offset_table_nested_offset_count(const lu_package_inspecti
  * Copies one decoded offset-table block offset. The output is unchanged on error.
  */
 LU_API lu_status lu_package_inspection_get_offset_table_nested_offset(
-    const lu_package_inspection* inspection, uint32_t index, uint64_t* out_offset,
-    lu_error* error);
+    const lu_package_inspection* inspection, uint32_t index, uint64_t* out_offset, lu_error* error);
 
 /**
  * Copies decoded package trailer summary metadata.
@@ -564,21 +569,22 @@ LU_API lu_status lu_package_inspection_get_offset_table_nested_offset(
  * When the trailer section was loaded but no trailer is located, present is
  * zero and the remaining fields are zero. Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_trailer_info(
-    const lu_package_inspection* inspection, lu_trailer_info* out_info, lu_error* error);
+LU_API lu_status lu_package_inspection_trailer_info(const lu_package_inspection* inspection,
+                                                    lu_trailer_info* out_info, lu_error* error);
 
 /** Returns the number of decoded trailer lookup entries, or 0 when unavailable. */
-LU_API uint32_t
-lu_package_inspection_trailer_entry_count(const lu_package_inspection* inspection);
+LU_API uint32_t lu_package_inspection_trailer_entry_count(const lu_package_inspection* inspection);
 
 /**
  * Copies one decoded trailer lookup entry and its access-mode label.
  *
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_package_inspection_get_trailer_entry(
-    const lu_package_inspection* inspection, uint32_t index, lu_trailer_entry_info* out_info,
-    lu_string* out_access_mode_name, lu_error* error);
+LU_API lu_status lu_package_inspection_get_trailer_entry(const lu_package_inspection* inspection,
+                                                         uint32_t index,
+                                                         lu_trailer_entry_info* out_info,
+                                                         lu_string* out_access_mode_name,
+                                                         lu_error* error);
 
 #ifdef __cplusplus
 }

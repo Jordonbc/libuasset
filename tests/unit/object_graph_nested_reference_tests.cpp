@@ -75,40 +75,39 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "Object",
-    "Asset",
-    "Field",
-    "Value",
-    "IntProperty",
-    "ObjectProperty",
-    "ClassProperty",
-    "InterfaceProperty",
-    "WeakObjectProperty",
-    "LazyObjectProperty",
-    "SoftObjectProperty",
-    "SoftClassProperty",
-    "ArrayProperty",
-    "SetProperty",
-    "MapProperty",
-    "OptionalProperty",
-    "StructProperty",
-    "DelegateProperty",
-    "MulticastInlineDelegateProperty",
-    "FieldPathProperty",
-    "NameProperty",
-    "MyStruct",
-    "MyGame",
-    "SoftPkg",
-    "SoftAsset",
-    "FuncName"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "Field",
+                                          "Value",
+                                          "IntProperty",
+                                          "ObjectProperty",
+                                          "ClassProperty",
+                                          "InterfaceProperty",
+                                          "WeakObjectProperty",
+                                          "LazyObjectProperty",
+                                          "SoftObjectProperty",
+                                          "SoftClassProperty",
+                                          "ArrayProperty",
+                                          "SetProperty",
+                                          "MapProperty",
+                                          "OptionalProperty",
+                                          "StructProperty",
+                                          "DelegateProperty",
+                                          "MulticastInlineDelegateProperty",
+                                          "FieldPathProperty",
+                                          "NameProperty",
+                                          "MyStruct",
+                                          "MyGame",
+                                          "SoftPkg",
+                                          "SoftAsset",
+                                          "FuncName"};
 
-constexpr lu_custom_version_key kFortniteMainKey{
-    0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
+constexpr lu_custom_version_key kFortniteMainKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
+                                                 0x0DEAC7D6U};
 
 struct TypeNode {
     std::uint32_t name = N_NONE;
@@ -210,8 +209,8 @@ PackageOwner make_package(bool swapped) {
         CHECK(lu_package_add_name(package.get(), GNames[index], &added, nullptr) == LU_OK);
         CHECK(added == index);
     }
-    CHECK(lu_package_declare_custom_version(package.get(), kFortniteMainKey,
-                                            kFortniteMainVersion, nullptr) == LU_OK);
+    CHECK(lu_package_declare_custom_version(package.get(), kFortniteMainKey, kFortniteMainVersion,
+                                            nullptr) == LU_OK);
 
     lu_import_info import{};
     import.class_package.index = static_cast<std::int32_t>(N_CORE);
@@ -353,7 +352,8 @@ void test_nested_references(bool swapped) {
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
     CHECK(lu_package_get_export_payload(package.get(), 0U, &before_data, &before_size, nullptr) ==
-          LU_OK && before_data != nullptr && before_size > 0U);
+              LU_OK &&
+          before_data != nullptr && before_size > 0U);
     const std::vector<std::uint8_t> before(before_data, before_data + before_size);
 
     lu_object_graph* graph = nullptr;
@@ -406,7 +406,8 @@ void test_nested_references(bool swapped) {
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
     CHECK(lu_package_get_export_payload(package.get(), 0U, &after_data, &after_size, nullptr) ==
-          LU_OK && after_size == before.size());
+              LU_OK &&
+          after_size == before.size());
     if (after_data != nullptr && after_size == before.size()) {
         CHECK(std::memcmp(after_data, before.data(), before.size()) == 0);
     }

@@ -47,8 +47,7 @@ bool is_text_kind(std::uint32_t kind) noexcept {
 
 /** Returns direct children with the requested role in wire order. */
 std::vector<std::uint32_t> children_with_role(const DecodedPropertyValue& document,
-                                              std::uint32_t parent_index,
-                                              std::uint32_t role) {
+                                              std::uint32_t parent_index, std::uint32_t role) {
     std::vector<std::uint32_t> children = child_nodes(document, parent_index);
     std::vector<std::uint32_t> selected;
     selected.reserve(children.size());
@@ -118,8 +117,7 @@ bool valid_name_int_entry(const DecodedPropertyValue& document, std::uint32_t en
 
 /** Returns active validated entries of a name/int map field. */
 std::vector<std::uint32_t> active_name_int_entries(const DecodedPropertyValue& document,
-                                                   std::uint32_t root_index,
-                                                   bool& out_is_map) {
+                                                   std::uint32_t root_index, bool& out_is_map) {
     const DecodedValueNode* root = node_at(document, root_index);
     out_is_map = root != nullptr && root->kind == LU_VALUE_MAP;
     if (!out_is_map) {
@@ -142,8 +140,8 @@ std::vector<std::uint32_t> active_name_int_entries(const DecodedPropertyValue& d
 } // namespace
 
 lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_object* object,
-                                                     uint32_t field_id, uint32_t* out_count,
-                                                     lu_error* error) {
+                                                    uint32_t field_id, uint32_t* out_count,
+                                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -157,16 +155,19 @@ lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_object* o
                 return LU_OK;
             }
             std::uint32_t root_kind = LU_VALUE_UNKNOWN;
-            const std::vector<std::uint32_t> entries = active_text_entries(*document, 0U, root_kind);
+            const std::vector<std::uint32_t> entries =
+                active_text_entries(*document, 0U, root_kind);
             *out_count = static_cast<std::uint32_t>(entries.size());
             return LU_OK;
         },
         GSection, "Unexpected Blueprint text collection count failure");
 }
 
-lu_status lu_blueprint_object_get_text_collection_entry(
-    const lu_blueprint_object* object, uint32_t field_id, uint32_t index, lu_name_ref* out_name,
-    uint8_t* out_has_name, lu_string* out_text, lu_error* error) {
+lu_status lu_blueprint_object_get_text_collection_entry(const lu_blueprint_object* object,
+                                                        uint32_t field_id, uint32_t index,
+                                                        lu_name_ref* out_name,
+                                                        uint8_t* out_has_name, lu_string* out_text,
+                                                        lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -216,8 +217,9 @@ lu_status lu_blueprint_object_get_text_collection_entry(
         GSection, "Unexpected Blueprint text collection entry failure");
 }
 
-lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_object* object, uint32_t field_id,
-                                                 uint32_t* out_count, lu_error* error) {
+lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_object* object,
+                                                 uint32_t field_id, uint32_t* out_count,
+                                                 lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -231,7 +233,8 @@ lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_object* obje
                 return LU_OK;
             }
             bool is_map = false;
-            const std::vector<std::uint32_t> entries = active_name_int_entries(*document, 0U, is_map);
+            const std::vector<std::uint32_t> entries =
+                active_name_int_entries(*document, 0U, is_map);
             *out_count = static_cast<std::uint32_t>(entries.size());
             return LU_OK;
         },

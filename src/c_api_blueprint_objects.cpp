@@ -73,8 +73,7 @@ T optional_int(const DecodedObject& object, uint32_t field_id, bool& present, bo
         present = true;
         return static_cast<T>(*value);
     }
-    const ValueResult<std::int64_t> value =
-        libuasset::blueprint_value::node_to_i64(*document, 0U);
+    const ValueResult<std::int64_t> value = libuasset::blueprint_value::node_to_i64(*document, 0U);
     if (!value) {
         return 0;
     }
@@ -128,8 +127,7 @@ lu_status parse_context(const lu_blueprint_object_context* context,
         return fail(error, LU_ERROR_INVALID_ARGUMENT,
                     "lu_blueprint_object_context struct_size is too small");
     }
-    if (context->legacy_regenerating_on_load > 1U ||
-        context->sparse_class_data_serializable > 1U ||
+    if (context->legacy_regenerating_on_load > 1U || context->sparse_class_data_serializable > 1U ||
         context->sparse_class_data_skipped > 1U ||
         context->sparse_class_data_struct_unavailable > 1U ||
         context->user_defined_struct_status_up_to_date > 1U ||
@@ -140,12 +138,10 @@ lu_status parse_context(const lu_blueprint_object_context* context,
     out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
     out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
     out.sparse_class_data_skipped = context->sparse_class_data_skipped != 0U;
-    out.sparse_class_data_struct_unavailable =
-        context->sparse_class_data_struct_unavailable != 0U;
+    out.sparse_class_data_struct_unavailable = context->sparse_class_data_struct_unavailable != 0U;
     out.user_defined_struct_status_up_to_date =
         context->user_defined_struct_status_up_to_date != 0U;
-    out.user_defined_struct_cdo_or_duplicate =
-        context->user_defined_struct_cdo_or_duplicate != 0U;
+    out.user_defined_struct_cdo_or_duplicate = context->user_defined_struct_cdo_or_duplicate != 0U;
     return LU_OK;
 }
 
@@ -176,8 +172,8 @@ lu_status fill_tag_info(const DecodedObject& object, const ReflectedTag& record,
     target.value_size = record.tag.value_size;
     const std::string* strings[4] = {&record.stored_name, &record.effective_name,
                                      &record.root_type_name, &record.type_tree_text};
-    lu_string* outputs[4] = {&target.property_name, &target.effective_name,
-                             &target.root_type_name, &target.type_tree_text};
+    lu_string* outputs[4] = {&target.property_name, &target.effective_name, &target.root_type_name,
+                             &target.type_tree_text};
     for (std::size_t index = 0; index < 4U; ++index) {
         const lu_status status = copy_string(*strings[index], outputs[index], error);
         if (status != LU_OK) {
@@ -186,8 +182,8 @@ lu_status fill_tag_info(const DecodedObject& object, const ReflectedTag& record,
         }
     }
     if (record.has_guid_mapped_name) {
-        const lu_status status = copy_string(record.guid_mapped_name,
-                                             &target.guid_mapped_name, error);
+        const lu_status status =
+            copy_string(record.guid_mapped_name, &target.guid_mapped_name, error);
         if (status != LU_OK) {
             lu_blueprint_tag_info_release(&target);
             return status;
@@ -209,8 +205,7 @@ lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Package, format and output are required");
             }
-            ValueResult<BlueprintFormat> parsed_format =
-                libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -221,14 +216,15 @@ lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
             }
             lu_object_property_frame frame{};
             lu_tagged_property_list* list = nullptr;
-            const lu_status frame_status = lu_package_read_export_properties(
-                package, export_index, &frame, &list, error);
+            const lu_status frame_status =
+                lu_package_read_export_properties(package, export_index, &frame, &list, error);
             if (frame_status != LU_OK) {
                 return frame_status;
             }
             lu_tagged_property_list_release(list);
-            ValueResult<DecodedObject> decoded = libuasset::blueprint_objects::decode_blueprint_object(
-                package->package, export_index, frame, *parsed_format, gate_context);
+            ValueResult<DecodedObject> decoded =
+                libuasset::blueprint_objects::decode_blueprint_object(
+                    package->package, export_index, frame, *parsed_format, gate_context);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
@@ -238,7 +234,8 @@ lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
                 *out = result;
                 return LU_OK;
             } catch (const std::bad_alloc&) {
-                return fail(error, LU_ERROR_INTERNAL, "Failed to allocate Blueprint object snapshot");
+                return fail(error, LU_ERROR_INTERNAL,
+                            "Failed to allocate Blueprint object snapshot");
             }
         },
         GSection, "Unexpected Blueprint object decode failure");
@@ -250,8 +247,7 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
         error,
         [&]() -> lu_status {
             if (object == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Object and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
             }
             const DecodedObject& decoded = object->data;
             const ReflectedObject& reflected = decoded.reflected;
@@ -271,8 +267,7 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.variable_count = static_cast<std::uint32_t>(decoded.new_variables.entries.size());
             info.generated_variable_count =
                 static_cast<std::uint32_t>(decoded.generated_variables.entries.size());
-            info.property_guid_count =
-                static_cast<std::uint32_t>(reflected.property_guids.size());
+            info.property_guid_count = static_cast<std::uint32_t>(reflected.property_guids.size());
             info.cooked_property_guid_count =
                 static_cast<std::uint32_t>(reflected.cooked_property_guids.size());
             info.stream_offset = reflected.frame.stream.offset;
@@ -327,9 +322,8 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.has_property_guids_map =
                 find_field_tag(decoded, LU_BLUEPRINT_FIELD_PROPERTY_GUIDS) != nullptr ? 1U : 0U;
             info.has_cooked_property_guids_map =
-                find_field_tag(decoded, LU_BLUEPRINT_FIELD_COOKED_PROPERTY_GUIDS) != nullptr
-                    ? 1U
-                    : 0U;
+                find_field_tag(decoded, LU_BLUEPRINT_FIELD_COOKED_PROPERTY_GUIDS) != nullptr ? 1U
+                                                                                             : 0U;
 
             bool present = false;
             const libuasset::Guid blueprint_guid =
@@ -338,8 +332,7 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             if (present) {
                 store_guid_bytes(blueprint_guid, info.blueprint_guid);
             }
-            info.parent_class_ref =
-                optional_ref(decoded, LU_BLUEPRINT_FIELD_PARENT_CLASS, present);
+            info.parent_class_ref = optional_ref(decoded, LU_BLUEPRINT_FIELD_PARENT_CLASS, present);
             info.has_parent_class = present ? 1U : 0U;
             info.generated_class_ref =
                 optional_ref(decoded, LU_BLUEPRINT_FIELD_GENERATED_CLASS, present);
@@ -350,8 +343,8 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.simple_construction_script_ref =
                 optional_ref(decoded, LU_BLUEPRINT_FIELD_SIMPLE_CONSTRUCTION_SCRIPT, present);
             info.has_simple_construction_script = present ? 1U : 0U;
-            info.inheritable_component_handler_ref = optional_ref(
-                decoded, LU_BLUEPRINT_FIELD_INHERITABLE_COMPONENT_HANDLER, present);
+            info.inheritable_component_handler_ref =
+                optional_ref(decoded, LU_BLUEPRINT_FIELD_INHERITABLE_COMPONENT_HANDLER, present);
             info.has_inheritable_component_handler = present ? 1U : 0U;
             info.target_skeleton_ref =
                 optional_ref(decoded, LU_BLUEPRINT_FIELD_TARGET_SKELETON, present);
@@ -373,8 +366,8 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.blueprint_type = optional_int<std::uint8_t>(
                 decoded, LU_BLUEPRINT_FIELD_BLUEPRINT_TYPE, present, true);
             info.has_blueprint_type = present ? 1U : 0U;
-            info.compile_mode = optional_int<std::uint8_t>(
-                decoded, LU_BLUEPRINT_FIELD_COMPILE_MODE, present, true);
+            info.compile_mode =
+                optional_int<std::uint8_t>(decoded, LU_BLUEPRINT_FIELD_COMPILE_MODE, present, true);
             info.has_compile_mode = present ? 1U : 0U;
             *out = info;
             return LU_OK;
@@ -388,12 +381,10 @@ lu_status lu_blueprint_object_get_class_path(const lu_blueprint_object* object, 
         error,
         [&]() -> lu_status {
             if (object == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Object and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object and output are required");
             }
             lu_string result{};
-            const lu_status status =
-                copy_string(object->data.reflected.class_path, &result, error);
+            const lu_status status = copy_string(object->data.reflected.class_path, &result, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -421,8 +412,8 @@ lu_status lu_blueprint_object_get_tag(const lu_blueprint_object* object, uint32_
                             "Object, tag index or output is invalid");
             }
             lu_blueprint_tag_info result{};
-            const lu_status status = fill_tag_info(
-                object->data, object->data.reflected.tags[index], result, error);
+            const lu_status status =
+                fill_tag_info(object->data, object->data.reflected.tags[index], result, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -523,8 +514,8 @@ lu_status lu_blueprint_object_get_sparse_class_data_bytes(const lu_blueprint_obj
 }
 
 lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
-                                                         const uint8_t** out_data,
-                                                         size_t* out_size, lu_error* error) {
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -706,8 +697,7 @@ lu_status lu_blueprint_object_get_u8(const lu_blueprint_object* object, uint32_t
 }
 
 lu_status lu_blueprint_object_get_bool(const lu_blueprint_object* object, uint32_t field_id,
-                                       uint8_t* out_value, uint8_t* out_present,
-                                       lu_error* error) {
+                                       uint8_t* out_value, uint8_t* out_present, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -786,4 +776,6 @@ lu_status lu_blueprint_object_get_variable(const lu_blueprint_object* object,
         GSection, "Unexpected Blueprint variable retrieval failure");
 }
 
-void lu_blueprint_object_release(lu_blueprint_object* object) { delete object; }
+void lu_blueprint_object_release(lu_blueprint_object* object) {
+    delete object;
+}

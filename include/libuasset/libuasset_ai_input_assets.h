@@ -39,9 +39,10 @@ typedef struct lu_behavior_tree_fields_info {
  * on failure; error may be NULL. No subobject graph traversal or class
  * default resolution is inferred.
  */
-LU_API lu_status lu_package_decode_behavior_tree_fields(
-    const lu_package* package, uint32_t export_index, lu_behavior_tree_fields_info* out,
-    lu_error* error);
+LU_API lu_status lu_package_decode_behavior_tree_fields(const lu_package* package,
+                                                        uint32_t export_index,
+                                                        lu_behavior_tree_fields_info* out,
+                                                        lu_error* error);
 
 /**
  * Decoded tagged fields on a UBlackboardData export.
@@ -84,9 +85,10 @@ typedef struct lu_blackboard_data_fields_info {
  * property types and malformed values fail. Outputs are unchanged on failure;
  * error may be NULL.
  */
-LU_API lu_status lu_package_decode_blackboard_data_fields(
-    const lu_package* package, uint32_t export_index, lu_blackboard_data_fields_info* out,
-    lu_error* error);
+LU_API lu_status lu_package_decode_blackboard_data_fields(const lu_package* package,
+                                                          uint32_t export_index,
+                                                          lu_blackboard_data_fields_info* out,
+                                                          lu_error* error);
 
 /** Fixed counts for decoded UInputAction instanced-reference arrays. */
 typedef struct lu_input_action_info {
@@ -118,13 +120,12 @@ typedef struct lu_input_action lu_input_action;
  * on failure; release success with lu_input_action_release. Trigger and
  * modifier subobject exports are referenced but not traversed or decoded.
  */
-LU_API lu_status lu_package_decode_input_action(const lu_package* package,
-                                                uint32_t export_index,
+LU_API lu_status lu_package_decode_input_action(const lu_package* package, uint32_t export_index,
                                                 lu_input_action** out, lu_error* error);
 
 /** Copies fixed input-action metadata and counts. */
-LU_API lu_status lu_input_action_get_info(const lu_input_action* action,
-                                          lu_input_action_info* out, lu_error* error);
+LU_API lu_status lu_input_action_get_info(const lu_input_action* action, lu_input_action_info* out,
+                                          lu_error* error);
 
 /** Copies one stored Triggers package index. Out unchanged on error. */
 LU_API lu_status lu_input_action_get_trigger(const lu_input_action* action, uint32_t index,
@@ -176,9 +177,10 @@ typedef struct lu_input_mapping_context_info {
  * or array-indexed fields, mismatched property types and malformed array
  * framing fail. Outputs are unchanged on failure; error may be NULL.
  */
-LU_API lu_status lu_package_decode_input_mapping_context(
-    const lu_package* package, uint32_t export_index, lu_input_mapping_context_info* out,
-    lu_error* error);
+LU_API lu_status lu_package_decode_input_mapping_context(const lu_package* package,
+                                                         uint32_t export_index,
+                                                         lu_input_mapping_context_info* out,
+                                                         lu_error* error);
 
 #ifdef __cplusplus
 }

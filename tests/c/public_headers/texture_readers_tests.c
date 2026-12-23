@@ -18,9 +18,8 @@ int main(void) {
     inspection.source_bulk_payload_size = 0;
     inspection.source_bulk_trailer_entry_index = -1;
     inspection.source_bulk_payload_content_id[0] = 0U;
-    return status == LU_OK && consumed == sizeof(flags) &&
-                   info.struct_size == sizeof(info) && info.opaque_tail_size == 0U &&
-                   inspection.struct_size == 0U &&
+    return status == LU_OK && consumed == sizeof(flags) && info.struct_size == sizeof(info) &&
+                   info.opaque_tail_size == 0U && inspection.struct_size == 0U &&
                    inspection.source_bulk_trailer_entry_index == -1 &&
                    inspection.source_bulk_branch == kUnknownBranch
                ? 0

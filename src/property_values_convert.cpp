@@ -75,8 +75,7 @@ bool is_container_type(std::string_view name) noexcept {
 }
 
 /** Reads a text span from the document text pool. */
-bool read_span(const DecodedPropertyValue& document, const ValueTextSpan& span,
-               std::string& out) {
+bool read_span(const DecodedPropertyValue& document, const ValueTextSpan& span, std::string& out) {
     if (span.offset > document.text_pool.size() ||
         span.length > document.text_pool.size() - span.offset) {
         return false;
@@ -131,8 +130,7 @@ int odd_significant_bits(std::uint64_t magnitude) noexcept {
 void assign_signed(NumericSpec const& spec, std::uint64_t magnitude, bool negative,
                    lu_numeric_value& out) noexcept {
     const std::uint64_t mask = width_mask(spec.width);
-    const std::uint64_t bits =
-        negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
+    const std::uint64_t bits = negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
     out.kind = spec.kind;
     switch (spec.kind) {
     case LU_NUMERIC_INT8:
@@ -156,8 +154,7 @@ void assign_signed(NumericSpec const& spec, std::uint64_t magnitude, bool negati
 void assign_unsigned(ConvertContext const& context, NumericSpec const& spec,
                      std::uint64_t magnitude, bool negative, lu_numeric_value& out) noexcept {
     const std::uint64_t mask = width_mask(spec.width);
-    const std::uint64_t bits =
-        negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
+    const std::uint64_t bits = negative ? ((~magnitude + 1U) & mask) : (magnitude & mask);
     out.kind = spec.kind;
     switch (spec.kind) {
     case LU_NUMERIC_UINT16:
@@ -280,9 +277,8 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
             context.warn_lossy("Integer conversion to floating type loses precision",
                                node.value_offset);
         }
-        const double converted =
-            source.signed_integer ? static_cast<double>(source.signed_value)
-                                  : static_cast<double>(source.unsigned_value);
+        const double converted = source.signed_integer ? static_cast<double>(source.signed_value)
+                                                       : static_cast<double>(source.unsigned_value);
         (void)negative;
         if (destination.kind == LU_NUMERIC_FLOAT) {
             node.numeric.kind = LU_NUMERIC_FLOAT;
@@ -298,10 +294,10 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
     if (source.floating) {
         const double value = source.floating_value;
         if (!std::isfinite(value)) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Non-finite floating value cannot be converted to an integer", GConvertSection,
-                node.value_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "Non-finite floating value cannot be converted to an integer",
+                           GConvertSection, node.value_offset));
         }
         const double truncated = std::trunc(value);
         if (truncated != value) {
@@ -331,9 +327,8 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
         }
         if (destination.is_signed) {
             const bool negative = clamped < 0.0L;
-            const std::uint64_t magnitude =
-                negative ? static_cast<std::uint64_t>(-clamped)
-                         : static_cast<std::uint64_t>(clamped);
+            const std::uint64_t magnitude = negative ? static_cast<std::uint64_t>(-clamped)
+                                                     : static_cast<std::uint64_t>(clamped);
             assign_signed(destination, magnitude, negative, node.numeric);
         } else {
             assign_unsigned(context, destination, static_cast<std::uint64_t>(clamped), false,
@@ -374,8 +369,7 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
 }
 
 /** Converts a numeric or plain-byte node to plain ByteProperty (uint8). */
-Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& node,
-                             bool& changed) {
+Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& node, bool& changed) {
     NumberSource source;
     if (!extract_number(node, source)) {
         return std::unexpected(make_error(ErrorCategory::schema_unresolved,
@@ -385,10 +379,10 @@ Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& no
     changed = true;
     if (source.floating) {
         if (!std::isfinite(source.floating_value)) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Non-finite floating value cannot be converted to a byte", GConvertSection,
-                node.value_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "Non-finite floating value cannot be converted to a byte",
+                           GConvertSection, node.value_offset));
         }
         const double truncated = std::trunc(source.floating_value);
         if (truncated != source.floating_value || truncated < 0.0 || truncated > 255.0) {
@@ -404,8 +398,7 @@ Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& no
         if (negative || magnitude > 255U) {
             context.warn_lossy("Integer conversion to byte loses data", node.value_offset);
         }
-        const std::uint64_t bits =
-            negative ? ((~magnitude + 1U) & 0xFFU) : (magnitude & 0xFFU);
+        const std::uint64_t bits = negative ? ((~magnitude + 1U) & 0xFFU) : (magnitude & 0xFFU);
         node.byte_value = static_cast<std::uint8_t>(bits);
     }
     node.kind = LU_VALUE_UINT8;
@@ -438,8 +431,7 @@ Status extract_node_text(ConvertContext const& context, const DecodedValueNode& 
         while (child != LU_VALUE_NO_INDEX) {
             const DecodedValueNode& field = context.document.nodes[child];
             if (span_equals(context.document, field.property_name_text, "SourceString") ||
-                span_equals(context.document, field.property_name_text,
-                            "CultureInvariantString")) {
+                span_equals(context.document, field.property_name_text, "CultureInvariantString")) {
                 if (!read_span(context.document, field.string_text, out)) {
                     return std::unexpected(make_error(ErrorCategory::internal_error,
                                                       "FText source text span is invalid",
@@ -453,10 +445,9 @@ Status extract_node_text(ConvertContext const& context, const DecodedValueNode& 
             out.clear();
             return {};
         }
-        return std::unexpected(make_error(
-            ErrorCategory::schema_unresolved,
-            "FText conversion requires a Base or None source string", GConvertSection,
-            node.value_offset));
+        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
+                                          "FText conversion requires a Base or None source string",
+                                          GConvertSection, node.value_offset));
     }
     return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                       "Stored node does not carry a convertible string",
@@ -494,9 +485,9 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
             stored.name == "AnsiStrProperty" ||
             (node.kind == LU_VALUE_FSTRING && node.string_form == LU_VALUE_STRING_FORM_ANSI);
         node.kind = LU_VALUE_FSTRING;
-        node.string_form = raw_ansi_source ? LU_VALUE_STRING_FORM_ANSI
-                         : is_ascii_text(text) ? LU_VALUE_STRING_FORM_ANSI
-                                               : LU_VALUE_STRING_FORM_UTF16;
+        node.string_form = raw_ansi_source       ? LU_VALUE_STRING_FORM_ANSI
+                           : is_ascii_text(text) ? LU_VALUE_STRING_FORM_ANSI
+                                                 : LU_VALUE_STRING_FORM_UTF16;
         node.string_units = text.size();
         node.string_swapped = 0U;
         return context.set_text(node.string_text, text);
@@ -504,10 +495,10 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
     if (destination.name == "Utf8StrProperty") {
         const ValueResult<std::u16string> validated = utf8_to_utf16(text);
         if (!validated) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "String bytes are not valid UTF-8 for Utf8StrProperty conversion",
-                GConvertSection, node.value_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "String bytes are not valid UTF-8 for Utf8StrProperty conversion",
+                           GConvertSection, node.value_offset));
         }
         node.kind = LU_VALUE_UTF8_STRING;
         node.string_form = LU_VALUE_STRING_FORM_UTF8;
@@ -520,10 +511,10 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
             stored.name == "AnsiStrProperty" ||
             (node.kind == LU_VALUE_FSTRING && node.string_form == LU_VALUE_STRING_FORM_ANSI);
         if (!raw_ansi_source && !is_ascii_text(text)) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "ANSI conversion of non-ASCII text requires a codepage", GConvertSection,
-                node.value_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "ANSI conversion of non-ASCII text requires a codepage", GConvertSection,
+                           node.value_offset));
         }
         node.kind = LU_VALUE_ANSI_STRING;
         node.string_form = LU_VALUE_STRING_FORM_ANSI_COMPACT;
@@ -558,14 +549,14 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
                                           "Conversion node index is invalid", GConvertSection));
     }
     DecodedValueNode& node = context.document.nodes[node_index];
-    const bool byte_descriptor_change =
-        stored.name == "ByteProperty" && destination.name == "ByteProperty" &&
-        (stored.children.empty() != destination.children.empty());
+    const bool byte_descriptor_change = stored.name == "ByteProperty" &&
+                                        destination.name == "ByteProperty" &&
+                                        (stored.children.empty() != destination.children.empty());
     if (stored.name == destination.name && !is_container_type(stored.name) &&
         stored.name != "StructProperty" && !byte_descriptor_change) {
         if (stored.name == "ByteProperty" || stored.name == "EnumProperty") {
-            const Status valid = validate_enum_noop_conversion(context, stored, destination,
-                                                               node.value_offset);
+            const Status valid =
+                validate_enum_noop_conversion(context, stored, destination, node.value_offset);
             if (!valid) {
                 return valid;
             }
@@ -644,8 +635,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
         if (struct_type_name(stored, struct_name) &&
             (struct_name == "Text" || struct_name == "FText") && node.kind == LU_VALUE_TEXT &&
             is_string_destination_type(destination.name)) {
-            const Status status =
-                convert_string(context, node, stored, destination, changed);
+            const Status status = convert_string(context, node, stored, destination, changed);
             if (!status) {
                 return status;
             }
@@ -702,10 +692,10 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
         }
         return context.set_type_text(node, destination);
     }
-    return std::unexpected(make_error(
-        ErrorCategory::schema_unresolved,
-        "No supported load-time conversion exists for these property types", GConvertSection,
-        node.value_offset));
+    return std::unexpected(
+        make_error(ErrorCategory::schema_unresolved,
+                   "No supported load-time conversion exists for these property types",
+                   GConvertSection, node.value_offset));
 }
 
 Status convert_decoded_value(const Package& package, DecodedPropertyValue& document,
@@ -718,8 +708,7 @@ Status convert_decoded_value(const Package& package, DecodedPropertyValue& docum
     }
     ConvertContext context{package, document, diagnostics, enum_resolver, package.limits};
     bool changed = false;
-    const Status status =
-        convert_node(context, 0U, stored_type, destination_type, 0U, changed);
+    const Status status = convert_node(context, 0U, stored_type, destination_type, 0U, changed);
     if (!status) {
         return status;
     }

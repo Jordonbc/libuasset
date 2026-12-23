@@ -80,11 +80,9 @@ void test_actor_path_md5_guid_and_base36() {
     {
         const std::uint32_t zero_words[4] = {0U, 0U, 0U, 0U};
         CHECK(guid_base36(zero_words) == "0000000000000000000000000");
-        const std::uint32_t max_words[4] = {0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU,
-                                            0xFFFFFFFFU};
+        const std::uint32_t max_words[4] = {0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU, 0xFFFFFFFFU};
         CHECK(guid_base36(max_words) == "F5LXX1ZZ5PNORYNQGLHZMSP33");
-        const std::uint32_t mixed_words[4] = {0x04030201U, 0x08070605U, 0x0C0B0A09U,
-                                              0x100F0E0DU};
+        const std::uint32_t mixed_words[4] = {0x04030201U, 0x08070605U, 0x0C0B0A09U, 0x100F0E0DU};
         CHECK(guid_base36(mixed_words) == "08JT1NFLRF4W1N59PI386U5N1");
     }
 }
@@ -106,8 +104,8 @@ void test_actor_package_path_splits() {
     lu_string_release(&path);
 
     CHECK(lu_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "Map", LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U,
-                                     &path, nullptr) == LU_OK);
+                                     "Map", LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+                                     nullptr) == LU_OK);
     CHECK(path.data != nullptr &&
           std::string(path.data, path.length) ==
               "/Game/__ExternalActors__/Maps/Map/5/K6/U13DYS1L4SFVIB861F35D7");
@@ -130,8 +128,8 @@ void test_packaging_scheme_policy() {
     CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 20, 0U,
                                            &scheme, nullptr) == LU_OK &&
           scheme == LU_OFPA_PACKAGING_SCHEME_ORIGINAL);
-    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, 0, 0U,
-                                           &scheme, nullptr) == LU_OK &&
+    CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, 0, 0U, &scheme,
+                                           nullptr) == LU_OK &&
           scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
     // Conversion forces Reduced regardless of stored/old gate.
     CHECK(lu_ofpa_resolve_packaging_scheme(1U, LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 1U, 10, 1U,
@@ -152,19 +150,16 @@ void test_spatial_cell_name_and_guid() {
         CHECK(lu_world_partition_format_cell_name("World", "Grid", -1, 0, -3, 1U, 0xAU, 1U,
                                                   0xFFFFFFFFU, &name, nullptr) == LU_OK);
         CHECK(name.data != nullptr &&
-              std::string(name.data, name.length) ==
-                  "World_Grid_L-3_X-1_Y0_DLA_CBFFFFFFFF");
+              std::string(name.data, name.length) == "World_Grid_L-3_X-1_Y0_DLA_CBFFFFFFFF");
         lu_string_release(&name);
-        CHECK(lu_world_partition_format_cell_name("Map", "MainGrid", 1, -2, 3, 1U, 0xAABBCCDDU,
-                                                  1U, 0x11223344U, &name, nullptr) == LU_OK);
-        CHECK(name.data != nullptr &&
-              std::string(name.data, name.length) ==
-                  "Map_MainGrid_L3_X1_Y-2_DLAABBCCDD_CB11223344");
+        CHECK(lu_world_partition_format_cell_name("Map", "MainGrid", 1, -2, 3, 1U, 0xAABBCCDDU, 1U,
+                                                  0x11223344U, &name, nullptr) == LU_OK);
+        CHECK(name.data != nullptr && std::string(name.data, name.length) ==
+                                          "Map_MainGrid_L3_X1_Y-2_DLAABBCCDD_CB11223344");
         lu_string_release(&name);
         CHECK(lu_world_partition_format_cell_name("Map", "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
                                                   nullptr) == LU_OK);
-        CHECK(name.data != nullptr &&
-              std::string(name.data, name.length) == "Map_Grid_L0_X0_Y0");
+        CHECK(name.data != nullptr && std::string(name.data, name.length) == "Map_Grid_L0_X0_Y0");
         lu_string_release(&name);
     }
     {
@@ -180,8 +175,8 @@ void test_spatial_cell_name_and_guid() {
         CHECK(words[0] == expected_words[0] && words[3] == expected_words[3]);
         CHECK(lu_world_partition_spatial_cell_guid("MainGrid", 0, 0, 0, 0U, 0U, 0, words,
                                                    nullptr) == LU_OK);
-        CHECK(words[0] == 0x00FD0F2AU && words[1] == 0xE821EF74U &&
-              words[2] == 0x768D2D68U && words[3] == 0xA0C3DF5AU);
+        CHECK(words[0] == 0x00FD0F2AU && words[1] == 0xE821EF74U && words[2] == 0x768D2D68U &&
+              words[3] == 0xA0C3DF5AU);
     }
 }
 
@@ -194,8 +189,8 @@ void test_cityhash64_vectors() {
     CHECK(hash == 0x9AE16A3B2F90404FULL);
 
     const std::uint32_t guid_words[4] = {0x04030201U, 0x08070605U, 0x0C0B0A09U, 0x100F0E0DU};
-    const std::uint8_t guid_bytes[16] = {1U,  2U,  3U,  4U,  5U,  6U,  7U,  8U,
-                                         9U,  10U, 11U, 12U, 13U, 14U, 15U, 16U};
+    const std::uint8_t guid_bytes[16] = {1U, 2U,  3U,  4U,  5U,  6U,  7U,  8U,
+                                         9U, 10U, 11U, 12U, 13U, 14U, 15U, 16U};
     CHECK(lu_world_partition_guid_cityhash64(guid_words, &hash, nullptr) == LU_OK);
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
     const std::uint32_t content_bundle_hash = static_cast<std::uint32_t>(hash & 0xFFFFFFFFU);
@@ -230,15 +225,14 @@ void test_argument_fail_closed_outputs() {
         CHECK(lu_world_partition_guid_base36(nullptr, buffer, nullptr) ==
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(buffer[0] == 'x');
-        CHECK(lu_world_partition_guid_base36(words, nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_world_partition_guid_base36(words, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(lu_world_partition_guid_base36(words, buffer, nullptr) == LU_OK);
         CHECK(base36_text(buffer).size() == kBase36Characters);
     }
     {
         lu_string name = {(char*)"keep", 4U};
-        CHECK(lu_world_partition_format_cell_name(nullptr, "Grid", 0, 0, 0, 0U, 0U, 0U, 0U,
-                                                  &name, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_world_partition_format_cell_name(nullptr, "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
+                                                  nullptr) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(name.data == (char*)"keep" && name.length == 4U);
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(lu_world_partition_spatial_cell_guid(nullptr, 0, 0, 0, 0U, 0U, 0, words, nullptr) ==

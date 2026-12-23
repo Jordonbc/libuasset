@@ -38,8 +38,9 @@ void test_invalid_programmatic_graph_rejected_without_reparse() {
     bad_class.first_export_dependency = -1;
     const std::uint8_t payload[kPayloadSize] = {0};
     std::uint32_t export_index = 0;
-    CHECK(package.add_export(bad_class, std::span<const std::uint8_t>(payload, kPayloadSize),
-                             export_index)
+    CHECK(package
+              .add_export(bad_class, std::span<const std::uint8_t>(payload, kPayloadSize),
+                          export_index)
               .has_value());
 
     libuasset::WriteOptions options;
@@ -85,14 +86,14 @@ void test_cyclic_programmatic_outer_rejected_without_reparse() {
     libuasset::ExportEntry cyclic;
     cyclic.class_index = -static_cast<std::int32_t>(import_index + 1U);
     cyclic.outer_index = kSelfOuterIndex;
-    cyclic.object_name =
-        libuasset::NameRef{static_cast<std::int32_t>(asset_name), 0};
+    cyclic.object_name = libuasset::NameRef{static_cast<std::int32_t>(asset_name), 0};
     cyclic.first_export_dependency = -1;
     const std::uint8_t payload[kPayloadSize] = {0};
     std::uint32_t export_index = 0;
-    CHECK(package.add_export(cyclic, std::span<const std::uint8_t>(payload, kPayloadSize),
-                             export_index)
-              .has_value());
+    CHECK(
+        package
+            .add_export(cyclic, std::span<const std::uint8_t>(payload, kPayloadSize), export_index)
+            .has_value());
 
     libuasset::WriteOptions options;
     options.verify_after_write = false;

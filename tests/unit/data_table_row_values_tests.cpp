@@ -38,8 +38,8 @@ constexpr std::uint32_t kSchemaFieldCount = 3U;
 constexpr std::uint32_t kSchemaWrongTypeFieldCount = 1U;
 
 std::vector<std::string> data_table_names() {
-    return {"RowStruct", "ObjectProperty", "Row1",  "FieldInt", "IntProperty", "FieldStr",
-            "StrProperty", "FieldMissing"};
+    return {"RowStruct",   "ObjectProperty", "Row1",        "FieldInt",
+            "IntProperty", "FieldStr",       "StrProperty", "FieldMissing"};
 }
 
 void put16(std::vector<std::uint8_t>& out, uint16_t value) {
@@ -56,10 +56,10 @@ void append_schema_field(std::vector<std::uint8_t>& out, std::uint32_t type_name
     put32(out, 0U); // Metadata presence.
     put32(out, array_dim);
     put32(out, element_size);
-    put64(out, 0U); // PropertyFlags.
-    put16(out, 0U); // DefaultRepIndex.
+    put64(out, 0U);      // PropertyFlags.
+    put16(out, 0U);      // DefaultRepIndex.
     put_name(out, 0, 0); // RepNotifyFunc None.
-    out.push_back(0U); // BlueprintReplicationCondition.
+    out.push_back(0U);   // BlueprintReplicationCondition.
 }
 
 std::vector<std::uint8_t> make_row_stream(std::int32_t int_value, const std::string& text) {
@@ -125,8 +125,8 @@ void test_row_values_with_caller_schema() {
                         kIntElementSize);
     lu_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
-    CHECK(lu_package_decode_schema_list(package.get(), schema_bytes.data(), schema_bytes.size(),
-                                        1U, &schema, &consumed, nullptr) == LU_OK);
+    CHECK(lu_package_decode_schema_list(package.get(), schema_bytes.data(), schema_bytes.size(), 1U,
+                                        &schema, &consumed, nullptr) == LU_OK);
     CHECK(schema != nullptr && consumed == schema_bytes.size() &&
           lu_schema_list_node_count(schema) == kSchemaNodeCount);
     if (schema == nullptr) {
@@ -144,8 +144,7 @@ void test_row_values_with_caller_schema() {
         lu_property_value* value = nullptr;
         CHECK(lu_data_table_row_values_get(values, 0U, &schema_node, &tag_ordinal, &value,
                                            nullptr) == LU_OK);
-        CHECK(value != nullptr && schema_node == kSchemaFieldIntNode &&
-              tag_ordinal == 0U);
+        CHECK(value != nullptr && schema_node == kSchemaFieldIntNode && tag_ordinal == 0U);
         if (value != nullptr) {
             lu_value_node_info info;
             std::memset(&info, 0, sizeof(info));
@@ -165,14 +164,13 @@ void test_row_values_with_caller_schema() {
         value = nullptr;
         CHECK(lu_data_table_row_values_get(values, 1U, &schema_node, &tag_ordinal, &value,
                                            nullptr) == LU_OK);
-        CHECK(value != nullptr && schema_node == kSchemaFieldStrNode &&
-              tag_ordinal == 1U);
+        CHECK(value != nullptr && schema_node == kSchemaFieldStrNode && tag_ordinal == 1U);
         if (value != nullptr) {
             lu_value_node_info info;
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-            CHECK(info.kind == LU_VALUE_FSTRING && info.property_name.index ==
-                                                       static_cast<std::int32_t>(kFieldStrName));
+            CHECK(info.kind == LU_VALUE_FSTRING &&
+                  info.property_name.index == static_cast<std::int32_t>(kFieldStrName));
             lu_string text = {nullptr, 0U};
             CHECK(lu_property_value_get_string(value, 0U, &text, nullptr) == LU_OK &&
                   text_equals(&text, "hello"));
@@ -203,11 +201,10 @@ void test_row_values_with_caller_schema() {
         lu_error error;
         std::memset(&error, 0, sizeof(error));
         CHECK(lu_package_decode_data_table_row_values(package.get(), rows, 0U, wrong_schema,
-                                                      &unchanged, &error) ==
-              LU_ERROR_SCHEMA_UNRESOLVED);
+                                                      &unchanged,
+                                                      &error) == LU_ERROR_SCHEMA_UNRESOLVED);
         CHECK(unchanged ==
-                  reinterpret_cast<lu_data_table_row_values*>(
-                      static_cast<std::uintptr_t>(1U)) &&
+                  reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U)) &&
               error.code == LU_ERROR_SCHEMA_UNRESOLVED);
         lu_schema_list_release(wrong_schema);
     }
@@ -222,8 +219,8 @@ void test_row_values_with_caller_schema() {
     CHECK(lu_data_table_row_values_count(nullptr) == 0U);
     CHECK(lu_package_decode_data_table_row_values(package.get(), rows, 1U, schema, &unchanged,
                                                   nullptr) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(unchanged == reinterpret_cast<lu_data_table_row_values*>(
-                           static_cast<std::uintptr_t>(1U)));
+    CHECK(unchanged ==
+          reinterpret_cast<lu_data_table_row_values*>(static_cast<std::uintptr_t>(1U)));
     CHECK(lu_data_table_row_values_get(nullptr, 0U, nullptr, nullptr, nullptr, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
     lu_data_table_row_values_release(nullptr);

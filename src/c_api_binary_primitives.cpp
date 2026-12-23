@@ -97,13 +97,13 @@ lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t 
                                     GSection);
             }
             BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped == GBigEndian);
-            const ValueResult<EngineVersion> parsed =
-                reader.read_engine_version(ParseLimits{});
+            const ValueResult<EngineVersion> parsed = reader.read_engine_version(ParseLimits{});
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
             lu_string branch{};
-            const lu_status branch_status = make_lu_string(parsed->branch.to_utf8(), &branch, error);
+            const lu_status branch_status =
+                make_lu_string(parsed->branch.to_utf8(), &branch, error);
             if (branch_status != LU_OK) {
                 return branch_status;
             }
@@ -163,8 +163,8 @@ lu_status lu_packed_u64_decode(const uint8_t* data, size_t size, uint64_t* out_v
         GSection, "Unexpected packed 64-bit integer decode error");
 }
 
-lu_status lu_package_get_version_layout(const lu_package* package,
-                                        lu_package_version_layout* out, lu_error* error) {
+lu_status lu_package_get_version_layout(const lu_package* package, lu_package_version_layout* out,
+                                        lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -177,9 +177,9 @@ lu_status lu_package_get_version_layout(const lu_package* package,
             std::uint8_t custom_version_wire_format = LU_CUSTOM_VERSION_WIRE_NONE;
             if (!classify_custom_version_format(versions.legacy_file_version,
                                                 custom_version_wire_format)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
-                                    "LegacyFileVersion is outside the supported -9..-1 format range",
-                                    GSection);
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_VERSION,
+                    "LegacyFileVersion is outside the supported -9..-1 format range", GSection);
             }
             lu_package_version_layout layout{};
             layout.struct_size = static_cast<std::uint32_t>(sizeof(layout));

@@ -57,8 +57,7 @@ lu_status decode_cached_stream(const lu_package* package, const uint8_t* data, s
             const libuasset::Status bool_status = reader.read_bool32(saved);
             if (!bool_status) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Material cached-data bool is truncated or invalid",
-                                    GSection);
+                                    "Material cached-data bool is truncated or invalid", GSection);
             }
             result.has_saved_cached_data = 1U;
             result.saved_cached_data = saved ? 1U : 0U;
@@ -67,11 +66,9 @@ lu_status decode_cached_stream(const lu_package* package, const uint8_t* data, s
                 const libuasset::VersionView versions(source.summary.versions,
                                                       source.summary.custom_versions);
                 libuasset::Diagnostics diagnostics;
-                ValueResult<TaggedPropertyStream> stream =
-                    libuasset::parse_tagged_property_stream(
-                        std::span<const std::uint8_t>(data + consumed, size - consumed), false,
-                        versions, source.names, source.limits, diagnostics, source.byte_swapped,
-                        false);
+                ValueResult<TaggedPropertyStream> stream = libuasset::parse_tagged_property_stream(
+                    std::span<const std::uint8_t>(data + consumed, size - consumed), false,
+                    versions, source.names, source.limits, diagnostics, source.byte_swapped, false);
                 if (!stream) {
                     return set_error(error, stream.error());
                 }
@@ -101,9 +98,8 @@ bool supports_editor_only_data(uint32_t family) {
 } // namespace
 
 lu_status lu_package_decode_material_interface_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size,
-    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
-    size_t* out_consumed, lu_error* error) {
+    const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -113,10 +109,11 @@ lu_status lu_package_decode_material_interface_cached_stream(
         GSection, "Unexpected material interface cached stream decode failure");
 }
 
-lu_status lu_package_decode_material_instance_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size,
-    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
-    size_t* out_consumed, lu_error* error) {
+lu_status lu_package_decode_material_instance_cached_stream(const lu_package* package,
+                                                            const uint8_t* data, size_t size,
+                                                            uint8_t has_saved_cached_data_gate,
+                                                            lu_material_cached_stream_info* out,
+                                                            size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -126,9 +123,11 @@ lu_status lu_package_decode_material_instance_cached_stream(
         GSection, "Unexpected material instance cached stream decode failure");
 }
 
-lu_status lu_package_find_material_editor_only_data_export(
-    const lu_package* package, uint32_t material_export_index, uint8_t* out_present,
-    uint32_t* out_export_index, lu_error* error) {
+lu_status lu_package_find_material_editor_only_data_export(const lu_package* package,
+                                                           uint32_t material_export_index,
+                                                           uint8_t* out_present,
+                                                           uint32_t* out_export_index,
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -141,7 +140,8 @@ lu_status lu_package_find_material_editor_only_data_export(
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Material export index is out of range", GSection);
             }
-            const libuasset::ExportEntry& material = source.exports.entries()[material_export_index];
+            const libuasset::ExportEntry& material =
+                source.exports.entries()[material_export_index];
             const ValueResult<std::string> class_path =
                 libuasset::resolve_object_path(source, material.class_index, {});
             if (!class_path) {
@@ -155,9 +155,9 @@ lu_status lu_package_find_material_editor_only_data_export(
                 return classify_status;
             }
             if (!supports_editor_only_data(classification.family)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a MaterialInterface, Material or MaterialFunction",
-                                    GSection);
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "Export is not a MaterialInterface, Material or MaterialFunction", GSection);
             }
             const ValueResult<std::string> owner_name =
                 libuasset::resolve_name_ref(source, material.object_name);
@@ -226,9 +226,9 @@ lu_status lu_package_decode_material_interface_cached_stream_export(
                 return classify_status;
             }
             if (!supports_editor_only_data(classification.family)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a MaterialInterface, Material or MaterialFunction",
-                                    GSection);
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "Export is not a MaterialInterface, Material or MaterialFunction", GSection);
             }
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
@@ -246,17 +246,16 @@ lu_status lu_package_decode_material_interface_cached_stream_export(
             }
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Material native tail offset exceeds export payload",
-                                    GSection);
+                                    "Material native tail offset exceeds export payload", GSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
             lu_material_cached_stream_info stream_info;
             std::memset(&stream_info, 0, sizeof(stream_info));
             size_t consumed = 0U;
-            const lu_status stream_status = decode_cached_stream(
-                package, tail.data(), tail.size(), has_saved_cached_data_gate, &stream_info,
-                &consumed, error);
+            const lu_status stream_status =
+                decode_cached_stream(package, tail.data(), tail.size(), has_saved_cached_data_gate,
+                                     &stream_info, &consumed, error);
             if (stream_status != LU_OK) {
                 return stream_status;
             }
@@ -284,9 +283,9 @@ lu_status lu_package_decode_material_interface_cached_stream_export(
 }
 
 lu_status lu_package_decode_material_instance_cached_stream_export(
-    const lu_package* package, uint32_t export_index,
-    uint8_t has_interface_saved_cached_data_gate, uint8_t has_saved_cached_data_gate,
-    lu_material_instance_cached_stream_export_info* out, lu_error* error) {
+    const lu_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
+    uint8_t has_saved_cached_data_gate, lu_material_instance_cached_stream_export_info* out,
+    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -332,8 +331,7 @@ lu_status lu_package_decode_material_instance_cached_stream_export(
             }
             if (frame.native_tail_offset > payload.size()) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Material native tail offset exceeds export payload",
-                                    GSection);
+                                    "Material native tail offset exceeds export payload", GSection);
             }
             const std::span<const std::uint8_t> tail =
                 payload.subspan(static_cast<std::size_t>(frame.native_tail_offset));
@@ -361,8 +359,7 @@ lu_status lu_package_decode_material_instance_cached_stream_export(
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
             result.export_index = export_index;
-            result.has_interface_saved_cached_data =
-                interface_info.has_saved_cached_data;
+            result.has_interface_saved_cached_data = interface_info.has_saved_cached_data;
             result.interface_saved_cached_data = interface_info.saved_cached_data;
             result.has_interface_cached_stream = interface_info.has_cached_stream;
             result.interface_cached_stream_offset =
@@ -373,11 +370,10 @@ lu_status lu_package_decode_material_instance_cached_stream_export(
             result.has_saved_cached_data = instance_info.has_saved_cached_data;
             result.saved_cached_data = instance_info.saved_cached_data;
             result.has_cached_stream = instance_info.has_cached_stream;
-            result.cached_stream_offset =
-                instance_info.has_cached_stream
-                    ? frame.native_tail_offset + interface_consumed +
-                          instance_info.cached_stream_offset
-                    : 0U;
+            result.cached_stream_offset = instance_info.has_cached_stream
+                                              ? frame.native_tail_offset + interface_consumed +
+                                                    instance_info.cached_stream_offset
+                                              : 0U;
             result.cached_stream_length = instance_info.cached_stream_length;
             result.native_tail_offset = frame.native_tail_offset;
             result.native_tail_size = static_cast<std::uint64_t>(tail.size());
@@ -421,9 +417,9 @@ lu_status lu_package_get_material_interface_subobjects_info(
                 return classify_status;
             }
             if (!supports_editor_only_data(classification.family)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a MaterialInterface, Material or MaterialFunction",
-                                    GSection);
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "Export is not a MaterialInterface, Material or MaterialFunction", GSection);
             }
             const ValueResult<std::string> owner_name =
                 libuasset::resolve_name_ref(source, material.object_name);
@@ -431,15 +427,13 @@ lu_status lu_package_get_material_interface_subobjects_info(
                 return set_error(error, owner_name.error());
             }
             const std::string expected_name = *owner_name + GEditorOnlyDataSuffix;
-            const std::int32_t owner_ref =
-                static_cast<std::int32_t>(material_export_index) + 1;
+            const std::int32_t owner_ref = static_cast<std::int32_t>(material_export_index) + 1;
             uint32_t count = 0U;
             uint32_t editor_count = 0U;
             try {
                 const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
                 for (std::size_t index = 0U; index < exports.size(); ++index) {
-                    if (index == material_export_index ||
-                        exports[index].outer_index != owner_ref) {
+                    if (index == material_export_index || exports[index].outer_index != owner_ref) {
                         continue;
                     }
                     ++count;
@@ -466,9 +460,11 @@ lu_status lu_package_get_material_interface_subobjects_info(
         GSection, "Unexpected material subobject summary failure");
 }
 
-lu_status lu_package_get_material_interface_subobject(
-    const lu_package* package, uint32_t material_export_index, uint32_t index,
-    lu_material_interface_subobject_info* out, lu_error* error) {
+lu_status lu_package_get_material_interface_subobject(const lu_package* package,
+                                                      uint32_t material_export_index,
+                                                      uint32_t index,
+                                                      lu_material_interface_subobject_info* out,
+                                                      lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -496,9 +492,9 @@ lu_status lu_package_get_material_interface_subobject(
                 return classify_status;
             }
             if (!supports_editor_only_data(classification.family)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Export is not a MaterialInterface, Material or MaterialFunction",
-                                    GSection);
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "Export is not a MaterialInterface, Material or MaterialFunction", GSection);
             }
             const ValueResult<std::string> owner_name =
                 libuasset::resolve_name_ref(source, material.object_name);
@@ -506,8 +502,7 @@ lu_status lu_package_get_material_interface_subobject(
                 return set_error(error, owner_name.error());
             }
             const std::string expected_name = *owner_name + GEditorOnlyDataSuffix;
-            const std::int32_t owner_ref =
-                static_cast<std::int32_t>(material_export_index) + 1;
+            const std::int32_t owner_ref = static_cast<std::int32_t>(material_export_index) + 1;
             const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
             std::size_t target = exports.size();
             uint32_t ordinal = 0U;

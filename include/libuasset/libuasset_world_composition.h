@@ -57,8 +57,8 @@ typedef struct lu_world_composition_tile lu_world_composition_tile;
  * are preserved through owned outputs; LOD package names are stored as raw
  * FName references. Older gate layouts with other fields are not guessed.
  */
-LU_API lu_status lu_world_composition_tile_decode(uint8_t swapped, const uint8_t* data,
-                                                  size_t size, uint32_t flags,
+LU_API lu_status lu_world_composition_tile_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                  uint32_t flags,
                                                   lu_world_composition_tile** out_tile,
                                                   size_t* out_consumed, lu_error* error);
 
@@ -75,8 +75,7 @@ LU_API lu_status lu_world_composition_tile_info(const lu_world_composition_tile*
  * Out unchanged on error.
  */
 LU_API lu_status lu_world_composition_tile_get_lod_info(const lu_world_composition_tile* tile,
-                                                        uint32_t index,
-                                                        lu_world_tile_lod_info* out,
+                                                        uint32_t index, lu_world_tile_lod_info* out,
                                                         lu_error* error);
 
 /** Copies the layer name string as UTF-8. */
@@ -88,8 +87,7 @@ LU_API lu_status lu_world_composition_tile_parent_name(const lu_world_compositio
                                                        lu_string* out_name, lu_error* error);
 
 /** Returns the number of LOD package name FName references (0 for NULL). */
-LU_API uint32_t lu_world_composition_tile_lod_name_count(
-    const lu_world_composition_tile* tile);
+LU_API uint32_t lu_world_composition_tile_lod_name_count(const lu_world_composition_tile* tile);
 
 /** Copies one LOD package name FName reference. */
 LU_API lu_status lu_world_composition_tile_lod_name(const lu_world_composition_tile* tile,
@@ -128,9 +126,10 @@ LU_API uint32_t lu_world_composition_tiles_count(const lu_world_composition_tile
  * The returned handle is owned by the caller and released with
  * `lu_world_composition_tile_release`. Outputs are unchanged on error.
  */
-LU_API lu_status lu_world_composition_tiles_get_tile(
-    const lu_world_composition_tiles* tiles, uint32_t index,
-    lu_world_composition_tile** out_tile, lu_error* error);
+LU_API lu_status lu_world_composition_tiles_get_tile(const lu_world_composition_tiles* tiles,
+                                                     uint32_t index,
+                                                     lu_world_composition_tile** out_tile,
+                                                     lu_error* error);
 
 /** Releases a decoded tile array. NULL is accepted. */
 LU_API void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles);
@@ -149,8 +148,9 @@ LU_API void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles
  * produces an empty owned tile list. Output remains unchanged on error. Release
  * success with `lu_world_composition_tiles_release`.
  */
-LU_API lu_status lu_package_decode_world_composition_tiles(
-    const lu_package* package, lu_world_composition_tiles** out_tiles, lu_error* error);
+LU_API lu_status lu_package_decode_world_composition_tiles(const lu_package* package,
+                                                           lu_world_composition_tiles** out_tiles,
+                                                           lu_error* error);
 
 #ifdef __cplusplus
 }

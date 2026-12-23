@@ -86,8 +86,7 @@ const StatusMapping kStatusMappings[] = {
      "malformed-structure"},
     {LU_ERROR_MALFORMED_PROPERTY, libuasset::ErrorCategory::malformed_property,
      "malformed-property"},
-    {LU_ERROR_SCHEMA_UNRESOLVED, libuasset::ErrorCategory::schema_unresolved,
-     "schema-unresolved"},
+    {LU_ERROR_SCHEMA_UNRESOLVED, libuasset::ErrorCategory::schema_unresolved, "schema-unresolved"},
     {LU_ERROR_HASH_MISMATCH, libuasset::ErrorCategory::hash_mismatch, "hash-mismatch"},
     {LU_ERROR_PRESERVATION, libuasset::ErrorCategory::preservation, "preservation-error"},
     {LU_ERROR_UNSUPPORTED_OPERATION, libuasset::ErrorCategory::unsupported_operation,
@@ -105,8 +104,8 @@ void test_status_and_category_names() {
     CHECK(std::string(lu_status_name(static_cast<lu_status>(kUnknownStatus))) == "internal-error");
     CHECK(std::string(libuasset::error_category_name(
               static_cast<libuasset::ErrorCategory>(kUnknownCategory))) == "internal-error");
-    CHECK(libuasset::c_api_detail::hook_error_category(
-              static_cast<lu_status>(kUnknownStatus)) == libuasset::ErrorCategory::internal_error);
+    CHECK(libuasset::c_api_detail::hook_error_category(static_cast<lu_status>(kUnknownStatus)) ==
+          libuasset::ErrorCategory::internal_error);
 }
 
 void test_structured_error_helpers() {
@@ -123,9 +122,9 @@ void test_structured_error_helpers() {
     CHECK(!error.no_output);
     CHECK(!error.custom_version.present);
 
-    const libuasset::Error defaulted = libuasset::make_error(
-        libuasset::ErrorCategory::unsupported_cooked, "cooked", "summary", kSampleOffset,
-        "summary.PackageFlags", "unsupported-mask=0x1");
+    const libuasset::Error defaulted =
+        libuasset::make_error(libuasset::ErrorCategory::unsupported_cooked, "cooked", "summary",
+                              kSampleOffset, "summary.PackageFlags", "unsupported-mask=0x1");
     CHECK(defaulted.no_output);
     CHECK(defaulted.has_offset && defaulted.offset == kSampleOffset);
 }
@@ -147,8 +146,8 @@ void test_diagnostic_helpers() {
         CHECK(!item.no_output);
     }
 
-    diagnostics.warning(libuasset::ErrorCategory::malformed_structure, "legacy warning", "section-b",
-                        true, kSampleOffset);
+    diagnostics.warning(libuasset::ErrorCategory::malformed_structure, "legacy warning",
+                        "section-b", true, kSampleOffset);
     diagnostics.warning(libuasset::ErrorCategory::schema_unresolved, "structured warning",
                         "section-c", true, kSampleOffset, "path/c", "expected=value", true);
     CHECK(diagnostics.has_warnings());
@@ -180,8 +179,8 @@ void test_diagnostic_helpers() {
     warning_context.stored_version = kSampleCustomStored;
     warning_context.allowed_bound = kSampleCustomBound;
     warning_context.has_allowed_bound = true;
-    diagnostics.warning(libuasset::ErrorCategory::none, "custom warning", "custom-versions",
-                        false, 0U, {}, {}, false, warning_context);
+    diagnostics.warning(libuasset::ErrorCategory::none, "custom warning", "custom-versions", false,
+                        0U, {}, {}, false, warning_context);
     const libuasset::Diagnostic& custom_warning = diagnostics.items().back();
     CHECK(custom_warning.custom_version.present);
     CHECK(custom_warning.custom_version.key_words[0] == kSampleCustomKeyA &&
@@ -192,8 +191,8 @@ void test_diagnostic_helpers() {
     CHECK(custom_warning.custom_version.has_allowed_bound &&
           custom_warning.custom_version.allowed_bound == kSampleCustomBound);
 
-    diagnostics.error(libuasset::ErrorCategory::hash_mismatch, "hash mismatch", "saved-hash",
-                      true, kSampleOffset, "summary.SavedHash", "expected=stored");
+    diagnostics.error(libuasset::ErrorCategory::hash_mismatch, "hash mismatch", "saved-hash", true,
+                      kSampleOffset, "summary.SavedHash", "expected=stored");
     const libuasset::Diagnostic& failure = diagnostics.items().back();
     CHECK(failure.severity == libuasset::Severity::error);
     CHECK(failure.category == libuasset::ErrorCategory::hash_mismatch);
@@ -238,8 +237,8 @@ void test_public_error_clearing_and_set_error() {
     lu_error_clear(nullptr);
 
     const libuasset::Error source = libuasset::make_error(
-        libuasset::ErrorCategory::malformed_structure, "failure message", "summary",
-        kSampleOffset, "summary.PackageFlags", "unsupported-mask=0x1", false);
+        libuasset::ErrorCategory::malformed_structure, "failure message", "summary", kSampleOffset,
+        "summary.PackageFlags", "unsupported-mask=0x1", false);
     std::memset(&public_error, kStaleByte, sizeof(public_error));
     const lu_status status = libuasset::c_api_detail::set_error(&public_error, source);
     CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
@@ -376,9 +375,8 @@ void test_hook_error_mapping() {
     lu_error no_offset_error{};
     no_offset_error.has_offset = 1U;
     no_offset_error.offset = 0U;
-    const libuasset::Error explicit_zero_offset =
-        libuasset::c_api_detail::hook_error_from_status(LU_ERROR_IO, no_offset_error,
-                                                        "fallback-section", kOtherOffset);
+    const libuasset::Error explicit_zero_offset = libuasset::c_api_detail::hook_error_from_status(
+        LU_ERROR_IO, no_offset_error, "fallback-section", kOtherOffset);
     CHECK(explicit_zero_offset.has_offset);
     CHECK(explicit_zero_offset.offset == 0U);
 
@@ -486,8 +484,8 @@ void check_cleared_error(const lu_error& error) {
 void test_bounded_error_utility() {
     lu_error error;
     seed_stale_error(error);
-    CHECK(libuasset::c_api_detail::set_bounded_error(
-              &error, LU_ERROR_MALFORMED_PROPERTY, "bounded failure", "bounded-section") ==
+    CHECK(libuasset::c_api_detail::set_bounded_error(&error, LU_ERROR_MALFORMED_PROPERTY,
+                                                     "bounded failure", "bounded-section") ==
           LU_ERROR_MALFORMED_PROPERTY);
     check_failure_error(error, LU_ERROR_MALFORMED_PROPERTY, "bounded-section", "bounded failure");
     CHECK(libuasset::c_api_detail::set_bounded_error(nullptr, LU_ERROR_IO, "ignored", "ignored") ==
@@ -498,8 +496,7 @@ void test_manual_error_helpers() {
     lu_error error;
 
     seed_stale_error(error);
-    CHECK(lu_core_struct_decode(0U, 0U, nullptr, 0U, nullptr, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_core_struct_decode(0U, 0U, nullptr, 0U, nullptr, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, LU_ERROR_INVALID_ARGUMENT, "core-struct",
                         "Unknown kind or invalid decode argument");
     std::array<std::uint8_t, kCoreIntVectorWireSize> core_wire{};
@@ -518,8 +515,7 @@ void test_manual_error_helpers() {
           LU_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, LU_ERROR_INVALID_ARGUMENT, "float-struct",
                         "Missing input bytes or value output");
-    const lu_float_struct_format float_format{LU_FLOAT_STRUCT_VECTOR3F, kUe4Current, kUe5None,
-                                              0U};
+    const lu_float_struct_format float_format{LU_FLOAT_STRUCT_VECTOR3F, kUe4Current, kUe5None, 0U};
     std::size_t float_size = 0U;
     seed_stale_error(error);
     CHECK(lu_float_struct_wire_size(&float_format, &float_size, &error) == LU_OK);
@@ -547,8 +543,7 @@ void test_manual_error_helpers() {
           LU_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, LU_ERROR_INVALID_ARGUMENT, "native-geometry",
                         "Missing geometry input or output");
-    const lu_native_geometry_format geometry_format{LU_NATIVE_MATRIX44F, kUe4Current, kUe5None,
-                                                     0U};
+    const lu_native_geometry_format geometry_format{LU_NATIVE_MATRIX44F, kUe4Current, kUe5None, 0U};
     std::size_t geometry_size = 0U;
     seed_stale_error(error);
     CHECK(lu_native_geometry_wire_size(&geometry_format, &geometry_size, &error) == LU_OK);
@@ -564,8 +559,8 @@ void test_manual_error_helpers() {
     const std::uint8_t* thumbnail_data = reinterpret_cast<const std::uint8_t*>(1);
     std::size_t thumbnail_size = 99U;
     seed_stale_error(error);
-    CHECK(lu_package_get_thumbnail_payload(nullptr, 0U, &thumbnail_data, &thumbnail_size,
-                                           &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_thumbnail_payload(nullptr, 0U, &thumbnail_data, &thumbnail_size, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, LU_ERROR_INVALID_ARGUMENT, "thumbnails",
                         "Package and thumbnail payload outputs must be non-NULL");
     CHECK(thumbnail_data == nullptr);
@@ -574,8 +569,8 @@ void test_manual_error_helpers() {
     const std::uint8_t* trailer_data = reinterpret_cast<const std::uint8_t*>(1);
     std::size_t trailer_size = 99U;
     seed_stale_error(error);
-    CHECK(lu_package_get_trailer_local_payload(nullptr, 0U, &trailer_data, &trailer_size,
-                                               &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_trailer_local_payload(nullptr, 0U, &trailer_data, &trailer_size, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     check_failure_error(error, LU_ERROR_INVALID_ARGUMENT, "trailer-payload",
                         "Package and payload output pointers must be non-NULL");
     CHECK(trailer_data == nullptr);
@@ -610,8 +605,7 @@ void test_manual_error_helpers() {
         lu_package_release(package);
     }
 
-    const std::vector<std::uint8_t> rich_fixture =
-        test_fixtures::build_metadata_rich_package();
+    const std::vector<std::uint8_t> rich_fixture = test_fixtures::build_metadata_rich_package();
     seed_stale_error(error);
     lu_package* rich =
         lu_package_open_memory(rich_fixture.data(), rich_fixture.size(), nullptr, &error);

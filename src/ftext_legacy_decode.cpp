@@ -4,9 +4,8 @@
 namespace libuasset::ftext_detail {
 
 ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryReader& reader,
-                                                    std::uint64_t base_offset,
-                                                    std::uint32_t parent, std::uint32_t role,
-                                                    const DecodeGates& gates) {
+                                                    std::uint64_t base_offset, std::uint32_t parent,
+                                                    std::uint32_t role, const DecodeGates& gates) {
     const std::uint64_t start = base_offset + reader.position();
     bool has_namespace_key = false;
     if (gates.legacy_namespace_key > kGatePresent)
@@ -32,20 +31,19 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
         } else {
             const ValueResult<FString> name_space = probe.read_fstring(state.limits);
             if (!name_space)
-                return std::unexpected(malformed("Pre-history FText namespace string is malformed",
-                                                 start));
+                return std::unexpected(
+                    malformed("Pre-history FText namespace string is malformed", start));
             const ValueResult<FString> key = probe.read_fstring(state.limits);
             if (!key)
-                return std::unexpected(malformed("Pre-history FText key string is malformed",
-                                                 start));
+                return std::unexpected(
+                    malformed("Pre-history FText key string is malformed", start));
             if (!probe.at_end())
                 return std::unexpected(malformed(
                     "Pre-history FText has trailing bytes after namespace and key", start));
             has_namespace_key = true;
         }
     }
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_TEXT, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_TEXT, role, 0);
     if (!created)
         return std::unexpected(created.error());
     const std::uint32_t root = *created;
@@ -54,20 +52,20 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
     const Status type_text = state.set_type_text(root, "TextProperty");
     if (!type_text)
         return std::unexpected(type_text.error());
-    const ValueResult<std::uint32_t> source = decode_typed_field(
-        state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
-        "SourceStringToImplantIntoHistory", leaf_type("StrProperty"), 0, gates);
+    const ValueResult<std::uint32_t> source =
+        decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                           "SourceStringToImplantIntoHistory", leaf_type("StrProperty"), 0, gates);
     if (!source)
         return std::unexpected(source.error());
     if (has_namespace_key) {
-        const ValueResult<std::uint32_t> name_space = decode_typed_field(
-            state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, "Namespace",
-            leaf_type("StrProperty"), 0, gates);
+        const ValueResult<std::uint32_t> name_space =
+            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
+                               "Namespace", leaf_type("StrProperty"), 0, gates);
         if (!name_space)
             return std::unexpected(name_space.error());
-        const ValueResult<std::uint32_t> key = decode_typed_field(
-            state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, "Key",
-            leaf_type("StrProperty"), 0, gates);
+        const ValueResult<std::uint32_t> key =
+            decode_typed_field(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, "Key",
+                               leaf_type("StrProperty"), 0, gates);
         if (!key)
             return std::unexpected(key.error());
     }

@@ -29,7 +29,8 @@ void test_custom_unknown_structs() {
         {
             std::vector<std::uint8_t> value;
             append_terminator(value, swapped);
-            const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, custom_type, value.size());
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, custom_type, value.size());
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());
@@ -53,7 +54,8 @@ void test_custom_unknown_structs() {
             append_i32(field_value, 5, swapped);
             append_modern_tag_bytes(value, swapped, N_FIELD, leaf_type(N_INT), 0U, field_value);
             append_terminator(value, swapped);
-            const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, custom_type, value.size());
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, custom_type, value.size());
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());
@@ -73,7 +75,8 @@ void test_custom_unknown_structs() {
             value.push_back(0xBBU);
             value.push_back(0xCCU);
             value.push_back(0xDDU);
-            const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, unknown_type, value.size());
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, unknown_type, value.size());
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());
@@ -108,7 +111,8 @@ void test_custom_unknown_structs() {
             append_modern_tag_bytes(value, swapped, N_FIELD, leaf_type(N_UNKNOWN_PROPERTY), 0U,
                                     unknown_value);
             append_terminator(value, swapped);
-            const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, custom_type, value.size());
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, custom_type, value.size());
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());

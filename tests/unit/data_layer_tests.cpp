@@ -200,8 +200,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(),
-                              &index, nullptr) != LU_OK)
+    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
+                              nullptr) != LU_OK)
         return Fixture{};
 
     const std::vector<std::uint8_t> dummy(1U, 0U);
@@ -211,8 +211,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
         entry.class_index = -2;
         entry.object_name.index = static_cast<std::int32_t>(extra_names[extra]);
         entry.first_export_dependency = -1;
-        if (lu_package_add_export(fixture.package.get(), &entry, dummy.data(), dummy.size(),
-                                  &index, nullptr) != LU_OK)
+        if (lu_package_add_export(fixture.package.get(), &entry, dummy.data(), dummy.size(), &index,
+                                  nullptr) != LU_OK)
             return Fixture{};
     }
     return fixture;
@@ -275,8 +275,7 @@ void test_world_data_layers_issues(bool swapped) {
         const std::int32_t elements[] = {1, 1};
         std::vector<std::uint8_t> stream;
         stream.push_back(0U);
-        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U,
-                                swapped);
+        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U, swapped);
         tag_object_property(stream, N_ROOT_EXTERNAL, 1, swapped);
         put_none(stream, swapped);
         Fixture fixture = make_fixture(N_WORLD_DATA_LAYERS, std::move(stream), swapped);
@@ -295,8 +294,7 @@ void test_world_data_layers_issues(bool swapped) {
         const std::int32_t elements[] = {1, 99};
         std::vector<std::uint8_t> stream;
         stream.push_back(0U);
-        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U,
-                                swapped);
+        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U, swapped);
         tag_object_property(stream, N_ROOT_EXTERNAL, 1, swapped);
         put_none(stream, swapped);
         Fixture fixture = make_fixture(N_WORLD_DATA_LAYERS, std::move(stream), swapped);
@@ -304,9 +302,8 @@ void test_world_data_layers_issues(bool swapped) {
             lu_world_data_layers_validation report;
             std::memset(&report, 0x5A, sizeof(report));
             const lu_world_data_layers_validation sentinel = report;
-            CHECK(lu_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY);
+            CHECK(lu_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
         }
     }
@@ -315,8 +312,7 @@ void test_world_data_layers_issues(bool swapped) {
         const std::int32_t elements[] = {1};
         std::vector<std::uint8_t> stream;
         stream.push_back(0U);
-        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 1U,
-                                swapped);
+        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 1U, swapped);
         tag_object_property(stream, N_ROOT_EXTERNAL, 2, swapped);
         put_none(stream, swapped);
         Fixture fixture = make_fixture(N_WORLD_DATA_LAYERS, std::move(stream), swapped);
@@ -326,8 +322,8 @@ void test_world_data_layers_issues(bool swapped) {
             CHECK(lu_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
                                                                    &report, nullptr) == LU_OK);
             CHECK(report.issue_flags == LU_WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES &&
-                  report.root_reference_kind == LU_REFERENCE_EXPORT &&
-                  report.root_is_valid == 1U && report.root_in_instances == 0U);
+                  report.root_reference_kind == LU_REFERENCE_EXPORT && report.root_is_valid == 1U &&
+                  report.root_in_instances == 0U);
         }
     }
     // Invalid root reference is rejected by reflected value decoding.
@@ -335,8 +331,7 @@ void test_world_data_layers_issues(bool swapped) {
         const std::int32_t elements[] = {1};
         std::vector<std::uint8_t> stream;
         stream.push_back(0U);
-        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 1U,
-                                swapped);
+        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 1U, swapped);
         tag_object_property(stream, N_ROOT_EXTERNAL, 99, swapped);
         put_none(stream, swapped);
         Fixture fixture = make_fixture(N_WORLD_DATA_LAYERS, std::move(stream), swapped);
@@ -344,9 +339,8 @@ void test_world_data_layers_issues(bool swapped) {
             lu_world_data_layers_validation report;
             std::memset(&report, 0x5A, sizeof(report));
             const lu_world_data_layers_validation sentinel = report;
-            CHECK(lu_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   &report, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY);
+            CHECK(lu_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, &report, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
         }
     }
@@ -355,8 +349,7 @@ void test_world_data_layers_issues(bool swapped) {
         const std::int32_t elements[] = {0, 1};
         std::vector<std::uint8_t> stream;
         stream.push_back(0U);
-        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U,
-                                swapped);
+        tag_set_object_property(stream, N_DATA_LAYER_INSTANCES, nullptr, 0U, elements, 2U, swapped);
         tag_object_property(stream, N_ROOT_EXTERNAL, 0, swapped);
         put_none(stream, swapped);
         Fixture fixture = make_fixture(N_WORLD_DATA_LAYERS, std::move(stream), swapped);
@@ -401,12 +394,10 @@ void test_world_data_layers_issues(bool swapped) {
             CHECK(std::memcmp(&report, &sentinel, sizeof(report)) == 0);
             CHECK(lu_package_validate_world_data_layers_membership(NULL, 0U, &report, nullptr) ==
                   LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_validate_world_data_layers_membership(fixture.package.get(), 0U,
-                                                                   NULL, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
-            CHECK(lu_package_validate_world_data_layers_membership(fixture.package.get(), 9U,
-                                                                   &report, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(lu_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 0U, NULL, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+            CHECK(lu_package_validate_world_data_layers_membership(
+                      fixture.package.get(), 9U, &report, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         }
     }
 }
@@ -468,14 +459,11 @@ void test_cvar_mapping() {
     CHECK(lu_data_layer_runtime_state_from_cvar(2, &state, nullptr) == LU_OK &&
           state == LU_DATA_LAYER_RUNTIME_ACTIVATED);
     state = 77U;
-    CHECK(lu_data_layer_runtime_state_from_cvar(3, &state, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_data_layer_runtime_state_from_cvar(3, &state, nullptr) == LU_ERROR_INVALID_ARGUMENT &&
           state == 77U);
-    CHECK(lu_data_layer_runtime_state_from_cvar(-1, &state, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_data_layer_runtime_state_from_cvar(-1, &state, nullptr) == LU_ERROR_INVALID_ARGUMENT &&
           state == 77U);
-    CHECK(lu_data_layer_runtime_state_from_cvar(0, NULL, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_data_layer_runtime_state_from_cvar(0, NULL, nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

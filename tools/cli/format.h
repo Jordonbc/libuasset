@@ -8,17 +8,7 @@
 namespace cli {
 
 /** Visual style roles used by dashboard and verbose output. */
-enum class TextStyle {
-    normal,
-    dim,
-    title,
-    heading,
-    label,
-    value,
-    success,
-    warning,
-    error
-};
+enum class TextStyle { normal, dim, title, heading, label, value, success, warning, error };
 
 /** Terminal capabilities detected for standard output. */
 struct TerminalStyle {

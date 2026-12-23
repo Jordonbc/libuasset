@@ -90,8 +90,8 @@ LU_API lu_status lu_package_decode_data_asset(const lu_package* package, uint32_
 LU_API void lu_data_asset_release(lu_data_asset* asset);
 
 /** Copies the decoded DataAsset summary. */
-LU_API lu_status lu_data_asset_get_info(const lu_data_asset* asset,
-                                        lu_data_asset_info* out, lu_error* error);
+LU_API lu_status lu_data_asset_get_info(const lu_data_asset* asset, lu_data_asset_info* out,
+                                        lu_error* error);
 
 /** Copies the resolved export class path as an owned string. */
 LU_API lu_status lu_data_asset_get_class_path(const lu_data_asset* asset, lu_string* out,
@@ -107,8 +107,7 @@ LU_API lu_status lu_data_asset_get_object_path(const lu_data_asset* asset, lu_st
 
 /** Copies the validated reflected property frame. */
 LU_API lu_status lu_data_asset_get_property_frame(const lu_data_asset* asset,
-                                                  lu_object_property_frame* out,
-                                                  lu_error* error);
+                                                  lu_object_property_frame* out, lu_error* error);
 
 /** Returns the number of top-level reflected property tags, or 0 for NULL. */
 LU_API uint32_t lu_data_asset_property_count(const lu_data_asset* asset);
@@ -119,8 +118,7 @@ LU_API uint32_t lu_data_asset_property_count(const lu_data_asset* asset);
  * Offsets are relative to the export payload, matching lu_tagged_property_info.
  */
 LU_API lu_status lu_data_asset_get_property_info(const lu_data_asset* asset, uint32_t ordinal,
-                                                 lu_tagged_property_info* out,
-                                                 lu_error* error);
+                                                 lu_tagged_property_info* out, lu_error* error);
 
 /** Copies the resolved property name text for one tag ordinal. */
 LU_API lu_status lu_data_asset_get_property_name(const lu_data_asset* asset, uint32_t ordinal,
@@ -144,8 +142,7 @@ LU_API lu_status lu_data_asset_find_property(const lu_data_asset* asset, const c
  * are unchanged on failure.
  */
 LU_API lu_status lu_data_asset_get_property_value_bytes(const lu_data_asset* asset,
-                                                        uint32_t ordinal,
-                                                        const uint8_t** out_data,
+                                                        uint32_t ordinal, const uint8_t** out_data,
                                                         size_t* out_size, lu_error* error);
 
 /**
@@ -155,8 +152,7 @@ LU_API lu_status lu_data_asset_get_property_value_bytes(const lu_data_asset* ass
  * layouts such as AssetBundleData are preserved as bounded opaque raw bytes in
  * the value snapshot or rejected by the generic decoder; no layout is guessed.
  */
-LU_API lu_status lu_data_asset_decode_property_value(const lu_data_asset* asset,
-                                                     uint32_t ordinal,
+LU_API lu_status lu_data_asset_decode_property_value(const lu_data_asset* asset, uint32_t ordinal,
                                                      lu_property_value** out_value,
                                                      lu_error* error);
 
@@ -167,10 +163,11 @@ LU_API lu_status lu_data_asset_decode_property_value(const lu_data_asset* asset,
  * metadata and exact raw value bytes are returned without schema interpretation.
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_data_asset_get_asset_bundle_data(
-    const lu_data_asset* asset, uint8_t* out_present, uint32_t* out_ordinal,
-    lu_tagged_property_info* out_info, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+LU_API lu_status lu_data_asset_get_asset_bundle_data(const lu_data_asset* asset,
+                                                     uint8_t* out_present, uint32_t* out_ordinal,
+                                                     lu_tagged_property_info* out_info,
+                                                     const uint8_t** out_data, size_t* out_size,
+                                                     lu_error* error);
 
 #ifdef __cplusplus
 }

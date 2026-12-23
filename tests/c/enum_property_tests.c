@@ -222,9 +222,8 @@ static void roundtrip(void) {
     CHECK(lu_package_set_enum_property(p, &range, 3, for_byte, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_set_enum_property(p, &range, 0, for_strong, NULL) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_enum_property(p, &range, 3,
-                                       enum_value(LU_ENUM_STRONG, 999, 0),
-                                       NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_enum_property(p, &range, 3, enum_value(LU_ENUM_STRONG, 999, 0), NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
     same(p, raw, n);
     CHECK(lu_package_set_byte_property(p, &range, 1, 0xbc, NULL) == LU_OK);
     CHECK(lu_package_set_enum_property(p, &range, 2, for_byte, NULL) == LU_OK);
@@ -267,8 +266,8 @@ static void reject(uint8_t type, uint8_t children, uint8_t path, uint8_t underly
         lu_stored_enum_value out = {0};
         CHECK(lu_package_get_enum_property(p, &range, 0, &out, NULL) == want && out.kind == 0 &&
               out.entry.index == 0);
-        CHECK(lu_package_set_enum_property(
-                  p, &range, 0, enum_value(LU_ENUM_STRONG, 0, 0), NULL) == want);
+        CHECK(lu_package_set_enum_property(p, &range, 0, enum_value(LU_ENUM_STRONG, 0, 0), NULL) ==
+              want);
     } else {
         uint8_t out = 99;
         CHECK(lu_package_get_byte_property(p, &range, 0, &out, NULL) == want && out == 99);

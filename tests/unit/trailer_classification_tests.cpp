@@ -23,10 +23,10 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-using test_fixtures::trailer::TrailerEntry;
 using test_fixtures::trailer::attach_trailer;
 using test_fixtures::trailer::build_trailer;
 using test_fixtures::trailer::make_identifier;
+using test_fixtures::trailer::TrailerEntry;
 
 bool has_diagnostic(const libuasset::Package& package, libuasset::Severity severity,
                     const std::string& needle, const std::string& section) {
@@ -107,8 +107,8 @@ void test_referenced_and_virtualized_classification() {
         lu_string section{};
         lu_string message{};
         lu_error error{};
-        CHECK(lu_package_get_diagnostic_detail(&handle, index, &info, &category, &section,
-                                               &message, &error) == LU_OK);
+        CHECK(lu_package_get_diagnostic_detail(&handle, index, &info, &category, &section, &message,
+                                               &error) == LU_OK);
         if (message.data != nullptr &&
             std::string(message.data, message.length).find("Referenced trailer payload") !=
                 std::string::npos) {
@@ -134,8 +134,8 @@ void test_unknown_trailer_flags_diagnostics() {
     entry.flags = 1U;
     entry.filter_flags = 0x20U;
     entry.access_mode = 2U;
-    const std::vector<std::uint8_t> bytes = attach_trailer(
-        test_fixtures::build_f1_package(), build_trailer(2, {entry}, {}));
+    const std::vector<std::uint8_t> bytes =
+        attach_trailer(test_fixtures::build_f1_package(), build_trailer(2, {entry}, {}));
     libuasset::OpenOptions options;
     libuasset::ValueResult<libuasset::Package> loaded =
         libuasset::load_package_from_memory(bytes, options);

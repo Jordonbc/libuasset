@@ -110,15 +110,17 @@ lu_status build_graph_checked(const lu_package* package,
 lu_status lu_package_build_object_graph(const lu_package* package, lu_object_graph** out_graph,
                                         lu_error* error) {
     return guard_tagged_operation(
-        error, [&]() -> lu_status { return build_graph_checked(package, nullptr, out_graph, error); },
+        error,
+        [&]() -> lu_status { return build_graph_checked(package, nullptr, out_graph, error); },
         GSection, "Unexpected object graph construction failure");
 }
 
-lu_status lu_package_build_object_graph_with_options(
-    const lu_package* package, const lu_object_graph_build_options* options,
-    lu_object_graph** out_graph, lu_error* error) {
+lu_status lu_package_build_object_graph_with_options(const lu_package* package,
+                                                     const lu_object_graph_build_options* options,
+                                                     lu_object_graph** out_graph, lu_error* error) {
     return guard_tagged_operation(
-        error, [&]() -> lu_status { return build_graph_checked(package, options, out_graph, error); },
+        error,
+        [&]() -> lu_status { return build_graph_checked(package, options, out_graph, error); },
         GSection, "Unexpected object graph construction failure");
 }
 
@@ -135,48 +137,50 @@ lu_status lu_object_graph_get_export_node(const lu_object_graph* graph, uint32_t
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || export_index >= graph->snapshot.exports.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid export node or output",
-                            GSection);
-    }
-    *out = graph->snapshot.exports[export_index].info;
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || export_index >= graph->snapshot.exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid export node or output", GSection);
+            }
+            *out = graph->snapshot.exports[export_index].info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected object graph export node read failure");
 }
 
-lu_status lu_object_graph_get_export_payload_boundaries(
-    const lu_object_graph* graph, uint32_t export_index, lu_object_payload_info* out_info,
-    uint8_t* out_found, lu_error* error) {
+lu_status lu_object_graph_get_export_payload_boundaries(const lu_object_graph* graph,
+                                                        uint32_t export_index,
+                                                        lu_object_payload_info* out_info,
+                                                        uint8_t* out_found, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_info == nullptr || out_found == nullptr ||
-        export_index >= graph->snapshot.exports.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid export index or boundary outputs", GSection);
-    }
-    const bool present = export_index < graph->snapshot.export_payload_info_present.size() &&
-                         graph->snapshot.export_payload_info_present[export_index] != 0U;
-    if (present) {
-        *out_info = graph->snapshot.export_payload_infos[export_index];
-        out_info->struct_size = sizeof(*out_info);
-        *out_found = 1U;
-    } else {
-        *out_info = lu_object_payload_info{};
-        out_info->struct_size = sizeof(*out_info);
-        *out_found = 0U;
-    }
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_info == nullptr || out_found == nullptr ||
+                export_index >= graph->snapshot.exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid export index or boundary outputs", GSection);
+            }
+            const bool present =
+                export_index < graph->snapshot.export_payload_info_present.size() &&
+                graph->snapshot.export_payload_info_present[export_index] != 0U;
+            if (present) {
+                *out_info = graph->snapshot.export_payload_infos[export_index];
+                out_info->struct_size = sizeof(*out_info);
+                *out_found = 1U;
+            } else {
+                *out_info = lu_object_payload_info{};
+                out_info->struct_size = sizeof(*out_info);
+                *out_found = 0U;
+            }
+            return LU_OK;
         },
         GSection, "Unexpected object graph boundary read failure");
 }
@@ -186,17 +190,17 @@ lu_status lu_object_graph_get_import_node(const lu_object_graph* graph, uint32_t
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || import_index >= graph->snapshot.imports.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid import node or output",
-                            GSection);
-    }
-    *out = graph->snapshot.imports[import_index].info;
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || import_index >= graph->snapshot.imports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid import node or output", GSection);
+            }
+            *out = graph->snapshot.imports[import_index].info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected object graph import node read failure");
 }
@@ -212,8 +216,8 @@ lu_status lu_object_graph_get_outer_chain(const lu_object_graph* graph, int32_t 
                 return required;
             }
             if (out_count == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Output count is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output count is required",
+                                    GSection);
             }
             std::vector<int32_t> chain;
             if (package_index != 0) {
@@ -260,21 +264,22 @@ lu_status lu_object_graph_child_export_count(const lu_object_graph* graph,
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_count == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output count is required", GSection);
-    }
-    uint32_t count = 0U;
-    for (const ObjectGraphNodeRecord& node : graph->snapshot.exports) {
-        if (node.info.outer_ref == outer_package_index) {
-            ++count;
-        }
-    }
-    *out_count = count;
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_count == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output count is required",
+                                    GSection);
+            }
+            uint32_t count = 0U;
+            for (const ObjectGraphNodeRecord& node : graph->snapshot.exports) {
+                if (node.info.outer_ref == outer_package_index) {
+                    ++count;
+                }
+            }
+            *out_count = count;
+            return LU_OK;
         },
         GSection, "Unexpected object graph child export count failure");
 }
@@ -285,66 +290,69 @@ lu_status lu_object_graph_get_child_export(const lu_object_graph* graph,
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_export_index == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Export index output is required",
-                            GSection);
-    }
-    std::uint32_t seen = 0U;
-    for (std::uint32_t index = 0U; index < graph->snapshot.exports.size(); ++index) {
-        if (graph->snapshot.exports[index].info.outer_ref != outer_package_index) {
-            continue;
-        }
-        if (seen == ordinal) {
-            *out_export_index = index;
-            return LU_OK;
-        }
-        ++seen;
-    }
-    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Child ordinal is out of range",
-                        GSection);
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_export_index == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index output is required", GSection);
+            }
+            std::uint32_t seen = 0U;
+            for (std::uint32_t index = 0U; index < graph->snapshot.exports.size(); ++index) {
+                if (graph->snapshot.exports[index].info.outer_ref != outer_package_index) {
+                    continue;
+                }
+                if (seen == ordinal) {
+                    *out_export_index = index;
+                    return LU_OK;
+                }
+                ++seen;
+            }
+            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Child ordinal is out of range",
+                                GSection);
         },
         GSection, "Unexpected object graph child export lookup failure");
 }
 
 lu_status lu_object_graph_find_class_default_object(const lu_object_graph* graph,
                                                     int32_t class_package_index,
-                                                    uint32_t* out_export_index,
-                                                    uint8_t* out_found, lu_error* error) {
+                                                    uint32_t* out_export_index, uint8_t* out_found,
+                                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_export_index == nullptr || out_found == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Outputs are required", GSection);
-    }
-    *out_found = 0U;
-    if (class_package_index > 0) {
-        const std::uint32_t class_export = static_cast<std::uint32_t>(class_package_index - 1);
-        if (class_export < graph->snapshot.explicit_cdo_by_export.size()) {
-            const std::uint32_t linked = graph->snapshot.explicit_cdo_by_export[class_export];
-            if (linked < graph->snapshot.exports.size()) {
-                *out_export_index = linked;
-                *out_found = 1U;
-                return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
             }
-        }
-    }
-    for (std::uint32_t index = 0U; index < graph->snapshot.exports.size(); ++index) {
-        const lu_object_graph_node_info& info = graph->snapshot.exports[index].info;
-        if (info.is_class_default_object != 0U && info.class_ref == class_package_index) {
-            *out_export_index = index;
-            *out_found = 1U;
+            if (out_export_index == nullptr || out_found == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Outputs are required",
+                                    GSection);
+            }
+            *out_found = 0U;
+            if (class_package_index > 0) {
+                const std::uint32_t class_export =
+                    static_cast<std::uint32_t>(class_package_index - 1);
+                if (class_export < graph->snapshot.explicit_cdo_by_export.size()) {
+                    const std::uint32_t linked =
+                        graph->snapshot.explicit_cdo_by_export[class_export];
+                    if (linked < graph->snapshot.exports.size()) {
+                        *out_export_index = linked;
+                        *out_found = 1U;
+                        return LU_OK;
+                    }
+                }
+            }
+            for (std::uint32_t index = 0U; index < graph->snapshot.exports.size(); ++index) {
+                const lu_object_graph_node_info& info = graph->snapshot.exports[index].info;
+                if (info.is_class_default_object != 0U && info.class_ref == class_package_index) {
+                    *out_export_index = index;
+                    *out_found = 1U;
+                    return LU_OK;
+                }
+            }
             return LU_OK;
-        }
-    }
-    return LU_OK;
         },
         GSection, "Unexpected object graph default object lookup failure");
 }
@@ -356,22 +364,22 @@ lu_status lu_object_graph_get_default_object_class(const lu_object_graph* graph,
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_class_package_index == nullptr || out_found == nullptr ||
-        cdo_export_index >= graph->snapshot.exports.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid default object export or output", GSection);
-    }
-    *out_found = 0U;
-    const lu_object_graph_node_info& info = graph->snapshot.exports[cdo_export_index].info;
-    if (info.is_class_default_object != 0U) {
-        *out_class_package_index = info.class_ref;
-        *out_found = 1U;
-    }
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_class_package_index == nullptr || out_found == nullptr ||
+                cdo_export_index >= graph->snapshot.exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid default object export or output", GSection);
+            }
+            *out_found = 0U;
+            const lu_object_graph_node_info& info = graph->snapshot.exports[cdo_export_index].info;
+            if (info.is_class_default_object != 0U) {
+                *out_class_package_index = info.class_ref;
+                *out_found = 1U;
+            }
+            return LU_OK;
         },
         GSection, "Unexpected object graph default object class read failure");
 }
@@ -405,11 +413,11 @@ lu_status lu_object_graph_get_object_path(const lu_object_graph* graph, int32_t 
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "Object path could not be resolved", GSection);
             }
-            const std::string& path = package_index > 0
-                                          ? graph->snapshot.export_paths[static_cast<std::size_t>(
-                                                package_index - 1)]
-                                          : graph->snapshot.import_paths[static_cast<std::size_t>(
-                                                -static_cast<std::int64_t>(package_index) - 1)];
+            const std::string& path =
+                package_index > 0
+                    ? graph->snapshot.export_paths[static_cast<std::size_t>(package_index - 1)]
+                    : graph->snapshot.import_paths[static_cast<std::size_t>(
+                          -static_cast<std::int64_t>(package_index) - 1)];
             return make_lu_string(path, out, error);
         },
         GSection, "Unexpected object path conversion failure");
@@ -424,17 +432,17 @@ lu_status lu_object_graph_get_edge(const lu_object_graph* graph, uint32_t edge_i
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || edge_index >= graph->snapshot.edges.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid edge index or output",
-                            GSection);
-    }
-    *out = graph->snapshot.edges[edge_index].info;
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || edge_index >= graph->snapshot.edges.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid edge index or output", GSection);
+            }
+            *out = graph->snapshot.edges[edge_index].info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected object graph edge read failure");
 }
@@ -452,29 +460,29 @@ lu_status lu_object_graph_get_export_edge(const lu_object_graph* graph, uint32_t
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || export_index >= graph->snapshot.export_edge_ranges.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid export or output", GSection);
-    }
-    const std::pair<std::uint32_t, std::uint32_t>& range =
-        graph->snapshot.export_edge_ranges[export_index];
-    if (ordinal >= range.second) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Edge ordinal is out of range",
-                            GSection);
-    }
-    *out = graph->snapshot.edges[range.first + ordinal].info;
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || export_index >= graph->snapshot.export_edge_ranges.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid export or output",
+                                    GSection);
+            }
+            const std::pair<std::uint32_t, std::uint32_t>& range =
+                graph->snapshot.export_edge_ranges[export_index];
+            if (ordinal >= range.second) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Edge ordinal is out of range", GSection);
+            }
+            *out = graph->snapshot.edges[range.first + ordinal].info;
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected object graph export edge read failure");
 }
 
-lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* graph,
-                                                  uint32_t edge_index, lu_string* out,
-                                                  lu_error* error) {
+lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* graph, uint32_t edge_index,
+                                                  lu_string* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -517,33 +525,36 @@ lu_status lu_object_graph_get_export_edge_reference_path(const lu_object_graph* 
         GSection, "Unexpected object graph edge path failure");
 }
 
-lu_status lu_object_graph_get_export_lazy_guid_annotation(
-    const lu_object_graph* graph, uint32_t export_index, const uint8_t** out_data,
-    size_t* out_size, lu_error* error) {
+lu_status lu_object_graph_get_export_lazy_guid_annotation(const lu_object_graph* graph,
+                                                          uint32_t export_index,
+                                                          const uint8_t** out_data,
+                                                          size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_graph(graph, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_data == nullptr || out_size == nullptr ||
-        export_index >= graph->snapshot.exports.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid export index or annotation outputs", GSection);
-    }
-    const std::vector<std::uint8_t>& bytes =
-        graph->snapshot.exports[export_index].lazy_guid_annotation;
-    if (bytes.empty()) {
-        *out_data = nullptr;
-        *out_size = 0U;
-    } else {
-        *out_data = bytes.data();
-        *out_size = bytes.size();
-    }
-    return LU_OK;
+            const lu_status required = require_graph(graph, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_data == nullptr || out_size == nullptr ||
+                export_index >= graph->snapshot.exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid export index or annotation outputs", GSection);
+            }
+            const std::vector<std::uint8_t>& bytes =
+                graph->snapshot.exports[export_index].lazy_guid_annotation;
+            if (bytes.empty()) {
+                *out_data = nullptr;
+                *out_size = 0U;
+            } else {
+                *out_data = bytes.data();
+                *out_size = bytes.size();
+            }
+            return LU_OK;
         },
         GSection, "Unexpected object graph lazy GUID annotation read failure");
 }
 
-void lu_object_graph_release(lu_object_graph* graph) { delete graph; }
+void lu_object_graph_release(lu_object_graph* graph) {
+    delete graph;
+}

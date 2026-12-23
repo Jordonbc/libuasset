@@ -72,29 +72,28 @@ static void check_fstring_valid(uint8_t swapped) {
     wire[6] = 0xAAU;
     memset(&out, 0, sizeof(out));
     CHECK(lu_fstring_validate_wire(swapped, wire, 7U, 0U, &out, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 6U && out.kind == LU_STRING_WIRE_FSTRING_ANSI &&
-          out.declared_count == 2 && out.wire_size == 6U && out.payload_size == 2U);
-    CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U &&
-          out.terminator_offset == 5U && out.is_legacy_empty == 0U);
+    CHECK(consumed == 6U && out.kind == LU_STRING_WIRE_FSTRING_ANSI && out.declared_count == 2 &&
+          out.wire_size == 6U && out.payload_size == 2U);
+    CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U && out.terminator_offset == 5U &&
+          out.is_legacy_empty == 0U);
 
     /* Legacy ANSI empty: N = 1, single NUL terminator. */
     put_u32(wire, 1U, swapped);
     wire[4] = 0U;
     CHECK(lu_fstring_validate_wire(swapped, wire, 5U, 0U, &out, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 5U && out.kind == LU_STRING_WIRE_FSTRING_ANSI &&
-          out.declared_count == 1 && out.payload_size == 1U && out.raw_unit_count == 0U);
-    CHECK(out.has_terminator == 1U && out.terminator_offset == 4U &&
-          out.is_legacy_empty == 1U);
+    CHECK(consumed == 5U && out.kind == LU_STRING_WIRE_FSTRING_ANSI && out.declared_count == 1 &&
+          out.payload_size == 1U && out.raw_unit_count == 0U);
+    CHECK(out.has_terminator == 1U && out.terminator_offset == 4U && out.is_legacy_empty == 1U);
 
     /* FString UTF-16 "A": N = -2, unit 0x0041 + 0x0000. */
     put_u32(wire, 0xFFFFFFFEU, swapped);
     put_u16(wire + 4U, 0x0041U, swapped);
     put_u16(wire + 6U, 0x0000U, swapped);
     CHECK(lu_fstring_validate_wire(swapped, wire, 8U, 0U, &out, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 8U && out.kind == LU_STRING_WIRE_FSTRING_UTF16 &&
-          out.declared_count == -2 && out.wire_size == 8U && out.payload_size == 4U);
-    CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U &&
-          out.terminator_offset == 6U && out.is_utf16 == 1U && out.is_legacy_empty == 0U);
+    CHECK(consumed == 8U && out.kind == LU_STRING_WIRE_FSTRING_UTF16 && out.declared_count == -2 &&
+          out.wire_size == 8U && out.payload_size == 4U);
+    CHECK(out.raw_unit_count == 1U && out.has_terminator == 1U && out.terminator_offset == 6U &&
+          out.is_utf16 == 1U && out.is_legacy_empty == 0U);
     CHECK(out.utf16_decoded_unit_count == 1U && out.surrogate_pair_count == 0U &&
           out.has_unpaired_surrogates == 0U);
 
@@ -102,8 +101,8 @@ static void check_fstring_valid(uint8_t swapped) {
     put_u32(wire, 0xFFFFFFFFU, swapped);
     put_u16(wire + 4U, 0x0000U, swapped);
     CHECK(lu_fstring_validate_wire(swapped, wire, 6U, 0U, &out, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 6U && out.kind == LU_STRING_WIRE_FSTRING_UTF16 &&
-          out.declared_count == -1 && out.payload_size == 2U && out.raw_unit_count == 0U);
+    CHECK(consumed == 6U && out.kind == LU_STRING_WIRE_FSTRING_UTF16 && out.declared_count == -1 &&
+          out.payload_size == 2U && out.raw_unit_count == 0U);
     CHECK(out.terminator_offset == 4U && out.is_legacy_empty == 1U && out.is_utf16 == 1U);
 
     /* UTF-16 legacy U+FFFF stop with retained post-stop units and surrogates. */
@@ -130,9 +129,9 @@ static void check_fstring_valid(uint8_t swapped) {
     put_u16(wire + 8U, 0x0042U, swapped);
     put_u16(wire + 10U, 0x0000U, swapped);
     CHECK(lu_fstring_validate_wire(swapped, wire, 12U, 0U, &out, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 12U && out.has_utf16_stop_unit == 1U &&
-          out.utf16_stop_unit_index == 1U && out.utf16_decoded_unit_count == 1U &&
-          out.utf16_units_after_stop == 1U && out.has_unpaired_surrogates == 0U);
+    CHECK(consumed == 12U && out.has_utf16_stop_unit == 1U && out.utf16_stop_unit_index == 1U &&
+          out.utf16_decoded_unit_count == 1U && out.utf16_units_after_stop == 1U &&
+          out.has_unpaired_surrogates == 0U);
 
     /* Payload bound uses stored units excluding the terminator. */
     put_u32(wire, 3U, swapped); /* "AB" NUL. */
@@ -190,10 +189,9 @@ static void check_utf8_common(void) {
     const uint8_t zero[4] = {0U, 0U, 0U, 0U};
     lu_string_wire_validation_info out;
     size_t consumed = 0U;
-    CHECK(lu_utf8_string_validate_wire(0U, zero, sizeof(zero), 0U, &out, &consumed, NULL) ==
-          LU_OK);
-    CHECK(consumed == 4U && out.struct_size == sizeof(out) &&
-          out.kind == LU_STRING_WIRE_UTF8 && out.declared_count == 0);
+    CHECK(lu_utf8_string_validate_wire(0U, zero, sizeof(zero), 0U, &out, &consumed, NULL) == LU_OK);
+    CHECK(consumed == 4U && out.struct_size == sizeof(out) && out.kind == LU_STRING_WIRE_UTF8 &&
+          out.declared_count == 0);
     CHECK(out.wire_size == 4U && out.payload_offset == 4U && out.payload_size == 0U &&
           out.raw_unit_count == 0U && out.has_terminator == 0U && out.is_legacy_empty == 0U);
     CHECK(out.utf8_valid == 1U && out.utf8_code_point_count == 0U &&
@@ -212,8 +210,8 @@ static void check_utf8_valid(uint8_t swapped) {
     CHECK(lu_utf8_string_validate_wire(swapped, wire, 7U, 0U, &out, &consumed, NULL) == LU_OK);
     CHECK(consumed == 6U && out.wire_size == 6U && out.payload_size == 2U &&
           out.raw_unit_count == 2U && out.declared_count == 2);
-    CHECK(out.has_terminator == 0U && out.utf8_valid == 1U &&
-          out.utf8_code_point_count == 2U && out.surrogate_pair_count == 0U);
+    CHECK(out.has_terminator == 0U && out.utf8_valid == 1U && out.utf8_code_point_count == 2U &&
+          out.surrogate_pair_count == 0U);
 
     /* "A", U+00E9, U+1F600: 1 + 2 + 4 bytes, 3 code points, 1 astral pair. */
     const uint8_t mixed[] = {'A', 0xC3U, 0xA9U, 0xF0U, 0x9FU, 0x98U, 0x80U};

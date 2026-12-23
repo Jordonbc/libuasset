@@ -21,15 +21,14 @@ constexpr std::uint32_t GLargestNestedRole = static_cast<std::uint32_t>(UNDERLYI
 constexpr std::uint32_t GLargestPackageRefSlot =
     static_cast<std::uint32_t>(LU_SCHEMA_PACKAGE_REF_SECONDARY);
 
-lu_status validate_registration(const lu_schema_field_registration& registration,
-                                lu_error* error) {
+lu_status validate_registration(const lu_schema_field_registration& registration, lu_error* error) {
     if (registration.struct_size != sizeof(registration)) {
         return libuasset::c_api_detail::tagged_error(
             error, LU_ERROR_INVALID_ARGUMENT, "Registration struct_size is invalid", GSection);
     }
     if (registration.field_type_name == nullptr || registration.field_type_name[0] == '\0') {
-        return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_INVALID_ARGUMENT, "Field type name is required", GSection);
+        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                     "Field type name is required", GSection);
     }
     if (registration.extra_count > GMaxExternalExtras) {
         return libuasset::c_api_detail::tagged_error(
@@ -42,8 +41,8 @@ lu_status validate_registration(const lu_schema_field_registration& registration
     for (std::uint32_t index = 0U; index < registration.extra_count; ++index) {
         const lu_schema_extra_descriptor& descriptor = registration.extras[index];
         if (descriptor.kind == 0U || descriptor.kind > GLargestExtraKind) {
-            return libuasset::c_api_detail::tagged_error(
-                error, LU_ERROR_INVALID_ARGUMENT, "Unknown external extra kind", GSection);
+            return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                         "Unknown external extra kind", GSection);
         }
         if (descriptor.kind == static_cast<std::uint32_t>(LU_SCHEMA_EXTRA_NESTED_FIELD)) {
             if (descriptor.role > GLargestNestedRole || descriptor.slot != 0U) {
@@ -61,9 +60,9 @@ lu_status validate_registration(const lu_schema_field_registration& registration
                     error, LU_ERROR_INVALID_ARGUMENT, "Invalid package reference slot", GSection);
             }
         } else if (descriptor.slot != 0U) {
-            return libuasset::c_api_detail::tagged_error(
-                error, LU_ERROR_INVALID_ARGUMENT, "Non-reference extra cannot carry a slot",
-                GSection);
+            return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                         "Non-reference extra cannot carry a slot",
+                                                         GSection);
         }
     }
     return LU_OK;
@@ -130,20 +129,21 @@ lu_status lu_schema_registry_register_field(lu_schema_registry* registry,
         registry->registry.fields.push_back(std::move(spec));
         return LU_OK;
     } catch (const std::bad_alloc&) {
-        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INTERNAL,
-                                                     "Allocation failed", GSection);
+        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INTERNAL, "Allocation failed",
+                                                     GSection);
     } catch (...) {
-        return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_INTERNAL, "Unexpected registration failure", GSection);
+        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INTERNAL,
+                                                     "Unexpected registration failure", GSection);
     }
 }
 
-void lu_schema_registry_release(lu_schema_registry* registry) { delete registry; }
+void lu_schema_registry_release(lu_schema_registry* registry) {
+    delete registry;
+}
 
 lu_status lu_package_decode_schema_list_with_registry(
-    const lu_package* package, const lu_schema_registry* registry, const uint8_t* data,
-    size_t size, uint8_t editor_metadata, lu_schema_list** out_list, size_t* out_consumed,
-    lu_error* error) {
+    const lu_package* package, const lu_schema_registry* registry, const uint8_t* data, size_t size,
+    uint8_t editor_metadata, lu_schema_list** out_list, size_t* out_consumed, lu_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -155,8 +155,9 @@ lu_status lu_package_decode_schema_list_with_registry(
             }
             if (editor_metadata != 1U) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, editor_metadata == 0U ? LU_ERROR_UNSUPPORTED_OPERATION
-                                                 : LU_ERROR_INVALID_ARGUMENT,
+                    error,
+                    editor_metadata == 0U ? LU_ERROR_UNSUPPORTED_OPERATION
+                                          : LU_ERROR_INVALID_ARGUMENT,
                     "Schema decoding requires editor metadata presence", GSection);
             }
             std::span<const std::uint8_t> bytes;
@@ -164,9 +165,8 @@ lu_status lu_package_decode_schema_list_with_registry(
                 bytes = std::span<const std::uint8_t>(data, size);
             }
             libuasset::ValueResult<libuasset::ParsedSchemaList> parsed =
-                libuasset::decode_schema_list(
-                    package->package, bytes, true,
-                    registry != nullptr ? &registry->registry : nullptr);
+                libuasset::decode_schema_list(package->package, bytes, true,
+                                              registry != nullptr ? &registry->registry : nullptr);
             if (!parsed) {
                 return libuasset::c_api_detail::set_error(error, parsed.error());
             }

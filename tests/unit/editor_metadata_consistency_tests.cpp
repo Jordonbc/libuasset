@@ -34,11 +34,10 @@ bool load_fixture(libuasset::Package& out) {
     return true;
 }
 
-bool has_warning(const libuasset::Diagnostics& diagnostics, const char* section,
-                 const char* text) {
+bool has_warning(const libuasset::Diagnostics& diagnostics, const char* section, const char* text) {
     for (const libuasset::Diagnostic& diagnostic : diagnostics.items()) {
-        if (diagnostic.severity == libuasset::Severity::warning &&
-            diagnostic.section == section && diagnostic.message.find(text) != std::string::npos) {
+        if (diagnostic.severity == libuasset::Severity::warning && diagnostic.section == section &&
+            diagnostic.message.find(text) != std::string::npos) {
             return true;
         }
     }
@@ -78,29 +77,24 @@ void test_present_empty_and_stale_counts(void) {
                        package.gatherable_text.entries.clear();
                        package.summary.gatherable_text_data_count = 0;
                    });
-    expect_warning(base, "semantic-consistency", "GatherableTextDataCount",
-                   [](libuasset::Package& package) {
-                       package.summary.gatherable_text_data_count = 99;
-                   });
+    expect_warning(
+        base, "semantic-consistency", "GatherableTextDataCount",
+        [](libuasset::Package& package) { package.summary.gatherable_text_data_count = 99; });
     expect_warning(base, "searchable-names", "contains no map entries",
                    [](libuasset::Package& package) { package.searchable_names.entries.clear(); });
-    expect_warning(base, "thumbnails", "table has no entries",
-                   [](libuasset::Package& package) {
-                       package.thumbnails.entries.clear();
-                       package.thumbnail_payload_ranges.clear();
-                   });
-    expect_warning(base, "semantic-consistency", "SoftObjectPathsCount",
-                   [](libuasset::Package& package) {
-                       package.summary.soft_object_paths_count += 1;
-                   });
-    expect_warning(base, "semantic-consistency", "SoftPackageReferencesCount",
-                   [](libuasset::Package& package) {
-                       package.summary.soft_package_references_count += 1;
-                   });
-    expect_warning(base, "semantic-consistency", "ImportTypeHierarchiesCount",
-                   [](libuasset::Package& package) {
-                       package.summary.import_type_hierarchies_count += 1;
-                   });
+    expect_warning(base, "thumbnails", "table has no entries", [](libuasset::Package& package) {
+        package.thumbnails.entries.clear();
+        package.thumbnail_payload_ranges.clear();
+    });
+    expect_warning(
+        base, "semantic-consistency", "SoftObjectPathsCount",
+        [](libuasset::Package& package) { package.summary.soft_object_paths_count += 1; });
+    expect_warning(
+        base, "semantic-consistency", "SoftPackageReferencesCount",
+        [](libuasset::Package& package) { package.summary.soft_package_references_count += 1; });
+    expect_warning(
+        base, "semantic-consistency", "ImportTypeHierarchiesCount",
+        [](libuasset::Package& package) { package.summary.import_type_hierarchies_count += 1; });
 }
 
 void test_removed_editor_objects(void) {
@@ -158,12 +152,11 @@ void test_duplicate_entries(void) {
                        package.searchable_names.entries[0].names.push_back(
                            package.searchable_names.entries[0].names.front());
                    });
-    expect_warning(base, "thumbnails", "Duplicate thumbnail entry",
-                   [](libuasset::Package& package) {
-                       package.thumbnails.entries.push_back(package.thumbnails.entries.front());
-                       package.thumbnail_payload_ranges.push_back(
-                           package.thumbnail_payload_ranges.front());
-                   });
+    expect_warning(
+        base, "thumbnails", "Duplicate thumbnail entry", [](libuasset::Package& package) {
+            package.thumbnails.entries.push_back(package.thumbnails.entries.front());
+            package.thumbnail_payload_ranges.push_back(package.thumbnail_payload_ranges.front());
+        });
     expect_warning(base, "asset-registry", "Duplicate asset registry object path",
                    [](libuasset::Package& package) {
                        package.asset_registry.objects.push_back(
@@ -184,31 +177,27 @@ void test_duplicate_entries(void) {
 void test_registry_dependency_consistency(void) {
     libuasset::Package base;
     CHECK(load_fixture(base));
-    expect_warning(base, "asset-registry", "stale registry count",
-                   [](libuasset::Package& package) {
-                       package.asset_registry.dependency.import_used_in_game.num_bits += 1;
-                   });
-    expect_warning(base, "asset-registry", "stale registry count",
-                   [](libuasset::Package& package) {
-                       package.asset_registry.dependency.soft_package_used_in_game.num_bits += 1;
-                   });
+    expect_warning(base, "asset-registry", "stale registry count", [](libuasset::Package& package) {
+        package.asset_registry.dependency.import_used_in_game.num_bits += 1;
+    });
+    expect_warning(base, "asset-registry", "stale registry count", [](libuasset::Package& package) {
+        package.asset_registry.dependency.soft_package_used_in_game.num_bits += 1;
+    });
     expect_warning(base, "asset-registry", "word count does not match",
                    [](libuasset::Package& package) {
                        package.asset_registry.dependency.import_used_in_game.words.clear();
                    });
-    expect_warning(base, "asset-registry", "offset does not match",
-                   [](libuasset::Package& package) {
-                       package.asset_registry.dependency.offset += 1U;
-                   });
+    expect_warning(
+        base, "asset-registry", "offset does not match",
+        [](libuasset::Package& package) { package.asset_registry.dependency.offset += 1U; });
     expect_warning(base, "asset-registry", "DependencyDataOffset is present but",
                    [](libuasset::Package& package) {
                        package.asset_registry.dependency.present = false;
                        package.asset_registry.dependency.extra_package_dependencies.clear();
                    });
-    expect_warning(base, "asset-registry", "unknown flag bits",
-                   [](libuasset::Package& package) {
-                       package.asset_registry.dependency.extra_package_dependencies[0].flags = 4U;
-                   });
+    expect_warning(base, "asset-registry", "unknown flag bits", [](libuasset::Package& package) {
+        package.asset_registry.dependency.extra_package_dependencies[0].flags = 4U;
+    });
     expect_warning(base, "package-metadata", "outside the soft object path table",
                    [](libuasset::Package& package) {
                        package.metadata.object_entries[0].soft_object_path_index = 99;
@@ -226,8 +215,7 @@ void test_public_report_api(void) {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_metadata_rich_package();
     lu_error error;
     std::memset(&error, 0, sizeof(error));
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -256,11 +244,10 @@ void test_public_report_api(void) {
     handle.package = std::move(mutated);
     lu_semantic_validation_report* warning_report = nullptr;
     CHECK(lu_package_validate_semantic_consistency(&handle, &warning_report, &error) == LU_OK);
-    CHECK(warning_report != nullptr &&
-          lu_semantic_validation_report_count(warning_report) >= 1U);
+    CHECK(warning_report != nullptr && lu_semantic_validation_report_count(warning_report) >= 1U);
     if (warning_report != nullptr && lu_semantic_validation_report_count(warning_report) >= 1U) {
-        CHECK(lu_semantic_validation_report_get(warning_report, 0U, &severity, &section,
-                                                &message, &error) == LU_OK);
+        CHECK(lu_semantic_validation_report_get(warning_report, 0U, &severity, &section, &message,
+                                                &error) == LU_OK);
         CHECK(severity == LU_SEVERITY_WARNING && section.length != 0U && message.length != 0U);
         lu_string_release(&section);
         lu_string_release(&message);

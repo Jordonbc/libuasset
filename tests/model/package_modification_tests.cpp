@@ -50,8 +50,7 @@ struct PackageUnderTest {
                       static_cast<std::int64_t>(expected.exports[index].payload.size()));
             RC_ASSERT(entry.has_script_offsets);
             RC_ASSERT(entry.script_serialization_start_offset == 0);
-            RC_ASSERT(entry.script_serialization_end_offset ==
-                      expected.exports[index].script_end);
+            RC_ASSERT(entry.script_serialization_end_offset == expected.exports[index].script_end);
         }
         RC_ASSERT(package.summary.package_flags == expected.package_flags);
     }
@@ -93,8 +92,7 @@ bool initialize_package(PackageState& model, PackageUnderTest& sut) {
     }
     ExportState export_state;
     export_state.payload.assign(payload.begin(), payload.end());
-    export_state.script_end =
-        sut.package.exports.entries()[0].script_serialization_end_offset;
+    export_state.script_end = sut.package.exports.entries()[0].script_serialization_end_offset;
     model.exports.push_back(std::move(export_state));
     model.package_flags = sut.package.summary.package_flags;
     return true;
@@ -116,16 +114,14 @@ std::int64_t generate_script_end(std::size_t payload_size) {
 
 std::uint32_t generate_flags() {
     const std::uint32_t optional_mask =
-        libuasset::package_flags::kClientOptional |
-        libuasset::package_flags::kServerSideOnly | libuasset::package_flags::kCompiledIn |
-        libuasset::package_flags::kEditorOnly | libuasset::package_flags::kDeveloper |
-        libuasset::package_flags::kContainsNoAsset |
+        libuasset::package_flags::kClientOptional | libuasset::package_flags::kServerSideOnly |
+        libuasset::package_flags::kCompiledIn | libuasset::package_flags::kEditorOnly |
+        libuasset::package_flags::kDeveloper | libuasset::package_flags::kContainsNoAsset |
         libuasset::package_flags::kNotExternallyReferenceable |
         libuasset::package_flags::kContainsMapData |
         libuasset::package_flags::kRequiresLocalizationGather |
         libuasset::package_flags::kContainsScript;
-    const std::uint32_t random_bits =
-        *rc::gen::arbitrary<std::uint32_t>().as("package flags");
+    const std::uint32_t random_bits = *rc::gen::arbitrary<std::uint32_t>().as("package flags");
     return libuasset::package_flags::kContainsMap | (random_bits & optional_mask);
 }
 
@@ -145,8 +141,7 @@ template <class Sut> struct SetExportPayload : rc::state::Command<PackageState, 
 
     void run(const PackageState& s0, Sut& sut) const override {
         const PackageState expected = this->nextState(s0);
-        const Status status =
-            sut.package.set_export_payload(export_index, payload, 0, script_end);
+        const Status status = sut.package.set_export_payload(export_index, payload, 0, script_end);
         RC_ASSERT(status.has_value());
         sut.serialize_reopen_verify(expected);
     }
@@ -162,7 +157,9 @@ template <class Sut> struct SetPackageFlags : rc::state::Command<PackageState, S
 
     SetPackageFlags() : flags(generate_flags()) {}
 
-    void apply(PackageState& model) const override { model.package_flags = flags; }
+    void apply(PackageState& model) const override {
+        model.package_flags = flags;
+    }
 
     void run(const PackageState& s0, Sut& sut) const override {
         const PackageState expected = this->nextState(s0);
@@ -180,8 +177,7 @@ template <class Sut> struct SetPackageFlags : rc::state::Command<PackageState, S
 
 int main() {
     const bool passed = rc::check(
-        "model.package_modification: export edits and flag changes persist across writes",
-        [] {
+        "model.package_modification: export edits and flag changes persist across writes", [] {
             PackageState model;
             PackageUnderTest sut;
             RC_ASSERT(initialize_package(model, sut));

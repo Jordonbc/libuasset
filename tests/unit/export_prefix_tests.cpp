@@ -37,10 +37,9 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Class", "Object", "/Script/Engine",
-    "UnknownDerived", "Health", "IntProperty", "Asset"
-};
+const char* const GNames[N_COUNT] = {"None",   "/Script/CoreUObject", "Class",
+                                     "Object", "/Script/Engine",      "UnknownDerived",
+                                     "Health", "IntProperty",         "Asset"};
 
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x10U;
 constexpr std::uint32_t GModernTagValue = 0x12345678U;
@@ -188,10 +187,8 @@ Fixture make_fixture(bool swapped, std::int32_t version) {
     }
     fixture.unknown_class_index =
         add_class_import(fixture.owner.get(), N_UNKNOWN_DERIVED, N_ENGINE);
-    fixture.exact_object_class_index =
-        add_class_import(fixture.owner.get(), N_OBJECT, N_CORE);
-    fixture.exact_uclass_class_index =
-        add_class_import(fixture.owner.get(), N_CLASS, N_CORE);
+    fixture.exact_object_class_index = add_class_import(fixture.owner.get(), N_OBJECT, N_CORE);
+    fixture.exact_uclass_class_index = add_class_import(fixture.owner.get(), N_CLASS, N_CORE);
     fixture.owner->package.summary.versions.ue5 = version;
     fixture.owner->package.summary.byte_swapped = swapped;
     fixture.owner->package.byte_swapped = swapped;
@@ -211,8 +208,8 @@ std::uint32_t add_export(lu_package* package, std::int32_t class_index, const By
     entry.script_serialization_start_offset = start;
     entry.script_serialization_end_offset = end;
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package, &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(lu_package_add_export(package, &entry, payload.data(), payload.size(), &index, nullptr) ==
+          LU_OK);
     return index;
 }
 
@@ -232,8 +229,8 @@ void check_modern(std::int32_t version, bool swapped, bool cdo, bool with_guid,
     std::memset(&info, GCanary, sizeof(info));
     CHECK(lu_package_detect_export_property_prefix(fixture.owner.get(), 0U, &info, nullptr) ==
           LU_OK);
-    CHECK(info.struct_size == sizeof(info) && info.framing ==
-                                                  LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
+    CHECK(info.struct_size == sizeof(info) &&
+          info.framing == LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS);
     CHECK(info.export_index == 0U && info.class_index == fixture.unknown_class_index &&
           info.tag_count == 1U && info.byte_swapped == (swapped ? 1U : 0U));
     CHECK(info.payload_size == built.bytes.size() && info.prefix_offset == 0U &&
@@ -311,9 +308,9 @@ void test_legacy_frames() {
             CHECK(info.struct_size == sizeof(info) &&
                   info.framing == LU_EXPORT_PREFIX_FRAMING_LEGACY_EXACT_UOBJECT);
             CHECK(info.class_index == fixture.exact_object_class_index && info.tag_count == 1U &&
-                  info.byte_swapped == (swapped ? 1U : 0U) &&
-                  info.payload_size == payload.size() && info.prefix_size == 0U &&
-                  info.script_offset == 0U && info.script_size == script.size());
+                  info.byte_swapped == (swapped ? 1U : 0U) && info.payload_size == payload.size() &&
+                  info.prefix_size == 0U && info.script_offset == 0U &&
+                  info.script_size == script.size());
             CHECK(info.root_control_size == 0U && info.has_root_class_control == 0U);
             CHECK(info.terminator_offset == script.size() - 8U && info.terminator_size == 8U);
             const std::uint64_t marker_size = with_guid ? 20U : 4U;

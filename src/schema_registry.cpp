@@ -11,8 +11,7 @@ namespace {
 constexpr const char* GSection = "schema-list";
 
 /** Builds a malformed-property error with reader offset fallback. */
-Error malformed(const BinaryReader& reader, const std::string& message,
-                const Status& status) {
+Error malformed(const BinaryReader& reader, const std::string& message, const Status& status) {
     std::uint64_t offset = reader.position();
     if (!status && status.error().has_offset) {
         offset = status.error().offset;
@@ -112,8 +111,8 @@ Status parse_external_field_extras(
             status = reader.read_name_ref(reference);
             if (status) {
                 if (package.names.get(reference.index) == nullptr) {
-                    return std::unexpected(malformed(reader, "External extra FName index is out of range",
-                                                     Status{}));
+                    return std::unexpected(
+                        malformed(reader, "External extra FName index is out of range", Status{}));
                 }
                 info.name = {reference.index, reference.number};
                 info.has_name = 1U;
@@ -128,8 +127,8 @@ Status parse_external_field_extras(
                     reference, static_cast<std::int32_t>(package.export_count()),
                     static_cast<std::int32_t>(package.import_count()));
                 if (!classification.valid) {
-                    return std::unexpected(malformed(reader, "External extra package index is out of range",
-                                                     Status{}));
+                    return std::unexpected(malformed(
+                        reader, "External extra package index is out of range", Status{}));
                 }
                 info.package_ref = reference;
                 info.has_package_ref = 1U;

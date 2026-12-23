@@ -21,7 +21,7 @@ namespace libuasset {
  * and leave it unchanged on failure.
  */
 class BinaryReader {
-public:
+  public:
     /** Constructs an empty reader. */
     BinaryReader() = default;
     /**
@@ -33,20 +33,34 @@ public:
     BinaryReader(std::span<const std::uint8_t> data, bool byte_swapped = false);
 
     /** Returns the underlying buffer start pointer. */
-    const std::uint8_t* data() const noexcept { return data_.data(); }
+    const std::uint8_t* data() const noexcept {
+        return data_.data();
+    }
     /** Returns the total buffer size in bytes. */
-    std::uint64_t size() const noexcept { return static_cast<std::uint64_t>(data_.size()); }
+    std::uint64_t size() const noexcept {
+        return static_cast<std::uint64_t>(data_.size());
+    }
     /** Returns the current read offset from the buffer start. */
-    std::uint64_t position() const noexcept { return position_; }
+    std::uint64_t position() const noexcept {
+        return position_;
+    }
     /** Returns the number of unread bytes remaining. */
-    std::uint64_t remaining() const noexcept { return size() - position_; }
+    std::uint64_t remaining() const noexcept {
+        return size() - position_;
+    }
     /** Returns true when multi-byte values are byte-swapped. */
-    bool byte_swapped() const noexcept { return byte_swapped_; }
+    bool byte_swapped() const noexcept {
+        return byte_swapped_;
+    }
     /** Returns true when the cursor is at the end of the buffer. */
-    bool at_end() const noexcept { return position_ == size(); }
+    bool at_end() const noexcept {
+        return position_ == size();
+    }
 
     /** Changes the byte-swap mode for subsequent reads. */
-    void set_byte_swapped(bool swapped) noexcept { byte_swapped_ = swapped; }
+    void set_byte_swapped(bool swapped) noexcept {
+        byte_swapped_ = swapped;
+    }
 
     /**
      * Moves the cursor to an absolute position.
@@ -91,8 +105,7 @@ public:
      * @param length Slice length in bytes.
      * @return Reader over the slice or malformed_structure Error if out of bounds.
      */
-    ValueResult<BinaryReader> reader_at(std::uint64_t absolute_offset,
-                                        std::uint64_t length) const;
+    ValueResult<BinaryReader> reader_at(std::uint64_t absolute_offset, std::uint64_t length) const;
 
     /** Reads a uint8 value; advances the cursor on success. */
     Status read_u8(std::uint8_t& out);
@@ -131,8 +144,7 @@ public:
      * @param max_characters Optional character bound override; 0 uses limits.
      * @return Parsed FString or malformed_structure Error.
      */
-    ValueResult<FString> read_fstring(const ParseLimits& limits,
-                                      std::size_t max_characters = 0);
+    ValueResult<FString> read_fstring(const ParseLimits& limits, std::size_t max_characters = 0);
     /**
      * Reads a compact UTF-8 string (int32 byte count followed by bytes).
      *
@@ -184,7 +196,7 @@ public:
      */
     ValueResult<std::uint64_t> read_packed_u64();
 
-private:
+  private:
     Status require_bytes(std::uint64_t count, std::uint64_t& offset) const;
     std::uint16_t swap16(std::uint16_t value) const noexcept;
     std::uint32_t swap32(std::uint32_t value) const noexcept;
@@ -202,7 +214,7 @@ private:
  * that validate encodings return Status, while primitive writes are infallible.
  */
 class BinaryWriter {
-public:
+  public:
     /**
      * Constructs an empty writer.
      *
@@ -211,22 +223,34 @@ public:
     explicit BinaryWriter(bool byte_swapped = false);
 
     /** Returns the number of bytes written so far. */
-    std::uint64_t size() const noexcept { return static_cast<std::uint64_t>(bytes_.size()); }
+    std::uint64_t size() const noexcept {
+        return static_cast<std::uint64_t>(bytes_.size());
+    }
     /** Returns the written bytes. */
-    const std::vector<std::uint8_t>& bytes() const noexcept { return bytes_; }
+    const std::vector<std::uint8_t>& bytes() const noexcept {
+        return bytes_;
+    }
     /** Moves the written bytes out of the writer, leaving it empty. */
-    std::vector<std::uint8_t> take_bytes() noexcept { return std::move(bytes_); }
+    std::vector<std::uint8_t> take_bytes() noexcept {
+        return std::move(bytes_);
+    }
     /** Returns a non-owning view of the written bytes. */
     std::span<const std::uint8_t> view() const noexcept {
         return std::span<const std::uint8_t>(bytes_.data(), bytes_.size());
     }
     /** Returns true when multi-byte values are byte-swapped on write. */
-    bool byte_swapped() const noexcept { return byte_swapped_; }
+    bool byte_swapped() const noexcept {
+        return byte_swapped_;
+    }
 
     /** Changes the byte-swap mode for subsequent writes. */
-    void set_byte_swapped(bool swapped) noexcept { byte_swapped_ = swapped; }
+    void set_byte_swapped(bool swapped) noexcept {
+        byte_swapped_ = swapped;
+    }
     /** Reserves capacity for at least count bytes. */
-    void reserve(std::size_t count) { bytes_.reserve(count); }
+    void reserve(std::size_t count) {
+        bytes_.reserve(count);
+    }
 
     /** Appends a uint8 value. */
     void write_u8(std::uint8_t value);
@@ -287,7 +311,7 @@ public:
     /** Patches an int64 in place using the writer's byte order. */
     Status patch_i64(std::uint64_t offset, std::int64_t value);
 
-private:
+  private:
     std::uint16_t swap16(std::uint16_t value) const noexcept;
     std::uint32_t swap32(std::uint32_t value) const noexcept;
     std::uint64_t swap64(std::uint64_t value) const noexcept;

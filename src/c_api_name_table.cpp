@@ -77,13 +77,11 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
     const bool hashes_serialized =
         package.summary.versions.ue4_at_least(libuasset::ue4_version::kNameHashesSerialized);
     NameTableAnalysis result;
-    result.info.struct_size =
-        static_cast<std::uint32_t>(sizeof(lu_name_table_diagnostics_info));
+    result.info.struct_size = static_cast<std::uint32_t>(sizeof(lu_name_table_diagnostics_info));
     result.info.file_version_ue4 = package.summary.versions.ue4;
     result.info.comparison_mode =
-        static_cast<std::uint32_t>(case_preserving
-                                       ? LU_NAME_TABLE_COMPARISON_CASE_SENSITIVE
-                                       : LU_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
+        static_cast<std::uint32_t>(case_preserving ? LU_NAME_TABLE_COMPARISON_CASE_SENSITIVE
+                                                   : LU_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
     result.info.entry_count = static_cast<std::uint32_t>(names.entries().size());
     result.info.hashes_serialized = hashes_serialized ? 1U : 0U;
     result.entries.reserve(names.entries().size());
@@ -105,8 +103,8 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
         analysis.info.is_none = is_none_text(text) ? 1U : 0U;
         analysis.comparison_key = libuasset::name_table_duplicate_key(text, case_preserving);
 
-        const std::pair<std::map<std::string, NameGroup>::iterator, bool> inserted =
-            groups.emplace(analysis.comparison_key, NameGroup{static_cast<std::uint32_t>(index), 0U});
+        const std::pair<std::map<std::string, NameGroup>::iterator, bool> inserted = groups.emplace(
+            analysis.comparison_key, NameGroup{static_cast<std::uint32_t>(index), 0U});
         if (!inserted.second) {
             analysis.info.is_duplicate = 1U;
             analysis.info.duplicate_of_index = inserted.first->second.first_index;
@@ -148,47 +146,39 @@ NameTableAnalysis analyze_names(const libuasset::Package& package) {
 lu_status lu_package_get_name_table_diagnostics(const lu_package* package,
                                                 lu_name_table_diagnostics_info* out_info,
                                                 lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected name table diagnostics failure",
-                                 [&]() -> lu_status {
-                                     if (package == nullptr || out_info == nullptr) {
-                                         return make_error_status(
-                                             error, LU_ERROR_INVALID_ARGUMENT,
-                                             ErrorCategory::invalid_argument,
-                                             "Package and output diagnostics must be non-NULL");
-                                     }
-                                     const NameTableAnalysis analysis =
-                                         analyze_names(package->package);
-                                     *out_info = analysis.info;
-                                     out_info->struct_size =
-                                         static_cast<std::uint32_t>(sizeof(*out_info));
-                                     return LU_OK;
-                                 });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected name table diagnostics failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output diagnostics must be non-NULL");
+            }
+            const NameTableAnalysis analysis = analyze_names(package->package);
+            *out_info = analysis.info;
+            out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
+            return LU_OK;
+        });
 }
 
-lu_status lu_package_get_name_table_entry_diagnostics(
-    const lu_package* package, uint32_t index, lu_name_table_entry_diagnostics_info* out_info,
-    lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected name table entry diagnostics failure",
-                                 [&]() -> lu_status {
-                                     if (package == nullptr || out_info == nullptr) {
-                                         return make_error_status(
-                                             error, LU_ERROR_INVALID_ARGUMENT,
-                                             ErrorCategory::invalid_argument,
-                                             "Package and output diagnostics must be non-NULL");
-                                     }
-                                     const NameTableAnalysis analysis =
-                                         analyze_names(package->package);
-                                     if (index >= analysis.entries.size()) {
-                                         return make_error_status(
-                                             error, LU_ERROR_INVALID_ARGUMENT,
-                                             ErrorCategory::invalid_argument,
-                                             "Name table entry index is out of range");
-                                     }
-                                     *out_info = analysis.entries[index].info;
-                                     out_info->struct_size =
-                                         static_cast<std::uint32_t>(sizeof(*out_info));
-                                     return LU_OK;
-                                 });
+lu_status
+lu_package_get_name_table_entry_diagnostics(const lu_package* package, uint32_t index,
+                                            lu_name_table_entry_diagnostics_info* out_info,
+                                            lu_error* error) {
+    return guard_c_api_operation(
+        error, GSection, "Unexpected name table entry diagnostics failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output diagnostics must be non-NULL");
+            }
+            const NameTableAnalysis analysis = analyze_names(package->package);
+            if (index >= analysis.entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Name table entry index is out of range");
+            }
+            *out_info = analysis.entries[index].info;
+            out_info->struct_size = static_cast<std::uint32_t>(sizeof(*out_info));
+            return LU_OK;
+        });
 }

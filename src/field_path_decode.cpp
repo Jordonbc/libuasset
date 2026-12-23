@@ -45,8 +45,8 @@ lu_status normalize_error(lu_error* error, const Error& source) {
 }
 
 lu_status locate_field_path(const Package& package, const lu_tagged_stream_range& range,
-                            std::uint32_t ordinal,
-                            std::span<const std::uint8_t>& value_out, lu_error* error) {
+                            std::uint32_t ordinal, std::span<const std::uint8_t>& value_out,
+                            lu_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return set_error(error, parsed.error());
@@ -114,10 +114,9 @@ lu_status decode_field_path(const Package& package, std::span<const std::uint8_t
             return malformed(error, "FieldPath owner package index is outside the package tables");
         result.flags |= LU_FIELD_PATH_FLAG_OWNER_SERIALIZED;
         result.owner_package_index = owner;
-        result.owner_table_index =
-            owner_class.resolved_index >= 0
-                ? static_cast<std::int32_t>(owner_class.resolved_index)
-                : -1;
+        result.owner_table_index = owner_class.resolved_index >= 0
+                                       ? static_cast<std::int32_t>(owner_class.resolved_index)
+                                       : -1;
         switch (owner_class.kind) {
         case PackageIndexKind::null_reference:
             result.owner_kind = LU_REFERENCE_NULL;
@@ -171,9 +170,8 @@ lu_status decode_field_path(const Package& package, std::span<const std::uint8_t
 } // namespace
 
 lu_status lu_package_get_field_path_property(lu_package* package,
-                                             const lu_tagged_stream_range* range,
-                                             uint32_t ordinal, lu_field_path_value** out,
-                                             lu_error* error) {
+                                             const lu_tagged_stream_range* range, uint32_t ordinal,
+                                             lu_field_path_value** out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -186,8 +184,7 @@ lu_status lu_package_get_field_path_property(lu_package* package,
             if (located != LU_OK)
                 return located;
             std::unique_ptr<lu_field_path_value> decoded = std::make_unique<lu_field_path_value>();
-            const lu_status status =
-                decode_field_path(package->package, value, *decoded, error);
+            const lu_status status = decode_field_path(package->package, value, *decoded, error);
             if (status != LU_OK)
                 return status;
             *out = decoded.release();
@@ -221,11 +218,11 @@ void lu_field_path_release(lu_field_path_value* value) {
     delete value;
 }
 
-lu_status lu_package_field_path_owner_serialized(const lu_package* package,
-                                                 uint8_t* out_serialized, lu_error* error) {
+lu_status lu_package_field_path_owner_serialized(const lu_package* package, uint8_t* out_serialized,
+                                                 lu_error* error) {
     if (package == nullptr || out_serialized == nullptr)
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required", GSection);
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required",
+                            GSection);
     const VersionView versions(package->package.summary.versions,
                                package->package.summary.custom_versions);
     *out_serialized = versions.field_path_owner_serialized() ? 1U : 0U;

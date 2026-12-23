@@ -13,9 +13,8 @@ int main(void) {
     (void)size;
     (void)found;
     return lu_object_payload_get_prefix_bytes(NULL, &data, &size, NULL) ==
-                   LU_ERROR_INVALID_ARGUMENT &&
-                   lu_object_graph_get_export_payload_boundaries(NULL, 0U, &info, &found,
-                                                                 NULL) ==
+                       LU_ERROR_INVALID_ARGUMENT &&
+                   lu_object_graph_get_export_payload_boundaries(NULL, 0U, &info, &found, NULL) ==
                        LU_ERROR_INVALID_ARGUMENT
                ? 0
                : 1;

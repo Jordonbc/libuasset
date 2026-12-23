@@ -1,5 +1,5 @@
-#include "unit/property_value_vector_fixture.h"
 #include "support/golden_packages.h"
+#include "unit/property_value_vector_fixture.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -26,10 +26,13 @@ void test_f3_f4_semantic_values() {
                                        0xCC, 0xBB, 0xAA, 0x99, 0x00, 0xFF, 0xEE, 0xDD};
         payload.insert(payload.end(), guid, guid + 16);
         A1_CHECK(payload.size() == 145U);
-        Fixture fixture = make_fixture(
-            payload, 125U, 1U,
-            {{40, "Ref"}, {41, "ObjectProperty"}, {42, "Imp"}, {43, "Null"},
-             {44, "Lazy"}, {45, "LazyObjectProperty"}});
+        Fixture fixture = make_fixture(payload, 125U, 1U,
+                                       {{40, "Ref"},
+                                        {41, "ObjectProperty"},
+                                        {42, "Imp"},
+                                        {43, "Null"},
+                                        {44, "Lazy"},
+                                        {45, "LazyObjectProperty"}});
         lu_property_value* value = nullptr;
         A1_CHECK(decode_ordinal(fixture, 0U, &value) == LU_OK && value != nullptr);
         if (value != nullptr) {
@@ -78,19 +81,25 @@ void test_f3_f4_semantic_values() {
         put_terminator(nested);
         A1_CHECK(nested.size() == 37U);
         put_tag(stream, 22U, {{23U, 1U}, {30U, 1U}, {31U, 0U}}, nested);
-        put_tag(stream, 24U, {{25U, 1U}, {21U, 0U}},
-                {0x02, 0, 0, 0, 0x01, 0, 0, 0, 0x02, 0, 0, 0});
+        put_tag(stream, 24U, {{25U, 1U}, {21U, 0U}}, {0x02, 0, 0, 0, 0x01, 0, 0, 0, 0x02, 0, 0, 0});
         put_tag(stream, 26U, {{27U, 2U}, {21U, 0U}, {21U, 0U}},
                 {0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0});
-        put_tag(stream, 28U, {{29U, 1U}, {21U, 0U}},
-                {1, 0, 0, 0, 42, 0, 0, 0});
+        put_tag(stream, 28U, {{29U, 1U}, {21U, 0U}}, {1, 0, 0, 0, 42, 0, 0, 0});
         put_terminator(stream);
         A1_CHECK(stream.size() == 253U);
-        Fixture fixture = make_fixture(
-            stream, stream.size(), 0U,
-            {{20, "A"}, {21, "IntProperty"}, {22, "S"}, {23, "StructProperty"},
-             {24, "Arr"}, {25, "ArrayProperty"}, {26, "M"}, {27, "MapProperty"},
-             {28, "Opt"}, {29, "OptionalProperty"}, {30, "FMyStruct"}, {31, "MyGame"}});
+        Fixture fixture = make_fixture(stream, stream.size(), 0U,
+                                       {{20, "A"},
+                                        {21, "IntProperty"},
+                                        {22, "S"},
+                                        {23, "StructProperty"},
+                                        {24, "Arr"},
+                                        {25, "ArrayProperty"},
+                                        {26, "M"},
+                                        {27, "MapProperty"},
+                                        {28, "Opt"},
+                                        {29, "OptionalProperty"},
+                                        {30, "FMyStruct"},
+                                        {31, "MyGame"}});
         lu_property_value* value = nullptr;
         A1_CHECK(decode_ordinal(fixture, 0U, &value) == LU_OK && value != nullptr);
         if (value != nullptr) {
@@ -157,7 +166,8 @@ void test_f6_public_semantic_values() {
     if (package != nullptr) {
         lu_property_value* value = nullptr;
         lu_error error{};
-        A1_CHECK(lu_package_decode_export_property_value(package, 0U, 0U, &value, &error) == LU_OK &&
+        A1_CHECK(lu_package_decode_export_property_value(package, 0U, 0U, &value, &error) ==
+                     LU_OK &&
                  value != nullptr);
         if (value != nullptr) {
             lu_value_node_info root{};
@@ -175,7 +185,8 @@ void test_f6_public_semantic_values() {
     if (modified != nullptr) {
         lu_property_value* value = nullptr;
         lu_error error{};
-        A1_CHECK(lu_package_decode_export_property_value(modified, 0U, 0U, &value, &error) == LU_OK &&
+        A1_CHECK(lu_package_decode_export_property_value(modified, 0U, 0U, &value, &error) ==
+                     LU_OK &&
                  value != nullptr);
         if (value != nullptr) {
             lu_value_node_info root{};

@@ -46,7 +46,7 @@ struct SparseOutcome {
 /** Returns peak resident set size in KiB on POSIX, or zero when unavailable. */
 long max_resident_kib() {
 #if !defined(_WIN32)
-    struct rusage usage {};
+    struct rusage usage{};
     if (getrusage(RUSAGE_SELF, &usage) == 0) {
         return static_cast<long>(usage.ru_maxrss);
     }
@@ -92,8 +92,7 @@ SparseOutcome create_sparse_package(const std::string& path, std::uint64_t file_
     }
     if (ok) {
         ok = write_all_at(fd, package_prefix.data() + package_prefix.size() - kEndTagBytes,
-                          kEndTagBytes,
-                          static_cast<off_t>(file_size - kEndTagBytes));
+                          kEndTagBytes, static_cast<off_t>(file_size - kEndTagBytes));
     }
     if (::close(fd) != 0) {
         ok = false;
@@ -102,7 +101,7 @@ SparseOutcome create_sparse_package(const std::string& path, std::uint64_t file_
         ::unlink(path.c_str());
         return SparseOutcome{true, true};
     }
-    struct stat status {};
+    struct stat status{};
     if (::stat(path.c_str(), &status) != 0) {
         ::unlink(path.c_str());
         return SparseOutcome{true, true};
@@ -207,8 +206,7 @@ bool run_sparse_probe(const std::string& base_path) {
     std::printf("[SKIP] extended.sparse_large_file: sparse file creation requires POSIX\n");
     return true;
 #else
-    if (sizeof(void*) < sizeof(std::uint64_t) ||
-        sizeof(off_t) < sizeof(std::uint64_t)) {
+    if (sizeof(void*) < sizeof(std::uint64_t) || sizeof(off_t) < sizeof(std::uint64_t)) {
         std::printf("[SKIP] extended.sparse_large_file: 64-bit address/file offset required\n");
         return true;
     }
@@ -218,8 +216,7 @@ bool run_sparse_probe(const std::string& base_path) {
         char suffix[32];
         std::snprintf(suffix, sizeof(suffix), ".sparse_%zu.uasset", index);
         const std::string path = base_path + suffix;
-        const SparseOutcome outcome =
-            create_sparse_package(path, verified_sizes[index], prefix);
+        const SparseOutcome outcome = create_sparse_package(path, verified_sizes[index], prefix);
         if (outcome.skipped) {
             std::printf("[SKIP] extended.sparse_large_file: sparse file unavailable for %s\n",
                         path.c_str());
@@ -230,8 +227,7 @@ bool run_sparse_probe(const std::string& base_path) {
         verify_mapped_package(path, verified_sizes[index], prefix, failed);
         const long rss_after = max_resident_kib();
         std::printf("[INFO] sparse mapped size=%llu rss_before_kib=%ld rss_after_kib=%ld\n",
-                    static_cast<unsigned long long>(verified_sizes[index]), rss_before,
-                    rss_after);
+                    static_cast<unsigned long long>(verified_sizes[index]), rss_before, rss_after);
         ::unlink(path.c_str());
     }
 
@@ -281,8 +277,8 @@ bool run_once(const std::string& base_path) {
 
 int main(int argc, char** argv) {
     const std::string base_path = argc > 1 ? argv[1] : "/tmp/opencode/libuasset_sparse";
-    const bool passed = rc::check(
-        "extended.sparse_large_file: multi-GiB sparse packages open memory-mapped",
-        [&base_path] { RC_ASSERT(run_once(base_path)); });
+    const bool passed =
+        rc::check("extended.sparse_large_file: multi-GiB sparse packages open memory-mapped",
+                  [&base_path] { RC_ASSERT(run_once(base_path)); });
     return passed ? 0 : 1;
 }

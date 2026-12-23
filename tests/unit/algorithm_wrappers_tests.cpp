@@ -37,8 +37,8 @@ std::vector<std::uint8_t> hex_bytes(std::string_view hex) {
             }
             return 0U;
         };
-        out.push_back(static_cast<std::uint8_t>((nibble(hex[index]) << 4U) |
-                                                nibble(hex[index + 1U])));
+        out.push_back(
+            static_cast<std::uint8_t>((nibble(hex[index]) << 4U) | nibble(hex[index + 1U])));
     }
     return out;
 }
@@ -131,8 +131,12 @@ void test_base64_rfc4648() {
         std::string_view encoded;
     };
     static constexpr Vector kVectors[] = {
-        {"", ""},         {"f", "Zg=="},          {"fo", "Zm8="},
-        {"foo", "Zm9v"},  {"foob", "Zm9vYg=="},   {"fooba", "Zm9vYmE="},
+        {"", ""},
+        {"f", "Zg=="},
+        {"fo", "Zm8="},
+        {"foo", "Zm9v"},
+        {"foob", "Zm9vYg=="},
+        {"fooba", "Zm9vYmE="},
         {"foobar", "Zm9vYmFy"},
     };
     for (const Vector& vector : kVectors) {

@@ -6,8 +6,8 @@
 #include <utility>
 #include <vector>
 
-#include "package_script_span.h"
 #include "package.h"
+#include "package_script_span.h"
 #include "package_section_validation.h"
 #include "package_validation.h"
 #include "package_writer.h"
@@ -48,8 +48,8 @@ Status validate_writer_name_ref(const NameTable& names, const NameRef& reference
 Status validate_writer_soft_path(const NameTable& names, const SoftObjectPath& path,
                                  const VersionView& view) {
     if (view.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames)) {
-        Status status = validate_writer_name_ref(names, path.package_name,
-                                                 "soft object path package name");
+        Status status =
+            validate_writer_name_ref(names, path.package_name, "soft object path package name");
         if (!status) {
             return status;
         }
@@ -77,14 +77,13 @@ Status validate_programmatic_package(const Package& package) {
         return std::unexpected(make_error(
             ErrorCategory::malformed_structure,
             "A new uncooked package requires PreloadDependencyCount = -1 and no preload entries; "
-            "no output was produced", "preload-dependencies"));
+            "no output was produced",
+            "preload-dependencies"));
     }
     const std::uint64_t export_count_u64 = package.exports.entries().size();
     const std::uint64_t import_count_u64 = package.imports.entries().size();
-    if (export_count_u64 >
-            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
-        import_count_u64 >
-            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (export_count_u64 > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
+        import_count_u64 > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Import/export table exceeds int32 count range",
                                           "write-validation"));
@@ -97,11 +96,11 @@ Status validate_programmatic_package(const Package& package) {
     for (std::size_t index = 0; index < package.exports.entries().size(); ++index) {
         const ExportEntry& entry = package.exports.entries()[index];
         if (entry.template_index != 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) +
-                    ": TemplateIndex must be 0 for a newly authored uncooked export; no output was produced",
-                "export-table"));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) +
+                                                  ": TemplateIndex must be 0 for a newly authored "
+                                                  "uncooked export; no output was produced",
+                                              "export-table"));
         }
         if (entry.first_export_dependency != kNoPreloadDependency ||
             entry.serialization_before_serialization_dependencies != 0 ||
@@ -119,16 +118,15 @@ Status validate_programmatic_package(const Package& package) {
         if (!status) {
             return status;
         }
-        const auto payload_size = entry.serial_size < 0
-                                      ? 0U
-                                      : static_cast<std::uint64_t>(entry.serial_size);
-        if (const char* problem = export_script_span_error(
-                view.ue5_at_least(ue5_version::kScriptSerializationOffset),
-                entry.script_serialization_start_offset,
-                entry.script_serialization_end_offset, payload_size)) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Export " + std::to_string(index) + ": " + problem, "write-validation"));
+        const auto payload_size =
+            entry.serial_size < 0 ? 0U : static_cast<std::uint64_t>(entry.serial_size);
+        if (const char* problem =
+                export_script_span_error(view.ue5_at_least(ue5_version::kScriptSerializationOffset),
+                                         entry.script_serialization_start_offset,
+                                         entry.script_serialization_end_offset, payload_size)) {
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Export " + std::to_string(index) + ": " + problem,
+                                              "write-validation"));
         }
     }
     for (const ImportEntry& entry : package.imports.entries()) {
@@ -159,9 +157,9 @@ Status validate_programmatic_package(const Package& package) {
     }
     if (package.depends_map.present) {
         if (package.depends_map.export_dependencies.size() != package.exports.entries().size()) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "DependsMap entry count does not match ExportCount", "write-validation"));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "DependsMap entry count does not match ExportCount",
+                                              "write-validation"));
         }
         for (const std::vector<std::int32_t>& dependencies :
              package.depends_map.export_dependencies) {
@@ -267,8 +265,8 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         return reader_status;
     }
     std::int32_t count = 0;
-    Status status = read_bounded_collection_count(
-        table_reader, count, kMinimumThumbnailEntrySize, limits.max_section_entries, "thumbnails");
+    Status status = read_bounded_collection_count(table_reader, count, kMinimumThumbnailEntrySize,
+                                                  limits.max_section_entries, "thumbnails");
     if (!status) {
         return status;
     }
@@ -290,14 +288,13 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
             return status;
         }
         if (entry.original_file_offset <= 0) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_structure,
-                "Thumbnail payload offset " + std::to_string(entry.original_file_offset) +
-                    " must be positive",
-                "thumbnails", entry.original_file_offset));
+            return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                              "Thumbnail payload offset " +
+                                                  std::to_string(entry.original_file_offset) +
+                                                  " must be positive",
+                                              "thumbnails", entry.original_file_offset));
         }
-        const std::string payload_field =
-            "Thumbnails[" + std::to_string(index) + "].FileOffset";
+        const std::string payload_field = "Thumbnails[" + std::to_string(index) + "].FileOffset";
         const Status payload_span = validate_section_range_bounds(
             static_cast<std::uint64_t>(entry.original_file_offset), kThumbnailPayloadHeaderSize,
             header_limit, "thumbnails", payload_field);
@@ -328,7 +325,8 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
             entry.thumbnail.is_jpeg = true;
             if (entry.thumbnail.height == std::numeric_limits<std::int32_t>::min()) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Thumbnail height overflow", "thumbnail-payload"));
+                                                  "Thumbnail height overflow",
+                                                  "thumbnail-payload"));
             }
             entry.thumbnail.height = -entry.thumbnail.height;
         }
@@ -337,12 +335,10 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         if (!status) {
             return status;
         }
-        if (data_size < 0 ||
-            static_cast<std::uint64_t>(data_size) > payload_reader.remaining()) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Thumbnail data size is invalid/truncated",
-                                              "thumbnail-payload",
-                                              payload_reader.position() - kSectionCountFieldSize));
+        if (data_size < 0 || static_cast<std::uint64_t>(data_size) > payload_reader.remaining()) {
+            return std::unexpected(make_error(
+                ErrorCategory::malformed_structure, "Thumbnail data size is invalid/truncated",
+                "thumbnail-payload", payload_reader.position() - kSectionCountFieldSize));
         }
         const ValueResult<std::span<const std::uint8_t>> data =
             payload_reader.read_span(static_cast<std::uint64_t>(data_size));
@@ -385,7 +381,7 @@ Status ThumbnailSection::write(BinaryWriter& writer, std::uint64_t section_file_
         }
         writer.write_i32(static_cast<std::int32_t>(entry.thumbnail.compressed_data.size()));
         writer.write_bytes(std::span<const std::uint8_t>(entry.thumbnail.compressed_data.data(),
-                                                        entry.thumbnail.compressed_data.size()));
+                                                         entry.thumbnail.compressed_data.size()));
     }
     if (entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(
@@ -403,7 +399,8 @@ Status ThumbnailSection::write(BinaryWriter& writer, std::uint64_t section_file_
             return status;
         }
         const std::uint64_t absolute_offset = section_file_offset + relative_offsets[index];
-        if (absolute_offset > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+        if (absolute_offset >
+            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "Thumbnail payload offset exceeds int32",
                                               "thumbnails"));
@@ -421,8 +418,7 @@ bool BitArray::get(std::int32_t index) const noexcept {
     if (word_index >= words.size()) {
         return false;
     }
-    return (words[word_index] &
-            (1U << (static_cast<unsigned>(index) & kBitWordMask))) != 0U;
+    return (words[word_index] & (1U << (static_cast<unsigned>(index) & kBitWordMask))) != 0U;
 }
 
 Status AssetRegistrySection::write(BinaryWriter& writer, const PackageFileVersion& versions,
@@ -474,8 +470,8 @@ Status AssetRegistrySection::write(BinaryWriter& writer, const PackageFileVersio
     if (!dependency.present) {
         return {};
     }
-    Status status = write_bit_array(writer, dependency.import_used_in_game,
-                                    "registry-import-used-in-game");
+    Status status =
+        write_bit_array(writer, dependency.import_used_in_game, "registry-import-used-in-game");
     if (!status) {
         return status;
     }
@@ -490,8 +486,7 @@ Status AssetRegistrySection::write(BinaryWriter& writer, const PackageFileVersio
             return std::unexpected(
                 make_error(ErrorCategory::invalid_argument, "Extra dependency list too large"));
         }
-        writer.write_i32(
-            static_cast<std::int32_t>(dependency.extra_package_dependencies.size()));
+        writer.write_i32(static_cast<std::int32_t>(dependency.extra_package_dependencies.size()));
         for (const ExtraPackageDependency& extra : dependency.extra_package_dependencies) {
             writer.write_name_ref(extra.name);
             writer.write_u32(extra.flags);

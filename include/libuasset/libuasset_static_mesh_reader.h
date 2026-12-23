@@ -171,9 +171,11 @@ typedef struct lu_static_mesh_export_inspection {
  * @param error Optional error output.
  * @return LU_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_static_mesh_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_nav_collision_ref,
-    lu_static_mesh_export_inspection* out, lu_error* error);
+LU_API lu_status lu_package_inspect_static_mesh_export(const lu_package* package,
+                                                       uint32_t export_index,
+                                                       uint8_t has_nav_collision_ref,
+                                                       lu_static_mesh_export_inspection* out,
+                                                       lu_error* error);
 
 #ifdef __cplusplus
 }

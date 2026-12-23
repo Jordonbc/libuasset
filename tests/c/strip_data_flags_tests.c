@@ -31,11 +31,10 @@ static void test_decode_and_preserve(void) {
     const uint8_t partial[2] = {0x05U, 0x81U};
     out = (lu_strip_data_flags){0};
     consumed = 0U;
-    CHECK(lu_strip_data_flags_decode(partial, sizeof(partial), &out, &consumed, NULL) ==
-          LU_OK);
-    CHECK(consumed == 2U && out.editor_only_strip_flag == 1U &&
-          out.audio_visual_strip_flag == 0U && out.needed_for_cooking_strip_flag == 1U &&
-          out.unknown_global_bits == 0U && out.has_unknown_global_bits == 0U);
+    CHECK(lu_strip_data_flags_decode(partial, sizeof(partial), &out, &consumed, NULL) == LU_OK);
+    CHECK(consumed == 2U && out.editor_only_strip_flag == 1U && out.audio_visual_strip_flag == 0U &&
+          out.needed_for_cooking_strip_flag == 1U && out.unknown_global_bits == 0U &&
+          out.has_unknown_global_bits == 0U);
     CHECK(out.class_strip_flags == 0x81U);
 
     const uint8_t zero[2] = {0U, 0U};

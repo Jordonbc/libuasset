@@ -31,13 +31,13 @@ struct TrailerEntry {
 };
 
 /** Constructs an encoded Method=None buffer for original synthetic raw bytes. */
-std::vector<std::uint8_t> build_uncompressed_buffer(
-    const std::vector<std::uint8_t>& raw);
+std::vector<std::uint8_t> build_uncompressed_buffer(const std::vector<std::uint8_t>& raw);
 
 /** Encodes supplied lookup entries and literal data as a versioned synthetic trailer. */
-std::vector<std::uint8_t> build_trailer(
-    std::int32_t version, const std::vector<TrailerEntry>& entries,
-    const std::vector<std::uint8_t>& payload_data, bool byte_swapped = false);
+std::vector<std::uint8_t> build_trailer(std::int32_t version,
+                                        const std::vector<TrailerEntry>& entries,
+                                        const std::vector<std::uint8_t>& payload_data,
+                                        bool byte_swapped = false);
 
 /** Constructs a deterministic lookup identifier for a test entry. */
 std::array<std::uint8_t, 20> make_identifier(std::uint8_t seed);

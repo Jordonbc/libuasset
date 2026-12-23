@@ -226,8 +226,7 @@ lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
             if (!resolved) {
                 return set_error(error, resolved.error());
             }
-            const BulkPayloadBounds bounds =
-                libuasset::bulk_payload_bounds_for_package(source);
+            const BulkPayloadBounds bounds = libuasset::bulk_payload_bounds_for_package(source);
             ValueResult<BulkPayloadRange> span =
                 libuasset::validate_bulk_payload_range(internal, *resolved, bounds);
             if (!span) {
@@ -243,8 +242,7 @@ lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
 }
 
 lu_status lu_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                            lu_bulk_compressed_framing_info* out,
-                                            lu_error* error) {
+                                            lu_bulk_compressed_framing_info* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

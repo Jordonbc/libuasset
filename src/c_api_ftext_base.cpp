@@ -90,16 +90,16 @@ lu_status lu_package_get_ftext_base(lu_package* package, const lu_tagged_stream_
             for (const PartOwner& field_owner : {PartOwner{layout->name_space, &value->name_space},
                                                  {layout->key, &value->key},
                                                  {layout->source, &value->source}}) {
-                const lu_status status = own_field(swapped, wire, field_owner.first,
-                                                   package->package.limits, *field_owner.second,
-                                                   error);
+                const lu_status status =
+                    own_field(swapped, wire, field_owner.first, package->package.limits,
+                              *field_owner.second, error);
                 if (status != LU_OK)
                     return status;
             }
             if (layout->has_dev_notes) {
-                const lu_status status = own_field(swapped, wire, layout->dev_notes,
-                                                   package->package.limits, value->dev_notes,
-                                                   error);
+                const lu_status status =
+                    own_field(swapped, wire, layout->dev_notes, package->package.limits,
+                              value->dev_notes, error);
                 if (status != LU_OK)
                     return status;
             }

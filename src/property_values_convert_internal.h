@@ -73,8 +73,8 @@ struct ConvertContext {
 
     /** Records one lossy conversion warning. */
     void warn_lossy(const char* message, std::uint64_t offset) const {
-        diagnostics.warning(ErrorCategory::malformed_property, message, "property-convert",
-                            true, offset);
+        diagnostics.warning(ErrorCategory::malformed_property, message, "property-convert", true,
+                            offset);
     }
 };
 
@@ -83,8 +83,7 @@ Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
                        const NumericSpec& destination, bool& changed);
 
 /** Converts a numeric or plain-byte node to plain ByteProperty (uint8). */
-Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& node,
-                             bool& changed);
+Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& node, bool& changed);
 
 /** Converts one node recursively to the destination type descriptor. */
 Status convert_node(ConvertContext const& context, std::uint32_t node_index,
@@ -93,9 +92,8 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
 
 /** Converts a container node recursively, including override record sections. */
 Status convert_container_node(ConvertContext const& context, std::uint32_t node_index,
-                              const PropertyTypeSpec& stored,
-                              const PropertyTypeSpec& destination, std::size_t depth,
-                              bool& changed);
+                              const PropertyTypeSpec& stored, const PropertyTypeSpec& destination,
+                              std::size_t depth, bool& changed);
 
 /** Extracts the struct name from a StructProperty type descriptor. */
 bool struct_type_name(const PropertyTypeSpec& type, std::string& out);
@@ -123,9 +121,7 @@ Status convert_numeric_to_enum(ConvertContext const& context, DecodedValueNode& 
  * legacy strong enum lacks a caller schema or a supplied schema contradicts a
  * declared underlying storage.
  */
-Status validate_enum_noop_conversion(const ConvertContext& context,
-                                     const PropertyTypeSpec& stored,
-                                     const PropertyTypeSpec& destination,
-                                     std::uint64_t offset);
+Status validate_enum_noop_conversion(const ConvertContext& context, const PropertyTypeSpec& stored,
+                                     const PropertyTypeSpec& destination, std::uint64_t offset);
 
 } // namespace libuasset::value_detail

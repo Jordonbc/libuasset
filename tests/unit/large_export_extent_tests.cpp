@@ -75,11 +75,9 @@ void test_large_valid_extents(void) {
     }
     {
         const std::int64_t max_positive = std::numeric_limits<std::int64_t>::max();
-        libuasset::Package package =
-            make_package(std::numeric_limits<std::uint64_t>::max() - 1U);
+        libuasset::Package package = make_package(std::numeric_limits<std::uint64_t>::max() - 1U);
         package.exports.entries().push_back(make_export(max_positive, max_positive));
-        CHECK(libuasset::validate_export_ranges(
-                  package, std::numeric_limits<std::uint64_t>::max())
+        CHECK(libuasset::validate_export_ranges(package, std::numeric_limits<std::uint64_t>::max())
                   .has_value());
     }
 }
@@ -120,22 +118,19 @@ void test_large_extent_rejections(void) {
     {
         libuasset::Package package = make_package(GTwoGiBOffset + GLargePackageSize);
         package.exports.entries().push_back(make_export(GFourGiBExport, GFourGiBExport));
-        package.exports.entries().push_back(make_export(
-            static_cast<std::int64_t>(GTwoGiBOffset), GLargePackageSize));
+        package.exports.entries().push_back(
+            make_export(static_cast<std::int64_t>(GTwoGiBOffset), GLargePackageSize));
         package.exports.entries().back().serial_offset =
             static_cast<std::int64_t>(GTwoGiBOffset - 8U);
         const std::uint64_t file_size = package.end_tag_offset + GEndTagBytes;
         CHECK(!libuasset::validate_export_ranges(package, file_size).has_value());
     }
     {
-        const std::int64_t near_max =
-            std::numeric_limits<std::int64_t>::max() - 4;
-        libuasset::Package package =
-            make_package(static_cast<std::uint64_t>(near_max));
+        const std::int64_t near_max = std::numeric_limits<std::int64_t>::max() - 4;
+        libuasset::Package package = make_package(static_cast<std::uint64_t>(near_max));
         package.exports.entries().push_back(make_export(near_max, 16));
-        CHECK(!libuasset::validate_export_ranges(package,
-                                                 static_cast<std::uint64_t>(near_max))
-                  .has_value());
+        CHECK(!libuasset::validate_export_ranges(package, static_cast<std::uint64_t>(near_max))
+                   .has_value());
     }
 }
 

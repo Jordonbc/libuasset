@@ -47,10 +47,10 @@ enum NameIndex {
 };
 
 constexpr const char* GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "/Script/Engine", "Texture2D",
-    "FieldInt", "IntProperty", "UnknownField", "UnknownProperty", "SkippedField",
-    "SkippedType", "Material", "AnimSequence", "SoundWave", "DataTable"
-};
+    "None",           "/Script/CoreUObject", "Package",      "Class",
+    "/Script/Engine", "Texture2D",           "FieldInt",     "IntProperty",
+    "UnknownField",   "UnknownProperty",     "SkippedField", "SkippedType",
+    "Material",       "AnimSequence",        "SoundWave",    "DataTable"};
 constexpr std::uint32_t GUe4Version = 522U;
 constexpr std::uint32_t GUe5Version = 1012U;
 constexpr std::uint8_t GUnknownFlag = 0x80U;
@@ -58,16 +58,12 @@ constexpr std::uint8_t GSkippedFlag = 0x20U;
 constexpr std::uint32_t GFieldValue = 123456U;
 constexpr std::uint32_t GUnknownValue = 0xCAFEBABEU;
 constexpr std::uint32_t GBulkIdWords[4] = {0x01234567U, 0x89ABCDEFU, 0x10203040U, 0x50607080U};
-constexpr std::uint8_t GBulkContentId[20] = {
-    0x00U, 0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U, 0x77U, 0x88U, 0x99U,
-    0xAAU, 0xBBU, 0xCCU, 0xDDU, 0xEEU, 0xFFU, 0x10U, 0x20U, 0x30U, 0x40U
-};
-constexpr std::uint8_t GBulkPayload[8] = {0xDEU, 0xADU, 0xBEU, 0xEFU,
-                                          0x01U, 0x02U, 0x03U, 0x04U};
+constexpr std::uint8_t GBulkContentId[20] = {0x00U, 0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U,
+                                             0x77U, 0x88U, 0x99U, 0xAAU, 0xBBU, 0xCCU, 0xDDU,
+                                             0xEEU, 0xFFU, 0x10U, 0x20U, 0x30U, 0x40U};
+constexpr std::uint8_t GBulkPayload[8] = {0xDEU, 0xADU, 0xBEU, 0xEFU, 0x01U, 0x02U, 0x03U, 0x04U};
 constexpr std::int64_t GBulkPayloadSize = 8;
-constexpr lu_custom_version_key GCustomKey = {
-    0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U
-};
+constexpr lu_custom_version_key GCustomKey = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
 constexpr std::int32_t GCustomVersion = 273;
 constexpr const char* GCustomKeyText = "601D1886-AC64-4F84-AA16-D3DE0DEAC7D6";
 constexpr const char* GCustomRegisteredText = "FFortniteMainBranchObjectVersion";
@@ -87,7 +83,9 @@ struct Fixture {
     Bytes editor_bulk_prefix;
 };
 
-void put_u8(Bytes& out, std::uint8_t value) { out.push_back(value); }
+void put_u8(Bytes& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 void put_u32_order(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -118,8 +116,8 @@ void put_name_order(Bytes& out, std::uint32_t name, bool swapped) {
     put_u32_order(out, 0U, swapped);
 }
 
-void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name,
-                    std::uint32_t type_name, const Bytes& value, std::uint8_t flags) {
+void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name, std::uint32_t type_name,
+                    const Bytes& value, std::uint8_t flags) {
     put_name_order(out, property_name, swapped);
     put_name_order(out, type_name, swapped);
     put_i32_order(out, 0, swapped);
@@ -128,7 +126,9 @@ void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name,
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_terminator(Bytes& out, bool swapped) { put_name_order(out, N_NONE, swapped); }
+void put_terminator(Bytes& out, bool swapped) {
+    put_name_order(out, N_NONE, swapped);
+}
 
 void make_bulk_prefix(Bytes& out, bool swapped) {
     put_u32_order(out, 0U, swapped); // Flags 0 require the OffsetInFile field.
@@ -177,8 +177,7 @@ bool make_fixture(Fixture& fixture, bool swapped, bool cooked) {
     put_modern_tag(tags, swapped, N_FIELD_INT, N_INT_PROPERTY, int_value, 0U);
     Bytes unknown_value;
     put_u32_order(unknown_value, GUnknownValue, swapped);
-    put_modern_tag(tags, swapped, N_UNKNOWN_FIELD, N_UNKNOWN_PROPERTY, unknown_value,
-                   GUnknownFlag);
+    put_modern_tag(tags, swapped, N_UNKNOWN_FIELD, N_UNKNOWN_PROPERTY, unknown_value, GUnknownFlag);
     put_modern_tag(tags, swapped, N_SKIPPED_FIELD, N_SKIPPED_TYPE, Bytes(), GSkippedFlag);
 
     fixture.payload.push_back(0U); // Root class-control byte.
@@ -187,8 +186,8 @@ bool make_fixture(Fixture& fixture, bool swapped, bool cooked) {
     fixture.tagged_stream = fixture.payload;
     const std::size_t script_end = fixture.payload.size();
     put_i32_order(fixture.payload, 0, swapped); // Lazy GUID marker: false.
-    put_u8(fixture.opaque_native, 0U); // GlobalStripFlags.
-    put_u8(fixture.opaque_native, 0U); // ClassStripFlags.
+    put_u8(fixture.opaque_native, 0U);          // GlobalStripFlags.
+    put_u8(fixture.opaque_native, 0U);          // ClassStripFlags.
     put_i32_order(fixture.opaque_native, cooked ? 1 : 0, swapped);
     make_bulk_prefix(fixture.editor_bulk_prefix, swapped);
     fixture.opaque_native.insert(fixture.opaque_native.end(), fixture.editor_bulk_prefix.begin(),
@@ -271,8 +270,7 @@ bool make_simple_asset(Fixture& fixture, bool swapped, std::uint32_t class_name_
 
 bool bytes_are(const std::uint8_t* data, size_t size, const Bytes& expected) {
     return size == expected.size() &&
-           (size == 0U || (data != nullptr &&
-                           std::memcmp(data, expected.data(), size) == 0));
+           (size == 0U || (data != nullptr && std::memcmp(data, expected.data(), size) == 0));
 }
 
 bool text_is(lu_string* text, const char* expected) {
@@ -320,17 +318,16 @@ void test_preservation(bool swapped, bool cooked) {
           info.tagged_stream_length == fixture.tagged_stream.size());
     CHECK(info.opaque_native_size == fixture.opaque_native.size());
     CHECK(info.has_metadata_sections == 1U);
-    const std::uint32_t expected_flags =
-        LU_ASSET_PRESERVATION_FLAG_CUSTOM_VERSIONS_PRESERVED |
-        LU_ASSET_PRESERVATION_FLAG_EXPORT_PAYLOAD_PRESERVED |
-        LU_ASSET_PRESERVATION_FLAG_TAGGED_STREAM_PRESERVED |
-        LU_ASSET_PRESERVATION_FLAG_UNKNOWN_TAG_FLAGS_PRESENT |
-        LU_ASSET_PRESERVATION_FLAG_SKIPPED_TAGS_PRESENT |
-        LU_ASSET_PRESERVATION_FLAG_OPAQUE_NATIVE_BLOCK_PRESENT |
-        LU_ASSET_PRESERVATION_FLAG_SUBOBJECT_ORDERING_PRESERVED |
-        LU_ASSET_PRESERVATION_FLAG_METADATA_FIELDS_PRESERVED |
-        LU_ASSET_PRESERVATION_FLAG_METADATA_SECTIONS_PRESENT |
-        LU_ASSET_PRESERVATION_FLAG_STRIP_FLAGS_PRESENT;
+    const std::uint32_t expected_flags = LU_ASSET_PRESERVATION_FLAG_CUSTOM_VERSIONS_PRESERVED |
+                                         LU_ASSET_PRESERVATION_FLAG_EXPORT_PAYLOAD_PRESERVED |
+                                         LU_ASSET_PRESERVATION_FLAG_TAGGED_STREAM_PRESERVED |
+                                         LU_ASSET_PRESERVATION_FLAG_UNKNOWN_TAG_FLAGS_PRESENT |
+                                         LU_ASSET_PRESERVATION_FLAG_SKIPPED_TAGS_PRESENT |
+                                         LU_ASSET_PRESERVATION_FLAG_OPAQUE_NATIVE_BLOCK_PRESENT |
+                                         LU_ASSET_PRESERVATION_FLAG_SUBOBJECT_ORDERING_PRESERVED |
+                                         LU_ASSET_PRESERVATION_FLAG_METADATA_FIELDS_PRESERVED |
+                                         LU_ASSET_PRESERVATION_FLAG_METADATA_SECTIONS_PRESENT |
+                                         LU_ASSET_PRESERVATION_FLAG_STRIP_FLAGS_PRESENT;
     CHECK((info.flags & expected_flags) == expected_flags);
     if (swapped) {
         CHECK((info.flags & LU_ASSET_PRESERVATION_FLAG_BYTE_SWAPPED) != 0U);
@@ -355,13 +352,11 @@ void test_preservation(bool swapped, bool cooked) {
     CHECK(bytes_are(payload, payload_size, fixture.payload));
     const std::uint8_t* stream = nullptr;
     size_t stream_size = 0U;
-    CHECK(lu_asset_preservation_get_tagged_stream(report, &stream, &stream_size, nullptr) ==
-          LU_OK);
+    CHECK(lu_asset_preservation_get_tagged_stream(report, &stream, &stream_size, nullptr) == LU_OK);
     CHECK(bytes_are(stream, stream_size, fixture.tagged_stream));
     const std::uint8_t* opaque = nullptr;
     size_t opaque_size = 0U;
-    CHECK(lu_asset_preservation_get_opaque_native(report, &opaque, &opaque_size, nullptr) ==
-          LU_OK);
+    CHECK(lu_asset_preservation_get_opaque_native(report, &opaque, &opaque_size, nullptr) == LU_OK);
     CHECK(bytes_are(opaque, opaque_size, fixture.opaque_native));
 
     lu_editor_bulk_data_info bulk;
@@ -396,8 +391,7 @@ void test_preservation(bool swapped, bool cooked) {
     std::memset(&inspection, 0, sizeof(inspection));
     CHECK(lu_asset_preservation_get_asset_inspection(report, &inspection, nullptr) == LU_OK);
     CHECK(inspection.has_property_frame == 1U && inspection.has_opaque_native_block == 1U);
-    CHECK(inspection.opaque_native_offset == fixture.payload.size() -
-                                                fixture.opaque_native.size());
+    CHECK(inspection.opaque_native_offset == fixture.payload.size() - fixture.opaque_native.size());
 
     CHECK(lu_asset_preservation_custom_version_count(report) == 1U);
     lu_custom_version_info version;
@@ -517,8 +511,7 @@ void test_data_table_section(bool swapped) {
           inspection.data_table_size == tail.size());
     const std::uint8_t* opaque = nullptr;
     size_t opaque_size = 0U;
-    CHECK(lu_asset_preservation_get_opaque_native(report, &opaque, &opaque_size, nullptr) ==
-          LU_OK);
+    CHECK(lu_asset_preservation_get_opaque_native(report, &opaque, &opaque_size, nullptr) == LU_OK);
     CHECK(bytes_are(opaque, opaque_size, tail));
     lu_asset_preservation_report_release(report);
 }

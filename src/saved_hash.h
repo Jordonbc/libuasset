@@ -85,7 +85,6 @@ compute_saved_hash_digest(std::span<const std::uint8_t> bytes, std::uint64_t fie
  * @param bytes Original package bytes.
  * @return Verification outcome, coverage and recomputed digest.
  */
-SavedHashCheck check_saved_hash(const PackageSummary& summary,
-                                std::span<const std::uint8_t> bytes);
+SavedHashCheck check_saved_hash(const PackageSummary& summary, std::span<const std::uint8_t> bytes);
 
 } // namespace libuasset

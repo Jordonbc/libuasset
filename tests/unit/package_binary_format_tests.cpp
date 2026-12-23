@@ -25,7 +25,9 @@ void check(bool condition, const char* expression, int line) {
 
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
-void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) { out.push_back(value); }
+void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
     append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
@@ -112,7 +114,7 @@ void test_fstring_utf16_legacy_terminator_and_preservation() {
 }
 
 std::vector<std::uint8_t> build_extended_offset_table(std::uint8_t entry_size,
-                                                       std::uint32_t span_size) {
+                                                      std::uint32_t span_size) {
     const std::size_t table_offset = 16U;
     std::vector<std::uint8_t> data(table_offset + span_size, 0U);
     const std::size_t p = table_offset;
@@ -120,10 +122,10 @@ std::vector<std::uint8_t> build_extended_offset_table(std::uint8_t entry_size,
     data[p + 1] = 'P';
     data[p + 2] = 'O';
     data[p + 3] = 'T';
-    data[p + 4] = 1U;          // version
-    data[p + 5] = entry_size;  // entry size
-    data[p + 6] = 0U;          // offset high
-    data[p + 7] = 0U;          // size high
+    data[p + 4] = 1U;         // version
+    data[p + 5] = entry_size; // entry size
+    data[p + 6] = 0U;         // offset high
+    data[p + 7] = 0U;         // size high
     // offset low = 0, size low = span_size
     data[p + 8] = 0U;
     data[p + 9] = 0U;
@@ -169,8 +171,7 @@ void test_offset_table_extended_entry_size() {
             build_extended_offset_table(kEntrySize, 2U * kEntrySize);
         libuasset::BinaryReader reader(data);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, 16U, data.size(), limits, diagnostics);
+        const libuasset::Status status = table.read(reader, 16U, data.size(), limits, diagnostics);
         CHECK(status.has_value());
         if (status) {
             CHECK(table.present);
@@ -199,8 +200,7 @@ void test_offset_table_extended_entry_size() {
         data[p + 12] = 30U; // size low divisible by 15 but entry size invalid
         libuasset::BinaryReader reader(data);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, 16U, data.size(), limits, diagnostics);
+        const libuasset::Status status = table.read(reader, 16U, data.size(), limits, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -212,8 +212,7 @@ void test_offset_table_extended_entry_size() {
             build_extended_offset_table(kEntrySize, 2U * kEntrySize + 4U);
         libuasset::BinaryReader reader(data);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, 16U, data.size(), limits, diagnostics);
+        const libuasset::Status status = table.read(reader, 16U, data.size(), limits, diagnostics);
         CHECK(!status.has_value());
     }
 }
@@ -255,8 +254,9 @@ void test_name_table_duplicates_and_malformed() {
         libuasset::NameTable names;
         libuasset::Diagnostics diagnostics;
         std::uint64_t end = 0;
-        CHECK(!names.read(reader, 1, static_cast<std::int32_t>(table_offset), versions,
-                          truncated.size(), limits, diagnostics, end)
+        CHECK(!names
+                   .read(reader, 1, static_cast<std::int32_t>(table_offset), versions,
+                         truncated.size(), limits, diagnostics, end)
                    .has_value());
     }
 }
@@ -292,9 +292,8 @@ void test_import_filtered_normalization() {
         libuasset::ImportTable table;
         libuasset::Diagnostics diagnostics;
         std::uint64_t end = 0;
-        const libuasset::Status status =
-            table.read(reader, 1, 8, versions, names, bytes.size(), limits, diagnostics, end,
-                       filter);
+        const libuasset::Status status = table.read(reader, 1, 8, versions, names, bytes.size(),
+                                                    limits, diagnostics, end, filter);
         CHECK(status.has_value());
         if (status) {
             CHECK(table.size() == 1U);
@@ -311,8 +310,7 @@ void test_import_filtered_normalization() {
             }
             bool saw_workaround = false;
             for (const libuasset::Diagnostic& diagnostic : diagnostics.items()) {
-                if (diagnostic.message.find("PackageName equals ObjectName") !=
-                    std::string::npos) {
+                if (diagnostic.message.find("PackageName equals ObjectName") != std::string::npos) {
                     saw_workaround = true;
                 }
             }
@@ -331,14 +329,13 @@ void test_world_tile_older_gate_precise_rejection() {
     libuasset::WorldTileInfoSection section;
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
-    const libuasset::Status status = section.read(reader, 8, versions, bytes.size(), limits,
-                                                  diagnostics);
+    const libuasset::Status status =
+        section.read(reader, 8, versions, bytes.size(), limits, diagnostics);
     CHECK(!status.has_value());
     if (!status) {
         CHECK(status.error().category == libuasset::ErrorCategory::unsupported_operation);
         CHECK(status.error().section == "world-tile-info");
-        CHECK(status.error().message.find("VER_UE4_WORLD_LEVEL_INFO_UPDATED") !=
-              std::string::npos);
+        CHECK(status.error().message.find("VER_UE4_WORLD_LEVEL_INFO_UPDATED") != std::string::npos);
         CHECK(status.error().message.find("AbsolutePosition") != std::string::npos);
         CHECK(status.error().no_output);
     }

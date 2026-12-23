@@ -106,9 +106,9 @@ void fill_loc_metadata_info(lu_loc_metadata_value_info* out_info, std::int32_t t
  * @param kind Bitset selector.
  * @return BitArray pointer or nullptr for invalid kind.
  */
-const libuasset::BitArray* select_registry_bitset(
-    const libuasset::Package& package,
-    std::underlying_type_t<lu_asset_registry_bitset> kind_bits) {
+const libuasset::BitArray*
+select_registry_bitset(const libuasset::Package& package,
+                       std::underlying_type_t<lu_asset_registry_bitset> kind_bits) {
     using BitsetUnderlying = std::underlying_type_t<lu_asset_registry_bitset>;
     switch (kind_bits) {
     case static_cast<BitsetUnderlying>(LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME):
@@ -134,35 +134,37 @@ lu_status lu_package_get_gatherable_text_entry(lu_package* package, uint32_t ind
                                                lu_gatherable_text_info* out_info,
                                                lu_string* out_namespace,
                                                lu_string* out_source_string, lu_error* error) {
-    return guard_c_api_operation(error, GSection, "Unexpected gatherable text entry read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_info == nullptr || out_namespace == nullptr ||
-        out_source_string == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::GatherableTextData>& entries =
-        package->package.gatherable_text.entries;
-    if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Gatherable text index is out of range");
-    }
-    const libuasset::GatherableTextData& entry = entries[index];
-    lu_gatherable_text_info info{};
-    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-    info.context_count = static_cast<std::uint32_t>(entry.contexts.size());
-    info.source_metadata_entry_count =
-        static_cast<std::uint32_t>(entry.source_metadata.entries.size());
-    const std::string namespace_text = entry.namespace_name.to_utf8();
-    const std::string source_text = entry.source_string.to_utf8();
-    const lu_status status =
-        make_lu_strings({{&namespace_text, out_namespace}, {&source_text, out_source_string}}, error);
-    if (status != LU_OK) {
-        return status;
-    }
-    *out_info = info;
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected gatherable text entry read failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr || out_namespace == nullptr ||
+                out_source_string == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::GatherableTextData>& entries =
+                package->package.gatherable_text.entries;
+            if (index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Gatherable text index is out of range");
+            }
+            const libuasset::GatherableTextData& entry = entries[index];
+            lu_gatherable_text_info info{};
+            info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            info.context_count = static_cast<std::uint32_t>(entry.contexts.size());
+            info.source_metadata_entry_count =
+                static_cast<std::uint32_t>(entry.source_metadata.entries.size());
+            const std::string namespace_text = entry.namespace_name.to_utf8();
+            const std::string source_text = entry.source_string.to_utf8();
+            const lu_status status = make_lu_strings(
+                {{&namespace_text, out_namespace}, {&source_text, out_source_string}}, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
+        });
 }
 
 lu_status lu_package_get_gatherable_text_context(lu_package* package, uint32_t entry_index,
@@ -171,50 +173,52 @@ lu_status lu_package_get_gatherable_text_context(lu_package* package, uint32_t e
                                                  lu_string* out_key_name,
                                                  lu_string* out_site_description,
                                                  lu_string* out_dev_notes, lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected gatherable text context read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_info == nullptr || out_key_name == nullptr ||
-        out_site_description == nullptr || out_dev_notes == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::GatherableTextData>& entries =
-        package->package.gatherable_text.entries;
-    if (entry_index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Gatherable text index is out of range");
-    }
-    const std::vector<libuasset::TextSourceSiteContext>& contexts = entries[entry_index].contexts;
-    if (context_index >= contexts.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Gatherable text context index is out of range");
-    }
-    const libuasset::TextSourceSiteContext& context = contexts[context_index];
-    lu_gatherable_text_context_info info{};
-    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-    info.info_metadata_entry_count =
-        static_cast<std::uint32_t>(context.info_metadata.entries.size());
-    info.key_metadata_entry_count =
-        static_cast<std::uint32_t>(context.key_metadata.entries.size());
-    info.is_editor_only = context.is_editor_only ? 1U : 0U;
-    info.is_optional = context.is_optional ? 1U : 0U;
-    info.has_dev_notes = context.has_dev_notes ? 1U : 0U;
-    const std::string key_name = context.key_name.to_utf8();
-    const std::string site_description = context.site_description.to_utf8();
-    const std::string dev_notes =
-        context.has_dev_notes ? context.dev_notes.to_utf8() : std::string();
-    const lu_status status =
-        make_lu_strings({{&key_name, out_key_name},
-                         {&site_description, out_site_description},
-                         {&dev_notes, out_dev_notes}},
-                        error);
-    if (status != LU_OK) {
-        return status;
-    }
-    *out_info = info;
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected gatherable text context read failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr || out_key_name == nullptr ||
+                out_site_description == nullptr || out_dev_notes == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::GatherableTextData>& entries =
+                package->package.gatherable_text.entries;
+            if (entry_index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Gatherable text index is out of range");
+            }
+            const std::vector<libuasset::TextSourceSiteContext>& contexts =
+                entries[entry_index].contexts;
+            if (context_index >= contexts.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Gatherable text context index is out of range");
+            }
+            const libuasset::TextSourceSiteContext& context = contexts[context_index];
+            lu_gatherable_text_context_info info{};
+            info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            info.info_metadata_entry_count =
+                static_cast<std::uint32_t>(context.info_metadata.entries.size());
+            info.key_metadata_entry_count =
+                static_cast<std::uint32_t>(context.key_metadata.entries.size());
+            info.is_editor_only = context.is_editor_only ? 1U : 0U;
+            info.is_optional = context.is_optional ? 1U : 0U;
+            info.has_dev_notes = context.has_dev_notes ? 1U : 0U;
+            const std::string key_name = context.key_name.to_utf8();
+            const std::string site_description = context.site_description.to_utf8();
+            const std::string dev_notes =
+                context.has_dev_notes ? context.dev_notes.to_utf8() : std::string();
+            const lu_status status = make_lu_strings({{&key_name, out_key_name},
+                                                      {&site_description, out_site_description},
+                                                      {&dev_notes, out_dev_notes}},
+                                                     error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            return LU_OK;
+        });
 }
 
 uint32_t lu_package_import_type_hierarchy_count(lu_package* package) {
@@ -227,23 +231,25 @@ lu_status lu_package_get_import_type_hierarchy_entry(lu_package* package, uint32
                                                      int32_t* out_package_index,
                                                      uint32_t* out_super_type_count,
                                                      lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected import type hierarchy entry read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_package_index == nullptr || out_super_type_count == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::ImportTypeHierarchyEntry>& entries =
-        package->package.import_type_hierarchies.entries;
-    if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Import type hierarchy index is out of range");
-    }
-    *out_package_index = entries[index].package_index;
-    *out_super_type_count = static_cast<uint32_t>(entries[index].super_types.size());
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected import type hierarchy entry read failure", [&]() -> lu_status {
+            if (package == nullptr || out_package_index == nullptr ||
+                out_super_type_count == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::ImportTypeHierarchyEntry>& entries =
+                package->package.import_type_hierarchies.entries;
+            if (index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Import type hierarchy index is out of range");
+            }
+            *out_package_index = entries[index].package_index;
+            *out_super_type_count = static_cast<uint32_t>(entries[index].super_types.size());
+            return LU_OK;
+        });
 }
 
 lu_status lu_package_get_import_type_resource(lu_package* package, uint32_t entry_index,
@@ -251,53 +257,56 @@ lu_status lu_package_get_import_type_resource(lu_package* package, uint32_t entr
                                               lu_string* out_package_name,
                                               lu_string* out_class_name,
                                               lu_string* out_class_package_name, lu_error* error) {
-    return guard_c_api_operation(error, GSection, "Unexpected import type resource read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
-        out_class_name == nullptr || out_class_package_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::ImportTypeHierarchyEntry>& entries =
-        package->package.import_type_hierarchies.entries;
-    if (entry_index >= entries.size() ||
-        resource_index >= entries[entry_index].super_types.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Import type resource index is out of range");
-    }
-    const libuasset::TypeResource& resource = entries[entry_index].super_types[resource_index];
-    std::string type_name;
-    std::string package_name;
-    std::string class_name;
-    std::string class_package_name;
-    libuasset::Status status =
-        resolve_metadata_name(package->package, resource.type_name, type_name);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    status = resolve_metadata_name(package->package, resource.package_name, package_name);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    status = resolve_metadata_name(package->package, resource.class_name, class_name);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    status =
-        resolve_metadata_name(package->package, resource.class_package_name, class_package_name);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    return make_lu_strings({{&type_name, out_type_name},
-                            {&package_name, out_package_name},
-                            {&class_name, out_class_name},
-                            {&class_package_name, out_class_package_name}},
-                           error);
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected import type resource read failure", [&]() -> lu_status {
+            if (package == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
+                out_class_name == nullptr || out_class_package_name == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::ImportTypeHierarchyEntry>& entries =
+                package->package.import_type_hierarchies.entries;
+            if (entry_index >= entries.size() ||
+                resource_index >= entries[entry_index].super_types.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Import type resource index is out of range");
+            }
+            const libuasset::TypeResource& resource =
+                entries[entry_index].super_types[resource_index];
+            std::string type_name;
+            std::string package_name;
+            std::string class_name;
+            std::string class_package_name;
+            libuasset::Status status =
+                resolve_metadata_name(package->package, resource.type_name, type_name);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            status = resolve_metadata_name(package->package, resource.package_name, package_name);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            status = resolve_metadata_name(package->package, resource.class_name, class_name);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            status = resolve_metadata_name(package->package, resource.class_package_name,
+                                           class_package_name);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            return make_lu_strings({{&type_name, out_type_name},
+                                    {&package_name, out_package_name},
+                                    {&class_name, out_class_name},
+                                    {&class_package_name, out_class_package_name}},
+                                   error);
+        });
 }
 
 uint32_t lu_package_offset_table_row_count(lu_package* package) {
@@ -307,29 +316,31 @@ uint32_t lu_package_offset_table_row_count(lu_package* package) {
 
 lu_status lu_package_get_offset_table_row(lu_package* package, uint32_t index,
                                           lu_offset_table_row_info* out_info, lu_error* error) {
-    return guard_c_api_operation(error, GSection, "Unexpected offset table row read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output info must be non-NULL");
-    }
-    const std::vector<libuasset::OffsetTableRow>& rows = package->package.offset_table.rows;
-    if (index >= rows.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Offset table row index is out of range");
-    }
-    const libuasset::OffsetTableRow& row = rows[index];
-    lu_offset_table_row_info info{};
-    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
-    for (std::size_t byte_index = 0U; byte_index < kFourCCSize; ++byte_index) {
-        info.fourcc[byte_index] = static_cast<std::uint8_t>(row.fourcc[byte_index]);
-    }
-    info.reserved_field = row.reserved;
-    info.offset = row.offset;
-    info.size = row.size;
-    *out_info = info;
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected offset table row read failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output info must be non-NULL");
+            }
+            const std::vector<libuasset::OffsetTableRow>& rows = package->package.offset_table.rows;
+            if (index >= rows.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Offset table row index is out of range");
+            }
+            const libuasset::OffsetTableRow& row = rows[index];
+            lu_offset_table_row_info info{};
+            info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            for (std::size_t byte_index = 0U; byte_index < kFourCCSize; ++byte_index) {
+                info.fourcc[byte_index] = static_cast<std::uint8_t>(row.fourcc[byte_index]);
+            }
+            info.reserved_field = row.reserved;
+            info.offset = row.offset;
+            info.size = row.size;
+            *out_info = info;
+            return LU_OK;
+        });
 }
 
 uint32_t lu_package_offset_table_range_count(lu_package* package) {
@@ -339,27 +350,28 @@ uint32_t lu_package_offset_table_range_count(lu_package* package) {
 }
 
 lu_status lu_package_get_offset_table_range(lu_package* package, uint32_t index,
-                                            lu_offset_table_range_info* out_info,
-                                            lu_error* error) {
-    return guard_c_api_operation(error, GSection, "Unexpected offset table range read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output info must be non-NULL");
-    }
-    const std::vector<libuasset::OffsetTableRange>& ranges =
-        package->package.offset_table.table_ranges;
-    if (index >= ranges.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Offset table range index is out of range");
-    }
-    lu_offset_table_range_info result{};
-    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-    result.offset = ranges[index].offset;
-    result.end = ranges[index].end;
-    *out_info = result;
-    return LU_OK;
-    });
+                                            lu_offset_table_range_info* out_info, lu_error* error) {
+    return guard_c_api_operation(
+        error, GSection, "Unexpected offset table range read failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output info must be non-NULL");
+            }
+            const std::vector<libuasset::OffsetTableRange>& ranges =
+                package->package.offset_table.table_ranges;
+            if (index >= ranges.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Offset table range index is out of range");
+            }
+            lu_offset_table_range_info result{};
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            result.offset = ranges[index].offset;
+            result.end = ranges[index].end;
+            *out_info = result;
+            return LU_OK;
+        });
 }
 
 uint32_t lu_package_offset_table_nested_offset_count(lu_package* package) {
@@ -370,21 +382,22 @@ uint32_t lu_package_offset_table_nested_offset_count(lu_package* package) {
 
 lu_status lu_package_get_offset_table_nested_offset(lu_package* package, uint32_t index,
                                                     uint64_t* out_offset, lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected offset table nested offset read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_offset == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointer must be non-NULL");
-    }
-    const std::vector<std::uint64_t>& offsets = package->package.offset_table.table_offsets;
-    if (index >= offsets.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Offset table nested offset index is out of range");
-    }
-    *out_offset = offsets[index];
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected offset table nested offset read failure", [&]() -> lu_status {
+            if (package == nullptr || out_offset == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointer must be non-NULL");
+            }
+            const std::vector<std::uint64_t>& offsets = package->package.offset_table.table_offsets;
+            if (index >= offsets.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Offset table nested offset index is out of range");
+            }
+            *out_offset = offsets[index];
+            return LU_OK;
+        });
 }
 
 uint32_t lu_package_preload_dependency_count(lu_package* package) {
@@ -394,19 +407,21 @@ uint32_t lu_package_preload_dependency_count(lu_package* package) {
 
 lu_status lu_package_get_preload_dependency(lu_package* package, uint32_t index,
                                             int32_t* out_package_index, lu_error* error) {
-    return guard_c_api_operation(error, GSection, "Unexpected preload dependency read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_package_index == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointer must be non-NULL");
-    }
-    if (index >= package->package.preload_dependencies.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Preload dependency index is out of range");
-    }
-    *out_package_index = package->package.preload_dependencies[index];
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected preload dependency read failure", [&]() -> lu_status {
+            if (package == nullptr || out_package_index == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointer must be non-NULL");
+            }
+            if (index >= package->package.preload_dependencies.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Preload dependency index is out of range");
+            }
+            *out_package_index = package->package.preload_dependencies[index];
+            return LU_OK;
+        });
 }
 
 uint32_t lu_package_asset_registry_bitset_word_count(lu_package* package,
@@ -426,26 +441,28 @@ lu_status lu_package_get_asset_registry_bitset_word(lu_package* package,
                                                     lu_asset_registry_bitset kind,
                                                     uint32_t word_index, uint32_t* out_word,
                                                     lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected asset registry bitset word read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_word == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointer must be non-NULL");
-    }
-    const libuasset::BitArray* bits =
-        select_registry_bitset(package->package, enum_storage_bits(kind));
-    if (bits == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Asset registry bitset kind is invalid");
-    }
-    if (word_index >= bits->words.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Asset registry bitset word index is out of range");
-    }
-    *out_word = bits->words[word_index];
-    return LU_OK;
-    });
+    return guard_c_api_operation(
+        error, GSection, "Unexpected asset registry bitset word read failure", [&]() -> lu_status {
+            if (package == nullptr || out_word == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointer must be non-NULL");
+            }
+            const libuasset::BitArray* bits =
+                select_registry_bitset(package->package, enum_storage_bits(kind));
+            if (bits == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Asset registry bitset kind is invalid");
+            }
+            if (word_index >= bits->words.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Asset registry bitset word index is out of range");
+            }
+            *out_word = bits->words[word_index];
+            return LU_OK;
+        });
 }
 
 lu_status lu_package_get_gatherable_text_metadata(lu_package* package, uint32_t text_index,
@@ -454,140 +471,143 @@ lu_status lu_package_get_gatherable_text_metadata(lu_package* package, uint32_t 
                                                   lu_loc_metadata_value_info* out_info,
                                                   lu_string* out_key, lu_string* out_string,
                                                   lu_error* error) {
-    return guard_c_api_operation(error, GSection,
-                                 "Unexpected localization metadata read failure",
-                                 [&]() -> lu_status {
-    if (package == nullptr || out_info == nullptr || out_key == nullptr || out_string == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    if (path_length > 0U && path == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "Localization metadata path must be non-NULL when non-empty");
-    }
-    libuasset::ValueResult<const libuasset::LocMetadataObject*> root =
-        resolve_loc_metadata_root(package->package, text_index, context_index,
-                                  enum_storage_bits(slot));
-    if (!root) {
-        set_error(error, root.error());
-        return status_from_category(root.error().category);
-    }
-    if (path_length == 0U) {
-        lu_loc_metadata_value_info info{};
-        fill_loc_metadata_info(&info, static_cast<std::int32_t>(LU_LOC_METADATA_KIND_OBJECT),
-                               false, (*root)->entries.size(), 0U);
-        const std::string empty;
-        const lu_status status =
-            make_lu_strings({{&empty, out_key}, {&empty, out_string}}, error);
-        if (status != LU_OK) {
-            return status;
-        }
-        *out_info = info;
-        return LU_OK;
-    }
-
-    const libuasset::LocMetadataObject* object = *root;
-    const std::vector<libuasset::LocMetadataValue>* array = nullptr;
-    bool in_object = true;
-    for (std::uint32_t level = 0U; level < path_length; ++level) {
-        const std::uint32_t index = path[level];
-        const bool last = level + 1U == path_length;
-        if (in_object) {
-            if (index >= object->entries.size()) {
+    return guard_c_api_operation(
+        error, GSection, "Unexpected localization metadata read failure", [&]() -> lu_status {
+            if (package == nullptr || out_info == nullptr || out_key == nullptr ||
+                out_string == nullptr) {
                 return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
-                                         "Localization metadata path index is out of range");
+                                         "Package and output pointers must be non-NULL");
             }
-            const libuasset::LocMetadataObject::Entry& entry = object->entries[index];
-            if (last) {
-                const std::size_t entry_count =
-                    entry.type == kLocMetadataTypeObject && entry.object_value
-                        ? entry.object_value->entries.size()
-                        : 0U;
-                const std::size_t element_count =
-                    entry.type == kLocMetadataTypeArray ? entry.array_values.size() : 0U;
+            if (path_length > 0U && path == nullptr) {
+                return make_error_status(
+                    error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    "Localization metadata path must be non-NULL when non-empty");
+            }
+            libuasset::ValueResult<const libuasset::LocMetadataObject*> root =
+                resolve_loc_metadata_root(package->package, text_index, context_index,
+                                          enum_storage_bits(slot));
+            if (!root) {
+                set_error(error, root.error());
+                return status_from_category(root.error().category);
+            }
+            if (path_length == 0U) {
                 lu_loc_metadata_value_info info{};
-                fill_loc_metadata_info(&info, entry.type, entry.bool_value, entry_count,
-                                       element_count);
-                const std::string key = entry.key.to_utf8();
-                const std::string value =
-                    entry.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING)
-                        ? entry.string_value.to_utf8()
-                        : std::string();
+                fill_loc_metadata_info(&info,
+                                       static_cast<std::int32_t>(LU_LOC_METADATA_KIND_OBJECT),
+                                       false, (*root)->entries.size(), 0U);
+                const std::string empty;
                 const lu_status status =
-                    make_lu_strings({{&key, out_key}, {&value, out_string}}, error);
+                    make_lu_strings({{&empty, out_key}, {&empty, out_string}}, error);
                 if (status != LU_OK) {
                     return status;
                 }
                 *out_info = info;
                 return LU_OK;
             }
-            if (entry.type == kLocMetadataTypeObject) {
-                if (!entry.object_value) {
+
+            const libuasset::LocMetadataObject* object = *root;
+            const std::vector<libuasset::LocMetadataValue>* array = nullptr;
+            bool in_object = true;
+            for (std::uint32_t level = 0U; level < path_length; ++level) {
+                const std::uint32_t index = path[level];
+                const bool last = level + 1U == path_length;
+                if (in_object) {
+                    if (index >= object->entries.size()) {
+                        return make_error_status(
+                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            "Localization metadata path index is out of range");
+                    }
+                    const libuasset::LocMetadataObject::Entry& entry = object->entries[index];
+                    if (last) {
+                        const std::size_t entry_count =
+                            entry.type == kLocMetadataTypeObject && entry.object_value
+                                ? entry.object_value->entries.size()
+                                : 0U;
+                        const std::size_t element_count =
+                            entry.type == kLocMetadataTypeArray ? entry.array_values.size() : 0U;
+                        lu_loc_metadata_value_info info{};
+                        fill_loc_metadata_info(&info, entry.type, entry.bool_value, entry_count,
+                                               element_count);
+                        const std::string key = entry.key.to_utf8();
+                        const std::string value =
+                            entry.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING)
+                                ? entry.string_value.to_utf8()
+                                : std::string();
+                        const lu_status status =
+                            make_lu_strings({{&key, out_key}, {&value, out_string}}, error);
+                        if (status != LU_OK) {
+                            return status;
+                        }
+                        *out_info = info;
+                        return LU_OK;
+                    }
+                    if (entry.type == kLocMetadataTypeObject) {
+                        if (!entry.object_value) {
+                            return make_error_status(
+                                error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                "Localization metadata path traverses an empty object");
+                        }
+                        object = entry.object_value.get();
+                        in_object = true;
+                    } else if (entry.type == kLocMetadataTypeArray) {
+                        array = &entry.array_values;
+                        in_object = false;
+                    } else {
+                        return make_error_status(
+                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            "Localization metadata path descends into a scalar value");
+                    }
+                    continue;
+                }
+                if (array == nullptr || index >= array->size()) {
+                    return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                             ErrorCategory::invalid_argument,
+                                             "Localization metadata path index is out of range");
+                }
+                const libuasset::LocMetadataValue& value = (*array)[index];
+                if (last) {
+                    const std::size_t entry_count =
+                        value.type == kLocMetadataTypeObject && value.object_value
+                            ? value.object_value->entries.size()
+                            : 0U;
+                    const std::size_t element_count =
+                        value.type == kLocMetadataTypeArray ? value.array_values.size() : 0U;
+                    lu_loc_metadata_value_info info{};
+                    fill_loc_metadata_info(&info, value.type, value.bool_value, entry_count,
+                                           element_count);
+                    const std::string empty;
+                    const std::string text =
+                        value.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING)
+                            ? value.string_value.to_utf8()
+                            : std::string();
+                    const lu_status status =
+                        make_lu_strings({{&empty, out_key}, {&text, out_string}}, error);
+                    if (status != LU_OK) {
+                        return status;
+                    }
+                    *out_info = info;
+                    return LU_OK;
+                }
+                if (value.type == kLocMetadataTypeObject) {
+                    if (!value.object_value) {
+                        return make_error_status(
+                            error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                            "Localization metadata path traverses an empty object");
+                    }
+                    object = value.object_value.get();
+                    in_object = true;
+                } else if (value.type == kLocMetadataTypeArray) {
+                    array = &value.array_values;
+                    in_object = false;
+                } else {
                     return make_error_status(
                         error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                        "Localization metadata path traverses an empty object");
+                        "Localization metadata path descends into a scalar value");
                 }
-                object = entry.object_value.get();
-                in_object = true;
-            } else if (entry.type == kLocMetadataTypeArray) {
-                array = &entry.array_values;
-                in_object = false;
-            } else {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "Localization metadata path descends into a scalar value");
             }
-            continue;
-        }
-        if (array == nullptr || index >= array->size()) {
-            return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                     ErrorCategory::invalid_argument,
-                                     "Localization metadata path index is out of range");
-        }
-        const libuasset::LocMetadataValue& value = (*array)[index];
-        if (last) {
-            const std::size_t entry_count =
-                value.type == kLocMetadataTypeObject && value.object_value
-                    ? value.object_value->entries.size()
-                    : 0U;
-            const std::size_t element_count =
-                value.type == kLocMetadataTypeArray ? value.array_values.size() : 0U;
-            lu_loc_metadata_value_info info{};
-            fill_loc_metadata_info(&info, value.type, value.bool_value, entry_count,
-                                   element_count);
-            const std::string empty;
-            const std::string text =
-                value.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING)
-                    ? value.string_value.to_utf8()
-                    : std::string();
-            const lu_status status =
-                make_lu_strings({{&empty, out_key}, {&text, out_string}}, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            *out_info = info;
             return LU_OK;
-        }
-        if (value.type == kLocMetadataTypeObject) {
-            if (!value.object_value) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "Localization metadata path traverses an empty object");
-            }
-            object = value.object_value.get();
-            in_object = true;
-        } else if (value.type == kLocMetadataTypeArray) {
-            array = &value.array_values;
-            in_object = false;
-        } else {
-            return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                     ErrorCategory::invalid_argument,
-                                     "Localization metadata path descends into a scalar value");
-        }
-    }
-    return LU_OK;
-    });
+        });
 }
 
 } // extern "C"

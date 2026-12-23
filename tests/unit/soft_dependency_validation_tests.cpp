@@ -39,7 +39,9 @@ enum {
     kNameOtherAsset = 12
 };
 
-libuasset::NameRef ref(std::int32_t index) { return libuasset::NameRef{index, 0}; }
+libuasset::NameRef ref(std::int32_t index) {
+    return libuasset::NameRef{index, 0};
+}
 
 void add_name(libuasset::Package& package, const char* text) {
     libuasset::NameEntry entry;
@@ -52,18 +54,9 @@ libuasset::Package build_package() {
     package.programmatic = true;
     package.summary.package_name = libuasset::FString::from_ascii("/Game/Self");
     const char* names[] = {
-        "None",
-        "/Script/CoreUObject",
-        "Package",
-        "/Game/Self",
-        "Asset",
-        "/Game/SoftDecl",
-        "/Game/Shared",
-        "/Game/SoftPath",
-        "/Game/Legacy",
-        "/Game/Legacy2",
-        "/Game/HardOther",
-        "/game/softdecl",
+        "None",         "/Script/CoreUObject", "Package",         "/Game/Self",
+        "Asset",        "/Game/SoftDecl",      "/Game/Shared",    "/Game/SoftPath",
+        "/Game/Legacy", "/Game/Legacy2",       "/Game/HardOther", "/game/softdecl",
         "OtherAsset",
     };
     for (const char* text : names) {
@@ -90,8 +83,8 @@ libuasset::Package build_package() {
 
     package.soft_package_references.present = true;
     package.soft_package_references.references = {
-        ref(kNameSoftDecl), ref(kNameShared), ref(kNameNone), ref(kNameSoftDecl),
-        ref(kNameDuplicateLower), ref(kNameSelf),
+        ref(kNameSoftDecl), ref(kNameShared),         ref(kNameNone),
+        ref(kNameSoftDecl), ref(kNameDuplicateLower), ref(kNameSelf),
     };
 
     libuasset::SoftObjectPath soft_path;
@@ -190,8 +183,7 @@ void test_existing_dependency_normalization_and_classes() {
     CHECK(dependency_contains(&handle, LU_DEPENDENCY_HARD, "/Script/CoreUObject"));
 
     CHECK(lu_package_dependency_count(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION) == 2U);
-    CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION,
-                              "/Game/SoftDecl"));
+    CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
     CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Shared"));
     CHECK(!dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Self"));
 
@@ -205,8 +197,7 @@ void test_existing_dependency_normalization_and_classes() {
     CHECK(dependency_contains(&handle, LU_DEPENDENCY_HARD, "/Game/Shared"));
     CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/Shared"));
     // Missing external targets remain reported without error; no external package is loaded.
-    CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION,
-                              "/Game/SoftDecl"));
+    CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION, "/Game/SoftDecl"));
     CHECK(dependency_contains(&handle, LU_DEPENDENCY_SOFT_OBJECT_PATH, "/Game/SoftPath"));
 }
 
@@ -223,19 +214,19 @@ void test_soft_dependency_findings() {
     }
     CHECK(lu_soft_dependency_report_count(report) == 14U);
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_EMPTY_DECLARATION, "", 0x1U, 2U));
-    CHECK(has_finding(report, LU_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/Game/SoftDecl", 0x1U,
-                      3U));
-    CHECK(has_finding(report, LU_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/game/softdecl", 0x1U,
-                      4U));
+    CHECK(
+        has_finding(report, LU_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/Game/SoftDecl", 0x1U, 3U));
+    CHECK(
+        has_finding(report, LU_SOFT_DEPENDENCY_DUPLICATE_DECLARATION, "/game/softdecl", 0x1U, 4U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_SELF_REFERENCE, "/Game/Self", 0x1U, 5U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_SELF_REFERENCE, "/Game/Self", 0x2U, 6U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_PATH_WITHOUT_PACKAGE, "", 0x2U, 3U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/SoftPath", 0x2U,
                       0U));
-    CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy", 0x2U,
-                      4U));
-    CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy2", 0x2U,
-                      5U));
+    CHECK(
+        has_finding(report, LU_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy", 0x2U, 4U));
+    CHECK(
+        has_finding(report, LU_SOFT_DEPENDENCY_UNDECLARED_PATH_PACKAGE, "/Game/Legacy2", 0x2U, 5U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftDecl", 0x1U, 0U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/Shared", 0x5U, 1U));
     CHECK(has_finding(report, LU_SOFT_DEPENDENCY_UNRESOLVED_TARGET, "/Game/SoftPath", 0x2U, 2U));
@@ -274,8 +265,7 @@ void test_clean_and_error_invariants() {
     report = reinterpret_cast<lu_soft_dependency_report*>(static_cast<std::uintptr_t>(1U));
     CHECK(lu_package_validate_soft_dependencies(nullptr, &report, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(report ==
-          reinterpret_cast<lu_soft_dependency_report*>(static_cast<std::uintptr_t>(1U)));
+    CHECK(report == reinterpret_cast<lu_soft_dependency_report*>(static_cast<std::uintptr_t>(1U)));
     CHECK(lu_package_validate_soft_dependencies(&empty_handle, nullptr, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
 }

@@ -74,17 +74,17 @@ lu_name_ref public_name(const NameRef& reference) noexcept {
 
 /** Returns true when a package index is meaningful and within table bounds. */
 bool valid_package_index(const Package& package, std::int32_t index) {
-    const PackageIndexClassification classification = classify_package_index(
-        index, static_cast<std::int32_t>(package.export_count()),
-        static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classification =
+        classify_package_index(index, static_cast<std::int32_t>(package.export_count()),
+                               static_cast<std::int32_t>(package.import_count()));
     return classification.valid;
 }
 
 /** Reads the stored outer index of any package index, rejecting invalid refs. */
 bool outer_of(const Package& package, std::int32_t package_index, std::int32_t& out_outer) {
-    const PackageIndexClassification classification = classify_package_index(
-        package_index, static_cast<std::int32_t>(package.export_count()),
-        static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classification =
+        classify_package_index(package_index, static_cast<std::int32_t>(package.export_count()),
+                               static_cast<std::int32_t>(package.import_count()));
     if (!classification.valid || classification.kind == PackageIndexKind::null_reference) {
         return false;
     }
@@ -102,8 +102,7 @@ bool outer_chain_has_problem(const Package& package, std::int32_t index);
 /** Classifies an import target by walking its outer chain without external loading. */
 std::uint32_t resolve_import_resolution(const Package& package, std::size_t import_index) {
     const std::vector<ImportEntry>& imports = package.imports.entries();
-    if (import_index >= imports.size() ||
-        import_index >= static_cast<std::size_t>(INT32_MAX / 2)) {
+    if (import_index >= imports.size() || import_index >= static_cast<std::size_t>(INT32_MAX / 2)) {
         return static_cast<std::uint32_t>(LU_OBJECT_GRAPH_RESOLUTION_INVALID);
     }
     const std::int32_t reference = -static_cast<std::int32_t>(import_index) - 1;
@@ -112,8 +111,7 @@ std::uint32_t resolve_import_resolution(const Package& package, std::size_t impo
     }
     std::int32_t current = reference;
     while (current < 0) {
-        const std::size_t index =
-            static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
+        const std::size_t index = static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
         if (index >= imports.size()) {
             return static_cast<std::uint32_t>(LU_OBJECT_GRAPH_RESOLUTION_INVALID);
         }
@@ -136,9 +134,9 @@ std::uint32_t resolve_import_resolution(const Package& package, std::size_t impo
 std::uint32_t resolve_reference_resolution(const Package& package,
                                            const std::vector<std::uint32_t>& import_resolutions,
                                            std::int32_t raw_index) {
-    const PackageIndexClassification classification = classify_package_index(
-        raw_index, static_cast<std::int32_t>(package.export_count()),
-        static_cast<std::int32_t>(package.import_count()));
+    const PackageIndexClassification classification =
+        classify_package_index(raw_index, static_cast<std::int32_t>(package.export_count()),
+                               static_cast<std::int32_t>(package.import_count()));
     if (!classification.valid) {
         return static_cast<std::uint32_t>(LU_OBJECT_GRAPH_RESOLUTION_INVALID);
     }
@@ -170,16 +168,17 @@ bool outer_chain_has_problem(const Package& package, std::int32_t index) {
         if (!valid_package_index(package, current)) {
             return true;
         }
-        const PackageIndexClassification classification = classify_package_index(
-            current, static_cast<std::int32_t>(package.export_count()),
-            static_cast<std::int32_t>(package.import_count()));
+        const PackageIndexClassification classification =
+            classify_package_index(current, static_cast<std::int32_t>(package.export_count()),
+                                   static_cast<std::int32_t>(package.import_count()));
         if (classification.kind == PackageIndexKind::null_reference) {
             return false;
         }
         const std::uint32_t node_id =
             classification.kind == PackageIndexKind::local_export
                 ? static_cast<std::uint32_t>(classification.resolved_index)
-                : static_cast<std::uint32_t>(package.export_count() + classification.resolved_index);
+                : static_cast<std::uint32_t>(package.export_count() +
+                                             classification.resolved_index);
         if (std::find(visited.begin(), visited.end(), node_id) != visited.end()) {
             return true;
         }
@@ -235,10 +234,9 @@ void fill_lazy_guid_fields(const ObjectPayloadSnapshot* payload, ObjectGraphNode
             static_cast<std::uint32_t>(LU_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE);
         return;
     }
-    node.info.lazy_guid_state =
-        payload->info.has_lazy_guid != 0U
-            ? static_cast<std::uint32_t>(LU_OBJECT_GRAPH_LAZY_GUID_PRESENT)
-            : static_cast<std::uint32_t>(LU_OBJECT_GRAPH_LAZY_GUID_ABSENT);
+    node.info.lazy_guid_state = payload->info.has_lazy_guid != 0U
+                                    ? static_cast<std::uint32_t>(LU_OBJECT_GRAPH_LAZY_GUID_PRESENT)
+                                    : static_cast<std::uint32_t>(LU_OBJECT_GRAPH_LAZY_GUID_ABSENT);
     node.info.has_lazy_guid_marker = payload->info.has_lazy_marker;
     node.info.has_lazy_guid = payload->info.has_lazy_guid;
     for (std::size_t word = 0U; word < 4U; ++word) {
@@ -286,8 +284,7 @@ void append_raw_reference_edge(const Package& package, std::uint32_t export_inde
     edge.info.kind = static_cast<std::uint32_t>(raw_reference_kind(tag.root_type_name));
     edge.info.target_package_index = index;
     edge.info.target_is_valid = valid_package_index(package, index) ? 1U : 0U;
-    edge.info.target_resolution =
-        resolve_reference_resolution(package, import_resolutions, index);
+    edge.info.target_resolution = resolve_reference_resolution(package, import_resolutions, index);
     edge.info.soft_path_table_index = -1;
     edge.info.property_name = public_name(tag.name);
     if (tag.has_property_guid) {
@@ -298,8 +295,7 @@ void append_raw_reference_edge(const Package& package, std::uint32_t export_inde
 }
 
 /** Decodes one export's script-property reference edges. */
-void scan_export_edges(const Package& package, std::uint32_t export_index,
-                       const ExportEntry& entry,
+void scan_export_edges(const Package& package, std::uint32_t export_index, const ExportEntry& entry,
                        const std::vector<std::uint32_t>& import_resolutions,
                        ObjectGraphSnapshot& out) {
     out.export_edge_ranges.push_back({static_cast<std::uint32_t>(out.edges.size()), 0U});
@@ -318,13 +314,13 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
         static_cast<std::uint64_t>(end) > payload.size()) {
         return;
     }
-    const std::span<const std::uint8_t> script = payload.subspan(
-        static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+    const std::span<const std::uint8_t> script =
+        payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script, true, versions, package.names, package.limits, diagnostics,
-        package.byte_swapped, false);
+    ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(script, true, versions, package.names, package.limits,
+                                     diagnostics, package.byte_swapped, false);
     if (!parsed || parsed->consumed_size != script.size()) {
         return;
     }
@@ -384,8 +380,8 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
                 edge.info.target_package_index = node.package_index;
                 edge.info.target_is_valid =
                     valid_package_index(package, node.package_index) ? 1U : 0U;
-                edge.info.target_resolution = resolve_reference_resolution(
-                    package, import_resolutions, node.package_index);
+                edge.info.target_resolution =
+                    resolve_reference_resolution(package, import_resolutions, node.package_index);
             }
             edge.info.property_name = public_name(tag.name);
             edge.reference_path = span_text(*decoded, node.reference_path);
@@ -460,8 +456,8 @@ void scan_native_object_edges(const Package& package, std::uint32_t export_index
                                native.func_map[index].function_ref, out);
         }
         append_native_edge(package, export_index, import_resolutions,
-                           LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, 0U,
-                           LU_OBJECT_GRAPH_REF_CLASS, info.class_within, out);
+                           LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, 0U, LU_OBJECT_GRAPH_REF_CLASS,
+                           info.class_within, out);
         for (std::size_t index = 0U; index < native.interfaces.size(); ++index) {
             append_native_edge(package, export_index, import_resolutions,
                                LU_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS,
@@ -569,8 +565,7 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
             result.export_payload_infos.push_back(empty);
             result.export_payload_info_present.push_back(0U);
         }
-        ValueResult<std::string> path =
-            resolve_object_path(package, node.info.package_index, {});
+        ValueResult<std::string> path = resolve_object_path(package, node.info.package_index, {});
         result.exports.back().info.object_path_resolved = path ? 1U : 0U;
         result.export_paths.push_back(path ? std::move(*path) : std::string());
     }
@@ -591,8 +586,7 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
         node.info.outer_chain_cycle =
             outer_chain_has_problem(package, node.info.package_index) ? 1U : 0U;
         result.imports.push_back(node);
-        ValueResult<std::string> path =
-            resolve_object_path(package, node.info.package_index, {});
+        ValueResult<std::string> path = resolve_object_path(package, node.info.package_index, {});
         result.imports.back().info.object_path_resolved = path ? 1U : 0U;
         result.import_paths.push_back(path ? std::move(*path) : std::string());
     }
@@ -602,8 +596,8 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
         scan_export_edges(package, static_cast<std::uint32_t>(index), exports[index],
                           import_resolutions, result);
         if (result.exports[index].info.is_class_default_object == 0U) {
-            scan_native_object_edges(package, static_cast<std::uint32_t>(index),
-                                     import_resolutions, duplicate_archive, result);
+            scan_native_object_edges(package, static_cast<std::uint32_t>(index), import_resolutions,
+                                     duplicate_archive, result);
         }
         if (index < result.export_edge_ranges.size()) {
             result.export_edge_ranges[index].second =

@@ -40,12 +40,26 @@ void putName(Bytes& out, std::uint32_t index, std::uint32_t number = 0U) {
 
 bool test_registry_native_object() {
     enum {
-        N_NONE = 0, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_ASSET, N_STRUCT,
-        N_PLUGIN, N_FIELDA, N_NESTED_PLUGIN, N_INNER_FIELD, N_REP_NOTIFY, N_COUNT
+        N_NONE = 0,
+        N_CORE,
+        N_PACKAGE,
+        N_CLASS,
+        N_OBJECT,
+        N_ASSET,
+        N_STRUCT,
+        N_PLUGIN,
+        N_FIELDA,
+        N_NESTED_PLUGIN,
+        N_INNER_FIELD,
+        N_REP_NOTIFY,
+        N_COUNT
     };
-    const char* names[N_COUNT] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                                  "Asset", "ScriptStruct", "MyPluginProperty", "FieldA",
-                                  "NestedPluginProperty", "InnerField", "RepNotify"};
+    const char* names[N_COUNT] = {"None",         "/Script/CoreUObject",
+                                  "Package",      "Class",
+                                  "Object",       "Asset",
+                                  "ScriptStruct", "MyPluginProperty",
+                                  "FieldA",       "NestedPluginProperty",
+                                  "InnerField",   "RepNotify"};
     Package package(lu_package_create(nullptr), lu_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;

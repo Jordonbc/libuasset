@@ -69,17 +69,16 @@ ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView
     }
     const std::uint64_t inner_count = static_cast<std::uint64_t>(node.inner_count);
     const std::uint64_t remaining_nodes = max_nodes - node_count;
-    if (inner_count > static_cast<std::uint64_t>(max_nodes) ||
-        inner_count > remaining_nodes) {
+    if (inner_count > static_cast<std::uint64_t>(max_nodes) || inner_count > remaining_nodes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Property type-name node has excessive InnerCount",
                                           "property-type-tree", reader.position() - kInt32Width));
     }
     if (inner_count > reader.remaining() / kMinTypeNameNodeBytes) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Property type-name node InnerCount exceeds remaining input",
-            "property-type-tree", reader.position() - kInt32Width));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_property,
+                       "Property type-name node InnerCount exceeds remaining input",
+                       "property-type-tree", reader.position() - kInt32Width));
     }
     node.children.reserve(static_cast<std::size_t>(inner_count));
     for (std::int32_t index = 0; index < node.inner_count; ++index) {
@@ -110,10 +109,10 @@ Status read_extension_block(BinaryReader& reader, TaggedPropertyTag& tag,
     tag.has_extensions = true;
     tag.extension_mask = mask;
     if ((mask & kExtensionMaskReserved) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Property extension mask bit 0 is reserved and has unknown payload length",
-            "property-extensions", reader.position() - kUint8Width));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_property,
+                       "Property extension mask bit 0 is reserved and has unknown payload length",
+                       "property-extensions", reader.position() - kUint8Width));
     }
     if ((mask & ~kExtensionMaskKnown) != 0U) {
         return std::unexpected(make_error(
@@ -129,9 +128,8 @@ Status read_extension_block(BinaryReader& reader, TaggedPropertyTag& tag,
         }
         if (tag.overridden_property_operation > kMaxOverriddenPropertyOperation) {
             return std::unexpected(make_error(
-                ErrorCategory::malformed_property,
-                "OverriddenPropertyOperation is outside 0..6", "property-extensions",
-                reader.position() - kUint8Width));
+                ErrorCategory::malformed_property, "OverriddenPropertyOperation is outside 0..6",
+                "property-extensions", reader.position() - kUint8Width));
         }
         status = reader.read_bool32(tag.experimental_overridable_logic);
         if (!status) {
@@ -157,31 +155,27 @@ Status read_root_control(BinaryReader& reader, TaggedPropertyStream& stream) {
         return {};
     }
     if ((mask & ~kRootControlMaskKnown) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Root class-control mask contains unknown extension bits", "property-stream",
-            reader.position() - kUint8Width));
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Root class-control mask contains unknown extension bits",
+                                          "property-stream", reader.position() - kUint8Width));
     }
     status = reader.read_u8(stream.root_overridden_operation);
     if (!status) {
         return status;
     }
     if (stream.root_overridden_operation > kMaxOverriddenPropertyOperation) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Root OverriddenPropertyOperation is outside 0..6", "property-stream",
-            reader.position() - kUint8Width));
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Root OverriddenPropertyOperation is outside 0..6",
+                                          "property-stream", reader.position() - kUint8Width));
     }
     stream.root_has_overridden_operation = true;
     return {};
 }
 
 ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool modern,
-                                               const VersionView& versions,
-                                               const NameTable& names,
-                                               const ParseLimits& limits,
-                                               Diagnostics& diagnostics,
-                                               std::uint64_t tag_start) {
+                                                const VersionView& versions, const NameTable& names,
+                                                const ParseLimits& limits, Diagnostics& diagnostics,
+                                                std::uint64_t tag_start) {
     TaggedPropertyTag tag;
     tag.tag_offset = tag_start;
     tag.modern = modern;
@@ -219,8 +213,8 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
         }
         if (tag.size < 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Property tag Size is negative",
-                                              "property-tag", reader.position() - kInt32Width));
+                                              "Property tag Size is negative", "property-tag",
+                                              reader.position() - kInt32Width));
         }
         const std::uint64_t flags_offset = reader.position();
         status = reader.read_u8(tag.flags);
@@ -287,8 +281,8 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
         }
         if (tag.size < 0) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Property tag Size is negative",
-                                              "property-tag", reader.position() - kInt32Width));
+                                              "Property tag Size is negative", "property-tag",
+                                              reader.position() - kInt32Width));
         }
         status = read_tag_array_index(reader, tag);
         if (!status) {
@@ -321,16 +315,14 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
             if (bool_byte > kLegacyBoolTrueValue) {
                 return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                   "Legacy BoolProperty BoolVal is not 0/1",
-                                                  "property-tag",
-                                                  reader.position() - kUint8Width));
+                                                  "property-tag", reader.position() - kUint8Width));
             }
             tag.has_legacy_bool_value = true;
             tag.legacy_bool_value = bool_byte == kLegacyBoolTrueValue;
             tag.bool_true = tag.legacy_bool_value;
             tag.bool_wire_offset = bool_offset;
             tag.bool_wire_mask = kLegacyBoolTrueValue;
-        } else if (tag.root_type_name == "ByteProperty" ||
-                   tag.root_type_name == "EnumProperty") {
+        } else if (tag.root_type_name == "ByteProperty" || tag.root_type_name == "EnumProperty") {
             tag.has_legacy_enum_name = true;
             status = reader.read_name_ref(tag.legacy_enum_name);
             if (!status) {
@@ -402,8 +394,7 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
             if (has_guid > kLegacyBoolTrueValue) {
                 return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                   "Legacy HasPropertyGuid is not 0/1",
-                                                  "property-tag",
-                                                  reader.position() - kUint8Width));
+                                                  "property-tag", reader.position() - kUint8Width));
             }
             if (has_guid == kLegacyBoolTrueValue) {
                 tag.has_property_guid = true;
@@ -448,9 +439,11 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
 
 } // namespace
 
-ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
-    BinaryReader& reader, const VersionView& versions, const NameTable& names,
-    const ParseLimits& limits, Diagnostics& diagnostics) {
+ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(BinaryReader& reader,
+                                                                const VersionView& versions,
+                                                                const NameTable& names,
+                                                                const ParseLimits& limits,
+                                                                Diagnostics& diagnostics) {
     const std::uint64_t tag_start = reader.position();
     ValueResult<TaggedPropertyTag> tag =
         parse_tag_header(reader, false, versions, names, limits, diagnostics, tag_start);
@@ -465,10 +458,11 @@ ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
     return tag;
 }
 
-ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
-    std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
-    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics,
-    bool byte_swapped, bool retain_raw) {
+ValueResult<TaggedPropertyStream>
+parse_tagged_property_stream(std::span<const std::uint8_t> bytes, bool class_stream,
+                             const VersionView& versions, const NameTable& names,
+                             const ParseLimits& limits, Diagnostics& diagnostics, bool byte_swapped,
+                             bool retain_raw) {
     BinaryReader reader(bytes, byte_swapped);
     TaggedPropertyStream stream;
     stream.byte_swapped = reader.byte_swapped();
@@ -508,14 +502,15 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
     }
     stream.consumed_size = reader.position();
     if (retain_raw) {
-        stream.raw.assign(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(reader.position()));
+        stream.raw.assign(bytes.begin(),
+                          bytes.begin() + static_cast<std::ptrdiff_t>(reader.position()));
     }
     return stream;
 }
 
-ValueResult<std::vector<std::uint8_t>> replace_tagged_property_value(
-    const TaggedPropertyStream& stream, std::size_t property_index,
-    std::span<const std::uint8_t> new_value) {
+ValueResult<std::vector<std::uint8_t>>
+replace_tagged_property_value(const TaggedPropertyStream& stream, std::size_t property_index,
+                              std::span<const std::uint8_t> new_value) {
     if (property_index >= stream.properties.size()) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Property index out of range"));
@@ -526,8 +521,8 @@ ValueResult<std::vector<std::uint8_t>> replace_tagged_property_value(
             make_error(ErrorCategory::invalid_argument, "Cannot replace the terminator property"));
     }
     if (!tag.has_value_bytes) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument, "Property has no value region to replace"));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Property has no value region to replace"));
     }
     if (new_value.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(

@@ -15,7 +15,6 @@
 
 namespace {
 
-using libuasset::value_detail::DecodeState;
 using libuasset::ErrorCategory;
 using libuasset::GValueMaxBytes;
 using libuasset::Package;
@@ -24,13 +23,14 @@ using libuasset::PropertyTypeSpec;
 using libuasset::Status;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::value_detail::build_property_type_spec;
 using libuasset::value_detail::decode_tagged_field;
+using libuasset::value_detail::DecodeState;
 using libuasset::value_detail::parse_value_type_descriptor;
 using libuasset::value_detail::validate_decoded_value;
 
@@ -94,9 +94,9 @@ lu_status lu_package_decode_container_value_with_schema(
         [&]() -> lu_status {
             if (package == nullptr || range == nullptr || stored_schema == nullptr ||
                 out_value == nullptr) {
-                return tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT,
-                    "Package, tagged range, stored schema and output are required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, tagged range, stored schema and output are required",
+                                    GSection);
             }
             if (range->length > GMaxStreamBytes) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
@@ -130,7 +130,7 @@ lu_status lu_package_decode_container_value_with_schema(
                                         GSection);
                 }
                 value_bytes = parsed->payload.subspan(static_cast<std::size_t>(value_offset),
-                                                       static_cast<std::size_t>(tag.value_size));
+                                                      static_cast<std::size_t>(tag.value_size));
             }
             ValueResult<PropertyTypeSpec> stored = build_property_type_spec(package->package, tag);
             if (!stored) {
@@ -151,9 +151,9 @@ lu_status lu_package_decode_container_value_with_schema(
             DecodeState state(package->package, package->package.limits);
             state.doc.byte_swapped = package->package.byte_swapped;
             state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
-            const ValueResult<std::uint32_t> root = decode_tagged_field(
-                state, tag, *stored, 0U, state.doc.value_bytes.size(), LU_VALUE_NO_INDEX,
-                LU_VALUE_ROLE_ROOT, true, 0U);
+            const ValueResult<std::uint32_t> root =
+                decode_tagged_field(state, tag, *stored, 0U, state.doc.value_bytes.size(),
+                                    LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, true, 0U);
             if (!root) {
                 return set_error(error, root.error());
             }

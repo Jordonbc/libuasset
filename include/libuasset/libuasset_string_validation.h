@@ -99,8 +99,8 @@ typedef struct lu_string_wire_validation_info {
  */
 LU_API lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
                                           uint64_t max_payload_units,
-                                          lu_string_wire_validation_info* out,
-                                          size_t* out_consumed, lu_error* error);
+                                          lu_string_wire_validation_info* out, size_t* out_consumed,
+                                          lu_error* error);
 
 /**
  * Validates one FUtf8String compact wire value and reports raw retention metadata.

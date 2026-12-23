@@ -45,17 +45,15 @@ ValueResult<std::uint32_t> decode_fstring_value(DecodeState& state, BinaryReader
         return std::unexpected(state.malformed("Decoded string byte budget exceeded", start));
     }
     const std::uint64_t consumed = reader.position() - (start - base_offset);
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_FSTRING, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_FSTRING, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
     DecodedValueNode& node = state.doc.nodes[*created];
-    node.string_form = parsed->encoded_as_zero_length  ? LU_VALUE_STRING_FORM_EMPTY
-                       : parsed->is_wide()             ? LU_VALUE_STRING_FORM_UTF16
-                                                       : LU_VALUE_STRING_FORM_ANSI;
-    const std::uint64_t units =
-        parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
+    node.string_form = parsed->encoded_as_zero_length ? LU_VALUE_STRING_FORM_EMPTY
+                       : parsed->is_wide()            ? LU_VALUE_STRING_FORM_UTF16
+                                                      : LU_VALUE_STRING_FORM_ANSI;
+    const std::uint64_t units = parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
     node.string_units = units;
     node.string_swapped = parsed->is_wide() && state.byte_swapped ? 1U : 0U;
     node.payload_offset = start + GCountWireBytes;

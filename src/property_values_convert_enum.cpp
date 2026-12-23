@@ -15,9 +15,9 @@ Error enum_unresolved(const char* message, std::uint64_t offset) {
 }
 
 /** Resolves and validates the schema for one enum/byte descriptor. */
-Status resolve_conversion_schema(const ConvertContext& context,
-                                 const PropertyTypeSpec& descriptor, std::uint64_t offset,
-                                 EnumSchemaIndex& index, bool require_schema = true) {
+Status resolve_conversion_schema(const ConvertContext& context, const PropertyTypeSpec& descriptor,
+                                 std::uint64_t offset, EnumSchemaIndex& index,
+                                 bool require_schema = true) {
     if (!context.enum_resolver.present()) {
         if (!require_schema) {
             return {};
@@ -44,14 +44,12 @@ Status resolve_conversion_schema(const ConvertContext& context,
         if (!require_schema) {
             return {};
         }
-        return std::unexpected(
-            enum_unresolved("Enum schema resolver did not return a schema for the enum path",
-                            offset));
+        return std::unexpected(enum_unresolved(
+            "Enum schema resolver did not return a schema for the enum path", offset));
     }
     index = **schema;
-    if (storage->has_value() &&
-        (index.storage_width != (*storage)->width ||
-         index.storage_unsigned != (*storage)->is_unsigned)) {
+    if (storage->has_value() && (index.storage_width != (*storage)->width ||
+                                 index.storage_unsigned != (*storage)->is_unsigned)) {
         return std::unexpected(enum_unresolved(
             "Enum schema underlying width or signedness does not match the property descriptor",
             offset));
@@ -90,8 +88,7 @@ Status read_node_text(const ConvertContext& context, const DecodedValueNode& nod
     if (span.offset > context.document.text_pool.size() ||
         span.length > context.document.text_pool.size() - span.offset) {
         return std::unexpected(make_error(ErrorCategory::internal_error,
-                                          "Enum node text span is invalid",
-                                          GEnumConvertSection));
+                                          "Enum node text span is invalid", GEnumConvertSection));
     }
     out.assign(context.document.text_pool.data() + span.offset, span.length);
     return {};
@@ -147,22 +144,18 @@ Status extract_integer_bits(const DecodedValueNode& node, std::uint64_t& raw_bit
         return {};
     default:
         return std::unexpected(enum_unresolved(
-            "Stored value is not an integer numeric value for enum conversion",
-            node.value_offset));
+            "Stored value is not an integer numeric value for enum conversion", node.value_offset));
     }
 }
 
 } // namespace
 
 bool is_enum_descriptor(const PropertyTypeSpec& type) noexcept {
-    return type.name == "EnumProperty" ||
-           (type.name == "ByteProperty" && !type.children.empty());
+    return type.name == "EnumProperty" || (type.name == "ByteProperty" && !type.children.empty());
 }
 
-Status validate_enum_noop_conversion(const ConvertContext& context,
-                                     const PropertyTypeSpec& stored,
-                                     const PropertyTypeSpec& destination,
-                                     std::uint64_t offset) {
+Status validate_enum_noop_conversion(const ConvertContext& context, const PropertyTypeSpec& stored,
+                                     const PropertyTypeSpec& destination, std::uint64_t offset) {
     if (stored.name == "ByteProperty") {
         if (stored.children.size() != 1U || destination.children.size() != 1U ||
             !type_tree_equal(stored.children[0], destination.children[0])) {
@@ -234,9 +227,8 @@ Status convert_enum_to_numeric(ConvertContext const& context, DecodedValueNode& 
             return byte;
         }
     } else {
-        return std::unexpected(
-            enum_unresolved("Enum conversion destination is not numeric or plain byte",
-                            node.value_offset));
+        return std::unexpected(enum_unresolved(
+            "Enum conversion destination is not numeric or plain byte", node.value_offset));
     }
     node.has_name_ref = false;
     node.name_ref = {};
@@ -258,8 +250,8 @@ Status convert_numeric_to_enum(ConvertContext const& context, DecodedValueNode& 
     std::int64_t stored_value = 0;
     bool stored_unsigned = false;
     bool stored_negative = false;
-    const Status extracted = extract_integer_bits(node, raw_bits, stored_value, stored_unsigned,
-                                                  stored_negative);
+    const Status extracted =
+        extract_integer_bits(node, raw_bits, stored_value, stored_unsigned, stored_negative);
     if (!extracted) {
         return extracted;
     }

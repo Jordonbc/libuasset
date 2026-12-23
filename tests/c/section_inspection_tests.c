@@ -24,8 +24,8 @@
         CHECK(status_ == LU_OK);                                                                   \
     } while (0)
 
-static const lu_custom_version_key GSyntheticCustomVersionKey = {
-    0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF01U};
+static const lu_custom_version_key GSyntheticCustomVersionKey = {0x11223344U, 0x55667788U,
+                                                                 0x99AABBCCU, 0xDDEEFF01U};
 static const int32_t GSyntheticCustomVersionValue = 7;
 static const uint32_t GUnsupportedInspectionFlag = 0x10000U;
 
@@ -79,7 +79,7 @@ static int build_fixture(fixture_info* out) {
     lu_package* package = lu_package_create(&error);
     CHECK(package != NULL);
     REQUIRE_OK(lu_package_declare_custom_version(package, GSyntheticCustomVersionKey,
-                                                  GSyntheticCustomVersionValue, &error));
+                                                 GSyntheticCustomVersionValue, &error));
     static const char* names[] = {"/Script/CoreUObject", "Class", "Object", "FixtureAsset"};
     uint32_t indexes[4] = {0};
     for (uint32_t index = 0U; index < 4U; ++index) {
@@ -165,8 +165,7 @@ static int test_full_inspection(const fixture_info* fixture) {
     lu_import_info import_info;
     memset(&import_info, 0xAA, sizeof(import_info));
     REQUIRE_OK(lu_package_inspection_get_import(inspection, 0U, &import_info, &error));
-    CHECK(import_info.class_package.index == 1 &&
-          import_info.class_name.index == 2 &&
+    CHECK(import_info.class_package.index == 1 && import_info.class_name.index == 2 &&
           import_info.object_name.index == 1 && import_info.outer_index == 0);
 
     CHECK(lu_package_inspection_export_count(inspection) == 1U);
@@ -230,8 +229,7 @@ static int test_dependency_closure(const fixture_info* fixture) {
         fixture->bytes, fixture->size, (uint32_t)LU_INSPECTION_IMPORTS, NULL, &error);
     CHECK(imports_only != NULL);
     REQUIRE_OK(lu_package_inspection_get_summary(imports_only, &summary, &error));
-    CHECK(summary.loaded_sections ==
-          (uint32_t)(LU_INSPECTION_NAMES | LU_INSPECTION_IMPORTS));
+    CHECK(summary.loaded_sections == (uint32_t)(LU_INSPECTION_NAMES | LU_INSPECTION_IMPORTS));
     CHECK(lu_package_inspection_name_count(imports_only) == 5U);
     CHECK(lu_package_inspection_import_count(imports_only) == 1U);
     CHECK(lu_package_inspection_export_count(imports_only) == 0U);
@@ -250,8 +248,7 @@ static int test_dependency_closure(const fixture_info* fixture) {
     lu_package_inspection_release(soft_refs_only);
 
     lu_package_inspection* preload_only = lu_package_inspection_open_memory(
-        fixture->bytes, fixture->size, (uint32_t)LU_INSPECTION_PRELOAD_DEPENDENCIES, NULL,
-        &error);
+        fixture->bytes, fixture->size, (uint32_t)LU_INSPECTION_PRELOAD_DEPENDENCIES, NULL, &error);
     CHECK(preload_only != NULL);
     REQUIRE_OK(lu_package_inspection_get_summary(preload_only, &summary, &error));
     CHECK(summary.requested_sections == (uint32_t)LU_INSPECTION_PRELOAD_DEPENDENCIES);
@@ -344,8 +341,8 @@ static int test_unselected_malformed_body(const fixture_info* fixture) {
     patch_u32(bad_export, fixture->export_table.offset + 16U, 0x7FFFFFFFU);
     {
         lu_package_inspection* imports_only = lu_package_inspection_open_memory(
-            bad_export, fixture->size,
-            (uint32_t)(LU_INSPECTION_NAMES | LU_INSPECTION_IMPORTS), NULL, &error);
+            bad_export, fixture->size, (uint32_t)(LU_INSPECTION_NAMES | LU_INSPECTION_IMPORTS),
+            NULL, &error);
         CHECK(imports_only != NULL);
         CHECK(lu_package_inspection_import_count(imports_only) == 1U);
         CHECK(lu_package_inspection_export_count(imports_only) == 0U);
@@ -438,13 +435,11 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
 
     lu_package_inspection_summary summary;
-    CHECK(lu_package_inspection_get_summary(NULL, &summary, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_inspection_get_summary(NULL, &summary, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_package_inspection* inspection = lu_package_inspection_open_memory(
         fixture->bytes, fixture->size, (uint32_t)LU_INSPECTION_NAMES, NULL, &error);
     CHECK(inspection != NULL);
-    CHECK(lu_package_inspection_get_summary(inspection, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_inspection_get_summary(inspection, NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_string string = {0};
     CHECK(lu_package_inspection_get_name(inspection, 99U, &string, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
@@ -454,9 +449,8 @@ static int test_bounds_and_arguments(const fixture_info* fixture) {
     CHECK(lu_package_inspection_metadata_root_count(NULL) == 0U);
     lu_gatherable_text_info gatherable_info;
     memset(&gatherable_info, 0xAA, sizeof(gatherable_info));
-    CHECK(lu_package_inspection_get_gatherable_text(
-              inspection, 0U, &gatherable_info, &string, &string, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_inspection_get_gatherable_text(inspection, 0U, &gatherable_info, &string,
+                                                    &string, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_package_inspection_release(inspection);
     return 0;
 }

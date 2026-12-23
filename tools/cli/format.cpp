@@ -87,8 +87,7 @@ std::size_t decode_utf8(std::string_view input, std::size_t index, std::uint32_t
         return 0U;
     }
     for (std::size_t offset = 1U; offset < length; ++offset) {
-        const unsigned char continuation =
-            static_cast<unsigned char>(input[index + offset]);
+        const unsigned char continuation = static_cast<unsigned char>(input[index + offset]);
         if (!is_continuation(continuation)) {
             return 0U;
         }
@@ -132,8 +131,7 @@ TerminalStyle detect_terminal_style() {
 #if !defined(_WIN32)
         struct winsize window_size;
         std::memset(&window_size, 0, sizeof(window_size));
-        if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &window_size) == 0 &&
-            window_size.ws_col > 0) {
+        if (::ioctl(STDOUT_FILENO, TIOCGWINSZ, &window_size) == 0 && window_size.ws_col > 0) {
             width = static_cast<int>(window_size.ws_col);
         }
 #else
@@ -181,8 +179,8 @@ std::string format_uint_with_commas(std::uint64_t value) {
     std::string out;
     out.reserve(digits.size() + digits.size() / 3U);
     for (std::size_t index = 0U; index < digits.size(); ++index) {
-        if (index > 0U && (index == first_group ||
-                           (index > first_group && (index - first_group) % 3U == 0U))) {
+        if (index > 0U &&
+            (index == first_group || (index > first_group && (index - first_group) % 3U == 0U))) {
             out.push_back(',');
         }
         out.push_back(digits[index]);

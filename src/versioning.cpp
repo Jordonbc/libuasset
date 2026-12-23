@@ -128,7 +128,9 @@ void CustomVersionContainer::set(const Guid& key, std::int32_t version) {
     entries_.push_back(added);
 }
 
-void CustomVersionContainer::add(CustomVersionEntry entry) { entries_.push_back(std::move(entry)); }
+void CustomVersionContainer::add(CustomVersionEntry entry) {
+    entries_.push_back(std::move(entry));
+}
 
 std::vector<CustomVersionEntry> CustomVersionContainer::sorted_entries() const {
     std::vector<CustomVersionEntry> sorted = entries_;
@@ -143,11 +145,11 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
         return {};
     }
     if (legacy_file_version > kLegacyTaggedCustomVersions) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Custom version container is not present for legacy version " +
-                std::to_string(legacy_file_version),
-            "custom-versions", reader.position()));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Custom version container is not present for legacy version " +
+                           std::to_string(legacy_file_version),
+                       "custom-versions", reader.position()));
     }
     std::int32_t count = 0;
     const Status count_status = reader.read_i32(count);
@@ -156,8 +158,8 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
     }
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Custom version count is negative",
-                                          "custom-versions", reader.position() - kInt32Size));
+                                          "Custom version count is negative", "custom-versions",
+                                          reader.position() - kInt32Size));
     }
     if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -239,8 +241,7 @@ Status CustomVersionContainer::read(BinaryReader& reader, std::int32_t legacy_fi
     return {};
 }
 
-Status CustomVersionContainer::write(BinaryWriter& writer,
-                                     std::int32_t legacy_file_version) const {
+Status CustomVersionContainer::write(BinaryWriter& writer, std::int32_t legacy_file_version) const {
     if (legacy_file_version == kLegacyNoCustomVersions) {
         return {};
     }
@@ -265,9 +266,9 @@ Status CustomVersionContainer::write(BinaryWriter& writer,
     if (legacy_file_version == kLegacyTaggedCustomVersions) {
         for (const CustomVersionEntry& entry : sorted) {
             if (entry.key.a != 0 || entry.key.b != 0 || entry.key.c != 0) {
-                return std::unexpected(make_error(
-                    ErrorCategory::invalid_argument,
-                    "Legacy -2 custom versions require GUID key with zero A/B/C words"));
+                return std::unexpected(
+                    make_error(ErrorCategory::invalid_argument,
+                               "Legacy -2 custom versions require GUID key with zero A/B/C words"));
             }
             writer.write_u32(entry.key.d);
             writer.write_i32(entry.version);
@@ -277,8 +278,7 @@ Status CustomVersionContainer::write(BinaryWriter& writer,
     for (const CustomVersionEntry& entry : sorted) {
         writer.write_guid(entry.key);
         writer.write_i32(entry.version);
-        const FString friendly =
-            entry.has_friendly_name ? entry.friendly_name : FString::empty();
+        const FString friendly = entry.has_friendly_name ? entry.friendly_name : FString::empty();
         const Status status = writer.write_fstring(friendly);
         if (!status) {
             return status;
@@ -323,18 +323,17 @@ ValueResult<std::int32_t> pack_legacy_file_version(std::int32_t legacy_file_vers
     }
     if (legacy_file_version < kPackableLegacyMinimum ||
         legacy_file_version > kPackableLegacyMaximum) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Packed offset-table location requires legacy file version in [-256, -1]"));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument,
+                       "Packed offset-table location requires legacy file version in [-256, -1]"));
     }
     if (offset_table_offset < 0 || offset_table_offset >= kPackedOffsetMask) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Offset-table location must be in [0, 0x7FFFFF) to fit packed encoding"));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument,
+                       "Offset-table location must be in [0, 0x7FFFFF) to fit packed encoding"));
     }
     const std::uint32_t packed =
-        kPackedMarkerBit |
-        (static_cast<std::uint32_t>(offset_table_offset) << kPackedOffsetShift) |
+        kPackedMarkerBit | (static_cast<std::uint32_t>(offset_table_offset) << kPackedOffsetShift) |
         static_cast<std::uint32_t>(legacy_file_version & kLowByteMask);
     return static_cast<std::int32_t>(packed);
 }
@@ -363,8 +362,8 @@ std::optional<RegisteredCustomVersion> find_registered_custom_version(const Guid
     const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
     for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
         if (entry->key == key) {
-            return RegisteredCustomVersion{entry->key, entry->name.c_str(),
-                                           entry->latest_supported, entry->has_latest_supported};
+            return RegisteredCustomVersion{entry->key, entry->name.c_str(), entry->latest_supported,
+                                           entry->has_latest_supported};
         }
     }
     return std::nullopt;
@@ -375,19 +374,18 @@ std::vector<RegisteredCustomVersion> all_registered_custom_versions() {
     const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
     result.reserve(result.size() + dynamic_custom_versions().size());
     for (const std::unique_ptr<DynamicCustomVersionEntry>& entry : dynamic_custom_versions()) {
-        result.push_back(RegisteredCustomVersion{entry->key, entry->name.c_str(),
-                                                 entry->latest_supported,
-                                                 entry->has_latest_supported});
+        result.push_back(RegisteredCustomVersion{
+            entry->key, entry->name.c_str(), entry->latest_supported, entry->has_latest_supported});
     }
     return result;
 }
 
-Status register_custom_version(const Guid& key, std::string name,
-                               std::int32_t latest_supported, bool has_latest_supported) {
+Status register_custom_version(const Guid& key, std::string name, std::int32_t latest_supported,
+                               bool has_latest_supported) {
     if (name.empty()) {
-        return std::unexpected(
-            make_error(ErrorCategory::invalid_argument,
-                       "Registered custom version name must be non-empty", "custom-versions"));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Registered custom version name must be non-empty",
+                                          "custom-versions"));
     }
     const RegisteredCustomVersion requested{key, name.c_str(), latest_supported,
                                             has_latest_supported};
@@ -396,11 +394,10 @@ Status register_custom_version(const Guid& key, std::string name,
         if (same_descriptor(*existing, requested)) {
             return {};
         }
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Custom version GUID " + key.to_string() + " is already registered as '" +
-                existing->name + "'",
-            "custom-versions"));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Custom version GUID " + key.to_string() +
+                                              " is already registered as '" + existing->name + "'",
+                                          "custom-versions"));
     }
     const std::lock_guard<std::mutex> lock(custom_version_registry_mutex());
     if (dynamic_custom_versions().size() >= kMaxDynamicCustomVersionRegistrations) {
@@ -432,24 +429,23 @@ Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostic
             return std::unexpected(error);
         }
         if (registered->has_latest_supported && version > registered->latest_supported) {
-            Error error = make_error(
-                ErrorCategory::unsupported_version,
-                std::string("Custom version ") + registered->name + " is " +
-                    std::to_string(version) + ", newer than supported " +
-                    std::to_string(registered->latest_supported),
-                "custom-versions");
+            Error error = make_error(ErrorCategory::unsupported_version,
+                                     std::string("Custom version ") + registered->name + " is " +
+                                         std::to_string(version) + ", newer than supported " +
+                                         std::to_string(registered->latest_supported),
+                                     "custom-versions");
             error.path = std::string("custom-versions/") + registered->name;
             error.limit = "latest_supported=" + std::to_string(registered->latest_supported);
-            error.custom_version = make_custom_version_context(
-                key, version, registered->latest_supported, true);
+            error.custom_version =
+                make_custom_version_context(key, version, registered->latest_supported, true);
             return std::unexpected(error);
         }
         return {};
     }
     if (diagnostics != nullptr) {
         diagnostics->warning(ErrorCategory::none,
-                             "Unknown custom version GUID " + key.to_string() +
-                                 " version " + std::to_string(version),
+                             "Unknown custom version GUID " + key.to_string() + " version " +
+                                 std::to_string(version),
                              "custom-versions", false, 0U, {}, {}, false,
                              make_custom_version_context(key, version, 0, false));
     }
@@ -504,8 +500,7 @@ bool VersionView::add_dev_notes_to_ftext() const noexcept {
 }
 
 std::int32_t VersionView::delegate_payload_version() const noexcept {
-    const std::optional<std::int32_t> value =
-        custom_version(kFortniteMainBranchObjectVersionKey);
+    const std::optional<std::int32_t> value = custom_version(kFortniteMainBranchObjectVersionKey);
     if (!value.has_value()) {
         return 0;
     }

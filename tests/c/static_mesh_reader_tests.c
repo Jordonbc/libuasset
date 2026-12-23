@@ -58,8 +58,8 @@ static size_t build_fixture(uint8_t* bytes, size_t capacity, int swapped, int ha
     return pos;
 }
 
-static void check_decoded(const lu_static_mesh_native_info* info, size_t prefix_size,
-                          int has_nav, int cooked) {
+static void check_decoded(const lu_static_mesh_native_info* info, size_t prefix_size, int has_nav,
+                          int cooked) {
     CHECK(info->struct_size == sizeof(*info));
     CHECK(info->global_strip_flags == (uint8_t)GLOBAL_STRIP);
     CHECK(info->class_strip_flags == (uint8_t)CLASS_STRIP);
@@ -139,8 +139,7 @@ static void test_strip_flag_classification_endian(void) {
                                            NULL) == LU_OK);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
-              info.unknown_global_bits == expected_unknown &&
-              info.has_unknown_global_bits == 1U &&
+              info.unknown_global_bits == expected_unknown && info.has_unknown_global_bits == 1U &&
               info.prefix_size == prefix_size);
         CHECK(memcmp(bytes, original, sizeof(bytes)) == 0);
     }
@@ -180,14 +179,12 @@ static void test_errors_and_output_invariants(void) {
     info.prefix_size = 30U;
     info.opaque_tail_offset = 30U;
     info.has_opaque_tail = 1U;
-    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
     info.has_opaque_tail = 0U;
     info.opaque_tail_size = 0U;
     CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_OK);
     info.opaque_tail_offset = 31U;
-    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_static_mesh_native_validate_uncooked(&info, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
 }
 
 int main(void) {

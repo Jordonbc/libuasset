@@ -5,27 +5,61 @@
 #include <string.h>
 
 #define COUNT(a) (sizeof(a) / sizeof((a)[0]))
-#define REQUIRE(condition) do { \
-    if (!(condition)) { fprintf(stderr, "line %d: %s\n", __LINE__, #condition); return 0; } \
-} while (0)
+#define REQUIRE(condition)                                                                         \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #condition);                                \
+            return 0;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 enum {
-    N_NONE, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_EXPORT, N_STRUCT_PROPERTY, N_STRUCT_NAME,
-    N_SCRIPT_PATH, N_RECORD_FIELD, N_ARRAY_FIELD, N_SIBLING, N_INT_PROPERTY, N_ARRAY_PROPERTY,
-    N_OPTIONAL_PROPERTY, N_STRING_PROPERTY, N_BOOL_PROPERTY, N_SECOND_ARRAY_FIELD, N_TOTAL
+    N_NONE,
+    N_CORE,
+    N_PACKAGE,
+    N_CLASS,
+    N_OBJECT,
+    N_EXPORT,
+    N_STRUCT_PROPERTY,
+    N_STRUCT_NAME,
+    N_SCRIPT_PATH,
+    N_RECORD_FIELD,
+    N_ARRAY_FIELD,
+    N_SIBLING,
+    N_INT_PROPERTY,
+    N_ARRAY_PROPERTY,
+    N_OPTIONAL_PROPERTY,
+    N_STRING_PROPERTY,
+    N_BOOL_PROPERTY,
+    N_SECOND_ARRAY_FIELD,
+    N_TOTAL
 };
 
-static const char* const GNames[N_TOTAL] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "ContainerFixture",
-    "StructProperty", "OuterRecord", "/Game/Synthetic", "RecordField", "Samples", "Unchanged",
-    "IntProperty", "ArrayProperty", "OptionalProperty", "StrProperty", "BoolProperty", "Flags"
-};
+static const char* const GNames[N_TOTAL] = {"None",
+                                            "/Script/CoreUObject",
+                                            "Package",
+                                            "Class",
+                                            "Object",
+                                            "ContainerFixture",
+                                            "StructProperty",
+                                            "OuterRecord",
+                                            "/Game/Synthetic",
+                                            "RecordField",
+                                            "Samples",
+                                            "Unchanged",
+                                            "IntProperty",
+                                            "ArrayProperty",
+                                            "OptionalProperty",
+                                            "StrProperty",
+                                            "BoolProperty",
+                                            "Flags"};
 
 static const lu_name_ref GNone = {N_NONE, 0};
 
 static lu_package* make_package(void) {
     lu_package* package = lu_package_create(NULL);
-    if (package == NULL) return NULL;
+    if (package == NULL)
+        return NULL;
     for (uint32_t i = 1U; i < N_TOTAL; ++i) {
         uint32_t got = UINT32_MAX;
         if (lu_package_add_name(package, GNames[i], &got, NULL) != LU_OK || got != i) {
@@ -52,7 +86,8 @@ static lu_container_write_node value(uint32_t kind, uint32_t count) {
 }
 
 static size_t word(uint8_t* data, size_t at, uint32_t n) {
-    for (unsigned i = 0U; i < 4U; ++i) data[at++] = (uint8_t)(n >> (8U * i));
+    for (unsigned i = 0U; i < 4U; ++i)
+        data[at++] = (uint8_t)(n >> (8U * i));
     return at;
 }
 
@@ -65,11 +100,11 @@ static size_t type(uint8_t* data, size_t at, uint32_t index, uint32_t arity) {
 }
 
 static const uint8_t GGoldenValue[] = {
-    3,0,0,0,       /* Array count */
-    0,0,0,0,       /* Optional unset */
-    1,0,0,0, 0,0,0,0, /* Optional present, array empty */
-    1,0,0,0, 1,0,0,0, /* Optional present, one element */
-    2,0,0,0, 0xE9,0  /* One raw ANSI unit, not interpreted as UTF-8 */
+    3, 0, 0, 0,                /* Array count */
+    0, 0, 0, 0,                /* Optional unset */
+    1, 0, 0, 0, 0,    0, 0, 0, /* Optional present, array empty */
+    1, 0, 0, 0, 1,    0, 0, 0, /* Optional present, one element */
+    2, 0, 0, 0, 0xE9, 0        /* One raw ANSI unit, not interpreted as UTF-8 */
 };
 
 static size_t golden_stream(uint8_t* bytes) {
@@ -152,7 +187,8 @@ static int reopen_and_read(lu_package* package, const uint8_t* wire, size_t size
     REQUIRE(lu_tagged_property_list_count(tags) == 2U);
     REQUIRE(lu_tagged_property_list_get(tags, 0U, &item, NULL) == LU_OK);
     REQUIRE(item.name.index == N_ARRAY_FIELD && item.root_type.index == N_ARRAY_PROPERTY &&
-            item.declared_size == (int32_t)sizeof GGoldenValue && item.value_size == sizeof GGoldenValue);
+            item.declared_size == (int32_t)sizeof GGoldenValue &&
+            item.value_size == sizeof GGoldenValue);
     lu_tagged_property_list_release(tags);
 
     lu_numeric_value sibling = {0};
@@ -186,8 +222,8 @@ static int rejects(lu_package* package, const lu_tagged_struct_field* fields, si
     uint8_t* bytes = &marker;
     size_t size = 19U;
     lu_error error = {0};
-    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, fields, count,
-                                                  &bytes, &size, &error) == expected);
+    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, fields, count, &bytes, &size,
+                                                  &error) == expected);
     REQUIRE(error.code == expected && bytes == &marker && size == 19U && marker == 0xD2U);
     return 1;
 }
@@ -195,29 +231,28 @@ static int rejects(lu_package* package, const lu_tagged_struct_field* fields, si
 static int round_trip(void) {
     lu_package* package = make_package();
     REQUIRE(package != NULL);
-    const lu_container_write_schema_step schema[] = {
-        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_FIXED_CONTAINER_OPTIONAL, 0},
-        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_STRING_CONTAINER_FSTRING, 0}
-    };
-    lu_name_ref type_names[] = {
-        {N_ARRAY_PROPERTY, 0}, {N_OPTIONAL_PROPERTY, 0}, {N_ARRAY_PROPERTY, 0}, {N_STRING_PROPERTY, 0}
-    };
+    const lu_container_write_schema_step schema[] = {{LU_FIXED_CONTAINER_ARRAY, 0},
+                                                     {LU_FIXED_CONTAINER_OPTIONAL, 0},
+                                                     {LU_FIXED_CONTAINER_ARRAY, 0},
+                                                     {LU_STRING_CONTAINER_FSTRING, 0}};
+    lu_name_ref type_names[] = {{N_ARRAY_PROPERTY, 0},
+                                {N_OPTIONAL_PROPERTY, 0},
+                                {N_ARRAY_PROPERTY, 0},
+                                {N_STRING_PROPERTY, 0}};
     const uint8_t opaque_ansi = 0xE9U;
     const lu_fstring_view input = {.form = LU_FSTRING_ANSI, .units = 1U, .ansi = &opaque_ansi};
     lu_fstring_value* text = NULL;
     REQUIRE(lu_fstring_create(&input, &text, NULL) == LU_OK);
     lu_container_write_node nodes[] = {
-        value(LU_FIXED_CONTAINER_ARRAY, 3U), value(LU_FIXED_CONTAINER_OPTIONAL, 0U),
+        value(LU_FIXED_CONTAINER_ARRAY, 3U),    value(LU_FIXED_CONTAINER_OPTIONAL, 0U),
         value(LU_FIXED_CONTAINER_OPTIONAL, 1U), value(LU_FIXED_CONTAINER_ARRAY, 0U),
         value(LU_FIXED_CONTAINER_OPTIONAL, 1U), value(LU_FIXED_CONTAINER_ARRAY, 1U),
-        value(LU_STRING_CONTAINER_FSTRING, 0U)
-    };
+        value(LU_STRING_CONTAINER_FSTRING, 0U)};
     nodes[6].value.fstring = text;
     lu_tagged_struct_container container = {schema, type_names, COUNT(schema), nodes, COUNT(nodes)};
     lu_tagged_struct_field children[] = {
         field(N_ARRAY_FIELD, N_ARRAY_PROPERTY, LU_TAGGED_STRUCT_FIELD_CONTAINER),
-        field(N_SIBLING, N_INT_PROPERTY, LU_TAGGED_STRUCT_FIELD_NUMERIC)
-    };
+        field(N_SIBLING, N_INT_PROPERTY, LU_TAGGED_STRUCT_FIELD_NUMERIC)};
     children[0].value.container = &container;
     children[1].value.numeric.kind = LU_NUMERIC_INT32;
     children[1].value.numeric.value.i32 = 42;
@@ -229,8 +264,8 @@ static int round_trip(void) {
 
     uint8_t* out = NULL;
     size_t size = 0U;
-    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, &record_field, 1U,
-                                                  &out, &size, NULL) == LU_OK);
+    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, &record_field, 1U, &out, &size,
+                                                  NULL) == LU_OK);
     uint8_t golden[256];
     const size_t golden_size = golden_stream(golden);
     REQUIRE(out != NULL && size == golden_size && memcmp(out, golden, size) == 0);
@@ -259,26 +294,25 @@ static int round_trip(void) {
 static int global_budget(void) {
     lu_package* package = make_package();
     REQUIRE(package != NULL);
-    const lu_container_write_schema_step schema[] = {
-        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_FIXED_CONTAINER_BOOL, 0}
-    };
+    const lu_container_write_schema_step schema[] = {{LU_FIXED_CONTAINER_ARRAY, 0},
+                                                     {LU_FIXED_CONTAINER_BOOL, 0}};
     const lu_name_ref type_names[] = {{N_ARRAY_PROPERTY, 0}, {N_BOOL_PROPERTY, 0}};
     const size_t exact = 32767U;
     lu_container_write_node* nodes = calloc(exact + 1U, sizeof *nodes);
     REQUIRE(nodes != NULL);
     nodes[0] = value(LU_FIXED_CONTAINER_ARRAY, (uint32_t)(exact - 1U));
-    for (size_t i = 1U; i <= exact; ++i) nodes[i].kind = LU_FIXED_CONTAINER_BOOL;
+    for (size_t i = 1U; i <= exact; ++i)
+        nodes[i].kind = LU_FIXED_CONTAINER_BOOL;
     lu_tagged_struct_container container = {schema, type_names, COUNT(schema), nodes, exact};
     lu_tagged_struct_field fields[] = {
         field(N_ARRAY_FIELD, N_ARRAY_PROPERTY, LU_TAGGED_STRUCT_FIELD_CONTAINER),
-        field(N_SECOND_ARRAY_FIELD, N_ARRAY_PROPERTY, LU_TAGGED_STRUCT_FIELD_CONTAINER)
-    };
+        field(N_SECOND_ARRAY_FIELD, N_ARRAY_PROPERTY, LU_TAGGED_STRUCT_FIELD_CONTAINER)};
     fields[0].value.container = fields[1].value.container = &container;
     uint8_t* buffer = NULL;
     size_t size = 0U;
     /* Two generic fields plus their 32767 value records each: exactly 65536. */
-    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, fields, COUNT(fields),
-                                                  &buffer, &size, NULL) == LU_OK);
+    REQUIRE(lu_package_encode_tagged_struct_value(package, GNone, fields, COUNT(fields), &buffer,
+                                                  &size, NULL) == LU_OK);
     REQUIRE(buffer != NULL && size == 2U * (37U + 4U + exact - 1U) + 8U);
     lu_buffer_release(buffer);
     nodes[0].child_count++;

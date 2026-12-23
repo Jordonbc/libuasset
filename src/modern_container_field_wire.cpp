@@ -58,59 +58,71 @@ std::string_view expected_name(const lu_container_write_schema_step& step,
 
 } // namespace
 
-lu_status prepare_modern_container_field(
-    const lu_package& package, std::span<const lu_container_write_schema_step> schema,
-    std::span<const lu_name_ref> type_names, std::span<const lu_container_write_node> nodes,
-    ModernContainerChildBudget remaining, ModernContainerFieldWire& out, lu_error* error) {
-    return guard_tagged_operation(error, [&] {
-        const Package& context = package.package;
-        const std::int32_t version = context.summary.versions.ue5;
-        if (version < ue5_version::kPropertyTagCompleteTypeName || version > kMaxSupportedUE5Version) {
-            return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
-                                "A container field requires a supported modern UE5 tag", GSection);
-        }
-        if (schema.size() < 2U || schema.size() != type_names.size() || nodes.empty())
-            return invalid(error, "Missing or mismatched container schema, type names, or nodes");
-        const std::size_t configured_depth = effective_max_nesting_depth(context.limits);
-        const std::size_t max_depth =
-            configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
-        const std::size_t configured_nodes = effective_max_value_nodes(context.limits);
-        const std::size_t max_nodes =
-            configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
-        if (schema.size() > max_depth + 1U || schema.size() > remaining.type_steps ||
-            schema.size() > remaining.wire_bytes / GTypeNodeBytes ||
-            nodes.size() > remaining.value_nodes || nodes.size() > max_nodes) {
-            return unsupported(error, "Container child exceeds the enclosing struct budget");
-        }
-
-        ModernContainerFieldWire candidate;
-        candidate.type.reserve(schema.size());
-        for (std::size_t i = 0U; i < schema.size(); ++i) {
-            const bool has_inner = i + 1U < schema.size();
-            const std::string_view expected = expected_name(schema[i], has_inner);
-            const NameRef ref{type_names[i].index, type_names[i].number};
-            if (expected.empty() || ref.number != 0) {
-                return invalid(error, "Expected a supported stock container type with suffix zero");
+lu_status prepare_modern_container_field(const lu_package& package,
+                                         std::span<const lu_container_write_schema_step> schema,
+                                         std::span<const lu_name_ref> type_names,
+                                         std::span<const lu_container_write_node> nodes,
+                                         ModernContainerChildBudget remaining,
+                                         ModernContainerFieldWire& out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&] {
+            const Package& context = package.package;
+            const std::int32_t version = context.summary.versions.ue5;
+            if (version < ue5_version::kPropertyTagCompleteTypeName ||
+                version > kMaxSupportedUE5Version) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                                    "A container field requires a supported modern UE5 tag",
+                                    GSection);
             }
-            const ValueResult<std::string> actual = context.names.resolve_utf8(ref);
-            if (!actual || *actual != expected)
-                return invalid(error, "Container type FName does not match the explicit schema");
-            candidate.type.push_back({ref, has_inner ? 1 : 0});
-        }
+            if (schema.size() < 2U || schema.size() != type_names.size() || nodes.empty())
+                return invalid(error,
+                               "Missing or mismatched container schema, type names, or nodes");
+            const std::size_t configured_depth = effective_max_nesting_depth(context.limits);
+            const std::size_t max_depth =
+                configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
+            const std::size_t configured_nodes = effective_max_value_nodes(context.limits);
+            const std::size_t max_nodes =
+                configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
+            if (schema.size() > max_depth + 1U || schema.size() > remaining.type_steps ||
+                schema.size() > remaining.wire_bytes / GTypeNodeBytes ||
+                nodes.size() > remaining.value_nodes || nodes.size() > max_nodes) {
+                return unsupported(error, "Container child exceeds the enclosing struct budget");
+            }
 
-        std::uint8_t* bytes = nullptr;
-        const lu_status status = lu_encode_container_value(
-            schema.data(), schema.size(), nodes.data(), nodes.size(),
-            static_cast<std::uint8_t>(context.byte_swapped), &package, &bytes, &candidate.size, error);
-        candidate.data.reset(bytes);
-        if (status != LU_OK)
-            return status;
-        if (candidate.size > remaining.wire_bytes - schema.size() * GTypeNodeBytes)
-            return unsupported(error, "Container payload does not fit the remaining struct wire budget");
+            ModernContainerFieldWire candidate;
+            candidate.type.reserve(schema.size());
+            for (std::size_t i = 0U; i < schema.size(); ++i) {
+                const bool has_inner = i + 1U < schema.size();
+                const std::string_view expected = expected_name(schema[i], has_inner);
+                const NameRef ref{type_names[i].index, type_names[i].number};
+                if (expected.empty() || ref.number != 0) {
+                    return invalid(error,
+                                   "Expected a supported stock container type with suffix zero");
+                }
+                const ValueResult<std::string> actual = context.names.resolve_utf8(ref);
+                if (!actual || *actual != expected)
+                    return invalid(error,
+                                   "Container type FName does not match the explicit schema");
+                candidate.type.push_back({ref, has_inner ? 1 : 0});
+            }
 
-        out = std::move(candidate);
-        return LU_OK;
-    }, GSection);
+            std::uint8_t* bytes = nullptr;
+            const lu_status status =
+                lu_encode_container_value(schema.data(), schema.size(), nodes.data(), nodes.size(),
+                                          static_cast<std::uint8_t>(context.byte_swapped), &package,
+                                          &bytes, &candidate.size, error);
+            candidate.data.reset(bytes);
+            if (status != LU_OK)
+                return status;
+            if (candidate.size > remaining.wire_bytes - schema.size() * GTypeNodeBytes)
+                return unsupported(
+                    error, "Container payload does not fit the remaining struct wire budget");
+
+            out = std::move(candidate);
+            return LU_OK;
+        },
+        GSection);
 }
 
 } // namespace libuasset::c_api_detail

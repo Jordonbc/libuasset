@@ -735,8 +735,8 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
                                                                 p.names, limits, diagnostics,
                                                                 p.byte_swapped);
                     if (!parsed || parsed->consumed_size != stream_bytes.size()) {
-                        set_export_class_state(
-                            staged, static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
+                        set_export_class_state(staged,
+                                               static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
                     } else {
                         extract_reference_property(p, *parsed, stream_bytes, "ParentClass",
                                                    staged.parent_class_state, parent_path);
@@ -746,8 +746,7 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
                 }
             }
             const lu_status status = make_lu_strings(
-                {{&parent_path, out_parent_class}, {&generated_path, out_generated_class}},
-                error);
+                {{&parent_path, out_parent_class}, {&generated_path, out_generated_class}}, error);
             if (status != LU_OK) {
                 return status;
             }

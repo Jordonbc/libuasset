@@ -103,9 +103,9 @@ inline lu_status invalid_get_argument(lu_error* error, const char* message) {
  * @param allocation_message Diagnostic message for allocation failure.
  * @return LU_OK, invalid_argument, or internal_error status.
  */
-inline lu_status inspection_strings(
-    std::initializer_list<std::pair<const std::string*, lu_string*>> outputs, lu_error* error,
-    const char* allocation_message) {
+inline lu_status
+inspection_strings(std::initializer_list<std::pair<const std::string*, lu_string*>> outputs,
+                   lu_error* error, const char* allocation_message) {
     try {
         return c_api_detail::make_lu_strings(outputs, error);
     } catch (const std::bad_alloc&) {
@@ -139,9 +139,8 @@ lu_status guarded_inspection_operation(lu_error* error, Operation operation,
         return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, "Allocation failed",
                                                kInspectionSection);
     } catch (const std::length_error&) {
-        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL,
-                                               "Operation exceeded supported bounds",
-                                               kInspectionSection);
+        return c_api_detail::set_bounded_error(
+            error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds", kInspectionSection);
     } catch (...) {
         return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, unexpected,
                                                kInspectionSection);

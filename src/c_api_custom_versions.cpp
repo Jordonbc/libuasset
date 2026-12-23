@@ -10,7 +10,9 @@ using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
 namespace {
-Guid guid(lu_custom_version_key key) noexcept { return {key.a, key.b, key.c, key.d}; }
+Guid guid(lu_custom_version_key key) noexcept {
+    return {key.a, key.b, key.c, key.d};
+}
 
 lu_status allocation_error(lu_error* error) noexcept {
     return set_bounded_error(error, LU_ERROR_INTERNAL, "Custom version allocation failed", {});
@@ -36,8 +38,8 @@ lu_status lu_package_find_custom_version(const lu_package* package, lu_custom_ve
     return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              "custom-versions");
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL,
-                             "Unexpected failure reading custom version", "custom-versions");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading custom version",
+                             "custom-versions");
 }
 
 lu_status lu_package_custom_version_at_least(const lu_package* package, lu_custom_version_key key,
@@ -48,12 +50,10 @@ lu_status lu_package_custom_version_at_least(const lu_package* package, lu_custo
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and custom version gate output are required");
     }
-    const CustomVersionEntry* entry =
-        package->package.summary.custom_versions.find(guid(key));
+    const CustomVersionEntry* entry = package->package.summary.custom_versions.find(guid(key));
     const bool has_version = entry != nullptr;
     const std::int32_t stored_version = has_version ? entry->version : 0;
-    *out_at_least =
-        custom_version_gate_at_least(has_version, stored_version, threshold) ? 1U : 0U;
+    *out_at_least = custom_version_gate_at_least(has_version, stored_version, threshold) ? 1U : 0U;
     return LU_OK;
 } catch (const std::bad_alloc&) {
     return allocation_error(error);
@@ -70,15 +70,13 @@ lu_status lu_custom_version_register(lu_custom_version_key key, const char* name
                                      lu_error* error) try {
     lu_error_clear(error);
     if (name == nullptr || name[0] == '\0') {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Custom version registration requires a non-empty name",
                                  "custom-versions");
     }
     std::string descriptor_name(name);
     const Status status = register_custom_version(guid(key), std::move(descriptor_name),
-                                                  latest_supported,
-                                                  has_latest_supported != 0U);
+                                                  latest_supported, has_latest_supported != 0U);
     if (!status) {
         return set_error(error, status.error());
     }
@@ -102,10 +100,9 @@ lu_status lu_package_declare_custom_version(lu_package* package, lu_custom_versi
     }
     Package& p = package->package;
     if (!p.programmatic || !p.exports.entries().empty()) {
-        return make_error_status(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                 ErrorCategory::unsupported_operation,
-                                 "Declare custom versions on a new package before adding exports",
-                                 "custom-versions");
+        return make_error_status(
+            error, LU_ERROR_UNSUPPORTED_OPERATION, ErrorCategory::unsupported_operation,
+            "Declare custom versions on a new package before adding exports", "custom-versions");
     }
     CustomVersionContainer& versions = p.summary.custom_versions;
     const Guid id = guid(key);

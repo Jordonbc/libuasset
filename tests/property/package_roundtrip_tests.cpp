@@ -9,10 +9,10 @@
 #include <rapidcheck.h>
 
 #include "error.h"
-#include "parse_limits.h"
 #include "package.h"
 #include "package_tables.h"
 #include "package_writer.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace {
@@ -113,19 +113,15 @@ void verify_reopened(const Package& original, const Package& reopened,
         RC_ASSERT(after.has_script_offsets == before.has_script_offsets);
         RC_ASSERT(after.script_serialization_start_offset ==
                   before.script_serialization_start_offset);
-        RC_ASSERT(after.script_serialization_end_offset ==
-                  before.script_serialization_end_offset);
+        RC_ASSERT(after.script_serialization_end_offset == before.script_serialization_end_offset);
 
         std::span<const std::uint8_t> before_payload;
         std::span<const std::uint8_t> after_payload;
-        RC_ASSERT(original.get_export_payload(static_cast<std::uint32_t>(index),
-                                              before_payload));
-        RC_ASSERT(reopened.get_export_payload(static_cast<std::uint32_t>(index),
-                                              after_payload));
+        RC_ASSERT(original.get_export_payload(static_cast<std::uint32_t>(index), before_payload));
+        RC_ASSERT(reopened.get_export_payload(static_cast<std::uint32_t>(index), after_payload));
         RC_ASSERT(after.serial_size == static_cast<std::int64_t>(before_payload.size()));
         RC_ASSERT(before_payload.size() == after_payload.size());
-        RC_ASSERT(std::equal(before_payload.begin(), before_payload.end(),
-                             after_payload.begin()));
+        RC_ASSERT(std::equal(before_payload.begin(), before_payload.end(), after_payload.begin()));
     }
 }
 
@@ -155,8 +151,7 @@ int main() {
             package_import.class_name = NameRef{static_cast<std::int32_t>(package_class_index), 0};
             package_import.outer_index = 0;
             package_import.object_name = NameRef{static_cast<std::int32_t>(core_index), 0};
-            package_import.package_name =
-                NameRef{static_cast<std::int32_t>(package_name_index), 0};
+            package_import.package_name = NameRef{static_cast<std::int32_t>(package_name_index), 0};
             package_import.has_package_name = true;
             package_import.import_optional = *rc::gen::arbitrary<bool>().as("import optional 0");
 
@@ -191,8 +186,7 @@ int main() {
                 } else {
                     entry.outer_index = *rc::gen::arbitrary<bool>().as("nested export") ? 1 : 0;
                 }
-                entry.object_name =
-                    NameRef{static_cast<std::int32_t>(export_name_index), 0};
+                entry.object_name = NameRef{static_cast<std::int32_t>(export_name_index), 0};
                 entry.object_flags = *rc::gen::arbitrary<std::uint32_t>().as("object flags");
                 entry.forced_export = *rc::gen::arbitrary<bool>().as("forced export");
                 entry.not_for_client = *rc::gen::arbitrary<bool>().as("not for client");

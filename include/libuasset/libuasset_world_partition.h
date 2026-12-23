@@ -116,10 +116,11 @@ LU_API lu_status lu_ofpa_infer_packaging_scheme(const char* base_filename, uint3
  * this resolves policy without guessing a property name. Output is unchanged
  * on error.
  */
-LU_API lu_status lu_ofpa_resolve_packaging_scheme(
-    uint8_t has_stored_scheme, uint32_t stored_scheme,
-    uint8_t has_release_stream_version, int32_t release_stream_version,
-    uint8_t converting_to_external, uint32_t* out_scheme, lu_error* error);
+LU_API lu_status lu_ofpa_resolve_packaging_scheme(uint8_t has_stored_scheme, uint32_t stored_scheme,
+                                                  uint8_t has_release_stream_version,
+                                                  int32_t release_stream_version,
+                                                  uint8_t converting_to_external,
+                                                  uint32_t* out_scheme, lu_error* error);
 
 /**
  * Builds a content-bundle external actor directory prefix.
@@ -196,9 +197,11 @@ LU_API lu_status lu_world_partition_format_cell_name(
  * @param out_guid_words Required four-word output in A, B, C, D order.
  * @param error Optional structured error output.
  */
-LU_API lu_status lu_world_partition_spatial_cell_guid(
-    const char* grid_name, int64_t x, int64_t y, int64_t z, uint32_t data_layer_id,
-    uint32_t content_bundle_hash, int32_t cell_size, uint32_t* out_guid_words, lu_error* error);
+LU_API lu_status lu_world_partition_spatial_cell_guid(const char* grid_name, int64_t x, int64_t y,
+                                                      int64_t z, uint32_t data_layer_id,
+                                                      uint32_t content_bundle_hash,
+                                                      int32_t cell_size, uint32_t* out_guid_words,
+                                                      lu_error* error);
 
 /**
  * Computes CityHash64 over the 16 serialized FGuid bytes of a 4-word GUID.
@@ -213,8 +216,8 @@ LU_API lu_status lu_world_partition_guid_cityhash64(const uint32_t* guid_words, 
 /**
  * Computes CityHash64 (v1.1 pinned algorithm) over an arbitrary byte span.
  */
-LU_API lu_status lu_world_partition_cityhash64(const uint8_t* data, size_t size,
-                                               uint64_t* out_hash, lu_error* error);
+LU_API lu_status lu_world_partition_cityhash64(const uint8_t* data, size_t size, uint64_t* out_hash,
+                                               lu_error* error);
 
 /**
  * Computes CityHash64WithSeed (v1.1 pinned algorithm) over an arbitrary span.
@@ -380,8 +383,8 @@ typedef enum lu_ofpa_package_kind {
  */
 LU_API lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_kind,
                                                uint32_t* out_scheme, uint8_t* out_has_scheme,
-                                               lu_string* out_prefix,
-                                               lu_string* out_base_filename, lu_error* error);
+                                               lu_string* out_prefix, lu_string* out_base_filename,
+                                               lu_error* error);
 
 /**
  * Validates an external package path key against a canonical actor path.
@@ -479,10 +482,12 @@ LU_API void lu_actor_metadata_release(lu_actor_metadata* metadata);
  * @param error Optional structured error output.
  * @return LU_OK or LU_ERROR_UNSUPPORTED_VERSION/argument error.
  */
-LU_API lu_status lu_world_partition_descriptor_classify(
-    const uint8_t* descriptor_bytes, size_t descriptor_size,
-    const lu_actor_metadata_version* versions, uint32_t version_count,
-    uint8_t* out_opaque_required, lu_string* out_reason, lu_error* error);
+LU_API lu_status lu_world_partition_descriptor_classify(const uint8_t* descriptor_bytes,
+                                                        size_t descriptor_size,
+                                                        const lu_actor_metadata_version* versions,
+                                                        uint32_t version_count,
+                                                        uint8_t* out_opaque_required,
+                                                        lu_string* out_reason, lu_error* error);
 
 /**
  * Classifies the descriptor payload owned by one parsed ActorMetaData handle.

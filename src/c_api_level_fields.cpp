@@ -203,19 +203,19 @@ lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_
                     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                                         "DataLayerInstances must be a SetProperty", GSection);
                 }
-                node_status = for_each_child(value, info, [&](std::uint32_t,
-                                                              const lu_value_node_info& child) {
-                    if (child.role != LU_VALUE_ROLE_SET_ELEMENT) {
+                node_status = for_each_child(
+                    value, info, [&](std::uint32_t, const lu_value_node_info& child) {
+                        if (child.role != LU_VALUE_ROLE_SET_ELEMENT) {
+                            return libuasset::Status{};
+                        }
+                        std::int32_t pkg = 0;
+                        libuasset::Status ref = node_object_ref(child, pkg);
+                        if (!ref) {
+                            return ref;
+                        }
+                        decoded.data_layer_refs.push_back(pkg);
                         return libuasset::Status{};
-                    }
-                    std::int32_t pkg = 0;
-                    libuasset::Status ref = node_object_ref(child, pkg);
-                    if (!ref) {
-                        return ref;
-                    }
-                    decoded.data_layer_refs.push_back(pkg);
-                    return libuasset::Status{};
-                });
+                    });
                 lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
@@ -326,9 +326,9 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                     out_name.number = name.number;
                     has = 1U;
                 } else if (node_status) {
-                    node_status = std::unexpected(libuasset::make_error(
-                        libuasset::ErrorCategory::malformed_property,
-                        "Expected FName property value", GSection));
+                    node_status = std::unexpected(
+                        libuasset::make_error(libuasset::ErrorCategory::malformed_property,
+                                              "Expected FName property value", GSection));
                 }
                 lu_property_value_release(value);
                 return node_status ? LU_OK : set_error(error, node_status.error());
@@ -339,8 +339,7 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
             if (status != LU_OK) {
                 return status;
             }
-            status = decode_name_field("PackageNameToLoad",
-                                       decoded.info.has_package_name_to_load,
+            status = decode_name_field("PackageNameToLoad", decoded.info.has_package_name_to_load,
                                        decoded.info.package_name_to_load);
             if (status != LU_OK) {
                 return status;
@@ -403,23 +402,22 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                     lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
-                node_status = for_each_child(value, info, [&](std::uint32_t,
-                                                              const lu_value_node_info& child) {
-                    libuasset::NameRef name;
-                    if (!node_name_ref(child, name)) {
-                        return libuasset::Status{std::unexpected(libuasset::make_error(
-                            libuasset::ErrorCategory::malformed_property,
-                            "LOD package name is not an FName", GSection))};
-                    }
-                    decoded.lod_names.push_back(name);
-                    return libuasset::Status{};
-                });
+                node_status = for_each_child(
+                    value, info, [&](std::uint32_t, const lu_value_node_info& child) {
+                        libuasset::NameRef name;
+                        if (!node_name_ref(child, name)) {
+                            return libuasset::Status{std::unexpected(libuasset::make_error(
+                                libuasset::ErrorCategory::malformed_property,
+                                "LOD package name is not an FName", GSection))};
+                        }
+                        decoded.lod_names.push_back(name);
+                        return libuasset::Status{};
+                    });
                 lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
-                decoded.info.lod_package_count =
-                    static_cast<uint32_t>(decoded.lod_names.size());
+                decoded.info.lod_package_count = static_cast<uint32_t>(decoded.lod_names.size());
             }
             value = nullptr;
             found = false;
@@ -437,9 +435,9 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                 }
                 bool decoded_ok = decode_component_wire(package, value, "Rotation",
                                                         decoded.info.level_rotation, 4U);
-                decoded_ok = decoded_ok && decode_component_wire(
-                                               package, value, "Translation",
-                                               decoded.info.level_translation, 3U);
+                decoded_ok =
+                    decoded_ok && decode_component_wire(package, value, "Translation",
+                                                        decoded.info.level_translation, 3U);
                 decoded_ok = decoded_ok && decode_component_wire(package, value, "Scale3D",
                                                                  decoded.info.level_scale, 3U);
                 decoded.info.level_transform_decoded = decoded_ok ? 1U : 0U;
@@ -525,7 +523,7 @@ lu_status lu_level_streaming_get_lod_name(const lu_level_streaming_fields* field
 }
 
 lu_status lu_level_streaming_get_world_asset_subpath(const lu_level_streaming_fields* fields,
-                                                    lu_string* out_subpath, lu_error* error) {
+                                                     lu_string* out_subpath, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -558,4 +556,3 @@ lu_status lu_level_streaming_get_transform_raw(const lu_level_streaming_fields* 
 void lu_level_streaming_release(lu_level_streaming_fields* fields) {
     delete fields;
 }
-

@@ -113,10 +113,10 @@ Status widen_struct_components(ConvertContext const& context, std::uint32_t node
     if (node.kind == LU_VALUE_FLOAT) {
         const float value = node.numeric.value.f32;
         if (std::isnan(value)) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "NaN component cannot be widened by LWC variant conversion", GConvertSection,
-                node.value_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "NaN component cannot be widened by LWC variant conversion",
+                           GConvertSection, node.value_offset));
         }
         node.numeric.kind = LU_NUMERIC_DOUBLE;
         node.numeric.value.f64 = static_cast<double>(value);
@@ -193,10 +193,10 @@ Status convert_struct(ConvertContext const& context, std::uint32_t node_index,
         changed = true;
         return {};
     }
-    return std::unexpected(make_error(
-        ErrorCategory::unsupported_operation,
-        "Narrowing a wide core struct variant requires an explicit conversion schema",
-        GConvertSection));
+    return std::unexpected(
+        make_error(ErrorCategory::unsupported_operation,
+                   "Narrowing a wide core struct variant requires an explicit conversion schema",
+                   GConvertSection));
 }
 
 } // namespace libuasset::value_detail

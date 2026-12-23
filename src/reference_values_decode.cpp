@@ -69,8 +69,7 @@ lu_status locate_reference(const Package& package, const lu_tagged_stream_range&
         return unsupported(error, "Tag type is not a supported reference property");
     tag_out = tag;
     const std::uint64_t absolute = range.offset + tag.value_offset;
-    if (absolute > parsed->payload.size() ||
-        GReferenceWidth > parsed->payload.size() - absolute)
+    if (absolute > parsed->payload.size() || GReferenceWidth > parsed->payload.size() - absolute)
         return malformed(error, "Reference value exceeds the parsed payload");
     value_out = parsed->payload.subspan(static_cast<std::size_t>(absolute), GReferenceWidth);
     return LU_OK;
@@ -90,8 +89,8 @@ lu_status lu_package_get_reference_property_value(lu_package* package,
                                     "Package, range and output are required", GSection);
             TaggedPropertyTag tag{};
             std::span<const std::uint8_t> value;
-            const lu_status located = locate_reference(package->package, *range, ordinal, tag, value,
-                                                       error);
+            const lu_status located =
+                locate_reference(package->package, *range, ordinal, tag, value, error);
             if (located != LU_OK)
                 return located;
             BinaryReader reader(value, package->package.byte_swapped);

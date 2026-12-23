@@ -161,24 +161,22 @@ typedef struct lu_asset_preservation_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/structure/inspection error.
  */
-LU_API lu_status lu_package_inspect_asset_preservation(
-    const lu_package* package, uint32_t export_index,
-    lu_asset_preservation_report** out_report, lu_error* error);
+LU_API lu_status lu_package_inspect_asset_preservation(const lu_package* package,
+                                                       uint32_t export_index,
+                                                       lu_asset_preservation_report** out_report,
+                                                       lu_error* error);
 
 /** Copies the preservation summary. out is unchanged on error. */
-LU_API lu_status lu_asset_preservation_get_info(
-    const lu_asset_preservation_report* report, lu_asset_preservation_info* out,
-    lu_error* error);
+LU_API lu_status lu_asset_preservation_get_info(const lu_asset_preservation_report* report,
+                                                lu_asset_preservation_info* out, lu_error* error);
 
 /** Copies the raw package summary metadata captured for the report. */
 LU_API lu_status lu_asset_preservation_get_summary_metadata(
-    const lu_asset_preservation_report* report, lu_package_summary_metadata* out,
-    lu_error* error);
+    const lu_asset_preservation_report* report, lu_package_summary_metadata* out, lu_error* error);
 
 /** Copies the existing asset export inspection snapshot used by the report. */
 LU_API lu_status lu_asset_preservation_get_asset_inspection(
-    const lu_asset_preservation_report* report, lu_asset_export_inspection* out,
-    lu_error* error);
+    const lu_asset_preservation_report* report, lu_asset_export_inspection* out, lu_error* error);
 
 /**
  * Borrows the exact retained export payload bytes.
@@ -187,8 +185,8 @@ LU_API lu_status lu_asset_preservation_get_asset_inspection(
  * arguments.
  */
 LU_API lu_status lu_asset_preservation_get_export_payload(
-    const lu_asset_preservation_report* report, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+    const lu_asset_preservation_report* report, const uint8_t** out_data, size_t* out_size,
+    lu_error* error);
 
 /**
  * Borrows the exact retained top-level tagged stream bytes.
@@ -196,9 +194,9 @@ LU_API lu_status lu_asset_preservation_get_export_payload(
  * Returns UNSUPPORTED_OPERATION when the export was not framed. The pointer is
  * valid until report release; outputs are unchanged on error.
  */
-LU_API lu_status lu_asset_preservation_get_tagged_stream(
-    const lu_asset_preservation_report* report, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+LU_API lu_status lu_asset_preservation_get_tagged_stream(const lu_asset_preservation_report* report,
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error);
 
 /**
  * Borrows the exact retained opaque native block bytes.
@@ -206,13 +204,13 @@ LU_API lu_status lu_asset_preservation_get_tagged_stream(
  * Returns UNSUPPORTED_OPERATION when inspection reported no opaque block. The
  * pointer is valid until report release; outputs are unchanged on error.
  */
-LU_API lu_status lu_asset_preservation_get_opaque_native(
-    const lu_asset_preservation_report* report, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+LU_API lu_status lu_asset_preservation_get_opaque_native(const lu_asset_preservation_report* report,
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error);
 
 /** Returns the number of copied custom-version entries, or 0 for NULL. */
-LU_API uint32_t lu_asset_preservation_custom_version_count(
-    const lu_asset_preservation_report* report);
+LU_API uint32_t
+lu_asset_preservation_custom_version_count(const lu_asset_preservation_report* report);
 
 /**
  * Copies one retained custom-version entry and its key/friendly/registered names.
@@ -221,9 +219,9 @@ LU_API uint32_t lu_asset_preservation_custom_version_count(
  * lu_string_release. Outputs remain unchanged on error.
  */
 LU_API lu_status lu_asset_preservation_get_custom_version(
-    const lu_asset_preservation_report* report, uint32_t index,
-    lu_custom_version_info* out_info, lu_string* out_key,
-    lu_string* out_friendly_name, lu_string* out_registered_name, lu_error* error);
+    const lu_asset_preservation_report* report, uint32_t index, lu_custom_version_info* out_info,
+    lu_string* out_key, lu_string* out_friendly_name, lu_string* out_registered_name,
+    lu_error* error);
 
 /** Releases a preservation report. NULL is accepted. */
 LU_API void lu_asset_preservation_report_release(lu_asset_preservation_report* report);

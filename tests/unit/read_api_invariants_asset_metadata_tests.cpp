@@ -56,10 +56,10 @@ void set_stale_error(lu_error& error) {
 }
 
 void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO &&
-          error.category[0] == '\0' && error.message[0] == '\0' &&
-          error.section[0] == '\0' && error.path[0] == '\0' && error.limit[0] == '\0' &&
-          error.offset == 0U && error.has_offset == 0U && error.no_output == 0U);
+    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
+          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
+          error.no_output == 0U);
 }
 
 void check_failure(const lu_error& error, lu_status expected) {
@@ -92,9 +92,7 @@ PackageOwner make_export_package(const char* class_name, const std::uint8_t* tai
     }
     owner->package.summary.versions.ue4 = kUe4Version;
     owner->package.summary.versions.ue5 = kUe5Version;
-    const lu_custom_version_key core_key = {
-        0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U
-    };
+    const lu_custom_version_key core_key = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
     CHECK(lu_package_declare_custom_version(owner.get(), core_key, 273, nullptr) == LU_OK);
     const char* const names[] = {"None", "/Script/CoreUObject", "Class", "/Script/Engine"};
     for (const char* name : names) {
@@ -127,8 +125,8 @@ PackageOwner make_export_package(const char* class_name, const std::uint8_t* tai
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(*out_script_end);
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(owner.get(), &entry, payload.data(), payload.size(), &export_index,
+                                nullptr) == LU_OK);
     return owner;
 }
 
@@ -152,8 +150,7 @@ void test_animation_bounds_invariants() {
     const lu_anim_sequence_compressed_bounds_info sentinel = info;
     set_stale_error(error);
     CHECK(lu_package_inspect_anim_sequence_compressed_bounds(package.get(), 1U, 0U, 0U, &info,
-                                                             &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                             &error) == LU_ERROR_INVALID_ARGUMENT);
     check_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
 
@@ -165,8 +162,8 @@ void test_animation_bounds_invariants() {
     lu_anim_compressed_bounds_info raw{};
     std::memset(&raw, kStaleByte, sizeof(raw));
     set_stale_error(error);
-    CHECK(lu_anim_compressed_inspect_bounds(0U, block.data(), block.size(), 0U, 0U, &raw,
-                                            &error) == LU_OK);
+    CHECK(lu_anim_compressed_inspect_bounds(0U, block.data(), block.size(), 0U, 0U, &raw, &error) ==
+          LU_OK);
     check_error_cleared(error);
     CHECK(raw.struct_size == sizeof(raw) &&
           (raw.flags & LU_ANIM_COMPRESSED_BOUNDS_INLINE_STREAM) != 0U);
@@ -186,8 +183,8 @@ void test_tagged_stock_struct_invariants() {
     }
     owner->package.summary.versions.ue4 = kUe4Version;
     owner->package.summary.versions.ue5 = kUe5Version;
-    for (const char* name : {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                             "Asset", "StructProperty", "Transform", "Target"}) {
+    for (const char* name : {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+                             "StructProperty", "Transform", "Target"}) {
         CHECK(add_name(owner.get(), name) != UINT32_MAX);
     }
     std::vector<std::uint8_t> stream;
@@ -215,12 +212,10 @@ void test_tagged_stock_struct_invariants() {
     lu_tagged_stock_struct_info info{};
     std::memset(&info, kStaleByte, sizeof(info));
     set_stale_error(error);
-    CHECK(lu_package_classify_tagged_stock_struct(owner.get(), &range, 0U, &info, &error) ==
-          LU_OK);
+    CHECK(lu_package_classify_tagged_stock_struct(owner.get(), &range, 0U, &info, &error) == LU_OK);
     check_error_cleared(error);
-    CHECK(info.struct_size == sizeof(info) &&
-          info.kind == LU_TAGGED_STOCK_STRUCT_TRANSFORM && info.stored_identity.index == 7 &&
-          info.dedicated_reader_available == 1U);
+    CHECK(info.struct_size == sizeof(info) && info.kind == LU_TAGGED_STOCK_STRUCT_TRANSFORM &&
+          info.stored_identity.index == 7 && info.dedicated_reader_available == 1U);
     const lu_tagged_stock_struct_info sentinel = info;
     set_stale_error(error);
     CHECK(lu_package_classify_tagged_stock_struct(owner.get(), &range, 1U, &info, &error) ==
@@ -246,9 +241,9 @@ void test_export_prefix_invariants() {
     set_stale_error(error);
     CHECK(lu_package_detect_export_property_prefix(package.get(), 0U, &info, &error) == LU_OK);
     check_error_cleared(error);
-    CHECK(info.struct_size == sizeof(info) && info.framing == LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS &&
-          info.script_offset == 0U && info.script_size == kScriptEnd &&
-          info.payload_size == kSimplePayloadSize);
+    CHECK(info.struct_size == sizeof(info) &&
+          info.framing == LU_EXPORT_PREFIX_FRAMING_MODERN_OFFSETS && info.script_offset == 0U &&
+          info.script_size == kScriptEnd && info.payload_size == kSimplePayloadSize);
     const lu_export_prefix_info sentinel = info;
     set_stale_error(error);
     CHECK(lu_package_detect_export_property_prefix(package.get(), 1U, &info, &error) ==
@@ -318,8 +313,7 @@ void test_asset_preservation_invariants() {
                                                    nullptr, nullptr, &error) == LU_OK);
     check_error_cleared(error);
     CHECK(success_version.struct_size == sizeof(success_version) &&
-          success_version.version == 273 && success_key.data != nullptr &&
-          success_key.length > 0U);
+          success_version.version == 273 && success_key.data != nullptr && success_key.length > 0U);
     lu_string_release(&success_key);
     CHECK(lu_asset_preservation_custom_version_count(nullptr) == 0U);
 
@@ -342,8 +336,7 @@ void test_asset_preservation_invariants() {
     check_error_cleared(error);
     CHECK(stream_data != nullptr && stream_data != stream_sentinel && stream_size != 0U);
 
-    const std::uint8_t* opaque_sentinel =
-        reinterpret_cast<const std::uint8_t*>(kSentinelPointer);
+    const std::uint8_t* opaque_sentinel = reinterpret_cast<const std::uint8_t*>(kSentinelPointer);
     const std::uint8_t* opaque_data = opaque_sentinel;
     std::size_t opaque_size = 0U;
     set_stale_error(error);
@@ -439,8 +432,7 @@ void test_world_partition_registry_invariants() {
     check_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(discovery == sentinel_discovery);
     set_stale_error(error);
-    CHECK(lu_package_discover_actor_registry_metadata(package.get(), &discovery, &error) ==
-          LU_OK);
+    CHECK(lu_package_discover_actor_registry_metadata(package.get(), &discovery, &error) == LU_OK);
     check_error_cleared(error);
     CHECK(discovery != nullptr && discovery != sentinel_discovery);
     if (discovery == nullptr) {
@@ -470,10 +462,9 @@ void test_world_partition_registry_invariants() {
     CHECK(lu_actor_registry_discovery_get_match(discovery, 0U, &match, &class_path, &metadata,
                                                 &match_error, &error) == LU_OK);
     check_error_cleared(error);
-    CHECK(match.struct_size == sizeof(match) && match.object_index == 0U &&
-          match.has_error == 1U && metadata == nullptr);
-    CHECK(class_path.data != nullptr && class_path.length ==
-                                             std::strlen("/Script/Engine.Actor"));
+    CHECK(match.struct_size == sizeof(match) && match.object_index == 0U && match.has_error == 1U &&
+          metadata == nullptr);
+    CHECK(class_path.data != nullptr && class_path.length == std::strlen("/Script/Engine.Actor"));
     lu_string_release(&class_path);
     CHECK(match_error.code == LU_ERROR_MALFORMED_STRUCTURE &&
           match_error.severity == LU_SEVERITY_ERROR && match_error.message[0] != '\0');
@@ -481,8 +472,7 @@ void test_world_partition_registry_invariants() {
     std::memset(&match, kStaleByte, sizeof(match));
     const lu_actor_registry_match_info sentinel_match = match;
     lu_string sentinel_path{reinterpret_cast<char*>(kSentinelPointer), 3U};
-    lu_actor_metadata* sentinel_metadata =
-        reinterpret_cast<lu_actor_metadata*>(kSentinelPointer);
+    lu_actor_metadata* sentinel_metadata = reinterpret_cast<lu_actor_metadata*>(kSentinelPointer);
     lu_error sentinel_match_error{};
     set_stale_error(sentinel_match_error);
     const lu_error before_match_error = sentinel_match_error;
@@ -493,8 +483,8 @@ void test_world_partition_registry_invariants() {
     check_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&match, &sentinel_match, sizeof(match)) == 0 &&
           sentinel_path.data == reinterpret_cast<char*>(kSentinelPointer) &&
-          sentinel_path.length == 3U && sentinel_metadata ==
-                                             reinterpret_cast<lu_actor_metadata*>(kSentinelPointer) &&
+          sentinel_path.length == 3U &&
+          sentinel_metadata == reinterpret_cast<lu_actor_metadata*>(kSentinelPointer) &&
           std::memcmp(&sentinel_match_error, &before_match_error, sizeof(sentinel_match_error)) ==
               0);
     lu_actor_registry_discovery_release(discovery);
@@ -541,8 +531,8 @@ void test_validation_report_with_value_invariants() {
     std::uint8_t value_bytes[4] = {};
     pv_word(value_bytes, 0U, 42U);
     const pv_type_node node = {PV_FIRST + 1U, 0};
-    std::size_t pos = pv_tag(payload, 0U, PV_FIRST, &node, 1U, 0U, value_bytes,
-                             sizeof(value_bytes));
+    std::size_t pos =
+        pv_tag(payload, 0U, PV_FIRST, &node, 1U, 0U, value_bytes, sizeof(value_bytes));
     pos = pv_terminator(payload, pos);
     const std::size_t stream_length = pos;
     payload[pos++] = 0xE5U;
@@ -557,16 +547,15 @@ void test_validation_report_with_value_invariants() {
     lu_validation_report* sentinel = reinterpret_cast<lu_validation_report*>(kSentinelPointer);
     lu_validation_report* report = sentinel;
     set_stale_error(error);
-    CHECK(lu_package_validate_layers_with_value(fixture.package, value, &report, &error) ==
-          LU_OK);
+    CHECK(lu_package_validate_layers_with_value(fixture.package, value, &report, &error) == LU_OK);
     check_error_cleared(error);
     CHECK(report != nullptr && report != sentinel);
     if (report != nullptr) {
         lu_validation_layer_info layer{};
         std::memset(&layer, kStaleByte, sizeof(layer));
         set_stale_error(error);
-        CHECK(lu_validation_report_layer_info(report, LU_VALIDATION_LAYER_SEMANTIC_SCHEMA,
-                                              &layer, &error) == LU_OK);
+        CHECK(lu_validation_report_layer_info(report, LU_VALIDATION_LAYER_SEMANTIC_SCHEMA, &layer,
+                                              &error) == LU_OK);
         check_error_cleared(error);
         CHECK(layer.struct_size == sizeof(layer) &&
               layer.layer == LU_VALIDATION_LAYER_SEMANTIC_SCHEMA);
@@ -596,8 +585,8 @@ void test_metadata_section_object_read_invariants() {
     const std::uint32_t metadata_count = lu_package_metadata_object_count(package.get());
     CHECK(metadata_count > 0U);
     if (metadata_count > 0U) {
-        const std::uint32_t expected_tags = static_cast<std::uint32_t>(
-            package->package.metadata.object_entries[0].tags.size());
+        const std::uint32_t expected_tags =
+            static_cast<std::uint32_t>(package->package.metadata.object_entries[0].tags.size());
         lu_string path{};
         std::uint32_t tag_count = kSentinelTagCount;
         set_stale_error(error);
@@ -617,15 +606,15 @@ void test_metadata_section_object_read_invariants() {
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
-        CHECK(lu_package_get_metadata_object(nullptr, 0U, &path_sentinel, &tag_sentinel,
-                                             &error) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_get_metadata_object(nullptr, 0U, &path_sentinel, &tag_sentinel, &error) ==
+              LU_ERROR_INVALID_ARGUMENT);
         check_failure(error, LU_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
-        CHECK(lu_package_get_metadata_object(package.get(), 0U, &path_sentinel, nullptr,
-                                             &error) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_get_metadata_object(package.get(), 0U, &path_sentinel, nullptr, &error) ==
+              LU_ERROR_INVALID_ARGUMENT);
         check_failure(error, LU_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength);
@@ -634,8 +623,8 @@ void test_metadata_section_object_read_invariants() {
     const std::uint32_t registry_count = lu_package_asset_registry_object_count(package.get());
     CHECK(registry_count > 0U);
     if (registry_count > 0U) {
-        const std::uint32_t expected_tags = static_cast<std::uint32_t>(
-            package->package.asset_registry.objects[0].tags.size());
+        const std::uint32_t expected_tags =
+            static_cast<std::uint32_t>(package->package.asset_registry.objects[0].tags.size());
         lu_string path{};
         lu_string class_name{};
         std::uint32_t tag_count = kSentinelTagCount;
@@ -652,32 +641,29 @@ void test_metadata_section_object_read_invariants() {
         lu_string class_sentinel{reinterpret_cast<char*>(kSentinelPointer), kSentinelLength};
         std::uint32_t tag_sentinel = kSentinelTagCount;
         set_stale_error(error);
-        CHECK(lu_package_get_asset_registry_object(package.get(), registry_count,
-                                                   &path_sentinel, &class_sentinel,
-                                                   &tag_sentinel, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_get_asset_registry_object(package.get(), registry_count, &path_sentinel,
+                                                   &class_sentinel, &tag_sentinel,
+                                                   &error) == LU_ERROR_INVALID_ARGUMENT);
         check_failure(error, LU_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength &&
               class_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
-              class_sentinel.length == kSentinelLength &&
-              tag_sentinel == kSentinelTagCount);
+              class_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
         CHECK(lu_package_get_asset_registry_object(nullptr, 0U, &path_sentinel, &class_sentinel,
-                                                   &tag_sentinel, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                   &tag_sentinel,
+                                                   &error) == LU_ERROR_INVALID_ARGUMENT);
         check_failure(error, LU_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength &&
               class_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
-              class_sentinel.length == kSentinelLength &&
-              tag_sentinel == kSentinelTagCount);
+              class_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);
 
         set_stale_error(error);
-        CHECK(lu_package_get_asset_registry_object(package.get(), 0U, &path_sentinel,
-                                                   nullptr, &tag_sentinel, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_get_asset_registry_object(package.get(), 0U, &path_sentinel, nullptr,
+                                                   &tag_sentinel,
+                                                   &error) == LU_ERROR_INVALID_ARGUMENT);
         check_failure(error, LU_ERROR_INVALID_ARGUMENT);
         CHECK(path_sentinel.data == reinterpret_cast<char*>(kSentinelPointer) &&
               path_sentinel.length == kSentinelLength && tag_sentinel == kSentinelTagCount);

@@ -45,13 +45,37 @@ enum scalar_name {
     N_SOFTCLASSVAL
 };
 
-static const char* const GNames[] = {
-    "IntProperty", "BoolProperty", "NameProperty", "ObjectProperty", "WeakObjectProperty",
-    "EnumProperty", "ByteProperty", "SoftObjectProperty", "StrProperty", "Count", "bEnabled",
-    "Obj", "NameVal", "WeakVal", "Running", "EState", "RawB", "Backed", "SoftVal", "Pkg",
-    "AssetName", "Sub", "StrVal", "Utf8StrProperty", "AnsiStrProperty", "Utf8Val", "AnsiVal",
-    "InterfaceProperty", "IfaceVal", "SoftClassProperty", "SoftClassVal"
-};
+static const char* const GNames[] = {"IntProperty",
+                                     "BoolProperty",
+                                     "NameProperty",
+                                     "ObjectProperty",
+                                     "WeakObjectProperty",
+                                     "EnumProperty",
+                                     "ByteProperty",
+                                     "SoftObjectProperty",
+                                     "StrProperty",
+                                     "Count",
+                                     "bEnabled",
+                                     "Obj",
+                                     "NameVal",
+                                     "WeakVal",
+                                     "Running",
+                                     "EState",
+                                     "RawB",
+                                     "Backed",
+                                     "SoftVal",
+                                     "Pkg",
+                                     "AssetName",
+                                     "Sub",
+                                     "StrVal",
+                                     "Utf8StrProperty",
+                                     "AnsiStrProperty",
+                                     "Utf8Val",
+                                     "AnsiVal",
+                                     "InterfaceProperty",
+                                     "IfaceVal",
+                                     "SoftClassProperty",
+                                     "SoftClassVal"};
 
 static void test_scalar_and_reference_values(void) {
     uint8_t payload[512] = {0};
@@ -121,8 +145,8 @@ static void test_scalar_and_reference_values(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -197,8 +221,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
     CHECK(info.kind == LU_VALUE_ENUM && info.name_ref.index == (int32_t)N_RUNNING);
-    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK &&
-          text.data != NULL && strstr(text.data, "ByteProperty") != NULL);
+    CHECK(lu_property_value_get_type_name(decoded, 0U, &text, NULL) == LU_OK && text.data != NULL &&
+          strstr(text.data, "ByteProperty") != NULL);
     lu_string_release(&text);
     lu_property_value_release(decoded);
 
@@ -221,9 +245,8 @@ static void test_scalar_and_reference_values(void) {
     CHECK(lu_property_value_get_fstring(decoded, 0U, &string_value, NULL) == LU_OK &&
           string_value != NULL);
     lu_fstring_view view = {0};
-    CHECK(lu_fstring_get_view(string_value, &view, NULL) == LU_OK &&
-          view.form == LU_FSTRING_ANSI && view.units == 2U && view.ansi != NULL &&
-          memcmp(view.ansi, "Hi", 2U) == 0);
+    CHECK(lu_fstring_get_view(string_value, &view, NULL) == LU_OK && view.form == LU_FSTRING_ANSI &&
+          view.units == 2U && view.ansi != NULL && memcmp(view.ansi, "Hi", 2U) == 0);
     lu_fstring_release(string_value);
     lu_property_value_release(decoded);
 
@@ -275,8 +298,8 @@ static void test_export_discovery_value(void) {
     const size_t size = pv_word(value, 0, 99U);
     n = pv_tag(stream, n, N_COUNT, int_type, 1, 0, value, size);
     n = pv_terminator(stream, n);
-    pv_package fixture = pv_make_framed_package(GNames, sizeof(GNames) / sizeof(GNames[0]),
-                                                stream, n);
+    pv_package fixture =
+        pv_make_framed_package(GNames, sizeof(GNames) / sizeof(GNames[0]), stream, n);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -289,8 +312,7 @@ static void test_export_discovery_value(void) {
     lu_value_node_info info;
     memset(&info, 0, sizeof(info));
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 99 &&
-          info.modern_tag == 1U);
+    CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == 99 && info.modern_tag == 1U);
     lu_property_value_release(decoded);
     lu_property_value* unchanged = NULL;
     CHECK(lu_package_decode_export_property_value(fixture.package, 1U, 0U, &unchanged, NULL) !=
@@ -331,8 +353,8 @@ static void test_byte_enum_value_forms(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

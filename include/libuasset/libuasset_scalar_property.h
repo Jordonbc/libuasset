@@ -45,15 +45,15 @@ typedef struct lu_scalar_property_info {
  * with lu_scalar_property_snapshot_release. Out remains unchanged on failure.
  * Use lu_package_read_export_properties to enumerate all tags first. */
 LU_API lu_status lu_package_read_export_scalar(lu_package* package, uint32_t export_index,
-                                                uint32_t ordinal, lu_scalar_property_snapshot** out,
-                                                lu_error* error);
+                                               uint32_t ordinal, lu_scalar_property_snapshot** out,
+                                               lu_error* error);
 
 /** Copy captured metadata and value bits. The snapshot may outlive the source
  * package, although resolving its raw name references requires the original
  * name table. Out remains unchanged on failure; error may be NULL. */
 LU_API lu_status lu_scalar_property_snapshot_get_info(const lu_scalar_property_snapshot* snapshot,
-                                                       lu_scalar_property_info* out,
-                                                       lu_error* error);
+                                                      lu_scalar_property_info* out,
+                                                      lu_error* error);
 
 /** Edit one existing scalar in memory. Start from the snapshot's copied value,
  * change its selected member, and call this before saving the package.
@@ -63,9 +63,9 @@ LU_API lu_status lu_scalar_property_snapshot_get_info(const lu_scalar_property_s
  * reordering or offset changes occur. This does not make the package safe
  * for concurrent use. */
 LU_API lu_status lu_package_set_export_scalar(lu_package* package,
-                                               const lu_scalar_property_snapshot* snapshot,
-                                               const lu_scalar_property_value* replacement,
-                                               lu_error* error);
+                                              const lu_scalar_property_snapshot* snapshot,
+                                              const lu_scalar_property_value* replacement,
+                                              lu_error* error);
 
 /** Release a snapshot created by the library. NULL is accepted. */
 LU_API void lu_scalar_property_snapshot_release(lu_scalar_property_snapshot* snapshot);

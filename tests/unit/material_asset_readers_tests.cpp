@@ -1,6 +1,6 @@
+#include <libuasset/libuasset.h>
 #include <libuasset/libuasset_asset_types.h>
 #include <libuasset/libuasset_material_asset_readers.h>
-#include <libuasset/libuasset.h>
 
 #include <cstdio>
 #include <cstring>
@@ -71,9 +71,9 @@ void test_cached_stream_decoding() {
                 package, unsaved.data(), unsaved.size(), 1U, &info, &consumed, nullptr);
         }
         CHECK(status == LU_OK);
-        CHECK(consumed == 4U && info.has_saved_cached_data == 1U &&
-              info.saved_cached_data == 0U && info.has_cached_stream == 0U &&
-              info.cached_stream_offset == 0U && info.cached_stream_length == 0U);
+        CHECK(consumed == 4U && info.has_saved_cached_data == 1U && info.saved_cached_data == 0U &&
+              info.has_cached_stream == 0U && info.cached_stream_offset == 0U &&
+              info.cached_stream_length == 0U);
 
         std::memset(&info, 0, sizeof(info));
         consumed = 99U;
@@ -85,8 +85,8 @@ void test_cached_stream_decoding() {
                 package, saved.data(), saved.size(), 0U, &info, &consumed, nullptr);
         }
         CHECK(status == LU_OK);
-        CHECK(consumed == 0U && info.has_saved_cached_data == 0U &&
-              info.saved_cached_data == 0U && info.has_cached_stream == 0U);
+        CHECK(consumed == 0U && info.has_saved_cached_data == 0U && info.saved_cached_data == 0U &&
+              info.has_cached_stream == 0U);
 
         std::vector<uint8_t> malformed;
         put_bool32(malformed, true);
@@ -115,9 +115,8 @@ void test_cached_stream_decoding() {
         }
         CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
     }
-    CHECK(lu_package_decode_material_interface_cached_stream(nullptr, nullptr, 0U, 0U, nullptr,
-                                                             nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_decode_material_interface_cached_stream(
+              nullptr, nullptr, 0U, 0U, nullptr, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_package_release(package);
 }
 
@@ -141,10 +140,17 @@ void test_editor_only_data_lookup() {
     if (!package) {
         return;
     }
-    const char* const names[] = {
-        "None",         "/Script/CoreUObject", "Class",          "/Script/Engine",
-        "Material",     "MatAsset",            "OtherAsset",     "MatAssetEditorOnlyData",
-        "DataTable",    "DataTableAsset",      "DataTableAssetEditorOnlyData"};
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Class",
+                                 "/Script/Engine",
+                                 "Material",
+                                 "MatAsset",
+                                 "OtherAsset",
+                                 "MatAssetEditorOnlyData",
+                                 "DataTable",
+                                 "DataTableAsset",
+                                 "DataTableAssetEditorOnlyData"};
     for (uint32_t index = 0U; index < sizeof(names) / sizeof(names[0]); ++index) {
         CHECK(add_name(package.get(), names[index]) == index);
     }
@@ -184,8 +190,8 @@ void test_editor_only_data_lookup() {
 
     present = 9U;
     found = 99U;
-    CHECK(lu_package_find_material_editor_only_data_export(package.get(), 4U, &present, &found,
-                                                           nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_find_material_editor_only_data_export(
+              package.get(), 4U, &present, &found, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(present == 9U && found == 99U);
 
     CHECK(lu_package_find_material_editor_only_data_export(package.get(), 99U, &present, &found,
@@ -217,8 +223,8 @@ void test_cached_stream_export_decode() {
     }
     lu_material_cached_stream_export_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_decode_material_interface_cached_stream_export(
-              package.get(), 0U, 1U, &info, nullptr) == LU_OK);
+    CHECK(lu_package_decode_material_interface_cached_stream_export(package.get(), 0U, 1U, &info,
+                                                                    nullptr) == LU_OK);
     CHECK(info.struct_size == sizeof(info) && info.export_index == 0U &&
           info.has_saved_cached_data == 1U && info.saved_cached_data == 1U &&
           info.has_cached_stream == 1U);
@@ -231,12 +237,11 @@ void test_cached_stream_export_decode() {
           info.opaque_tail_size == 1U);
 
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_package_decode_material_interface_cached_stream_export(
-              package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+    CHECK(lu_package_decode_material_interface_cached_stream_export(package.get(), 0U, 0U, &info,
+                                                                    nullptr) == LU_OK);
     CHECK(info.has_saved_cached_data == 0U && info.saved_cached_data == 0U &&
           info.has_cached_stream == 0U && info.cached_stream_offset == 0U &&
-          info.consumed_size == 0U &&
-          info.opaque_tail_offset == info.native_tail_offset &&
+          info.consumed_size == 0U && info.opaque_tail_offset == info.native_tail_offset &&
           info.opaque_tail_size == tail.size());
 
     CHECK(lu_package_decode_material_interface_cached_stream_export(
@@ -261,9 +266,16 @@ void test_material_subobjects() {
     if (!package) {
         return;
     }
-    const char* const names[] = {
-        "None", "/Script/CoreUObject", "Class", "/Script/Engine", "Material", "MatAsset",
-        "MatAssetEditorOnlyData", "MaterialExpressionConstant", "ExprAsset", "OtherAsset"};
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Class",
+                                 "/Script/Engine",
+                                 "Material",
+                                 "MatAsset",
+                                 "MatAssetEditorOnlyData",
+                                 "MaterialExpressionConstant",
+                                 "ExprAsset",
+                                 "OtherAsset"};
     for (uint32_t index = 0U; index < sizeof(names) / sizeof(names[0]); ++index) {
         CHECK(add_name(package.get(), names[index]) == index);
     }
@@ -389,9 +401,8 @@ void test_material_instance_cached_stream_export() {
         std::size_t script_end = 0U;
         const std::vector<std::uint8_t> payload = build_payload({}, tail, &script_end);
         const std::vector<std::string> extra = {"CachedValue", "IntProperty"};
-        PackageOwner package = make_class_package(
-            "/Script/Engine", "MaterialInstanceConstant", payload,
-            static_cast<int64_t>(script_end), extra);
+        PackageOwner package = make_class_package("/Script/Engine", "MaterialInstanceConstant",
+                                                  payload, static_cast<int64_t>(script_end), extra);
         CHECK(package != nullptr);
         if (package == nullptr) {
             continue;
@@ -404,17 +415,14 @@ void test_material_instance_cached_stream_export() {
                   package.get(), kExportIndex, 1U, 1U, &info, nullptr) == LU_OK);
         CHECK(info.struct_size == sizeof(info) && info.export_index == kExportIndex);
         CHECK(info.has_interface_saved_cached_data == 1U &&
-              info.interface_saved_cached_data == 1U &&
-              info.has_interface_cached_stream == 1U);
+              info.interface_saved_cached_data == 1U && info.has_interface_cached_stream == 1U);
         CHECK(info.has_saved_cached_data == 1U && info.saved_cached_data == 1U &&
               info.has_cached_stream == 1U);
         CHECK(info.native_tail_size == tail.size());
-        CHECK(info.interface_cached_stream_offset ==
-              info.native_tail_offset + kBoolFieldSize);
+        CHECK(info.interface_cached_stream_offset == info.native_tail_offset + kBoolFieldSize);
         CHECK(info.interface_cached_stream_length == interface_stream.size());
         CHECK(info.cached_stream_offset ==
-              info.native_tail_offset + kBoolFieldSize + interface_stream.size() +
-                  kBoolFieldSize);
+              info.native_tail_offset + kBoolFieldSize + interface_stream.size() + kBoolFieldSize);
         CHECK(info.cached_stream_length == instance_stream.size());
         CHECK(info.consumed_size == tail.size() - 2U);
         CHECK(info.opaque_tail_offset == info.native_tail_offset + info.consumed_size);
@@ -428,24 +436,22 @@ void test_material_instance_cached_stream_export() {
         std::size_t no_interface_script_end = 0U;
         const std::vector<std::uint8_t> no_interface_payload =
             build_payload({}, no_interface_tail, &no_interface_script_end);
-        PackageOwner no_interface_package = make_class_package(
-            "/Script/Engine", "MaterialInstanceConstant", no_interface_payload,
-            static_cast<int64_t>(no_interface_script_end), extra);
+        PackageOwner no_interface_package =
+            make_class_package("/Script/Engine", "MaterialInstanceConstant", no_interface_payload,
+                               static_cast<int64_t>(no_interface_script_end), extra);
         CHECK(no_interface_package != nullptr);
         if (no_interface_package != nullptr) {
             no_interface_package->package.byte_swapped = swapped;
             no_interface_package->package.summary.byte_swapped = swapped;
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_package_decode_material_instance_cached_stream_export(
-                      no_interface_package.get(), kExportIndex, 0U, 1U, &info, nullptr) ==
-                  LU_OK);
+                      no_interface_package.get(), kExportIndex, 0U, 1U, &info, nullptr) == LU_OK);
             CHECK(info.has_interface_saved_cached_data == 0U &&
                   info.has_interface_cached_stream == 0U);
             CHECK(info.interface_cached_stream_offset == 0U &&
                   info.interface_cached_stream_length == 0U);
             CHECK(info.has_saved_cached_data == 1U && info.has_cached_stream == 1U);
-            CHECK(info.cached_stream_offset ==
-                  info.native_tail_offset + kBoolFieldSize);
+            CHECK(info.cached_stream_offset == info.native_tail_offset + kBoolFieldSize);
             CHECK(info.cached_stream_length == instance_stream.size());
             CHECK(info.opaque_tail_size == 1U);
         }
@@ -458,17 +464,16 @@ void test_material_instance_cached_stream_export() {
         std::size_t no_instance_script_end = 0U;
         const std::vector<std::uint8_t> no_instance_payload =
             build_payload({}, no_instance_tail, &no_instance_script_end);
-        PackageOwner no_instance_package = make_class_package(
-            "/Script/Engine", "MaterialInstanceConstant", no_instance_payload,
-            static_cast<int64_t>(no_instance_script_end), extra);
+        PackageOwner no_instance_package =
+            make_class_package("/Script/Engine", "MaterialInstanceConstant", no_instance_payload,
+                               static_cast<int64_t>(no_instance_script_end), extra);
         CHECK(no_instance_package != nullptr);
         if (no_instance_package != nullptr) {
             no_instance_package->package.byte_swapped = swapped;
             no_instance_package->package.summary.byte_swapped = swapped;
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_package_decode_material_instance_cached_stream_export(
-                      no_instance_package.get(), kExportIndex, 1U, 0U, &info, nullptr) ==
-                  LU_OK);
+                      no_instance_package.get(), kExportIndex, 1U, 0U, &info, nullptr) == LU_OK);
             CHECK(info.has_interface_saved_cached_data == 1U &&
                   info.has_interface_cached_stream == 1U);
             CHECK(info.interface_cached_stream_length == interface_stream.size());
@@ -481,19 +486,18 @@ void test_material_instance_cached_stream_export() {
         std::size_t no_gates_script_end = 0U;
         const std::vector<std::uint8_t> no_gates_payload =
             build_payload({}, no_gates_tail, &no_gates_script_end);
-        PackageOwner no_gates_package = make_class_package(
-            "/Script/Engine", "MaterialInstanceConstant", no_gates_payload,
-            static_cast<int64_t>(no_gates_script_end), extra);
+        PackageOwner no_gates_package =
+            make_class_package("/Script/Engine", "MaterialInstanceConstant", no_gates_payload,
+                               static_cast<int64_t>(no_gates_script_end), extra);
         CHECK(no_gates_package != nullptr);
         if (no_gates_package != nullptr) {
             no_gates_package->package.byte_swapped = swapped;
             no_gates_package->package.summary.byte_swapped = swapped;
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_package_decode_material_instance_cached_stream_export(
-                      no_gates_package.get(), kExportIndex, 0U, 0U, &info, nullptr) ==
-                  LU_OK);
-            CHECK(info.has_interface_saved_cached_data == 0U &&
-                  info.has_saved_cached_data == 0U && info.consumed_size == 0U);
+                      no_gates_package.get(), kExportIndex, 0U, 0U, &info, nullptr) == LU_OK);
+            CHECK(info.has_interface_saved_cached_data == 0U && info.has_saved_cached_data == 0U &&
+                  info.consumed_size == 0U);
             CHECK(info.opaque_tail_offset == info.native_tail_offset &&
                   info.opaque_tail_size == no_gates_tail.size());
         }
@@ -505,14 +509,12 @@ void test_material_instance_cached_stream_export() {
         append_bool32(bad_tail, true, swapped);
         bad_tail.insert(bad_tail.end(), interface_stream.begin(), interface_stream.end());
         append_bool32(bad_tail, true, swapped);
-        bad_tail.insert(bad_tail.end(), bad_instance_stream.begin(),
-                        bad_instance_stream.end());
+        bad_tail.insert(bad_tail.end(), bad_instance_stream.begin(), bad_instance_stream.end());
         std::size_t bad_script_end = 0U;
-        const std::vector<std::uint8_t> bad_payload =
-            build_payload({}, bad_tail, &bad_script_end);
-        PackageOwner bad_package = make_class_package(
-            "/Script/Engine", "MaterialInstanceConstant", bad_payload,
-            static_cast<int64_t>(bad_script_end), extra);
+        const std::vector<std::uint8_t> bad_payload = build_payload({}, bad_tail, &bad_script_end);
+        PackageOwner bad_package =
+            make_class_package("/Script/Engine", "MaterialInstanceConstant", bad_payload,
+                               static_cast<int64_t>(bad_script_end), extra);
         CHECK(bad_package != nullptr);
         if (bad_package != nullptr) {
             bad_package->package.byte_swapped = swapped;
@@ -537,8 +539,7 @@ void test_material_instance_cached_stream_export() {
         }
     }
     CHECK(lu_package_decode_material_instance_cached_stream_export(
-              nullptr, kExportIndex, 1U, 1U, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+              nullptr, kExportIndex, 1U, 1U, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

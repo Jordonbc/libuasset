@@ -15,7 +15,7 @@ Status validate_primary_spot_authoring(const Package& package);
  * after the summary, reserve the complete primary table and set its packed offset.
  */
 ValueResult<std::uint64_t> plan_primary_spot(const Package& package, PackageSummary& summary,
-                                            std::uint64_t summary_length);
+                                             std::uint64_t summary_length);
 
 /**
  * Emit the planned primary SPOT into the already sized header, deriving each

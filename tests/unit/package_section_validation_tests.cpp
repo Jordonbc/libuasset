@@ -47,8 +47,7 @@ void append_le_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     }
 }
 
-void write_le_i32_at(std::vector<std::uint8_t>& bytes, std::uint64_t offset,
-                     std::int32_t value) {
+void write_le_i32_at(std::vector<std::uint8_t>& bytes, std::uint64_t offset, std::int32_t value) {
     if (offset + 4U > bytes.size()) {
         ++GFailures;
         std::fprintf(stderr, "FAIL write offset %llu is outside test fixture\n",
@@ -125,8 +124,8 @@ void test_offset_and_count_validations() {
         libuasset::DependsMap map;
         std::uint64_t end = 0U;
         const libuasset::Status status =
-            map.read(reader, -1, static_cast<std::int32_t>(kSectionOffset), 0, kHeaderLimit,
-                     limits, diagnostics, end);
+            map.read(reader, -1, static_cast<std::int32_t>(kSectionOffset), 0, kHeaderLimit, limits,
+                     diagnostics, end);
         check_section_error(status, "depends-map", "ExportCount", "negative");
     }
     {
@@ -135,8 +134,8 @@ void test_offset_and_count_validations() {
         libuasset::DependsMap map;
         std::uint64_t end = 0U;
         const libuasset::Status status =
-            map.read(reader, 0, static_cast<std::int32_t>(kSectionOffset), -1, kHeaderLimit,
-                     limits, diagnostics, end);
+            map.read(reader, 0, static_cast<std::int32_t>(kSectionOffset), -1, kHeaderLimit, limits,
+                     diagnostics, end);
         check_section_error(status, "depends-map", "ImportCount", "negative");
     }
     {
@@ -186,12 +185,12 @@ void test_offset_and_count_validations() {
 
 std::vector<std::uint8_t> build_gatherable_metadata_type(std::int32_t type) {
     std::vector<std::uint8_t> content;
-    append_le_i32(content, 0);  // Namespace FString.
-    append_le_i32(content, 0);  // Source string FString.
-    append_le_i32(content, 1);  // Source metadata object entry count.
-    append_le_i32(content, 0);  // Metadata entry key FString.
-    append_le_i32(content, type);  // Metadata value type discriminator.
-    append_le_i32(content, 0);  // Minimum payload placeholder for the count bound.
+    append_le_i32(content, 0);    // Namespace FString.
+    append_le_i32(content, 0);    // Source string FString.
+    append_le_i32(content, 1);    // Source metadata object entry count.
+    append_le_i32(content, 0);    // Metadata entry key FString.
+    append_le_i32(content, type); // Metadata value type discriminator.
+    append_le_i32(content, 0);    // Minimum payload placeholder for the count bound.
     std::vector<std::uint8_t> bytes(kSectionOffset, 0U);
     bytes.insert(bytes.end(), content.begin(), content.end());
     return bytes;
@@ -202,17 +201,17 @@ void append_nested_loc_metadata_object(std::vector<std::uint8_t>& out, std::size
     if (levels == 0U) {
         return;
     }
-    append_le_i32(out, 0);  // Entry key FString.
-    append_le_i32(out, 4);  // Object value type.
+    append_le_i32(out, 0); // Entry key FString.
+    append_le_i32(out, 4); // Object value type.
     append_nested_loc_metadata_object(out, levels - 1U);
 }
 
 std::vector<std::uint8_t> build_deep_gatherable_metadata(std::size_t levels) {
     std::vector<std::uint8_t> content;
-    append_le_i32(content, 0);  // Namespace FString.
-    append_le_i32(content, 0);  // Source string FString.
+    append_le_i32(content, 0); // Namespace FString.
+    append_le_i32(content, 0); // Source string FString.
     append_nested_loc_metadata_object(content, levels);
-    append_le_i32(content, 0);  // Context count.
+    append_le_i32(content, 0); // Context count.
     std::vector<std::uint8_t> bytes(kSectionOffset, 0U);
     bytes.insert(bytes.end(), content.begin(), content.end());
     return bytes;
@@ -324,8 +323,7 @@ void test_thumbnail_structure_validation() {
     {
         libuasset::ThumbnailSection invalid = section;
         invalid.entries[0].thumbnail.width = 0;
-        const libuasset::Status status =
-            libuasset::validate_thumbnail_section_structure(invalid);
+        const libuasset::Status status = libuasset::validate_thumbnail_section_structure(invalid);
         check_section_error(status, "thumbnails", "thumbnails[0].ImageWidth/ImageHeight",
                             "mismatched zero");
     }
@@ -333,8 +331,7 @@ void test_thumbnail_structure_validation() {
         libuasset::ThumbnailSection invalid = section;
         invalid.entries[0].thumbnail.width = 0;
         invalid.entries[0].thumbnail.height = 0;
-        const libuasset::Status status =
-            libuasset::validate_thumbnail_section_structure(invalid);
+        const libuasset::Status status = libuasset::validate_thumbnail_section_structure(invalid);
         check_section_error(status, "thumbnails", "thumbnails[0].CompressedImageData",
                             "zero dimensions");
     }
@@ -350,23 +347,20 @@ void test_thumbnail_structure_validation() {
     {
         libuasset::ThumbnailSection invalid = section;
         invalid.entries[0].thumbnail.height = -1;
-        const libuasset::Status status =
-            libuasset::validate_thumbnail_section_structure(invalid);
+        const libuasset::Status status = libuasset::validate_thumbnail_section_structure(invalid);
         check_section_error(status, "thumbnails", "thumbnails[0].ImageHeight",
                             "negative after normalization");
     }
     {
         libuasset::ThumbnailSection invalid = section;
         invalid.entries[0].original_payload_offset = kTableOffset;
-        const libuasset::Status status =
-            libuasset::validate_thumbnail_section_structure(invalid);
+        const libuasset::Status status = libuasset::validate_thumbnail_section_structure(invalid);
         check_section_error(status, "thumbnails", "thumbnails[0].FileOffset", "not before");
     }
     {
         libuasset::ThumbnailSection invalid = section;
         invalid.entries[0].original_payload_offset = 0U;
-        const libuasset::Status status =
-            libuasset::validate_thumbnail_section_structure(invalid);
+        const libuasset::Status status = libuasset::validate_thumbnail_section_structure(invalid);
         check_section_error(status, "thumbnails", "thumbnails[0].FileOffset", "nonzero");
     }
 }
@@ -385,13 +379,12 @@ void test_package_open_rejects_invalid_thumbnail_dimensions() {
     if (parsed->thumbnails.entries.empty()) {
         return;
     }
-    const std::uint64_t payload_offset =
-        parsed->thumbnails.entries[0].original_payload_offset;
+    const std::uint64_t payload_offset = parsed->thumbnails.entries[0].original_payload_offset;
 
     {
         std::vector<std::uint8_t> bytes = fixture;
-        write_le_i32_at(bytes,
-                        payload_offset + static_cast<std::uint64_t>(kThumbnailWidthOffset), 0);
+        write_le_i32_at(bytes, payload_offset + static_cast<std::uint64_t>(kThumbnailWidthOffset),
+                        0);
         const libuasset::ValueResult<libuasset::Package> loaded =
             libuasset::load_package_from_memory(bytes, libuasset::OpenOptions{});
         CHECK(!loaded.has_value());
@@ -403,10 +396,10 @@ void test_package_open_rejects_invalid_thumbnail_dimensions() {
     }
     {
         std::vector<std::uint8_t> bytes = fixture;
-        write_le_i32_at(bytes,
-                        payload_offset + static_cast<std::uint64_t>(kThumbnailWidthOffset), 0);
-        write_le_i32_at(bytes,
-                        payload_offset + static_cast<std::uint64_t>(kThumbnailHeightOffset), 0);
+        write_le_i32_at(bytes, payload_offset + static_cast<std::uint64_t>(kThumbnailWidthOffset),
+                        0);
+        write_le_i32_at(bytes, payload_offset + static_cast<std::uint64_t>(kThumbnailHeightOffset),
+                        0);
         const libuasset::ValueResult<libuasset::Package> loaded =
             libuasset::load_package_from_memory(bytes, libuasset::OpenOptions{});
         CHECK(!loaded.has_value());

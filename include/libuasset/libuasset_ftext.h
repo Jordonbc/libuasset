@@ -31,9 +31,9 @@ extern "C" {
  * releases it with lu_string_release; on error out_key_text, if set, is also
  * released by the library. The callback must not throw. error may be NULL.
  */
-typedef lu_status (*lu_ftext_named_format_key_decoder)(
-    void* user_data, const uint8_t* data, size_t available_size, size_t* consumed,
-    lu_string* out_key_text, lu_error* error);
+typedef lu_status (*lu_ftext_named_format_key_decoder)(void* user_data, const uint8_t* data,
+                                                       size_t available_size, size_t* consumed,
+                                                       lu_string* out_key_text, lu_error* error);
 
 /** Caller-supplied NamedFormat argument-key schema hook. */
 typedef struct lu_ftext_named_format_hook {
@@ -106,8 +106,7 @@ typedef struct lu_ftext_decode_gates {
  * lu_property_value_release; outputs are unchanged on error.
  */
 LU_API lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t* data,
-                                               size_t size,
-                                               const lu_ftext_decode_gates* gates,
+                                               size_t size, const lu_ftext_decode_gates* gates,
                                                lu_property_value** out_value, size_t* consumed,
                                                lu_error* error);
 
@@ -123,10 +122,11 @@ LU_API lu_status lu_package_get_ftext_property_value(
     const lu_ftext_decode_gates* gates, lu_property_value** out_value, lu_error* error);
 
 /** Decode one standalone FFormatArgumentValue into a snapshot. */
-LU_API lu_status lu_package_decode_ftext_argument_value(
-    const lu_package* package, const uint8_t* data, size_t size,
-    const lu_ftext_decode_gates* gates, lu_property_value** out_value, size_t* consumed,
-    lu_error* error);
+LU_API lu_status lu_package_decode_ftext_argument_value(const lu_package* package,
+                                                        const uint8_t* data, size_t size,
+                                                        const lu_ftext_decode_gates* gates,
+                                                        lu_property_value** out_value,
+                                                        size_t* consumed, lu_error* error);
 
 /**
  * Decode one standalone FFormatArgumentData into a snapshot.
@@ -137,10 +137,11 @@ LU_API lu_status lu_package_decode_ftext_argument_value(
  * ordinal is not enumerated must be supplied explicitly; auto returns
  * LU_ERROR_SCHEMA_UNRESOLVED rather than guessing. consumed reports bytes read.
  */
-LU_API lu_status lu_package_decode_ftext_argument_data(
-    const lu_package* package, const uint8_t* data, size_t size,
-    const lu_ftext_decode_gates* gates, lu_property_value** out_value, size_t* consumed,
-    lu_error* error);
+LU_API lu_status lu_package_decode_ftext_argument_data(const lu_package* package,
+                                                       const uint8_t* data, size_t size,
+                                                       const lu_ftext_decode_gates* gates,
+                                                       lu_property_value** out_value,
+                                                       size_t* consumed, lu_error* error);
 
 /** ETextFlag bits from specification 12.3 section 1.2. */
 enum lu_ftext_flag {
@@ -226,10 +227,11 @@ typedef struct lu_number_formatting_options {
  * receives the exact number of bytes read. On error out is unchanged.
  * error may be NULL.
  */
-LU_API lu_status lu_ftext_decode_number_formatting_options(
-    const lu_package* package, const uint8_t* data, size_t size,
-    uint8_t always_sign_serialized, lu_number_formatting_options* out, size_t* consumed,
-    lu_error* error);
+LU_API lu_status lu_ftext_decode_number_formatting_options(const lu_package* package,
+                                                           const uint8_t* data, size_t size,
+                                                           uint8_t always_sign_serialized,
+                                                           lu_number_formatting_options* out,
+                                                           size_t* consumed, lu_error* error);
 
 #ifdef __cplusplus
 }

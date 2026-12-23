@@ -62,12 +62,12 @@ bool has_message(const libuasset::Package& package, libuasset::Severity severity
 
 void test_class_super_and_duplicate_semantics() {
     libuasset::Package package;
-    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
-                             "Asset", "Dup", "dup", "MyClass"}) {
+    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Asset",
+                             "Dup", "dup", "MyClass"}) {
         add_name(package, name);
     }
-    package.imports.entries().push_back(make_import(1, 2, 3)); // Class Object
-    package.imports.entries().push_back(make_import(1, 2, 8)); // Class MyClass (unknown)
+    package.imports.entries().push_back(make_import(1, 2, 3));     // Class Object
+    package.imports.entries().push_back(make_import(1, 2, 8));     // Class MyClass (unknown)
     package.exports.entries().push_back(make_export(0, 0, 0, 2));  // "Class" (valid UClass)
     package.exports.entries().push_back(make_export(-1, 0, 0, 5)); // "Asset" class Object
     package.exports.entries().push_back(make_export(-1, 1, 0, 5)); // Object super nonzero
@@ -97,8 +97,8 @@ void test_class_super_and_duplicate_semantics() {
 
 void test_class_index_zero_requires_uclass() {
     libuasset::Package package;
-    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
-                             "Asset"}) {
+    for (const char* name :
+         {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Asset"}) {
         add_name(package, name);
     }
     package.exports.entries().push_back(make_export(0, 0, 0, 2)); // "Class" (valid UClass)

@@ -50,8 +50,9 @@ LU_API lu_status lu_package_get_trailer_local_payload(const lu_package* package,
  *         sizes; LU_ERROR_INVALID_ARGUMENT for a missing package/trailer or
  *         invalid index. No data is changed or emitted.
  */
-LU_API lu_status lu_package_validate_trailer_local_uncompressed_header(
-    const lu_package* package, uint32_t index, lu_error* error);
+LU_API lu_status lu_package_validate_trailer_local_uncompressed_header(const lu_package* package,
+                                                                       uint32_t index,
+                                                                       lu_error* error);
 
 #ifdef __cplusplus
 }

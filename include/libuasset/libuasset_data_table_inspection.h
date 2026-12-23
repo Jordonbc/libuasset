@@ -195,34 +195,32 @@ typedef struct lu_data_table_row_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument, structure or schema error.
  */
-LU_API lu_status lu_package_inspect_data_table(const lu_package* package,
-                                               uint32_t export_index,
+LU_API lu_status lu_package_inspect_data_table(const lu_package* package, uint32_t export_index,
                                                lu_data_table_inspection** out_report,
                                                lu_error* error);
 
 /** Copies the DataTable inspection summary. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_info(
-    const lu_data_table_inspection* report, lu_data_table_inspection_info* out,
-    lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_info(const lu_data_table_inspection* report,
+                                                   lu_data_table_inspection_info* out,
+                                                   lu_error* error);
 
 /** Returns the number of top-level properties, or 0 for NULL. */
-LU_API uint32_t lu_data_table_inspection_property_count(
-    const lu_data_table_inspection* report);
+LU_API uint32_t lu_data_table_inspection_property_count(const lu_data_table_inspection* report);
 
 /** Copies one top-level property's metadata. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_property(
-    const lu_data_table_inspection* report, uint32_t index,
-    lu_data_table_property_info* out, lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_property(const lu_data_table_inspection* report,
+                                                       uint32_t index,
+                                                       lu_data_table_property_info* out,
+                                                       lu_error* error);
 
 /** Copies one property's resolved stored name text. */
-LU_API lu_status lu_data_table_inspection_get_property_name(
-    const lu_data_table_inspection* report, uint32_t index, lu_string* out,
-    lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_property_name(const lu_data_table_inspection* report,
+                                                            uint32_t index, lu_string* out,
+                                                            lu_error* error);
 
 /** Copies one property's resolved stored root type text. */
 LU_API lu_status lu_data_table_inspection_get_property_type_name(
-    const lu_data_table_inspection* report, uint32_t index, lu_string* out,
-    lu_error* error);
+    const lu_data_table_inspection* report, uint32_t index, lu_string* out, lu_error* error);
 
 /**
  * Borrows the exact stored value bytes copied for one property.
@@ -231,8 +229,8 @@ LU_API lu_status lu_data_table_inspection_get_property_type_name(
  * zero and data is NULL. Outputs are unchanged on invalid arguments.
  */
 LU_API lu_status lu_data_table_inspection_get_property_raw_value(
-    const lu_data_table_inspection* report, uint32_t index,
-    const uint8_t** out_data, size_t* out_size, lu_error* error);
+    const lu_data_table_inspection* report, uint32_t index, const uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 /**
  * Returns an owned canonical decoded snapshot for one supported property.
@@ -242,23 +240,23 @@ LU_API lu_status lu_data_table_inspection_get_property_raw_value(
  * snapshot with LU_VALUE_UNKNOWN preserving exact bytes. Release success with
  * lu_property_value_release. out_value is unchanged on failure.
  */
-LU_API lu_status lu_data_table_inspection_get_property_value(
-    const lu_data_table_inspection* report, uint32_t index,
-    lu_property_value** out_value, lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_property_value(const lu_data_table_inspection* report,
+                                                             uint32_t index,
+                                                             lu_property_value** out_value,
+                                                             lu_error* error);
 
 /** Returns the number of decoded row framing entries, or 0 when unavailable. */
-LU_API uint32_t lu_data_table_inspection_row_count(
-    const lu_data_table_inspection* report);
+LU_API uint32_t lu_data_table_inspection_row_count(const lu_data_table_inspection* report);
 
 /** Copies one row name and raw byte-range metadata. out is unchanged on error. */
-LU_API lu_status lu_data_table_inspection_get_row(
-    const lu_data_table_inspection* report, uint32_t index,
-    lu_data_table_row_info* out, lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_row(const lu_data_table_inspection* report,
+                                                  uint32_t index, lu_data_table_row_info* out,
+                                                  lu_error* error);
 
 /** Copies one row's resolved name text. */
-LU_API lu_status lu_data_table_inspection_get_row_name(
-    const lu_data_table_inspection* report, uint32_t index,
-    lu_string* out, lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_row_name(const lu_data_table_inspection* report,
+                                                       uint32_t index, lu_string* out,
+                                                       lu_error* error);
 
 /**
  * Borrows exact raw row bytes (8-byte row FName plus tagged row stream).
@@ -266,9 +264,10 @@ LU_API lu_status lu_data_table_inspection_get_row_name(
  * The pointer references the report's retained Data section copy and is valid
  * until report release. Outputs are unchanged on invalid arguments.
  */
-LU_API lu_status lu_data_table_inspection_get_row_raw_bytes(
-    const lu_data_table_inspection* report, uint32_t index,
-    const uint8_t** out_data, size_t* out_size, lu_error* error);
+LU_API lu_status lu_data_table_inspection_get_row_raw_bytes(const lu_data_table_inspection* report,
+                                                            uint32_t index,
+                                                            const uint8_t** out_data,
+                                                            size_t* out_size, lu_error* error);
 
 /**
  * Borrows exact custom Data section bytes including the NumRows int32 header.
@@ -276,8 +275,8 @@ LU_API lu_status lu_data_table_inspection_get_row_raw_bytes(
  * The pointer is valid until report release. Outputs are unchanged on error.
  */
 LU_API lu_status lu_data_table_inspection_get_data_section_raw(
-    const lu_data_table_inspection* report, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+    const lu_data_table_inspection* report, const uint8_t** out_data, size_t* out_size,
+    lu_error* error);
 
 /** Releases a DataTable inspection report. NULL is accepted. */
 LU_API void lu_data_table_inspection_release(lu_data_table_inspection* report);

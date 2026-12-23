@@ -101,8 +101,7 @@ bool expected_bool_property(const TaggedPropertyTag& tag) noexcept {
 /** True when a modern or legacy tag identifies one exact stock tagged struct. */
 bool expected_nested_stock_struct(const Package& package, const TaggedPropertyTag& tag,
                                   std::string_view structure_name) {
-    return !tag.has_binary_or_native_serialize &&
-           !unsupported_stock_struct_semantics(tag) &&
+    return !tag.has_binary_or_native_serialize && !unsupported_stock_struct_semantics(tag) &&
            stock_struct_named(package.names, tag, structure_name);
 }
 
@@ -129,8 +128,8 @@ lu_status open_stream(const Package& package, const lu_tagged_stream_range& rang
 
 /** Parses an outer stream and validates one exact stock tagged struct property. */
 lu_status open_stock_property(const Package& package, const lu_tagged_stream_range& outer,
-                              uint32_t ordinal, std::string_view structure_name,
-                              LocatedStream& out, lu_error* error) {
+                              uint32_t ordinal, std::string_view structure_name, LocatedStream& out,
+                              lu_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, outer);
     if (!parsed)
         return report_framing(error, parsed.error());
@@ -159,8 +158,7 @@ lu_status open_nested_struct_value(const Package& package, const LocatedStream& 
                                    const TaggedPropertyTag& field, LocatedStream& out,
                                    lu_error* error) {
     if (!field.has_value_bytes)
-        return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                    "Nested struct field has no value bytes");
+        return fail(error, LU_ERROR_MALFORMED_PROPERTY, "Nested struct field has no value bytes");
     const lu_tagged_stream_range range{parent.offset + field.value_offset, field.value_size,
                                        parent.export_index, 0};
     return open_stream(package, range, out, error);
@@ -248,9 +246,9 @@ lu_status read_frame_time_members(const Package& package, const LocatedStream& s
                         "FrameTime child must have exactly four value bytes");
         if (frame) {
             lu_core_struct_value value{};
-            const lu_status status =
-                lu_core_struct_decode(LU_CORE_FRAME_NUMBER, static_cast<uint8_t>(package.byte_swapped),
-                                      wire.data(), wire.size(), &value, error);
+            const lu_status status = lu_core_struct_decode(
+                LU_CORE_FRAME_NUMBER, static_cast<uint8_t>(package.byte_swapped), wire.data(),
+                wire.size(), &value, error);
             if (status != LU_OK)
                 return status;
             result.frame_number = value.value.frame_number;
@@ -487,17 +485,17 @@ lu_status lu_package_get_qualified_frame_time_property(lu_package* package,
         GSection, "Unexpected tagged QualifiedFrameTime read failure");
 }
 
-lu_status lu_package_get_timecode_property(lu_package* package,
-                                           const lu_tagged_stream_range* outer, uint32_t ordinal,
-                                           lu_timecode_value* out, lu_error* error) {
+lu_status lu_package_get_timecode_property(lu_package* package, const lu_tagged_stream_range* outer,
+                                           uint32_t ordinal, lu_timecode_value* out,
+                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (!package || !outer || !out)
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or output");
             LocatedStream property;
-            lu_status status = open_stock_property(package->package, *outer, ordinal,
-                                                   GTimecodeName, property, error);
+            lu_status status = open_stock_property(package->package, *outer, ordinal, GTimecodeName,
+                                                   property, error);
             if (status != LU_OK)
                 return status;
             const TaggedPropertyTag& tag = *property.tag;

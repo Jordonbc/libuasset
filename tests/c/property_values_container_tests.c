@@ -38,23 +38,19 @@ enum container_name {
 };
 
 static const char* const GNames[] = {
-    "IntProperty", "OptionalProperty", "ArrayProperty", "MapProperty", "SetProperty",
-    "StructProperty", "Vector", "MyStruct", "MyGame", "Field", "UnknownProperty", "ArrayVal",
-    "MapVal", "SetVal", "StructVal", "ArrayStructVal", "UnknownVal", "SkippedVal", "BadVal",
-    "BoolProperty", "BoolArray", "VecField"
-};
+    "IntProperty",     "OptionalProperty", "ArrayProperty", "MapProperty", "SetProperty",
+    "StructProperty",  "Vector",           "MyStruct",      "MyGame",      "Field",
+    "UnknownProperty", "ArrayVal",         "MapVal",        "SetVal",      "StructVal",
+    "ArrayStructVal",  "UnknownVal",       "SkippedVal",    "BadVal",      "BoolProperty",
+    "BoolArray",       "VecField"};
 
 static void test_containers(void) {
     uint8_t payload[1024] = {0};
     size_t n = 0;
     uint8_t value[128] = {0};
     const pv_type_node int_type[] = {{N_INT, 0}};
-    const pv_type_node nested_type[] = {
-        {N_ARRAY, 1}, {N_OPTIONAL, 1}, {N_ARRAY, 1}, {N_INT, 0}
-    };
-    const pv_type_node map_type[] = {
-        {N_MAP, 2}, {N_INT, 0}, {N_OPTIONAL, 1}, {N_INT, 0}
-    };
+    const pv_type_node nested_type[] = {{N_ARRAY, 1}, {N_OPTIONAL, 1}, {N_ARRAY, 1}, {N_INT, 0}};
+    const pv_type_node map_type[] = {{N_MAP, 2}, {N_INT, 0}, {N_OPTIONAL, 1}, {N_INT, 0}};
     const pv_type_node set_type[] = {{N_SET, 1}, {N_INT, 0}};
 
     size_t v = 0;
@@ -78,38 +74,30 @@ static void test_containers(void) {
     v = pv_word(value, v, 7U);
     n = pv_tag(payload, n, N_SETVAL, set_type, 2, 0, value, v);
 
-    const pv_type_node native_type[] = {
-        {N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}
-    };
+    const pv_type_node native_type[] = {{N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}};
     v = pv_double(value, 0, 1.0);
     v = pv_double(value, v, 2.0);
     v = pv_double(value, v, 3.0);
     n = pv_tag(payload, n, N_STRUCTVAL, native_type, 3, 0x08U, value, v);
 
-    const pv_type_node tagged_type[] = {
-        {N_STRUCT, 1}, {N_MYSTRUCT, 1}, {N_MYGAME, 0}
-    };
+    const pv_type_node tagged_type[] = {{N_STRUCT, 1}, {N_MYSTRUCT, 1}, {N_MYGAME, 0}};
     uint8_t nested[256] = {0};
     size_t nv = 0;
     uint8_t field_value[4] = {0};
     const size_t field_size = pv_word(field_value, 0, 5U);
     nv = pv_tag(nested, nv, N_FIELD, int_type, 1, 0, field_value, field_size);
-    const pv_type_node nested_vector_type[] = {
-        {N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}
-    };
+    const pv_type_node nested_vector_type[] = {{N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}};
     uint8_t vector_value[24] = {0};
     size_t vector_size = 0;
     vector_size = pv_double(vector_value, vector_size, 7.0);
     vector_size = pv_double(vector_value, vector_size, 8.0);
     vector_size = pv_double(vector_value, vector_size, 9.0);
-    nv = pv_tag(nested, nv, N_VECFIELD, nested_vector_type, 3, 0x08U, vector_value,
-                vector_size);
+    nv = pv_tag(nested, nv, N_VECFIELD, nested_vector_type, 3, 0x08U, vector_value, vector_size);
     nv = pv_terminator(nested, nv);
     n = pv_tag(payload, n, N_STRUCTVAL, tagged_type, 3, 0, nested, nv);
 
     const pv_type_node array_struct_type[] = {
-        {N_ARRAY, 1}, {N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}
-    };
+        {N_ARRAY, 1}, {N_STRUCT, 1}, {N_VECTOR, 1}, {PV_CORE, 0}};
     v = pv_word(value, 0, 1U);
     v = pv_double(value, v, 4.0);
     v = pv_double(value, v, 5.0);
@@ -137,8 +125,8 @@ static void test_containers(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -258,8 +246,8 @@ static void test_containers(void) {
 
     CHECK(pv_child(&fixture, 7U, &decoded) == LU_OK && decoded != NULL);
     CHECK(lu_property_value_get_node(decoded, 0U, &info, NULL) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 3U &&
-          info.has_property_name == 1U && info.property_name.index == (int32_t)N_UNKNOWNVAL);
+    CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == 3U && info.has_property_name == 1U &&
+          info.property_name.index == (int32_t)N_UNKNOWNVAL);
     lu_value_wire_view wire = {0};
     CHECK(lu_property_value_get_wire(decoded, 0U, &wire, NULL) == LU_OK && wire.size == 3U &&
           wire.data != NULL && wire.data[0] == 0xAAU && wire.data[2] == 0xCCU);

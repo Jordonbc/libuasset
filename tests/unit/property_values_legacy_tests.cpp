@@ -82,14 +82,36 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped) {
     if (fixture.owner == nullptr) {
         return fixture;
     }
-    const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Count",
-        "IntProperty", "BoolProperty", "bFlag", "ByteProperty", "Raw", "EnumProperty", "EValue",
-        "NameProperty", "OptionalProperty", "StructProperty", "Vector", "ArrayProperty",
-        "MapProperty", "SetProperty", "TextProperty", "Caption", "DelegateProperty",
-        "FunctionName", "MulticastInlineDelegateProperty", "FieldPathProperty", "UnknownProperty",
-        "Int64Property", "StrProperty"
-    };
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Package",
+                                 "Class",
+                                 "Object",
+                                 "Asset",
+                                 "Count",
+                                 "IntProperty",
+                                 "BoolProperty",
+                                 "bFlag",
+                                 "ByteProperty",
+                                 "Raw",
+                                 "EnumProperty",
+                                 "EValue",
+                                 "NameProperty",
+                                 "OptionalProperty",
+                                 "StructProperty",
+                                 "Vector",
+                                 "ArrayProperty",
+                                 "MapProperty",
+                                 "SetProperty",
+                                 "TextProperty",
+                                 "Caption",
+                                 "DelegateProperty",
+                                 "FunctionName",
+                                 "MulticastInlineDelegateProperty",
+                                 "FieldPathProperty",
+                                 "UnknownProperty",
+                                 "Int64Property",
+                                 "StrProperty"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
         if (lu_package_add_name(fixture.owner.get(), name, &index, nullptr) != LU_OK) {
@@ -140,8 +162,8 @@ lu_status decode(const Fixture& fixture, std::uint32_t ordinal, lu_property_valu
 bool node_matches(const lu_property_value* value, std::uint32_t index, std::uint32_t kind,
                   std::uint32_t role) {
     lu_value_node_info info{};
-    return lu_property_value_get_node(value, index, &info, nullptr) == LU_OK &&
-           info.kind == kind && info.role == role;
+    return lu_property_value_get_node(value, index, &info, nullptr) == LU_OK && info.kind == kind &&
+           info.role == role;
 }
 
 bool test_legacy_scalars() {
@@ -208,16 +230,15 @@ constexpr std::uint64_t kConvertedInt64Value = 0x2AULL;
 constexpr std::int32_t kConvertedInt32Value = 42;
 
 /** Builds a legacy OptionalProperty with a complete legacy inner tag and raw value. */
-Fixture make_legacy_optional_case(std::uint32_t declared_inner_type,
-                                  std::uint32_t inner_tag_type,
+Fixture make_legacy_optional_case(std::uint32_t declared_inner_type, std::uint32_t inner_tag_type,
                                   const std::vector<std::uint8_t>& inner_value) {
     const bool swapped = false;
     std::vector<std::uint8_t> inner_tag;
     put_legacy_tag(inner_tag, kPropertyNameIndex, inner_tag_type,
                    static_cast<std::uint32_t>(inner_value.size()), swapped, 0U);
     std::vector<std::uint8_t> stream;
-    const std::uint32_t value_size = static_cast<std::uint32_t>(
-        kOptionalPresenceBytes + inner_tag.size() + inner_value.size());
+    const std::uint32_t value_size =
+        static_cast<std::uint32_t>(kOptionalPresenceBytes + inner_tag.size() + inner_value.size());
     put_legacy_tag(stream, kPropertyNameIndex, kOptionalPropertyType, value_size, swapped, 3U,
                    declared_inner_type);
     put_word(stream, kOptionalPresent, swapped);
@@ -242,8 +263,8 @@ bool test_legacy_optional_inner_conversion() {
     CHECK(decode(numeric, 0U, &value) == LU_OK && value != nullptr);
     lu_value_node_info info{};
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL &&
-          (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
+    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+          info.child_count == 1U);
     CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
     CHECK(info.kind == LU_VALUE_INT32 && info.numeric.value.i32 == kConvertedInt32Value &&
           info.role == LU_VALUE_ROLE_OPTIONAL_VALUE &&
@@ -265,21 +286,18 @@ bool test_legacy_optional_inner_conversion() {
           (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U);
     lu_string text{};
     CHECK(lu_property_value_get_name_text(value, 1U, &text, nullptr) == LU_OK &&
-          text.length == 2U && text.data != nullptr && text.data[0] == 'H' &&
-          text.data[1] == 'i');
+          text.length == 2U && text.data != nullptr && text.data[0] == 'H' && text.data[1] == 'i');
     lu_string_release(&text);
     lu_property_value_release(value);
 
     std::vector<std::uint8_t> int_value;
     put_word(int_value, 7U, swapped);
-    Fixture unconverted =
-        make_legacy_optional_case(kNamePropertyType, kIntPropertyType, int_value);
+    Fixture unconverted = make_legacy_optional_case(kNamePropertyType, kIntPropertyType, int_value);
     CHECK(unconverted.owner != nullptr);
     value = nullptr;
     CHECK(decode(unconverted, 0U, &value) == LU_OK && value != nullptr);
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL &&
-          (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
+    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
           (info.flags & LU_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
     CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
     CHECK(info.kind == LU_VALUE_UNKNOWN && info.value_size == int_value.size());
@@ -294,7 +312,8 @@ bool test_legacy_optional_and_array_struct() {
     put_legacy_tag(inner, 13U, 7U, 4U, swapped, 0U);
     put_word(inner, 42U, swapped);
     std::vector<std::uint8_t> stream;
-    put_legacy_tag(stream, 12U, 15U, static_cast<std::uint32_t>(4U + inner.size()), swapped, 3U, 7U);
+    put_legacy_tag(stream, 12U, 15U, static_cast<std::uint32_t>(4U + inner.size()), swapped, 3U,
+                   7U);
     put_word(stream, 1U, swapped);
     stream.insert(stream.end(), inner.begin(), inner.end());
     put_name(stream, 0U, swapped);
@@ -314,8 +333,7 @@ bool test_legacy_optional_and_array_struct() {
     std::vector<std::uint8_t> inner_tag;
     put_legacy_tag(inner_tag, 13U, 16U, 24U, swapped, 2U, 17U);
     std::vector<std::uint8_t> array_stream;
-    const std::uint32_t array_value_size =
-        static_cast<std::uint32_t>(4U + inner_tag.size() + 24U);
+    const std::uint32_t array_value_size = static_cast<std::uint32_t>(4U + inner_tag.size() + 24U);
     put_legacy_tag(array_stream, 18U, 18U, array_value_size, swapped, 3U, 16U);
     put_word(array_stream, 1U, swapped);
     array_stream.insert(array_stream.end(), inner_tag.begin(), inner_tag.end());
@@ -339,14 +357,14 @@ bool test_legacy_optional_and_array_struct() {
 bool test_override_records() {
     const bool swapped = false;
     std::vector<std::uint8_t> stream;
-    put_name(stream, 6U, swapped);       // Count
-    put_type(stream, 18U, 1U, swapped);  // ArrayProperty, one child
-    put_type(stream, 7U, 0U, swapped);   // IntProperty
-    put_word(stream, 28U, swapped);      // value size: seven words
-    stream.push_back(0x04U);             // HasExtensions
-    stream.push_back(0x02U);             // OverridableInformation
-    stream.push_back(0U);                // None operation
-    put_word(stream, 1U, swapped);       // ExperimentalOverridableLogic
+    put_name(stream, 6U, swapped);      // Count
+    put_type(stream, 18U, 1U, swapped); // ArrayProperty, one child
+    put_type(stream, 7U, 0U, swapped);  // IntProperty
+    put_word(stream, 28U, swapped);     // value size: seven words
+    stream.push_back(0x04U);            // HasExtensions
+    stream.push_back(0x02U);            // OverridableInformation
+    stream.push_back(0U);               // None operation
+    put_word(stream, 1U, swapped);      // ExperimentalOverridableLogic
     put_word(stream, 0xFFFFFFFFU, swapped);
     put_word(stream, 1U, swapped);
     put_word(stream, 1U, swapped);
@@ -361,8 +379,8 @@ bool test_override_records() {
     CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
     lu_value_node_info info{};
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_ARRAY &&
-          (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 4U);
+    CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+          info.child_count == 4U);
     CHECK(lu_property_value_node_count(value) == 7U);
     CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
     CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
@@ -407,8 +425,8 @@ bool test_override_map() {
     CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
     lu_value_node_info info{};
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_MAP &&
-          (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 4U);
+    CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+          info.child_count == 4U);
     CHECK(lu_property_value_node_count(value) == 12U);
     CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
     CHECK(node_matches(value, 2U, LU_VALUE_INT32, LU_VALUE_ROLE_ELEMENT));
@@ -452,9 +470,8 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_ARRAY &&
-              (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
-              info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
               info.element_count == 2U && info.value_offset == 4U && info.value_size == 8U);
@@ -486,9 +503,8 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_MAP &&
-              (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
-              info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);
@@ -524,9 +540,8 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_ARRAY &&
-              (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 3U &&
-              info.value_size == 24U);
+        CHECK(info.kind == LU_VALUE_ARRAY && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+              info.child_count == 3U && info.value_size == 24U);
         CHECK(node_matches(value, 1U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_REMOVED));
         CHECK(node_matches(value, 3U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_MODIFIED));
         CHECK(node_matches(value, 4U, LU_VALUE_ARRAY, LU_VALUE_ROLE_OVERRIDE_ADDED));
@@ -557,9 +572,8 @@ bool test_override_full_replacements() {
         CHECK(decode(fixture, 0U, &value) == LU_OK && value != nullptr);
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-        CHECK(info.kind == LU_VALUE_MAP &&
-              (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U && info.child_count == 1U &&
-              info.value_offset == 0U && info.value_size == 12U);
+        CHECK(info.kind == LU_VALUE_MAP && (info.flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
+              info.child_count == 1U && info.value_offset == 0U && info.value_size == 12U);
         CHECK(node_matches(value, 1U, LU_VALUE_MAP, LU_VALUE_ROLE_OVERRIDE_REPLACED));
         CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK &&
               info.element_count == 1U && info.value_offset == 4U && info.value_size == 8U);

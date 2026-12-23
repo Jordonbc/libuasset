@@ -131,14 +131,13 @@ ValueResult<std::uint32_t> decode_scalar_value(DecodeState& state, BinaryReader&
     if (!bytes) {
         return std::unexpected(value_error(bytes.error()));
     }
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, info.node_kind, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, info.node_kind, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
-    const lu_status decoded = lu_numeric_decode(info.numeric_kind, state.byte_swapped,
-                                                bytes->data(), bytes->size(),
-                                                &state.doc.nodes[*created].numeric, nullptr);
+    const lu_status decoded =
+        lu_numeric_decode(info.numeric_kind, state.byte_swapped, bytes->data(), bytes->size(),
+                          &state.doc.nodes[*created].numeric, nullptr);
     if (decoded != LU_OK) {
         return std::unexpected(state.malformed("Invalid scalar property bits", start));
     }
@@ -149,8 +148,7 @@ ValueResult<std::uint32_t> decode_scalar_value(DecodeState& state, BinaryReader&
 ValueResult<std::uint32_t> decode_object_reference_value(DecodeState& state, BinaryReader& reader,
                                                          std::uint64_t base_offset,
                                                          std::uint32_t node_kind,
-                                                         std::uint32_t parent,
-                                                         std::uint32_t role) {
+                                                         std::uint32_t parent, std::uint32_t role) {
     const std::uint64_t start = base_offset + reader.position();
     std::int32_t index = 0;
     const Status read = reader.read_i32(index);
@@ -162,8 +160,8 @@ ValueResult<std::uint32_t> decode_object_reference_value(DecodeState& state, Bin
         return std::unexpected(created.error());
     }
     std::string path;
-    const Status resolved = decode_package_reference(state, index, start,
-                                                      state.doc.nodes[*created], path);
+    const Status resolved =
+        decode_package_reference(state, index, start, state.doc.nodes[*created], path);
     if (!resolved) {
         return std::unexpected(resolved.error());
     }
@@ -190,13 +188,13 @@ bool is_unsupported_error(const Error& error) noexcept {
     return error.category == ErrorCategory::schema_unresolved;
 }
 
-Error normalize_value_error(Error error) { return value_error(std::move(error)); }
+Error normalize_value_error(Error error) {
+    return value_error(std::move(error));
+}
 
 DecodeState::DecodeState(const Package& source, const ParseLimits& parse_limits)
-    : package(source),
-      versions(source.summary.versions, source.summary.custom_versions),
-      limits(parse_limits),
-      byte_swapped(source.byte_swapped) {}
+    : package(source), versions(source.summary.versions, source.summary.custom_versions),
+      limits(parse_limits), byte_swapped(source.byte_swapped) {}
 
 ValueResult<ValueTextSpan> DecodeState::add_text(std::string_view text) {
     if (text.size() > static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max()) ||
@@ -271,14 +269,12 @@ Status DecodeState::apply_tag_metadata(std::uint32_t node_index, const TaggedPro
     (void)is_root;
     DecodedValueNode& node = doc.nodes[node_index];
     if (tag.has_unknown_flags) {
-        diagnostics.warning(ErrorCategory::malformed_property,
-                            "Property tag has unknown flag bits", GValueSection, true,
-                            tag.tag_offset);
+        diagnostics.warning(ErrorCategory::malformed_property, "Property tag has unknown flag bits",
+                            GValueSection, true, tag.tag_offset);
     }
     node.has_property_name = true;
     node.property_name = tag.name;
-    const ValueResult<std::string> name_text =
-        package.names.resolve_utf8(tag.name);
+    const ValueResult<std::string> name_text = package.names.resolve_utf8(tag.name);
     if (name_text) {
         const Status text = set_text(node.property_name_text, *name_text);
         if (!text) {
@@ -479,17 +475,15 @@ std::string render_property_type(const PropertyTypeSpec& type) {
 
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
                                               std::uint64_t base_offset,
-                                              const PropertyTypeSpec& type,
-                                              std::uint32_t parent, std::uint32_t role,
-                                              std::size_t depth, bool bare,
+                                              const PropertyTypeSpec& type, std::uint32_t parent,
+                                              std::uint32_t role, std::size_t depth, bool bare,
                                               const TaggedPropertyTag* source_tag) {
     if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(state.malformed("Property value nesting exceeds the depth limit",
-                                                base_offset + reader.position()));
+                                               base_offset + reader.position()));
     }
     const std::uint64_t start = base_offset + reader.position();
-    ValueResult<std::uint32_t> result = std::unexpected(state.malformed("Unsupported type",
-                                                                        start));
+    ValueResult<std::uint32_t> result = std::unexpected(state.malformed("Unsupported type", start));
     const ScalarInfo* scalar = scalar_info(type.name);
     if (scalar != nullptr) {
         const Status check = require_no_children(type, start);
@@ -574,15 +568,15 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_object_reference_value(state, reader, base_offset,
-                                               LU_VALUE_WEAK_OBJECT_REF, parent, role);
+        result = decode_object_reference_value(state, reader, base_offset, LU_VALUE_WEAK_OBJECT_REF,
+                                               parent, role);
     } else if (type.name == GLazyObjectProperty) {
         const Status check = require_no_children(type, start);
         if (!check) {
             return std::unexpected(check.error());
         }
-        result = decode_object_reference_value(state, reader, base_offset,
-                                               LU_VALUE_LAZY_OBJECT_REF, parent, role);
+        result = decode_object_reference_value(state, reader, base_offset, LU_VALUE_LAZY_OBJECT_REF,
+                                               parent, role);
     } else if (type.name == GSoftObjectProperty || type.name == GSoftClassProperty ||
                type.name == GAssetObjectProperty) {
         const Status check = require_no_children(type, start);
@@ -631,18 +625,17 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
 
 ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedPropertyTag& tag,
                                                const PropertyTypeSpec& type,
-                                               std::uint64_t field_offset,
-                                               std::uint64_t field_size, std::uint32_t parent,
-                                               std::uint32_t role, bool is_root,
-                                               std::size_t depth) {
+                                               std::uint64_t field_offset, std::uint64_t field_size,
+                                               std::uint32_t parent, std::uint32_t role,
+                                               bool is_root, std::size_t depth) {
     if (field_offset > state.doc.value_bytes.size() ||
         field_size > state.doc.value_bytes.size() - field_offset) {
-        return std::unexpected(state.malformed("Property value range exceeds the export payload",
-                                                field_offset));
+        return std::unexpected(
+            state.malformed("Property value range exceeds the export payload", field_offset));
     }
     if (depth > effective_max_value_depth(state.limits)) {
-        return std::unexpected(state.malformed("Property value nesting exceeds the depth limit",
-                                                field_offset));
+        return std::unexpected(
+            state.malformed("Property value nesting exceeds the depth limit", field_offset));
     }
     const std::size_t node_mark = state.doc.nodes.size();
     const std::size_t text_mark = state.doc.text_pool.size();
@@ -650,8 +643,8 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
         if (tag.size != 0) {
             state.diagnostics.warning(
                 ErrorCategory::malformed_property,
-                "SkippedSerialize tag has nonzero Size; no value bytes are present",
-                GValueSection, true, field_offset);
+                "SkippedSerialize tag has nonzero Size; no value bytes are present", GValueSection,
+                true, field_offset);
         }
         const ValueResult<std::uint32_t> created =
             state.create_node(parent, LU_VALUE_NONE, role, LU_VALUE_FLAG_SKIPPED);
@@ -693,8 +686,8 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
         return std::unexpected(state.malformed("Property tag has no value bytes", field_offset));
     }
     const std::span<const std::uint8_t> slice =
-        std::span<const std::uint8_t>(state.doc.value_bytes).subspan(
-            static_cast<std::size_t>(field_offset), static_cast<std::size_t>(field_size));
+        std::span<const std::uint8_t>(state.doc.value_bytes)
+            .subspan(static_cast<std::size_t>(field_offset), static_cast<std::size_t>(field_size));
     BinaryReader reader(slice, state.byte_swapped);
     ValueResult<std::uint32_t> decoded =
         decode_typed_value(state, reader, field_offset, type, parent, role, depth, false, &tag);
@@ -704,12 +697,11 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             return std::unexpected(decoded.error());
         }
         state.rollback(node_mark, text_mark);
-        state.diagnostics.warning(
-            ErrorCategory::schema_unresolved,
-            "Property value preserved as opaque bytes because type " + tag.root_type_name +
-                " is not supported",
-            GValueSection, true, field_offset, "property-value",
-            "unknown-type=" + tag.root_type_name);
+        state.diagnostics.warning(ErrorCategory::schema_unresolved,
+                                  "Property value preserved as opaque bytes because type " +
+                                      tag.root_type_name + " is not supported",
+                                  GValueSection, true, field_offset, "property-value",
+                                  "unknown-type=" + tag.root_type_name);
         const ValueResult<std::uint32_t> fallback =
             state.create_node(parent, LU_VALUE_UNKNOWN, role, 0);
         if (!fallback) {
@@ -726,9 +718,9 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
         return *fallback;
     }
     if (!reader.at_end()) {
-        return std::unexpected(state.malformed(
-            "Known property value did not consume its exact serialized Size",
-            field_offset + reader.position()));
+        return std::unexpected(
+            state.malformed("Known property value did not consume its exact serialized Size",
+                            field_offset + reader.position()));
     }
     const Status metadata = state.apply_tag_metadata(*decoded, tag, type, is_root);
     if (!metadata) {
@@ -746,10 +738,12 @@ namespace libuasset {
 namespace {
 
 /** Decode once, with optional strict write provenance attached to this decode. */
-ValueResult<DecodedPropertyValue> decode_value_impl(
-    const Package& package, const TaggedPropertyTag& tag,
-    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits,
-    c_api_detail::StrictTaggedStructProof* observer, const EnumSchemaResolver& resolver) {
+ValueResult<DecodedPropertyValue> decode_value_impl(const Package& package,
+                                                    const TaggedPropertyTag& tag,
+                                                    std::span<const std::uint8_t> value_bytes,
+                                                    const ParseLimits& limits,
+                                                    c_api_detail::StrictTaggedStructProof* observer,
+                                                    const EnumSchemaResolver& resolver) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot decode the None terminator as a property",
@@ -760,8 +754,7 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
                                           "Property value exceeds the decoded byte budget",
                                           "property-value"));
     }
-    const ValueResult<PropertyTypeSpec> type =
-        value_detail::build_property_type_spec(package, tag);
+    const ValueResult<PropertyTypeSpec> type = value_detail::build_property_type_spec(package, tag);
     if (!type) {
         return std::unexpected(type.error());
     }
@@ -770,9 +763,9 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
     state.enum_resolver = resolver;
     state.doc.byte_swapped = package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
-    const ValueResult<std::uint32_t> root = value_detail::decode_tagged_field(
-        state, tag, *type, 0U, state.doc.value_bytes.size(), LU_VALUE_NO_INDEX,
-        LU_VALUE_ROLE_ROOT, true, 0U);
+    const ValueResult<std::uint32_t> root =
+        value_detail::decode_tagged_field(state, tag, *type, 0U, state.doc.value_bytes.size(),
+                                          LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, true, 0U);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -781,9 +774,9 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
     return std::move(state.doc);
 }
 } // namespace
-ValueResult<DecodedPropertyValue> decode_tagged_property_value(
-    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
-    const ParseLimits& limits) {
+ValueResult<DecodedPropertyValue>
+decode_tagged_property_value(const Package& package, const TaggedPropertyTag& tag,
+                             std::span<const std::uint8_t> value_bytes, const ParseLimits& limits) {
     return decode_value_impl(package, tag, value_bytes, limits, nullptr, EnumSchemaResolver{});
 }
 ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_resolver(

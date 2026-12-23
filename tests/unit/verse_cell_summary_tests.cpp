@@ -70,7 +70,8 @@ void append_i32(std::vector<std::uint8_t>& out, std::int32_t value, bool swapped
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value, bool swapped) {
     if (swapped) {
         for (int shift = 56; shift >= 0; shift -= 8) {
-            out.push_back(static_cast<std::uint8_t>((value >> static_cast<unsigned>(shift)) & 0xFFU));
+            out.push_back(
+                static_cast<std::uint8_t>((value >> static_cast<unsigned>(shift)) & 0xFFU));
         }
     } else {
         for (unsigned shift = 0U; shift < 64U; shift += 8U) {
@@ -96,10 +97,8 @@ void append_empty_engine_version(std::vector<std::uint8_t>& out, bool swapped) {
     CHECK(out.size() >= GEngineVersionEmptySize);
 }
 
-std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue5,
-                                        std::int32_t export_count,
-                                        std::int32_t export_offset,
-                                        std::int32_t import_count,
+std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue5, std::int32_t export_count,
+                                        std::int32_t export_offset, std::int32_t import_count,
                                         std::int32_t import_offset) {
     std::vector<std::uint8_t> out;
     append_u32(out, libuasset::kPackageFileTag, swapped);
@@ -118,10 +117,10 @@ std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue5,
     if (!saved_hash_gate) {
         append_i32(out, GTotalHeaderSize, swapped);
     }
-    append_i32(out, 0, swapped); // PackageName empty FString
+    append_i32(out, 0, swapped);  // PackageName empty FString
     append_u32(out, 0U, swapped); // PackageFlags
-    append_i32(out, 0, swapped); // NameCount
-    append_i32(out, 0, swapped); // NameOffset
+    append_i32(out, 0, swapped);  // NameCount
+    append_i32(out, 0, swapped);  // NameOffset
     if (ue5 >= libuasset::ue5_version::kAddSoftObjectPathList) {
         append_i32(out, 0, swapped); // SoftObjectPathsCount
         append_i32(out, 0, swapped); // SoftObjectPathsOffset
@@ -154,23 +153,23 @@ std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue5,
     if (!saved_hash_gate) {
         append_zeros(out, GGuidSize); // Legacy Guid
     }
-    append_zeros(out, GGuidSize); // PersistentGuid
-    append_i32(out, 0, swapped); // GenerationCount
+    append_zeros(out, GGuidSize);              // PersistentGuid
+    append_i32(out, 0, swapped);               // GenerationCount
     append_empty_engine_version(out, swapped); // SavedByEngineVersion
     append_empty_engine_version(out, swapped); // CompatibleWithEngineVersion
-    append_u32(out, 0U, swapped); // CompressionFlags
-    append_i32(out, 0, swapped); // CompressedChunks count
-    append_u32(out, 0U, swapped); // PackageSource
-    append_i32(out, 0, swapped); // AdditionalPackagesToCook count
-    append_i32(out, 0, swapped); // AssetRegistryDataOffset
-    append_u64(out, 0U, swapped); // BulkDataStartOffset
-    append_i32(out, 0, swapped); // WorldTileInfoDataOffset
-    append_i32(out, 0, swapped); // ChunkIDs count
-    append_i32(out, -1, swapped); // PreloadDependencyCount
-    append_i32(out, 0, swapped); // PreloadDependencyOffset
-    append_i32(out, 0, swapped); // NamesReferencedFromExportDataCount
-    append_i64(out, -1, swapped); // PayloadTocOffset
-    append_i32(out, -1, swapped); // DataResourceOffset
+    append_u32(out, 0U, swapped);              // CompressionFlags
+    append_i32(out, 0, swapped);               // CompressedChunks count
+    append_u32(out, 0U, swapped);              // PackageSource
+    append_i32(out, 0, swapped);               // AdditionalPackagesToCook count
+    append_i32(out, 0, swapped);               // AssetRegistryDataOffset
+    append_u64(out, 0U, swapped);              // BulkDataStartOffset
+    append_i32(out, 0, swapped);               // WorldTileInfoDataOffset
+    append_i32(out, 0, swapped);               // ChunkIDs count
+    append_i32(out, -1, swapped);              // PreloadDependencyCount
+    append_i32(out, 0, swapped);               // PreloadDependencyOffset
+    append_i32(out, 0, swapped);               // NamesReferencedFromExportDataCount
+    append_i64(out, -1, swapped);              // PayloadTocOffset
+    append_i32(out, -1, swapped);              // DataResourceOffset
     return out;
 }
 
@@ -223,8 +222,7 @@ void check_accepted_summary(bool swapped, std::int32_t ue5, std::int32_t export_
 
 void check_nonzero_rejected(bool swapped) {
     {
-        const std::vector<std::uint8_t> bytes =
-            build_summary(swapped, GCurrentUe5, 1, 0, 0, 0);
+        const std::vector<std::uint8_t> bytes = build_summary(swapped, GCurrentUe5, 1, 0, 0, 0);
         const libuasset::ValueResult<libuasset::PackageSummary> parsed =
             parse_summary(bytes, swapped);
         CHECK(parsed.has_value());
@@ -244,8 +242,7 @@ void check_nonzero_rejected(bool swapped) {
         }
     }
     {
-        const std::vector<std::uint8_t> bytes =
-            build_summary(swapped, GCurrentUe5, 0, 0, 1, 0);
+        const std::vector<std::uint8_t> bytes = build_summary(swapped, GCurrentUe5, 0, 0, 1, 0);
         const libuasset::ValueResult<libuasset::PackageSummary> parsed =
             parse_summary(bytes, swapped);
         CHECK(parsed.has_value());
@@ -264,8 +261,7 @@ void check_nonzero_rejected(bool swapped) {
         }
     }
     {
-        const std::vector<std::uint8_t> bytes =
-            build_summary(swapped, GCurrentUe5, -1, 0, 0, 0);
+        const std::vector<std::uint8_t> bytes = build_summary(swapped, GCurrentUe5, -1, 0, 0, 0);
         const libuasset::ValueResult<libuasset::PackageSummary> parsed =
             parse_summary(bytes, swapped);
         CHECK(parsed.has_value());
@@ -279,8 +275,7 @@ void check_nonzero_rejected(bool swapped) {
         }
     }
     {
-        const std::vector<std::uint8_t> bytes =
-            build_summary(swapped, GCurrentUe5, 0, -1, 0, 0);
+        const std::vector<std::uint8_t> bytes = build_summary(swapped, GCurrentUe5, 0, -1, 0, 0);
         const libuasset::ValueResult<libuasset::PackageSummary> parsed =
             parse_summary(bytes, swapped);
         CHECK(parsed.has_value());
@@ -312,11 +307,10 @@ void check_getter_errors() {
 int main() {
     for (const bool swapped : {false, true}) {
         check_accepted_summary(swapped, GBeforeVerseCellsUe5, 0, 0, 0U);
-        check_accepted_summary(swapped, GVerseCellsUe5, GCellOffsetValue,
-                               GCellImportOffsetValue, 1U);
-        check_accepted_summary(swapped, GCurrentUe5, 0, 0, 1U);
-        check_accepted_summary(swapped, GCurrentUe5, GCellOffsetValue, GCellImportOffsetValue,
+        check_accepted_summary(swapped, GVerseCellsUe5, GCellOffsetValue, GCellImportOffsetValue,
                                1U);
+        check_accepted_summary(swapped, GCurrentUe5, 0, 0, 1U);
+        check_accepted_summary(swapped, GCurrentUe5, GCellOffsetValue, GCellImportOffsetValue, 1U);
         check_nonzero_rejected(swapped);
     }
     check_getter_errors();

@@ -31,10 +31,8 @@ constexpr std::uint32_t kClassIndex = 3U;
 constexpr std::uint32_t kObjectIndex = 4U;
 constexpr std::uint32_t kAssetIndex = 5U;
 
-const lu_custom_version_key kFortniteKey = {0x601d1886U, 0xac644f84U, 0xaa16d3deU,
-                                            0x0deac7d6U};
-const lu_custom_version_key kEditorKey = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU,
-                                          0x2e46bb41U};
+const lu_custom_version_key kFortniteKey = {0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
+const lu_custom_version_key kEditorKey = {0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word) {
     for (std::uint32_t index = 0; index < 4U; ++index) {
@@ -90,9 +88,8 @@ struct TypeNode {
     std::uint32_t children;
 };
 
-void put_modern_tag(std::vector<std::uint8_t>& out, std::uint32_t name,
-                    std::vector<TypeNode> nodes, const std::vector<std::uint8_t>& value,
-                    std::uint8_t flags = 0U) {
+void put_modern_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::vector<TypeNode> nodes,
+                    const std::vector<std::uint8_t>& value, std::uint8_t flags = 0U) {
     put_name(out, name);
     for (const TypeNode& node : nodes) {
         put_name(out, node.name);
@@ -134,8 +131,8 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream,
     if (fixture.owner == nullptr) {
         return fixture;
     }
-    const char* const fixed[] = {"None",     "/Script/CoreUObject", "Package",
-                                 "Class",    "Object",               "Asset"};
+    const char* const fixed[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
+                                 "Asset"};
     std::uint32_t index = 0U;
     for (const char* name : fixed) {
         if (lu_package_add_name(fixture.owner.get(), name, &index, nullptr) != LU_OK) {
@@ -176,8 +173,8 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream,
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.owner.get(), &entry, payload.data(), payload.size(),
-                              &index, nullptr) != LU_OK) {
+    if (lu_package_add_export(fixture.owner.get(), &entry, payload.data(), payload.size(), &index,
+                              nullptr) != LU_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;
@@ -278,13 +275,46 @@ enum NameIndex : std::uint32_t {
     N_NONE
 };
 
-const std::vector<std::string> GNamePool = {
-    "StructProperty", "Vector", "Vector3f", "Box", "DoubleProperty", "FloatProperty",
-    "ByteProperty", "UInt32Property", "UInt8Property", "IntProperty", "FieldPathProperty",
-    "BoolProperty", "DelegateProperty", "MulticastInlineDelegateProperty", "TextProperty",
-    "StrProperty", "OptionalProperty", "MysteryProperty", "MyStruct", "MyGame",
-    "NameValue", "Field", "Val", "V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8",
-    "V9", "V10", "V11", "V12", "V13", "MapProperty", "Utf8StrProperty", "AnsiStrProperty"};
+const std::vector<std::string> GNamePool = {"StructProperty",
+                                            "Vector",
+                                            "Vector3f",
+                                            "Box",
+                                            "DoubleProperty",
+                                            "FloatProperty",
+                                            "ByteProperty",
+                                            "UInt32Property",
+                                            "UInt8Property",
+                                            "IntProperty",
+                                            "FieldPathProperty",
+                                            "BoolProperty",
+                                            "DelegateProperty",
+                                            "MulticastInlineDelegateProperty",
+                                            "TextProperty",
+                                            "StrProperty",
+                                            "OptionalProperty",
+                                            "MysteryProperty",
+                                            "MyStruct",
+                                            "MyGame",
+                                            "NameValue",
+                                            "Field",
+                                            "Val",
+                                            "V0",
+                                            "V1",
+                                            "V2",
+                                            "V3",
+                                            "V4",
+                                            "V5",
+                                            "V6",
+                                            "V7",
+                                            "V8",
+                                            "V9",
+                                            "V10",
+                                            "V11",
+                                            "V12",
+                                            "V13",
+                                            "MapProperty",
+                                            "Utf8StrProperty",
+                                            "AnsiStrProperty"};
 
 bool test_tv08_tv11_struct_vectors() {
     std::vector<std::uint8_t> nested;
@@ -298,8 +328,8 @@ bool test_tv08_tv11_struct_vectors() {
     put_double(vector_bytes, 1.0);
     put_double(vector_bytes, 2.0);
     put_double(vector_bytes, 3.0);
-    put_modern_tag(stream, N_V0, {{N_STRUCT, 1U}, {N_VECTOR, 1U}, {kCoreIndex, 0U}},
-                   vector_bytes, 0x08U);
+    put_modern_tag(stream, N_V0, {{N_STRUCT, 1U}, {N_VECTOR, 1U}, {kCoreIndex, 0U}}, vector_bytes,
+                   0x08U);
     std::vector<std::uint8_t> vector3f_bytes;
     put_float(vector3f_bytes, 1.0F);
     put_float(vector3f_bytes, 2.0F);
@@ -309,8 +339,7 @@ bool test_tv08_tv11_struct_vectors() {
     std::vector<std::uint8_t> box_bytes(24U, 0U);
     box_bytes.insert(box_bytes.end(), vector_bytes.begin(), vector_bytes.end());
     box_bytes.push_back(1U);
-    put_modern_tag(stream, N_V2, {{N_STRUCT, 1U}, {N_BOX, 1U}, {kCoreIndex, 0U}}, box_bytes,
-                   0x08U);
+    put_modern_tag(stream, N_V2, {{N_STRUCT, 1U}, {N_BOX, 1U}, {kCoreIndex, 0U}}, box_bytes, 0x08U);
     put_name(stream, kNoneIndex);
 
     Fixture fixture = make_fixture(stream, GNamePool);
@@ -397,8 +426,8 @@ bool test_tv12_text_delegate_fieldpath_vectors() {
     std::vector<std::uint8_t> field_path_one = {0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00,
                                                 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00};
     put_modern_tag(stream, N_V4, {{N_FIELDPATH, 0U}}, field_path_one);
-    std::vector<std::uint8_t> delegate_unbound = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                                                  0x00, 0x00, 0x00, 0x00};
+    std::vector<std::uint8_t> delegate_unbound = {0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                                                  0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
     put_modern_tag(stream, N_V5, {{N_DELEGATE, 0U}}, delegate_unbound);
     std::vector<std::uint8_t> multicast_empty = {0x00, 0x00, 0x00, 0x00};
     put_modern_tag(stream, N_V6, {{N_MULTICAST, 0U}}, multicast_empty);
@@ -426,8 +455,8 @@ bool test_tv12_text_delegate_fieldpath_vectors() {
         lu_value_node_info root;
         CHECK(node_info(value, 0U, root));
         CHECK(root.kind == LU_VALUE_FIELD_PATH && root.child_count == 0U &&
-              (root.flags & LU_VALUE_FLAG_OWNER_SERIALIZED) != 0U &&
-              root.has_package_index == 1U && root.package_index == 0);
+              (root.flags & LU_VALUE_FLAG_OWNER_SERIALIZED) != 0U && root.has_package_index == 1U &&
+              root.package_index == 0);
         lu_property_value_release(value);
         value = nullptr;
     }
@@ -580,8 +609,7 @@ bool test_legacy_compact_strings() {
         std::uint8_t* bytes = nullptr;
         std::size_t size = 0U;
         CHECK(lu_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &encoding, &bytes, &size,
-                                                     nullptr) == LU_OK &&
+                                                     &encoding, &bytes, &size, nullptr) == LU_OK &&
               encoding == LU_COMPACT_STRING_UTF8 && size == 2U && bytes != nullptr &&
               bytes[0] == 'H' && bytes[1] == 'i');
         lu_buffer_release(bytes);
@@ -590,8 +618,7 @@ bool test_legacy_compact_strings() {
                                                      LU_COMPACT_STRING_UTF8, replacement, 2U,
                                                      nullptr) == LU_OK);
         CHECK(lu_package_get_compact_string_property(fixture.owner.get(), &fixture.range, 0U,
-                                                     &encoding, &bytes, &size,
-                                                     nullptr) == LU_OK &&
+                                                     &encoding, &bytes, &size, nullptr) == LU_OK &&
               size == 2U && bytes != nullptr && bytes[1] == 'o');
         lu_buffer_release(bytes);
     }

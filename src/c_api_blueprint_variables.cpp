@@ -50,8 +50,8 @@ const std::string* select_string(const DecodedVariable& variable, uint32_t field
 
 } // namespace
 
-lu_status lu_blueprint_decode_variable(const lu_package* package, const uint8_t* data,
-                                       size_t size, const lu_blueprint_format* format,
+lu_status lu_blueprint_decode_variable(const lu_package* package, const uint8_t* data, size_t size,
+                                       const lu_blueprint_format* format,
                                        lu_blueprint_variable** out, size_t* out_consumed,
                                        lu_error* error) {
     return guard_tagged_operation(
@@ -62,8 +62,7 @@ lu_status lu_blueprint_decode_variable(const lu_package* package, const uint8_t*
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Package, data, format, output and consumed count are required");
             }
-            ValueResult<BlueprintFormat> parsed_format =
-                libuasset::parse_blueprint_format(*format);
+            ValueResult<BlueprintFormat> parsed_format = libuasset::parse_blueprint_format(*format);
             if (!parsed_format) {
                 return set_error(error, parsed_format.error());
             }
@@ -93,8 +92,7 @@ lu_status lu_blueprint_variable_get_info(const lu_blueprint_variable* variable,
         error,
         [&]() -> lu_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Variable and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Variable and output are required");
             }
             const DecodedVariable& source = variable->data;
             lu_blueprint_variable_info result{};
@@ -105,8 +103,7 @@ lu_status lu_blueprint_variable_get_info(const lu_blueprint_variable* variable,
             result.var_name_ref.number = source.var_name_ref.number;
             result.rep_notify_ref.index = source.rep_notify_ref.index;
             result.rep_notify_ref.number = source.rep_notify_ref.number;
-            libuasset::c_api_blueprint_detail::store_guid_bytes(source.var_guid,
-                                                                 result.var_guid);
+            libuasset::c_api_blueprint_detail::store_guid_bytes(source.var_guid, result.var_guid);
             result.property_flags = source.property_flags;
             result.replication_condition = source.replication_condition;
             result.has_var_name = source.has_var_name ? 1U : 0U;
@@ -118,8 +115,7 @@ lu_status lu_blueprint_variable_get_info(const lu_blueprint_variable* variable,
             result.has_property_flags = source.has_property_flags ? 1U : 0U;
             result.has_rep_notify = source.has_rep_notify ? 1U : 0U;
             result.has_replication_condition = source.has_replication_condition ? 1U : 0U;
-            result.has_replication_condition_name =
-                source.has_replication_condition_name ? 1U : 0U;
+            result.has_replication_condition_name = source.has_replication_condition_name ? 1U : 0U;
             result.has_default_value = source.has_default_value ? 1U : 0U;
             *out = result;
             return LU_OK;
@@ -133,8 +129,7 @@ lu_status lu_blueprint_variable_get_string(const lu_blueprint_variable* variable
         error,
         [&]() -> lu_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Variable and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Variable and output are required");
             }
             if (field > LU_BLUEPRINT_VAR_STRING_DEFAULT_VALUE) {
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
@@ -162,8 +157,7 @@ lu_status lu_blueprint_variable_get_pin_type(const lu_blueprint_variable* variab
         error,
         [&]() -> lu_status {
             if (variable == nullptr || out == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Variable and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Variable and output are required");
             }
             if (!variable->data.has_var_type) {
                 return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
@@ -182,9 +176,9 @@ lu_status lu_blueprint_variable_get_pin_type(const lu_blueprint_variable* variab
         GSection, "Unexpected blueprint variable pin type failure");
 }
 
-lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variable,
-                                             uint32_t index, lu_string* out_key,
-                                             lu_string* out_value, lu_error* error) {
+lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variable, uint32_t index,
+                                             lu_string* out_key, lu_string* out_value,
+                                             lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -231,8 +225,7 @@ lu_status lu_blueprint_variable_get_raw(const lu_blueprint_variable* variable,
         error,
         [&]() -> lu_status {
             if (variable == nullptr || out_data == nullptr || out_size == nullptr) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Variable and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Variable and output are required");
             }
             *out_data = variable->data.raw.empty() ? nullptr : variable->data.raw.data();
             *out_size = variable->data.raw.size();
@@ -241,4 +234,6 @@ lu_status lu_blueprint_variable_get_raw(const lu_blueprint_variable* variable,
         GSection, "Unexpected blueprint variable raw bytes failure");
 }
 
-void lu_blueprint_variable_release(lu_blueprint_variable* variable) { delete variable; }
+void lu_blueprint_variable_release(lu_blueprint_variable* variable) {
+    delete variable;
+}

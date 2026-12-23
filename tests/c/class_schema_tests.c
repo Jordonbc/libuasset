@@ -9,7 +9,9 @@ typedef struct wire {
     size_t pos;
 } wire;
 
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_u16(wire* w, uint16_t value) {
     w->bytes[w->pos++] = (uint8_t)(value & 0xFFU);
     w->bytes[w->pos++] = (uint8_t)((value >> 8U) & 0xFFU);
@@ -20,7 +22,9 @@ static void put_u32(wire* w, uint32_t value) {
         w->bytes[w->pos++] = (uint8_t)((value >> (8U * i)) & 0xFFU);
     }
 }
-static void put_i32(wire* w, int32_t value) { put_u32(w, (uint32_t)value); }
+static void put_i32(wire* w, int32_t value) {
+    put_u32(w, (uint32_t)value);
+}
 static void put_u64(wire* w, uint64_t value) {
     put_u32(w, (uint32_t)(value & 0xFFFFFFFFULL));
     put_u32(w, (uint32_t)(value >> 32U));
@@ -44,8 +48,8 @@ static void put_fstring(wire* w, const char* text) {
 
 static int make_fixture(const char* class_object_name, const wire* payload, size_t script_start,
                         size_t script_end, lu_package** out_package) {
-    const char* names[9] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                            "Asset", "/Script/TestModule", class_object_name, "TagName"};
+    const char* names[9] = {"None",  "/Script/CoreUObject", "Package",         "Class",  "Object",
+                            "Asset", "/Script/TestModule",  class_object_name, "TagName"};
     uint32_t ni[9];
     size_t i = 0U;
     lu_error error;
@@ -107,7 +111,7 @@ static void build_payload(wire* payload, size_t* out_prefix_size, size_t* out_sc
     put_i32(payload, -7); /* nested signed */
     put_u8(payload, 9U);  /* nested byte */
     *out_prefix_size = payload->pos;
-    put_u8(payload, 0U);  /* root class control */
+    put_u8(payload, 0U);   /* root class control */
     put_name(payload, 0U); /* None terminator */
     *out_script_end = payload->pos;
     put_u32(payload, 0U); /* lazy marker without GUID */
@@ -226,10 +230,9 @@ static int test_registered_layout(void) {
     if (lu_class_object_decode_get_info(decode, &info, &error) != LU_OK ||
         info.struct_size != sizeof(info) || info.export_index != 0U ||
         info.family != LU_OBJECT_PAYLOAD_UNKNOWN || info.version_ue5 != 1018U ||
-        info.field_count != 10U || info.has_script_block != 1U ||
-        !info.allow_opaque_tail || info.opaque_tail_size != 2U ||
-        info.opaque_tail_offset + 2U != payload.pos || info.payload_size != payload.pos ||
-        info.opaque_prefix_size != 0U) {
+        info.field_count != 10U || info.has_script_block != 1U || !info.allow_opaque_tail ||
+        info.opaque_tail_size != 2U || info.opaque_tail_offset + 2U != payload.pos ||
+        info.payload_size != payload.pos || info.opaque_prefix_size != 0U) {
         fprintf(stderr, "class decode info mismatch\n");
         goto fail;
     }
@@ -342,8 +345,8 @@ static int test_registered_layout(void) {
     prefix_fields[2].repeat_count = 1U;
     if (lu_class_schema_registry_register_layout(registry, "PrefixOpaque", prefix_fields, 3U,
                                                  &error) != LU_OK ||
-        register_class(registry, "/Script/TestModule.PrefixAsset", "PrefixOpaque", 1018, 1018,
-                       1U, 1U) != LU_OK) {
+        register_class(registry, "/Script/TestModule.PrefixAsset", "PrefixOpaque", 1018, 1018, 1U,
+                       1U) != LU_OK) {
         goto fail;
     }
     lu_package* prefix_pkg = NULL;
@@ -357,10 +360,9 @@ static int test_registered_layout(void) {
         goto fail;
     }
     memset(&info, 0, sizeof(info));
-    if (lu_class_object_decode_get_info(decode, &info, &error) != LU_OK ||
-        info.field_count != 2U || info.opaque_prefix_size != prefix_size - 4U ||
-        info.opaque_prefix_offset != 4U || info.opaque_tail_size != 2U ||
-        info.opaque_tail_offset + 2U != payload.pos) {
+    if (lu_class_object_decode_get_info(decode, &info, &error) != LU_OK || info.field_count != 2U ||
+        info.opaque_prefix_size != prefix_size - 4U || info.opaque_prefix_offset != 4U ||
+        info.opaque_tail_size != 2U || info.opaque_tail_offset + 2U != payload.pos) {
         fprintf(stderr, "opaque prefix info mismatch\n");
         lu_class_object_decode_release(decode);
         decode = NULL;

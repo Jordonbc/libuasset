@@ -44,13 +44,12 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Function", "Asset"};
+const char* const GNames[N_COUNT] = {"None", "/Script/CoreUObject", "Package", "Class", "Function",
+                                     "Asset"};
 
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < kBytesPerWord; ++index) {
-        const std::uint32_t shift =
-            (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
+        const std::uint32_t shift = (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
         out.push_back(static_cast<std::uint8_t>((value >> shift) & kByteMask));
     }
 }
@@ -163,19 +162,17 @@ void test_endian(bool swapped) {
           duplicate != nullptr);
     if (duplicate != nullptr) {
         CHECK(lu_object_graph_edge_count(duplicate) == 3U);
-        CHECK(count_field_edges(duplicate,
-                                LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+        CHECK(count_field_edges(duplicate, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
                                 kFirstPropertyToInit) == 1U);
         const std::uint32_t total = lu_object_graph_edge_count(duplicate);
         bool found_edge = false;
         for (std::uint32_t index = 0U; index < total; ++index) {
             lu_object_graph_edge_info edge{};
             if (lu_object_graph_get_edge(duplicate, index, &edge, nullptr) == LU_OK &&
-                edge.native_field ==
-                    LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT) {
+                edge.native_field == LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT) {
                 found_edge = true;
-                CHECK(edge.source_export_index == 0U && edge.target_package_index ==
-                                                           kFirstPropertyToInit &&
+                CHECK(edge.source_export_index == 0U &&
+                      edge.target_package_index == kFirstPropertyToInit &&
                       edge.target_is_valid == 1U && edge.native_entry_index == 0U &&
                       edge.kind == LU_OBJECT_GRAPH_REF_OBJECT);
             }

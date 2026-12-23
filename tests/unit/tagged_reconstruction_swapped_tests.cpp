@@ -57,12 +57,14 @@ Handle write_open(lu_package* package, const recon_bytes& expected) {
     if (reopened) {
         const std::uint8_t* data = nullptr;
         std::size_t size = 0;
-        CHECK(lu_package_get_export_payload(reopened.get(), GExport, &data, &size, nullptr) == LU_OK);
+        CHECK(lu_package_get_export_payload(reopened.get(), GExport, &data, &size, nullptr) ==
+              LU_OK);
         CHECK(data != nullptr && size == expected.size &&
               std::ranges::equal(std::span(data, size), std::span(expected.data, expected.size)));
         lu_export_info entry{};
         CHECK(lu_package_get_export(reopened.get(), GExport, &entry, nullptr) == LU_OK);
-        CHECK(entry.script_serialization_end_offset == static_cast<std::int64_t>(expected.script_end));
+        CHECK(entry.script_serialization_end_offset ==
+              static_cast<std::int64_t>(expected.script_end));
     }
     return reopened;
 }
@@ -79,7 +81,8 @@ void recycled_address(lu_package* package, const recon_bytes& before, const reco
     const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(cell);
     cell->package = std::move(first->package);
     lu_tagged_value_edit* old_raw = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &old_raw, nullptr) == LU_OK);
+    CHECK(lu_package_prepare_tagged_value_edit(cell, GExport, GOrdinal, &old_raw, nullptr) ==
+          LU_OK);
     const Edit old_edit(old_raw, lu_tagged_value_edit_release);
     std::destroy_at(cell);
 
@@ -120,7 +123,8 @@ int main() {
     Edit edit(raw, lu_tagged_value_edit_release);
     const recon_bytes wrong_endian = re_nested_value("invalid for this endian", 0);
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), wrong_endian.data,
-                                             wrong_endian.size, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                             wrong_endian.size,
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY);
     CHECK(write_open(package.get(), initial) != nullptr);
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), grown.data, grown.size,
                                              nullptr) == LU_OK);

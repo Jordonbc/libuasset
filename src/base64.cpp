@@ -11,8 +11,8 @@ constexpr unsigned GMinimumPrintableByte = 0x20U;
 
 /** Builds a malformed-structure Base64 error at an input offset. */
 ValueResult<std::string> base64_error(const char* message, std::uint64_t offset) {
-    return std::unexpected(make_error(ErrorCategory::malformed_structure, message, GSection,
-                                      offset));
+    return std::unexpected(
+        make_error(ErrorCategory::malformed_structure, message, GSection, offset));
 }
 
 } // namespace
@@ -37,9 +37,9 @@ ValueResult<std::string> decode_base64(std::string_view text) {
         simdutf::maximal_binary_length_from_base64(text.data(), text.size());
     std::string output(capacity, '\0');
     char* destination = capacity == 0U ? nullptr : output.data();
-    const simdutf::result result = simdutf::base64_to_binary(
-        text.data(), text.size(), destination, simdutf::base64_default,
-        simdutf::last_chunk_handling_options::loose);
+    const simdutf::result result =
+        simdutf::base64_to_binary(text.data(), text.size(), destination, simdutf::base64_default,
+                                  simdutf::last_chunk_handling_options::loose);
     if (result.error != simdutf::error_code::SUCCESS) {
         std::uint64_t offset = 0U;
         if (result.error == simdutf::error_code::INVALID_BASE64_CHARACTER) {

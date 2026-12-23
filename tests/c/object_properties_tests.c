@@ -5,7 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define CHECK(condition) do { if (!(condition)) {     fprintf(stderr, "line %d: %s\n", __LINE__, #condition); ++failures; } } while (0)
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #condition);                                \
+            ++failures;                                                                            \
+        }                                                                                          \
+    } while (0)
 
 static int failures;
 enum { PREFIX = 3, INT_TAG = 25, NONE_BYTES = 8, CDO_FLAG = 0x10 };
@@ -40,8 +46,8 @@ static lu_package* save_reopen(lu_package* source) {
 static lu_package* fixture(const uint8_t* wire, size_t size, int64_t start, int64_t end,
                            uint32_t flags, int32_t class_index, uint32_t class_name,
                            uint32_t object_name, int local_class) {
-    const char* names[] = {"None", "/script/coreuobject", "Package", "Class",
-                           "Object", "Asset", "Health", "IntProperty", "LocalClass"};
+    const char* names[] = {"None",   "/script/coreuobject", "Package",   "Class", "Object", "Asset",
+                           "Health", "IntProperty",         "LocalClass"};
     lu_package* source = lu_package_create(NULL);
     lu_package* loaded = NULL;
     uint32_t index = 0;
@@ -134,11 +140,11 @@ static void round_trip(void) {
           frame.native_tail_offset == saved_frame.native_tail_offset && list == saved_list);
     lu_tagged_property_info tag = {0};
     CHECK(lu_tagged_property_list_get(list, 0, &tag, NULL) == LU_OK &&
-          tag.tag_offset == PREFIX + 2 && tag.value_offset == PREFIX + 2 + INT_TAG &&
-          tag.modern && tag.has_value_bytes && tag.value_size == 4);
+          tag.tag_offset == PREFIX + 2 && tag.value_offset == PREFIX + 2 + INT_TAG && tag.modern &&
+          tag.has_value_bytes && tag.value_size == 4);
     lu_string name = {0};
-    CHECK(lu_package_resolve_name(p, tag.name, &name, NULL) == LU_OK &&
-          name.data && strcmp(name.data, "Health") == 0);
+    CHECK(lu_package_resolve_name(p, tag.name, &name, NULL) == LU_OK && name.data &&
+          strcmp(name.data, "Health") == 0);
     lu_string_release(&name);
     lu_numeric_value value = {0};
     CHECK(lu_package_get_numeric_property(p, &frame.stream, 0, &value, NULL) == LU_OK &&
@@ -164,8 +170,8 @@ static void round_trip(void) {
     lu_tagged_property_list_release(list);
 }
 
-static void expect_outcome(lu_package* p, uint32_t index, lu_status expected,
-                           const char* reason, int cdo, size_t tail, uint32_t count) {
+static void expect_outcome(lu_package* p, uint32_t index, lu_status expected, const char* reason,
+                           int cdo, size_t tail, uint32_t count) {
     if (!p) {
         return;
     }
@@ -196,8 +202,8 @@ static void expect_outcome(lu_package* p, uint32_t index, lu_status expected,
 static void boundaries(void) {
     uint8_t wire[96] = {0};
     size_t end = modern_body(wire);
-    expect_outcome(fixture(wire, end + 4, 0, 0, 0, -2, 3, 4, 0), 0,
-                   LU_ERROR_UNSUPPORTED_OPERATION, "no authoritative", 0, 0, 0);
+    expect_outcome(fixture(wire, end + 4, 0, 0, 0, -2, 3, 4, 0), 0, LU_ERROR_UNSUPPORTED_OPERATION,
+                   "no authoritative", 0, 0, 0);
     /* A nonzero empty range is now rejected at authoring and opening, before
      * discovery can run. See integration.c.export_script_span. */
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 0, 3, 4, 0), 0,
@@ -206,8 +212,8 @@ static void boundaries(void) {
                    LU_ERROR_UNSUPPORTED_OPERATION, "Exact UClass", 0, 0, 0);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 2, 4, 0), 0,
                    LU_ERROR_UNSUPPORTED_OPERATION, "class cannot be proven", 0, 0, 0);
-    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 3, 1), 1,
-                   LU_OK, NULL, 0, end + 4, 1);
+    expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, 1, 3, 3, 1), 1, LU_OK, NULL, 0,
+                   end + 4, 1);
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 7,
                    LU_ERROR_INVALID_ARGUMENT, "Export index", 0, 0, 0);
     expect_outcome(fixture(wire, end, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 0,
@@ -224,16 +230,16 @@ static void boundaries(void) {
     expect_outcome(fixture(wire, end + 5, PREFIX, (int64_t)end + 1, 0, -2, 3, 4, 0), 0,
                    LU_ERROR_MALFORMED_PROPERTY, "does not end at None", 0, 0, 0);
     /* A CDO's opaque suffix may begin with bytes that are not an archive bool. */
-    expect_outcome(fixture(wire, end + 1, PREFIX, (int64_t)end, CDO_FLAG, -2, 3, 4, 0), 0,
-                   LU_OK, NULL, 1, end, 1);
+    expect_outcome(fixture(wire, end + 1, PREFIX, (int64_t)end, CDO_FLAG, -2, 3, 4, 0), 0, LU_OK,
+                   NULL, 1, end, 1);
     wire[PREFIX] = 0x80;
     wire[end] = 0;
     expect_outcome(fixture(wire, end + 4, PREFIX, (int64_t)end, 0, -2, 3, 4, 0), 0,
                    LU_ERROR_MALFORMED_PROPERTY, "Root class-control", 0, 0, 0);
     uint8_t empty[20] = {0};
     expect_outcome(fixture(empty, 13, 0, 9, 0, -2, 3, 4, 0), 0, LU_OK, NULL, 0, 13, 0);
-    expect_outcome(fixture(empty, 13, 0, 8, 0, -2, 3, 4, 0), 0,
-                   LU_ERROR_MALFORMED_STRUCTURE, NULL, 0, 0, 0);
+    expect_outcome(fixture(empty, 13, 0, 8, 0, -2, 3, 4, 0), 0, LU_ERROR_MALFORMED_STRUCTURE, NULL,
+                   0, 0, 0);
 }
 
 int main(void) {

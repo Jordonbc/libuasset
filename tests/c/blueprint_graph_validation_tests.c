@@ -97,8 +97,8 @@ static void init_names(blueprint_fixture_pkg* pkg, fixture_names* names) {
     names->legacy_name = blueprint_fixture_tag_name(pkg, "LegacyName");
 }
 
-static void append_pin(blueprint_fixture_buf* array, const fixture_names* names, int32_t owner, uint32_t id_a,
-                       int link_kind, int32_t link_owner, uint32_t link_id_a) {
+static void append_pin(blueprint_fixture_buf* array, const fixture_names* names, int32_t owner,
+                       uint32_t id_a, int link_kind, int32_t link_owner, uint32_t link_id_a) {
     blueprint_fixture_put_bool32(array, 0);
     blueprint_fixture_put_i32(array, owner);
     blueprint_fixture_put_guid(array, id_a, 1U, 2U, 3U);
@@ -153,33 +153,38 @@ static void build_pin_array(blueprint_fixture_buf* pins, const fixture_names* na
     }
 }
 
-static void build_node_payload(blueprint_fixture_buf* payload, const fixture_names* names, uint32_t node_guid,
-                               const blueprint_fixture_buf* pins, int64_t* script_end) {
+static void build_node_payload(blueprint_fixture_buf* payload, const fixture_names* names,
+                               uint32_t node_guid, const blueprint_fixture_buf* pins,
+                               int64_t* script_end) {
     blueprint_fixture_put_u8(payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_guid(&value, node_guid, 0x11U, 0x22U, 0x33U);
     const blueprint_fixture_type_node guid_nodes[] = {
         {names->struct_type, 1}, {names->guid_type, 1}, {names->core, 0}};
-    blueprint_fixture_put_tag(payload, names->node_guid, guid_nodes, 3U, 0x08U, NULL, value.data, value.size);
+    blueprint_fixture_put_tag(payload, names->node_guid, guid_nodes, 3U, 0x08U, NULL, value.data,
+                              value.size);
     value.size = 0U;
     blueprint_fixture_put_fstring(&value, "node");
-    blueprint_fixture_put_tag_simple(payload, names->node_comment, names->str_type, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(payload, names->node_comment, names->str_type, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_terminator(payload);
     *script_end = (int64_t)payload->size;
     blueprint_fixture_put_bool32(payload, 0);
     blueprint_fixture_put_bytes(payload, pins->data, pins->size);
 }
 
-static void build_variable(blueprint_fixture_buf* var, const fixture_names* names, uint32_t var_name_idx,
-                           uint32_t guid_a) {
+static void build_variable(blueprint_fixture_buf* var, const fixture_names* names,
+                           uint32_t var_name_idx, uint32_t guid_a) {
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_name(&value, var_name_idx);
-    blueprint_fixture_put_tag_simple(var, names->var_name, names->name_type, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(var, names->var_name, names->name_type, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_guid(&value, guid_a, 0x44U, 0x55U, 0x66U);
     const blueprint_fixture_type_node guid_nodes[] = {
         {names->struct_type, 1}, {names->guid_type, 1}, {names->core, 0}};
-    blueprint_fixture_put_tag(var, names->var_guid, guid_nodes, 3U, 0x08U, NULL, value.data, value.size);
+    blueprint_fixture_put_tag(var, names->var_guid, guid_nodes, 3U, 0x08U, NULL, value.data,
+                              value.size);
     blueprint_fixture_put_terminator(var);
 }
 
@@ -188,8 +193,8 @@ static void put_map_entry(blueprint_fixture_buf* map, uint32_t name_idx, uint32_
     blueprint_fixture_put_guid(map, guid_a, 0x44U, 0x55U, 0x66U);
 }
 
-static void build_blueprint_payload(blueprint_fixture_buf* payload, const fixture_names* names, int invalid,
-                                    int64_t* script_end) {
+static void build_blueprint_payload(blueprint_fixture_buf* payload, const fixture_names* names,
+                                    int invalid, int64_t* script_end) {
     blueprint_fixture_put_u8(payload, 0U);
     blueprint_fixture_buf value = {0};
     if (!invalid) {
@@ -205,11 +210,12 @@ static void build_blueprint_payload(blueprint_fixture_buf* payload, const fixtur
         put_map_entry(&value, names->var_b, 0x10U);
     }
     const blueprint_fixture_type_node map_nodes[] = {{names->map_type, 2},
-                                      {names->name_type, 0},
-                                      {names->struct_type, 1},
-                                      {names->guid_type, 1},
-                                      {names->core, 0}};
-    blueprint_fixture_put_tag(payload, names->prop_guids, map_nodes, 5U, 0U, NULL, value.data, value.size);
+                                                     {names->name_type, 0},
+                                                     {names->struct_type, 1},
+                                                     {names->guid_type, 1},
+                                                     {names->core, 0}};
+    blueprint_fixture_put_tag(payload, names->prop_guids, map_nodes, 5U, 0U, NULL, value.data,
+                              value.size);
 
     blueprint_fixture_buf vars = {0};
     if (!invalid) {
@@ -237,11 +243,10 @@ static void build_blueprint_payload(blueprint_fixture_buf* payload, const fixtur
     }
     value.size = 0U;
     blueprint_fixture_put_bytes(&value, vars.data, vars.size);
-    const blueprint_fixture_type_node var_nodes[] = {{names->array_type, 1},
-                                      {names->struct_type, 1},
-                                      {names->var_struct, 1},
-                                      {names->core, 0}};
-    blueprint_fixture_put_tag(payload, names->new_vars, var_nodes, 4U, 0U, NULL, value.data, value.size);
+    const blueprint_fixture_type_node var_nodes[] = {
+        {names->array_type, 1}, {names->struct_type, 1}, {names->var_struct, 1}, {names->core, 0}};
+    blueprint_fixture_put_tag(payload, names->new_vars, var_nodes, 4U, 0U, NULL, value.data,
+                              value.size);
 
     if (invalid) {
         uint8_t guid10[16] = {0};
@@ -258,24 +263,28 @@ static void build_blueprint_payload(blueprint_fixture_buf* payload, const fixtur
         memcpy(guid20, bytes.data, 16U);
         value.size = 0U;
         blueprint_fixture_put_fstring(&value, "redirect");
-        blueprint_fixture_put_tag(payload, names->legacy_name, (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
-                   0x02U, guid10, value.data, value.size);
-        blueprint_fixture_put_tag(payload, names->var_c, (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
-                   0x02U, guid_unknown, value.data, value.size);
-        blueprint_fixture_put_tag(payload, names->var_b, (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
-                   0x02U, guid20, value.data, value.size);
+        blueprint_fixture_put_tag(payload, names->legacy_name,
+                                  (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
+                                  0x02U, guid10, value.data, value.size);
+        blueprint_fixture_put_tag(payload, names->var_c,
+                                  (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
+                                  0x02U, guid_unknown, value.data, value.size);
+        blueprint_fixture_put_tag(payload, names->var_b,
+                                  (const blueprint_fixture_type_node[]){{names->str_type, 0}}, 1U,
+                                  0x02U, guid20, value.data, value.size);
     }
     blueprint_fixture_put_terminator(payload);
     *script_end = (int64_t)payload->size;
     blueprint_fixture_put_bool32(payload, 0);
 }
 
-static void build_graph_payload(blueprint_fixture_buf* payload, const fixture_names* names, int invalid,
-                                int64_t* script_end) {
+static void build_graph_payload(blueprint_fixture_buf* payload, const fixture_names* names,
+                                int invalid, int64_t* script_end) {
     blueprint_fixture_put_u8(payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, 0);
-    blueprint_fixture_put_tag_simple(payload, names->schema, names->object_type, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(payload, names->schema, names->object_type, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     if (!invalid) {
         blueprint_fixture_put_i32(&value, 2);
@@ -287,19 +296,23 @@ static void build_graph_payload(blueprint_fixture_buf* payload, const fixture_na
         blueprint_fixture_put_i32(&value, 4);
         blueprint_fixture_put_i32(&value, 0);
     }
-    const blueprint_fixture_type_node array_obj[] = {{names->array_type, 1}, {names->object_type, 0}};
-    blueprint_fixture_put_tag(payload, names->nodes, array_obj, 2U, 0U, NULL, value.data, value.size);
+    const blueprint_fixture_type_node array_obj[] = {{names->array_type, 1},
+                                                     {names->object_type, 0}};
+    blueprint_fixture_put_tag(payload, names->nodes, array_obj, 2U, 0U, NULL, value.data,
+                              value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, invalid ? 1 : 0);
     if (invalid) {
         blueprint_fixture_put_i32(&value, 2);
     }
-    blueprint_fixture_put_tag(payload, names->subgraphs, array_obj, 2U, 0U, NULL, value.data, value.size);
+    blueprint_fixture_put_tag(payload, names->subgraphs, array_obj, 2U, 0U, NULL, value.data,
+                              value.size);
     value.size = 0U;
     blueprint_fixture_put_guid(&value, 0x51U, 0x52U, 0x53U, 0x54U);
     const blueprint_fixture_type_node guid_nodes[] = {
         {names->struct_type, 1}, {names->guid_type, 1}, {names->core, 0}};
-    blueprint_fixture_put_tag(payload, names->graph_guid, guid_nodes, 3U, 0x08U, NULL, value.data, value.size);
+    blueprint_fixture_put_tag(payload, names->graph_guid, guid_nodes, 3U, 0x08U, NULL, value.data,
+                              value.size);
     blueprint_fixture_put_terminator(payload);
     *script_end = (int64_t)payload->size;
     blueprint_fixture_put_bool32(payload, 0);
@@ -328,26 +341,30 @@ static void test_valid_graph_and_blueprint(void) {
     blueprint_fixture_buf graph_payload = {0};
     int64_t script_end = 0;
     build_graph_payload(&graph_payload, &names, 0, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref, blueprint_fixture_tag_name(&pkg, "Graph"),
-                        graph_payload.data, graph_payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_ed_graph_ref, blueprint_fixture_tag_name(&pkg, "Graph"),
+              graph_payload.data, graph_payload.size, script_end, 0U) == 0);
     blueprint_fixture_buf pins0 = {0};
     blueprint_fixture_put_i32(&pins0, 1);
     append_pin(&pins0, &names, 2, 0xA0U, 1, 3, 0xB0U);
     blueprint_fixture_buf node0 = {0};
     build_node_payload(&node0, &names, 0xA1U, &pins0, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeA"), node0.data,
-                        node0.size, script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "NodeA"), node0.data,
+                                       node0.size, script_end, 0U) == 1);
     blueprint_fixture_buf pins1 = {0};
     blueprint_fixture_put_i32(&pins1, 1);
     append_pin(&pins1, &names, 3, 0xB0U, 1, 2, 0xA0U);
     blueprint_fixture_buf node1 = {0};
     build_node_payload(&node1, &names, 0xB1U, &pins1, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "NodeB"), node1.data,
-                        node1.size, script_end, 0U) == 2);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "NodeB"), node1.data,
+                                       node1.size, script_end, 0U) == 2);
     blueprint_fixture_buf bp_payload = {0};
     build_blueprint_payload(&bp_payload, &names, 0, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "BP"), bp_payload.data,
-                        bp_payload.size, script_end, 0U) == 3);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BP"), bp_payload.data,
+                                       bp_payload.size, script_end, 0U) == 3);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_graph_validation* report = NULL;
@@ -358,8 +375,8 @@ static void test_valid_graph_and_blueprint(void) {
     lu_blueprint_validation_summary summary;
     memset(&summary, 0, sizeof(summary));
     CHECK(lu_blueprint_graph_validation_get_summary(report, &summary, &error) == LU_OK);
-    CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U &&
-          summary.node_count == 2U && summary.variable_count == 2U);
+    CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U && summary.node_count == 2U &&
+          summary.variable_count == 2U);
     CHECK(summary.pin_count == 2U && summary.pin_reference_count == 2U);
     CHECK(summary.diagnostic_count == 0U && summary.error_count == 0U &&
           summary.warning_count == 0U && summary.info_count == 0U);
@@ -375,25 +392,29 @@ static void test_invalid_graph_and_blueprint(void) {
     blueprint_fixture_buf graph_payload = {0};
     int64_t script_end = 0;
     build_graph_payload(&graph_payload, &names, 1, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_ref, blueprint_fixture_tag_name(&pkg, "BadGraph"),
-                        graph_payload.data, graph_payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_ed_graph_ref, blueprint_fixture_tag_name(&pkg, "BadGraph"),
+              graph_payload.data, graph_payload.size, script_end, 0U) == 0);
     blueprint_fixture_buf pins = {0};
     build_pin_array(&pins, &names, 1);
     blueprint_fixture_buf node0 = {0};
     build_node_payload(&node0, &names, 0xD0U, &pins, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "BadNodeA"),
-                        node0.data, node0.size, script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BadNodeA"), node0.data,
+                                       node0.size, script_end, 0U) == 1);
     blueprint_fixture_buf pins1 = {0};
     blueprint_fixture_put_i32(&pins1, 1);
     append_pin(&pins1, &names, 2, 0xE0U, 0, 0, 0U);
     blueprint_fixture_buf node1 = {0};
     build_node_payload(&node1, &names, 0xD0U, &pins1, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref, blueprint_fixture_tag_name(&pkg, "BadNodeB"),
-                        node1.data, node1.size, script_end, 0U) == 2);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_ed_graph_node_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BadNodeB"), node1.data,
+                                       node1.size, script_end, 0U) == 2);
     blueprint_fixture_buf bp_payload = {0};
     build_blueprint_payload(&bp_payload, &names, 1, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "BadBP"), bp_payload.data,
-                        bp_payload.size, script_end, 0U) == 3);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BadBP"), bp_payload.data,
+                                       bp_payload.size, script_end, 0U) == 3);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_graph_validation* report = NULL;
@@ -421,10 +442,9 @@ static void test_invalid_graph_and_blueprint(void) {
     lu_blueprint_validation_summary summary;
     memset(&summary, 0, sizeof(summary));
     CHECK(lu_blueprint_graph_validation_get_summary(report, &summary, &error) == LU_OK);
-    CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U &&
-          summary.node_count == 2U && summary.variable_count == 4U);
-    CHECK(summary.diagnostic_count ==
-          lu_blueprint_graph_validation_diagnostic_count(report));
+    CHECK(summary.blueprint_count == 1U && summary.graph_count == 1U && summary.node_count == 2U &&
+          summary.variable_count == 4U);
+    CHECK(summary.diagnostic_count == lu_blueprint_graph_validation_diagnostic_count(report));
     CHECK(summary.error_count > 0U && summary.warning_count > 0U && summary.info_count > 0U);
     lu_blueprint_graph_validation_release(report);
     blueprint_fixture_release_package(&pkg);

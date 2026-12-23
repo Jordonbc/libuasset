@@ -68,9 +68,11 @@ static void test_anim_blueprint(void) {
     const uint32_t n_target = blueprint_fixture_tag_name(&pkg, "TargetSkeleton");
     const uint32_t n_groups = blueprint_fixture_tag_name(&pkg, "Groups");
     const uint32_t n_is_template = blueprint_fixture_tag_name(&pkg, "bIsTemplate");
-    const uint32_t n_multithread = blueprint_fixture_tag_name(&pkg, "bUseMultiThreadedAnimationUpdate");
+    const uint32_t n_multithread =
+        blueprint_fixture_tag_name(&pkg, "bUseMultiThreadedAnimationUpdate");
     const uint32_t n_warn = blueprint_fixture_tag_name(&pkg, "bWarnAboutBlueprintUsage");
-    const uint32_t n_linked = blueprint_fixture_tag_name(&pkg, "bEnableLinkedAnimLayerInstanceSharing");
+    const uint32_t n_linked =
+        blueprint_fixture_tag_name(&pkg, "bEnableLinkedAnimLayerInstanceSharing");
     const uint32_t n_object_property = blueprint_fixture_tag_name(&pkg, "ObjectProperty");
     const uint32_t n_array_property = blueprint_fixture_tag_name(&pkg, "ArrayProperty");
     const uint32_t n_struct_property = blueprint_fixture_tag_name(&pkg, "StructProperty");
@@ -86,12 +88,14 @@ static void test_anim_blueprint(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, pkg.obj_ed_graph_schema_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_target, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_target, n_object_property, 0U, value.data,
+                                     value.size);
 
     blueprint_fixture_buf group = {0};
     value.size = 0U;
     blueprint_fixture_put_name(&value, n_group_a);
-    blueprint_fixture_put_tag_simple(&group, n_name_field, n_name_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&group, n_name_field, n_name_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     put_float(&value, 1.0F);
     put_float(&value, 0.5F);
@@ -108,10 +112,8 @@ static void test_anim_blueprint(void) {
     blueprint_fixture_put_i32(&value, 1);
     blueprint_fixture_put_bytes(&value, group.data, group.size);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_array_property, 1},
-                                      {n_struct_property, 1},
-                                      {n_group, 1},
-                                      {pkg.n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {
+            {n_array_property, 1}, {n_struct_property, 1}, {n_group, 1}, {pkg.n_core, 0}};
         blueprint_fixture_put_tag(&payload, n_groups, nodes, 4U, 0U, NULL, value.data, value.size);
     }
     blueprint_fixture_put_tag_simple(&payload, n_is_template, n_bool_property, 0x10U, NULL, 0U);
@@ -120,8 +122,9 @@ static void test_anim_blueprint(void) {
     blueprint_fixture_put_tag_simple(&payload, n_linked, n_bool_property, 0U, NULL, 0U);
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_anim_blueprint_ref, blueprint_fixture_tag_name(&pkg, "AnimBP"),
-                        payload.data, payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_anim_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "AnimBP"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_object* object = NULL;
@@ -148,8 +151,8 @@ static void test_anim_blueprint(void) {
     CHECK(group_out.struct_size == (uint32_t)sizeof(group_out));
     CHECK(group_out.has_name == 1U && group_out.has_color == 1U);
     CHECK(string_is(&group_out.name_text, "GroupA"));
-    CHECK(group_out.rgba[0] == 1.0F && group_out.rgba[1] == 0.5F &&
-          group_out.rgba[2] == 0.25F && group_out.rgba[3] == 1.0F);
+    CHECK(group_out.rgba[0] == 1.0F && group_out.rgba[1] == 0.5F && group_out.rgba[2] == 0.25F &&
+          group_out.rgba[3] == 1.0F);
     lu_blueprint_anim_group_release(&group_out);
     lu_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
@@ -161,7 +164,8 @@ static void test_widget_blueprint(void) {
     const uint32_t n_tree = blueprint_fixture_tag_name(&pkg, "WidgetTree");
     const uint32_t n_generated = blueprint_fixture_tag_name(&pkg, "WidgetGeneratedClass");
     const uint32_t n_palette = blueprint_fixture_tag_name(&pkg, "PaletteCategory");
-    const uint32_t n_can_call = blueprint_fixture_tag_name(&pkg, "bCanCallInitializedWithoutPlayerContext");
+    const uint32_t n_can_call =
+        blueprint_fixture_tag_name(&pkg, "bCanCallInitializedWithoutPlayerContext");
     const uint32_t n_animations = blueprint_fixture_tag_name(&pkg, "Animations");
     const uint32_t n_bindings = blueprint_fixture_tag_name(&pkg, "Bindings");
     const uint32_t n_widget_map = blueprint_fixture_tag_name(&pkg, "WidgetVariableNameToGuidMap");
@@ -180,13 +184,16 @@ static void test_widget_blueprint(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, pkg.class_user_enum_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_tree, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_tree, n_object_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, pkg.class_extension_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_generated, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_generated, n_object_property, 0U, value.data,
+                                     value.size);
     value.size = 0U;
     blueprint_fixture_put_fstring(&value, "Palette");
-    blueprint_fixture_put_tag_simple(&payload, n_palette, n_str_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_palette, n_str_property, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_tag_simple(&payload, n_can_call, n_bool_property, 0x10U, NULL, 0U);
 
     value.size = 0U;
@@ -194,7 +201,8 @@ static void test_widget_blueprint(void) {
     blueprint_fixture_put_i32(&value, pkg.class_ed_graph_ref);
     {
         const blueprint_fixture_type_node nodes[] = {{n_array_property, 1}, {n_object_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_animations, nodes, 2U, 0U, NULL, value.data, value.size);
+        blueprint_fixture_put_tag(&payload, n_animations, nodes, 2U, 0U, NULL, value.data,
+                                  value.size);
     }
 
     value.size = 0U;
@@ -202,11 +210,10 @@ static void test_widget_blueprint(void) {
     blueprint_fixture_put_terminator(&value);
     blueprint_fixture_put_terminator(&value);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_array_property, 1},
-                                      {n_struct_property, 1},
-                                      {n_binding, 1},
-                                      {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&payload, n_bindings, nodes, 4U, 0U, NULL, value.data, value.size);
+        const blueprint_fixture_type_node nodes[] = {
+            {n_array_property, 1}, {n_struct_property, 1}, {n_binding, 1}, {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_bindings, nodes, 4U, 0U, NULL, value.data,
+                                  value.size);
     }
 
     value.size = 0U;
@@ -216,16 +223,18 @@ static void test_widget_blueprint(void) {
     blueprint_fixture_put_guid(&value, 0x71U, 0x72U, 0x73U, 0x74U);
     {
         const blueprint_fixture_type_node nodes[] = {{n_map_property, 2},
-                                      {n_name_property, 0},
-                                      {n_struct_property, 1},
-                                      {n_guid, 1},
-                                      {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&payload, n_widget_map, nodes, 5U, 0U, NULL, value.data, value.size);
+                                                     {n_name_property, 0},
+                                                     {n_struct_property, 1},
+                                                     {n_guid, 1},
+                                                     {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_widget_map, nodes, 5U, 0U, NULL, value.data,
+                                  value.size);
     }
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_widget_blueprint_ref, blueprint_fixture_tag_name(&pkg, "WidgetBP"),
-                        payload.data, payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_widget_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "WidgetBP"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_object* object = NULL;
@@ -245,8 +254,8 @@ static void test_widget_blueprint(void) {
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
     CHECK(lu_blueprint_object_get_bool(
-              object, LU_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT,
-              &bool_value, &present, &error) == LU_OK);
+              object, LU_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT, &bool_value,
+              &present, &error) == LU_OK);
     CHECK(present == 1U && bool_value == 1U);
     uint32_t count = 0U;
     CHECK(lu_blueprint_object_field_array_count(object, LU_BLUEPRINT_FIELD_ANIMATIONS, &count,
@@ -259,9 +268,8 @@ static void test_widget_blueprint(void) {
           1U);
     uint8_t guid[16] = {0};
     uint8_t found = 0U;
-    CHECK(lu_blueprint_object_find_guid_by_name(object,
-                                               LU_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES,
-                                               "WidgetName", guid, &found, &error) == LU_OK);
+    CHECK(lu_blueprint_object_find_guid_by_name(object, LU_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES,
+                                                "WidgetName", guid, &found, &error) == LU_OK);
     CHECK(found == 1U && guid_is(guid, 0x71U, 0x72U, 0x73U, 0x74U));
     lu_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
@@ -279,29 +287,35 @@ static void test_interface_function_library_and_extension(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, pkg.obj_interface_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_parent, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_parent, n_object_property, 0U, value.data,
+                                     value.size);
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "IntfBP"), payload.data,
-                        payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "IntfBP"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
 
     payload.size = 0U;
     blueprint_fixture_put_u8(&payload, 0U);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, pkg.obj_function_library_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_parent, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_parent, n_object_property, 0U, value.data,
+                                     value.size);
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "FuncLibBP"),
-                        payload.data, payload.size, script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "FuncLibBP"), payload.data,
+                                       payload.size, script_end, 0U) == 1);
 
     payload.size = 0U;
     blueprint_fixture_put_u8(&payload, 0U);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 1234);
-    blueprint_fixture_put_tag_simple(&payload, n_unknown, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_unknown, n_int_property, 0U, value.data,
+                                     value.size);
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_extension_ref, blueprint_fixture_tag_name(&pkg, "Extension"),
-                        payload.data, payload.size, script_end, 0U) == 2);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_extension_ref,
+                                       blueprint_fixture_tag_name(&pkg, "Extension"), payload.data,
+                                       payload.size, script_end, 0U) == 2);
 
     lu_blueprint_format format = make_format();
     lu_error error = {0};
@@ -347,12 +361,14 @@ static void test_user_defined_enum(void) {
     {
         const blueprint_fixture_type_node nodes[] = {
             {n_map_property, 2}, {n_name_property, 0}, {n_text_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_display_map, nodes, 3U, 0U, NULL, value.data, value.size);
+        blueprint_fixture_put_tag(&payload, n_display_map, nodes, 3U, 0U, NULL, value.data,
+                                  value.size);
     }
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_user_enum_ref, blueprint_fixture_tag_name(&pkg, "EnumAsset"),
-                        payload.data, payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_user_enum_ref,
+                                       blueprint_fixture_tag_name(&pkg, "EnumAsset"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_object* object = NULL;
@@ -400,18 +416,21 @@ static void test_user_defined_struct(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_u8(&value, 3U);
-    blueprint_fixture_put_tag_simple(&payload, n_status, n_byte_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_status, n_byte_property, 0U, value.data,
+                                     value.size);
 
     value.size = 0U;
     blueprint_fixture_put_guid(&value, 0x31U, 0x32U, 0x33U, 0x34U);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_struct_property, 1}, {n_guid_type, 1}, {pkg.n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {
+            {n_struct_property, 1}, {n_guid_type, 1}, {pkg.n_core, 0}};
         blueprint_fixture_put_tag(&payload, n_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
     }
 
     value.size = 0U;
     blueprint_fixture_put_i32(&value, pkg.obj_ed_graph_schema_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_editor_data, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_editor_data, n_object_property, 0U, value.data,
+                                     value.size);
 
     blueprint_fixture_buf element_a = {0};
     value.size = 0U;
@@ -419,11 +438,13 @@ static void test_user_defined_struct(void) {
     {
         const blueprint_fixture_type_node nodes[] = {
             {n_struct_property, 1}, {n_guid_type, 1}, {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&element_a, n_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
+        blueprint_fixture_put_tag(&element_a, n_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
     }
     value.size = 0U;
     blueprint_fixture_put_name(&value, n_prop_a);
-    blueprint_fixture_put_tag_simple(&element_a, n_name_field, n_name_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&element_a, n_name_field, n_name_property, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_terminator(&element_a);
 
     blueprint_fixture_buf element_b = {0};
@@ -432,11 +453,13 @@ static void test_user_defined_struct(void) {
     {
         const blueprint_fixture_type_node nodes[] = {
             {n_struct_property, 1}, {n_guid_type, 1}, {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&element_b, n_guid, nodes, 3U, 0x08U, NULL, value.data, value.size);
+        blueprint_fixture_put_tag(&element_b, n_guid, nodes, 3U, 0x08U, NULL, value.data,
+                                  value.size);
     }
     value.size = 0U;
     blueprint_fixture_put_name(&value, n_prop_b);
-    blueprint_fixture_put_tag_simple(&element_b, n_name_field, n_name_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&element_b, n_name_field, n_name_property, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_terminator(&element_b);
 
     value.size = 0U;
@@ -444,17 +467,17 @@ static void test_user_defined_struct(void) {
     blueprint_fixture_put_bytes(&value, element_a.data, element_a.size);
     blueprint_fixture_put_bytes(&value, element_b.data, element_b.size);
     {
-        const blueprint_fixture_type_node nodes[] = {{n_array_property, 1},
-                                      {n_struct_property, 1},
-                                      {n_property_id, 1},
-                                      {pkg.n_core, 0}};
-        blueprint_fixture_put_tag(&payload, n_property_ids, nodes, 4U, 0U, NULL, value.data, value.size);
+        const blueprint_fixture_type_node nodes[] = {
+            {n_array_property, 1}, {n_struct_property, 1}, {n_property_id, 1}, {pkg.n_core, 0}};
+        blueprint_fixture_put_tag(&payload, n_property_ids, nodes, 4U, 0U, NULL, value.data,
+                                  value.size);
     }
 
     blueprint_fixture_buf data_stream = {0};
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 11);
-    blueprint_fixture_put_tag_simple(&data_stream, n_health, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&data_stream, n_health, n_int_property, 0U, value.data,
+                                     value.size);
     blueprint_fixture_put_terminator(&data_stream);
     value.size = 0U;
     blueprint_fixture_put_bytes(&value, data_stream.data, data_stream.size);
@@ -465,19 +488,22 @@ static void test_user_defined_struct(void) {
     }
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_user_struct_ref, blueprint_fixture_tag_name(&pkg, "StructAsset"),
-                        payload.data, payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_user_struct_ref,
+                                       blueprint_fixture_tag_name(&pkg, "StructAsset"),
+                                       payload.data, payload.size, script_end, 0U) == 0);
 
     /* Malformed Data tag type when gate is satisfied. */
     blueprint_fixture_buf bad_payload = {0};
     blueprint_fixture_put_u8(&bad_payload, 0U);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 5);
-    blueprint_fixture_put_tag_simple(&bad_payload, n_data, n_int_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&bad_payload, n_data, n_int_property, 0U, value.data,
+                                     value.size);
     int64_t bad_script_end = 0;
     finish_export_payload(&bad_payload, &bad_script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_user_struct_ref, blueprint_fixture_tag_name(&pkg, "BadStructAsset"),
-                        bad_payload.data, bad_payload.size, bad_script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_user_struct_ref, blueprint_fixture_tag_name(&pkg, "BadStructAsset"),
+              bad_payload.data, bad_payload.size, bad_script_end, 0U) == 1);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_object_context context = {0};
@@ -485,14 +511,12 @@ static void test_user_defined_struct(void) {
     context.user_defined_struct_status_up_to_date = 1U;
     lu_blueprint_object* object = NULL;
     lu_error error = {0};
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
-          LU_OK);
+    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
     lu_blueprint_object_info info;
     memset(&info, 0, sizeof(info));
     CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
     CHECK(info.kind == LU_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT);
-    CHECK(info.has_editor_data == 1U &&
-          info.editor_data_ref == pkg.obj_ed_graph_schema_ref);
+    CHECK(info.has_editor_data == 1U && info.editor_data_ref == pkg.obj_ed_graph_schema_ref);
     uint8_t byte_value = 0U;
     uint8_t present = 0U;
     CHECK(lu_blueprint_object_get_u8(object, LU_BLUEPRINT_FIELD_USER_STRUCT_STATUS, &byte_value,
@@ -553,8 +577,7 @@ static void test_user_defined_struct(void) {
     /* CDO/duplicate gate also skips Data. */
     context.user_defined_struct_cdo_or_duplicate = 1U;
     object = NULL;
-    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) ==
-          LU_OK);
+    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
     memset(&info, 0, sizeof(info));
     CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
     CHECK(info.user_struct_data_gate_satisfied == 0U && info.user_struct_data_skipped == 1U);
@@ -611,9 +634,10 @@ static void build_pin_body(blueprint_fixture_buf* wire, uint32_t n_pin_name, uin
     blueprint_fixture_put_u32(wire, 0xA5U);
 }
 
-static void build_pin_body_ftext(blueprint_fixture_buf* wire, uint32_t n_pin_name, uint32_t n_category,
-                                 uint32_t n_sub_category, uint32_t n_member,
-                                 const blueprint_fixture_buf* friendly, const blueprint_fixture_buf* default_text) {
+static void build_pin_body_ftext(blueprint_fixture_buf* wire, uint32_t n_pin_name,
+                                 uint32_t n_category, uint32_t n_sub_category, uint32_t n_member,
+                                 const blueprint_fixture_buf* friendly,
+                                 const blueprint_fixture_buf* default_text) {
     blueprint_fixture_put_i32(wire, 0);
     blueprint_fixture_put_guid(wire, 0x11U, 0x22U, 0x33U, 0x44U);
     blueprint_fixture_put_name(wire, n_pin_name);
@@ -660,8 +684,8 @@ static void test_pin_ftext_materialization(void) {
         memset(&pin, 0, sizeof(pin));
         size_t consumed = 0U;
         lu_error error = {0};
-        CHECK(lu_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin,
-                                      &consumed, &error) == LU_OK);
+        CHECK(lu_blueprint_decode_pin(pkg.package, wire.data, wire.size, &format, &pin, &consumed,
+                                      &error) == LU_OK);
         CHECK(consumed == wire.size && pin.has_friendly_name == 1U);
         lu_string text = {0};
         CHECK(lu_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
@@ -670,7 +694,8 @@ static void test_pin_ftext_materialization(void) {
         text.data = NULL;
         text.length = 0;
         CHECK(lu_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                                &pin.default_text_value, NULL, &text, &error) == LU_OK);
+                                                &pin.default_text_value, NULL, &text,
+                                                &error) == LU_OK);
         CHECK(string_is(&text, kind == 0U ? "DefaultText" : "InvariantDefault"));
         lu_blueprint_pin_release(&pin);
     }
@@ -735,8 +760,8 @@ static void test_pin_ftext_materialization(void) {
     text.data = NULL;
     text.length = 0;
     CHECK(lu_blueprint_pin_text_materialize(pkg.package, wire.data, wire.size, &format,
-                                            &pin.friendly_name, NULL, &text, &error) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+                                            &pin.friendly_name, NULL, &text,
+                                            &error) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(text.data == NULL);
     lu_blueprint_pin_release(&pin);
 
@@ -750,9 +775,9 @@ static void test_pin_ftext_materialization(void) {
     unknown_span.present = 1U;
     lu_string sentinel = {NULL, 777U};
     lu_string unknown_out = sentinel;
-    const lu_status unknown_status = lu_blueprint_pin_text_materialize(
-        pkg.package, unknown_text.data, unknown_text.size, &format, &unknown_span, NULL,
-        &unknown_out, &error);
+    const lu_status unknown_status =
+        lu_blueprint_pin_text_materialize(pkg.package, unknown_text.data, unknown_text.size,
+                                          &format, &unknown_span, NULL, &unknown_out, &error);
     CHECK(unknown_status == LU_ERROR_SCHEMA_UNRESOLVED ||
           unknown_status == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(unknown_out.data == sentinel.data && unknown_out.length == sentinel.length);

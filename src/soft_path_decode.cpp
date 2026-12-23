@@ -156,9 +156,8 @@ lu_status decode_compat(const Package& package, std::span<const std::uint8_t> by
             return malformed(error, "Truncated indexed soft path value");
         if (index < 0 || index >= declared)
             return malformed(error, "Soft path table index is outside the package table");
-        const lu_status exported =
-            export_path(package, entries[static_cast<std::size_t>(index)], index, versions,
-                        result, error);
+        const lu_status exported = export_path(package, entries[static_cast<std::size_t>(index)],
+                                               index, versions, result, error);
         if (exported != LU_OK)
             return exported;
         out = result;
@@ -167,8 +166,8 @@ lu_status decode_compat(const Package& package, std::span<const std::uint8_t> by
 
     BinaryReader reader(bytes, package.byte_swapped);
     Diagnostics diagnostics;
-    const ValueResult<SoftObjectPath> path = read_soft_object_path(
-        reader, versions, package.names, package.limits, diagnostics);
+    const ValueResult<SoftObjectPath> path =
+        read_soft_object_path(reader, versions, package.names, package.limits, diagnostics);
     if (!path)
         return normalize_error(error, path.error());
     if (!reader.at_end())
@@ -181,8 +180,8 @@ lu_status decode_compat(const Package& package, std::span<const std::uint8_t> by
 }
 
 lu_status locate_soft_path_tag(const Package& package, const lu_tagged_stream_range& range,
-                               std::uint32_t ordinal,
-                               std::span<const std::uint8_t>& value_out, lu_error* error) {
+                               std::uint32_t ordinal, std::span<const std::uint8_t>& value_out,
+                               lu_error* error) {
     const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return set_error(error, parsed.error());
@@ -203,8 +202,7 @@ lu_status locate_soft_path_tag(const Package& package, const lu_tagged_stream_ra
         if (root.name.number != 0 || !root.children.empty())
             return unsupported(error, "Modern soft path tag has unsupported type parameters");
     }
-    if (tag.root_type_name != "SoftObjectProperty" &&
-        tag.root_type_name != "SoftClassProperty" &&
+    if (tag.root_type_name != "SoftObjectProperty" && tag.root_type_name != "SoftClassProperty" &&
         tag.root_type_name != "AssetObjectProperty")
         return unsupported(error, "Tag is not a supported soft reference property");
     const std::uint64_t absolute = range.offset + tag.value_offset;
@@ -245,9 +243,8 @@ lu_status lu_package_decode_soft_path_compat(lu_package* package, const uint8_t*
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, input and output are required", GSection);
             lu_soft_path_decoded result{};
-            const lu_status status =
-                decode_compat(package->package, std::span<const std::uint8_t>(data, size),
-                              result, error);
+            const lu_status status = decode_compat(
+                package->package, std::span<const std::uint8_t>(data, size), result, error);
             if (status != LU_OK)
                 return status;
             *out = result;
@@ -272,8 +269,7 @@ lu_status lu_package_get_soft_path_property_compat(lu_package* package,
             if (located != LU_OK)
                 return located;
             lu_soft_path_decoded result{};
-            const lu_status status =
-                decode_compat(package->package, value, result, error);
+            const lu_status status = decode_compat(package->package, value, result, error);
             if (status != LU_OK)
                 return status;
             *out = result;

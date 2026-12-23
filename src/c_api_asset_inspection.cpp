@@ -41,8 +41,8 @@ lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* insp
             const std::uint64_t payload_size = inspection->payload_size;
             if (inspection->has_property_frame != 0U) {
                 if (inspection->tagged_stream_length == 0U ||
-                    !span_within(inspection->tagged_stream_offset,
-                                 inspection->tagged_stream_length, payload_size)) {
+                    !span_within(inspection->tagged_stream_offset, inspection->tagged_stream_length,
+                                 payload_size)) {
                     return malformed("Tagged property stream exceeds the export payload");
                 }
                 const std::uint64_t stream_end =
@@ -76,17 +76,16 @@ lu_status lu_asset_export_validate_layout(const lu_asset_export_inspection* insp
                     inspection->native_tail_offset != 0U) {
                     return malformed("Unframed export reports framed property regions");
                 }
-                if (payload_size != 0U &&
-                    (inspection->has_opaque_native_block == 0U ||
-                     inspection->opaque_native_offset != 0U ||
-                     inspection->opaque_native_size != payload_size)) {
+                if (payload_size != 0U && (inspection->has_opaque_native_block == 0U ||
+                                           inspection->opaque_native_offset != 0U ||
+                                           inspection->opaque_native_size != payload_size)) {
                     return malformed("Unframed export must be covered by one opaque span");
                 }
             }
             if (inspection->has_opaque_native_block != 0U) {
                 if (inspection->opaque_native_size == 0U ||
-                    !span_within(inspection->opaque_native_offset,
-                                 inspection->opaque_native_size, payload_size)) {
+                    !span_within(inspection->opaque_native_offset, inspection->opaque_native_size,
+                                 payload_size)) {
                     return malformed("Opaque native span exceeds the export payload");
                 }
                 if (inspection->has_property_frame != 0U &&
@@ -179,8 +178,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
                     result.opaque_native_size = payload.size();
                 }
                 result.opaque_is_cooked_only = classification.reject_if_cooked;
-                const lu_status layout_status =
-                    lu_asset_export_validate_layout(&result, error);
+                const lu_status layout_status = lu_asset_export_validate_layout(&result, error);
                 if (layout_status != LU_OK) {
                     return layout_status;
                 }
@@ -232,8 +230,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             case LU_ASSET_FAMILY_TEXTURE2D: {
                 if (tail_size >= 6U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size),
-                        source.byte_swapped);
+                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
                     std::uint8_t global_flags = 0U;
                     std::uint8_t class_flags = 0U;
                     bool cooked = false;
@@ -259,8 +256,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             case LU_ASSET_FAMILY_STATIC_MESH: {
                 if (tail_size >= 6U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size),
-                        source.byte_swapped);
+                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
                     std::uint8_t global_flags = 0U;
                     std::uint8_t class_flags = 0U;
                     bool cooked = false;
@@ -306,8 +302,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             case LU_ASSET_FAMILY_ANIM_SEQUENCE: {
                 if (tail_size >= 4U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size),
-                        source.byte_swapped);
+                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
                     bool compressed = false;
                     if (reader.read_bool32(compressed)) {
                         result.has_anim_compressed_flag = 1U;
@@ -329,8 +324,7 @@ lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t ex
             case LU_ASSET_FAMILY_SOUND_WAVE: {
                 if (tail_size >= 4U && tail_data != nullptr) {
                     libuasset::BinaryReader reader(
-                        std::span<const std::uint8_t>(tail_data, tail_size),
-                        source.byte_swapped);
+                        std::span<const std::uint8_t>(tail_data, tail_size), source.byte_swapped);
                     std::uint32_t flags = 0U;
                     if (reader.read_u32(flags)) {
                         result.has_sound_wave_flags = 1U;
@@ -385,8 +379,8 @@ lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* in
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Inspection is required",
                                     GSection);
             }
-            const bool cooked_flag = inspection->has_cooked_flag != 0U &&
-                                     inspection->is_cooked != 0U;
+            const bool cooked_flag =
+                inspection->has_cooked_flag != 0U && inspection->is_cooked != 0U;
             const bool cooked_opaque = inspection->has_opaque_native_block != 0U &&
                                        inspection->opaque_is_cooked_only != 0U;
             if (cooked_flag || cooked_opaque) {
@@ -398,4 +392,3 @@ lu_status lu_asset_export_validate_uncooked(const lu_asset_export_inspection* in
         },
         GSection, "Unexpected asset uncooked validation failure");
 }
-

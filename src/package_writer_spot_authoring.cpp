@@ -77,7 +77,7 @@ Status validate_primary_spot_authoring(const Package& package) {
 }
 
 ValueResult<std::uint64_t> plan_primary_spot(const Package& package, PackageSummary& summary,
-                                            std::uint64_t summary_length) {
+                                             std::uint64_t summary_length) {
     if (!package.write_primary_spot) {
         return summary_length;
     }
@@ -94,8 +94,8 @@ ValueResult<std::uint64_t> plan_primary_spot(const Package& package, PackageSumm
     }
     const std::uint64_t offset =
         (summary_length + kPrimarySpotAlignmentMask) & ~kPrimarySpotAlignmentMask;
-    const ValueResult<std::int32_t> packed = pack_legacy_file_version(summary.versions.legacy_file_version,
-                                                 static_cast<std::int64_t>(offset));
+    const ValueResult<std::int32_t> packed = pack_legacy_file_version(
+        summary.versions.legacy_file_version, static_cast<std::int64_t>(offset));
     if (!packed) {
         return std::unexpected(packed.error());
     }

@@ -312,8 +312,7 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
     }
     char* buffer = static_cast<char*>(std::malloc(text.size() + 1U));
     if (buffer == nullptr) {
-        return set_bounded_error(error, LU_ERROR_INTERNAL,
-                                 "Failed to allocate string result");
+        return set_bounded_error(error, LU_ERROR_INTERNAL, "Failed to allocate string result");
     }
     if (!text.empty()) {
         std::memcpy(buffer, text.data(), text.size());
@@ -328,8 +327,7 @@ lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu
                           lu_error* error) {
     for (const std::pair<const std::string*, lu_string*>& entry : outputs) {
         if (entry.second == nullptr) {
-            return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                     "Output lu_string is NULL");
+            return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Output lu_string is NULL");
         }
     }
     std::size_t current_index = 0U;

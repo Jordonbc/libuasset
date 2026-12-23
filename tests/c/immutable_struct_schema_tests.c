@@ -42,11 +42,30 @@ enum immutable_name {
     N_NEGSTRUCT
 };
 
-static const char* const GNames[] = {
-    "IntProperty", "StrProperty", "Int8Property", "BoolProperty", "StructProperty",
-    "MyStruct", "MyGame", "V0", "V1", "V2", "V3", "ImmVal", "SchemaVal", "A", "B", "X",
-    "Y", "FieldA", "FieldB", "Guid1", "Guid2", "NegIdx", "TaggedVal", "NegStruct"
-};
+static const char* const GNames[] = {"IntProperty",
+                                     "StrProperty",
+                                     "Int8Property",
+                                     "BoolProperty",
+                                     "StructProperty",
+                                     "MyStruct",
+                                     "MyGame",
+                                     "V0",
+                                     "V1",
+                                     "V2",
+                                     "V3",
+                                     "ImmVal",
+                                     "SchemaVal",
+                                     "A",
+                                     "B",
+                                     "X",
+                                     "Y",
+                                     "FieldA",
+                                     "FieldB",
+                                     "Guid1",
+                                     "Guid2",
+                                     "NegIdx",
+                                     "TaggedVal",
+                                     "NegStruct"};
 
 static void put_word_at(uint8_t* out, size_t* pos, uint32_t value) {
     *pos = pv_word(out, *pos, value);
@@ -56,10 +75,9 @@ static void put_name_at(uint8_t* out, size_t* pos, uint32_t index) {
     *pos = pv_name(out, *pos, index);
 }
 
-static void put_tag(uint8_t* out, size_t* pos, uint32_t property_name,
-                    const pv_type_node* nodes, size_t node_count, uint8_t flags,
-                    int32_t array_index, const uint8_t* guid, const uint8_t* value,
-                    size_t value_size) {
+static void put_tag(uint8_t* out, size_t* pos, uint32_t property_name, const pv_type_node* nodes,
+                    size_t node_count, uint8_t flags, int32_t array_index, const uint8_t* guid,
+                    const uint8_t* value, size_t value_size) {
     put_name_at(out, pos, property_name);
     for (size_t index = 0; index < node_count; ++index) {
         put_name_at(out, pos, nodes[index].name);
@@ -107,7 +125,7 @@ static lu_value_type_desc leaf_desc(const char* name) {
 }
 
 static lu_struct_field_desc field_desc(const char* name, const lu_value_type_desc* type,
-                                      uint32_t array_dim) {
+                                       uint32_t array_dim) {
     lu_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
@@ -131,10 +149,8 @@ static void test_nested_immutable_and_schema_adapter(void) {
     uint8_t payload[2048] = {0};
     size_t n = 0U;
     uint8_t value[64] = {0};
-    const pv_type_node struct_type[] = {{N_STRUCT, 2U},
-                                        {N_MYSTRUCT, 1U},
-                                        {N_MYGAME, 0U},
-                                        {N_GUID1, 0U}};
+    const pv_type_node struct_type[] = {
+        {N_STRUCT, 2U}, {N_MYSTRUCT, 1U}, {N_MYGAME, 0U}, {N_GUID1, 0U}};
     const pv_type_node int_type[] = {{N_INT, 0U}};
     /* Ordinal 0: immutable nested struct value. */
     {
@@ -180,8 +196,8 @@ static void test_nested_immutable_and_schema_adapter(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -238,8 +254,7 @@ static void test_nested_immutable_and_schema_adapter(void) {
         CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
         CHECK(identity.has_type_tree_guid == 1U && identity.has_legacy_struct_guid == 0U);
         lu_string guid_name = {0};
-        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) ==
-                  LU_OK &&
+        CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == LU_OK &&
               pv_text_equals(&guid_name, "Guid1"));
         lu_property_value_release(decoded);
         decoded = NULL;
@@ -248,18 +263,18 @@ static void test_nested_immutable_and_schema_adapter(void) {
     /* Modern tagged StructProperty tags are not immutable binary values. */
     decoded = NULL;
     memset(&error_out, 0, sizeof(error_out));
-    CHECK(lu_package_decode_immutable_struct_value(
-              fixture.package, &fixture.range, 5U, schema, 2U, &decoded, &error_out) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 5U, schema, 2U,
+                                                   &decoded,
+                                                   &error_out) == LU_ERROR_UNSUPPORTED_OPERATION &&
           decoded == NULL);
 
     /* Negative ArrayIndex is rejected in the schema-driven immutable path. */
     {
         lu_property_value* unchanged = (lu_property_value*)(uintptr_t)1U;
         memset(&error_out, 0, sizeof(error_out));
-        CHECK(lu_package_decode_immutable_struct_value(
-                  fixture.package, &fixture.range, 6U, schema, 2U, &unchanged, &error_out) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 6U, schema,
+                                                       2U, &unchanged,
+                                                       &error_out) == LU_ERROR_MALFORMED_PROPERTY &&
               unchanged == (lu_property_value*)(uintptr_t)1U);
     }
 
@@ -306,8 +321,7 @@ static void test_nested_immutable_and_schema_adapter(void) {
         CHECK(adapter_status == LU_OK && schema_value != NULL);
         if (schema_value != NULL) {
             lu_value_node_info root = node_at(schema_value, 0U);
-            CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U &&
-                  root.value_size == 11U);
+            CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 2U && root.value_size == 11U);
             lu_value_node_info field_a = node_at(schema_value, child_at(schema_value, root, 0U));
             CHECK(field_a.kind == LU_VALUE_INT32 && field_a.numeric.value.i32 == 4);
             const uint32_t field_b_index = child_at(schema_value, root, 1U);
@@ -315,17 +329,15 @@ static void test_nested_immutable_and_schema_adapter(void) {
             CHECK(field_b.kind == LU_VALUE_FSTRING && field_b.value_size == 7U);
             lu_value_struct_identity schema_identity;
             memset(&schema_identity, 0, sizeof(schema_identity));
-            CHECK(lu_property_value_get_struct_identity(schema_value, 0U, &schema_identity,
-                                                        NULL) == LU_OK);
+            CHECK(lu_property_value_get_struct_identity(schema_value, 0U, &schema_identity, NULL) ==
+                  LU_OK);
             CHECK(schema_identity.has_type_tree_guid == 1U);
             lu_string schema_guid_name = {0};
-            CHECK(lu_property_value_get_struct_type_guid_name(schema_value, 0U,
-                                                              &schema_guid_name, NULL) ==
-                      LU_OK &&
+            CHECK(lu_property_value_get_struct_type_guid_name(schema_value, 0U, &schema_guid_name,
+                                                              NULL) == LU_OK &&
                   pv_text_equals(&schema_guid_name, "Guid1"));
             lu_string text = {0};
-            CHECK(lu_property_value_get_string(schema_value, field_b_index, &text, NULL) ==
-                      LU_OK &&
+            CHECK(lu_property_value_get_string(schema_value, field_b_index, &text, NULL) == LU_OK &&
                   pv_text_equals(&text, "Hi"));
             lu_property_value_release(schema_value);
         }
@@ -334,8 +346,8 @@ static void test_nested_immutable_and_schema_adapter(void) {
 
     /* Native UScriptStruct schema snapshot drives the same immutable decoder. */
     {
-        static const char* const fixed_names[] = {"None", "/Script/CoreUObject", "Package",
-                                                  "Class", "Object", "Asset"};
+        static const char* const fixed_names[] = {
+            "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset"};
         lu_package* schema_package = lu_package_create(NULL);
         CHECK(schema_package != NULL);
         if (schema_package != NULL) {

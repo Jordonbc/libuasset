@@ -102,8 +102,8 @@ void test_explicit_package_name_precedence() {
         add_import(package, class_package, package_class, kNullOuterIndex, ignored_package,
                    kNullOuterIndex, false);
     const std::int32_t chained_outer = -static_cast<std::int32_t>(outer_import) - 1;
-    add_import(package, class_package, object_class, chained_outer, asset_name,
-               external_package, true);
+    add_import(package, class_package, object_class, chained_outer, asset_name, external_package,
+               true);
 
     expect_path(package, kImport1Reference, "/Game/Hint", "/Game/External.Asset");
     expect_path(package, kImport1Reference, "", "/Game/External.Asset");
@@ -121,8 +121,8 @@ void test_top_level_package_import() {
     const std::uint32_t object_class = add_name(package, "Object");
     const std::uint32_t object_name = add_name(package, "Object");
 
-    add_import(package, core_package, package_class, kNullOuterIndex, core_package,
-               kNullOuterIndex, false);
+    add_import(package, core_package, package_class, kNullOuterIndex, core_package, kNullOuterIndex,
+               false);
     add_import(package, core_package, object_class, kImport0OuterIndex, object_name,
                kNullOuterIndex, false);
 
@@ -144,12 +144,12 @@ void test_nested_import_path() {
     const std::uint32_t package_name = add_name(package, "/Game/Pkg");
     const std::uint32_t sub_name = add_name(package, "Sub");
 
-    add_import(package, core_package, package_class, kNullOuterIndex, package_name,
-               kNullOuterIndex, false);
-    add_import(package, core_package, class_name, kImport0OuterIndex, class_name,
-               kNullOuterIndex, false);
-    add_import(package, core_package, class_name, kImport1OuterIndex, sub_name,
-               kNullOuterIndex, false);
+    add_import(package, core_package, package_class, kNullOuterIndex, package_name, kNullOuterIndex,
+               false);
+    add_import(package, core_package, class_name, kImport0OuterIndex, class_name, kNullOuterIndex,
+               false);
+    add_import(package, core_package, class_name, kImport1OuterIndex, sub_name, kNullOuterIndex,
+               false);
 
     expect_path(package, kImport2Reference, "", "/Game/Pkg.Class:Sub");
     expect_path(package, kImport2Reference, "/Game/Hint", "/Game/Pkg.Class:Sub");
@@ -222,8 +222,7 @@ void test_explicit_package_name_validates_outer_chain() {
     // Import 2: explicit package name with an out-of-range outer index.
     add_import(package, core_package, object_class, 99, asset_name, external_package, true);
 
-    const libuasset::ValueResult<std::string> cyclic =
-        libuasset::resolve_object_path(package, -2);
+    const libuasset::ValueResult<std::string> cyclic = libuasset::resolve_object_path(package, -2);
     CHECK(!cyclic.has_value());
     if (!cyclic) {
         CHECK(cyclic.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -247,8 +246,8 @@ void test_export_under_package_import() {
     const std::uint32_t package_class = add_name(package, "Package");
     const std::uint32_t asset_name = add_name(package, "Asset");
 
-    add_import(package, core_package, package_class, kNullOuterIndex, core_package,
-               kNullOuterIndex, false);
+    add_import(package, core_package, package_class, kNullOuterIndex, core_package, kNullOuterIndex,
+               false);
     add_export(package, asset_name, kImport0OuterIndex);
 
     expect_path(package, kExport0Reference, "", "/Script/CoreUObject.Asset");
@@ -266,10 +265,10 @@ void test_cycle_rejection() {
     const std::uint32_t object_class = add_name(package, "Object");
     const std::uint32_t asset_name = add_name(package, "Asset");
 
-    add_import(package, core_package, object_class, kImport1OuterIndex, asset_name,
-               kNullOuterIndex, false);
-    add_import(package, core_package, object_class, kImport0OuterIndex, asset_name,
-               kNullOuterIndex, false);
+    add_import(package, core_package, object_class, kImport1OuterIndex, asset_name, kNullOuterIndex,
+               false);
+    add_import(package, core_package, object_class, kImport0OuterIndex, asset_name, kNullOuterIndex,
+               false);
     const libuasset::ValueResult<std::string> import_cycle =
         libuasset::resolve_object_path(package, kImport0Reference);
     CHECK(!import_cycle.has_value());

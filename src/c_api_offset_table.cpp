@@ -33,6 +33,5 @@ lu_status lu_package_set_primary_offset_table(lu_package* package, uint8_t enabl
 } catch (const std::length_error&) {
     return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds");
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL,
-                             "Unexpected offset table mutation failure");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected offset table mutation failure");
 }

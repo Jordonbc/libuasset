@@ -49,11 +49,21 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",           "/Script/CoreUObject", "Package", "Class",
-    "Object",         "Asset",                "Count",   "IntProperty",
-    "ByteProperty",   "ArrayProperty",        "SetProperty", "MapProperty",
-    "OptionalProperty", "EValue",             "EnumType"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "Count",
+                                          "IntProperty",
+                                          "ByteProperty",
+                                          "ArrayProperty",
+                                          "SetProperty",
+                                          "MapProperty",
+                                          "OptionalProperty",
+                                          "EValue",
+                                          "EnumType"};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -179,9 +189,9 @@ bool test_legacy_byte_container_schema() {
         array_schema.child_count = 1U;
         array_schema.children = &byte_schema;
         lu_property_value* decoded = nullptr;
-        CHECK(lu_package_decode_container_value_with_schema(
-                  fixture.owner.get(), &fixture.range, 0U, &array_schema, &decoded, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                            &array_schema, &decoded,
+                                                            nullptr) == LU_OK);
         CHECK(decoded != nullptr);
         const lu_value_node_info root = node_at(decoded, 0U);
         CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
@@ -208,9 +218,9 @@ bool test_legacy_byte_container_schema() {
         array_schema.child_count = 1U;
         array_schema.children = &byte_schema;
         lu_property_value* decoded = nullptr;
-        CHECK(lu_package_decode_container_value_with_schema(
-                  fixture.owner.get(), &fixture.range, 0U, &array_schema, &decoded, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                            &array_schema, &decoded,
+                                                            nullptr) == LU_OK);
         CHECK(decoded != nullptr);
         const lu_value_node_info root = node_at(decoded, 0U);
         CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
@@ -248,8 +258,8 @@ bool test_legacy_nested_container_schema() {
     outer_schema.child_count = 1U;
     outer_schema.children = &inner_schema;
     lu_property_value* decoded = nullptr;
-    CHECK(lu_package_decode_container_value_with_schema(
-              fixture.owner.get(), &fixture.range, 0U, &outer_schema, &decoded, nullptr) == LU_OK);
+    CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                        &outer_schema, &decoded, nullptr) == LU_OK);
     CHECK(decoded != nullptr);
     const lu_value_node_info root = node_at(decoded, 0U);
     CHECK(root.kind == LU_VALUE_ARRAY && root.element_count == 1U && root.child_count == 1U &&
@@ -282,40 +292,40 @@ bool test_schema_mismatch_and_failure_invariants() {
     lu_value_type_desc missing_child_schema = leaf("ArrayProperty");
     lu_value_type_desc not_container_schema = leaf("ByteProperty");
 
-    lu_property_value* sentinel = reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U));
+    lu_property_value* sentinel =
+        reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U));
     lu_property_value* output = sentinel;
     CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &array_int_schema, &output, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                        &array_int_schema, &output,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     output = sentinel;
-    CHECK(lu_package_decode_container_value_with_schema(
-              fixture.owner.get(), &fixture.range, 0U, &missing_child_schema, &output, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                        &missing_child_schema, &output,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     output = sentinel;
-    CHECK(lu_package_decode_container_value_with_schema(
-              fixture.owner.get(), &fixture.range, 0U, &not_container_schema, &output, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                        &not_container_schema, &output,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     output = sentinel;
-    CHECK(lu_package_decode_container_value_with_schema(
-              fixture.owner.get(), &fixture.range, 0U, &byte_schema, &output, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
+                                                        &byte_schema, &output,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           output == sentinel);
     CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        &byte_schema, nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                        &byte_schema, nullptr,
+                                                        nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_decode_container_value_with_schema(nullptr, &fixture.range, 0U, &byte_schema,
-                                                        &output, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                        &output,
+                                                        nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_decode_container_value_with_schema(fixture.owner.get(), &fixture.range, 0U,
-                                                        nullptr, &output, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                        nullptr, &output,
+                                                        nullptr) == LU_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
-              LU_OK &&
+    CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) == LU_OK &&
           bytes != nullptr && size == fixture.payload.size() &&
           std::memcmp(bytes, fixture.payload.data(), size) == 0);
 

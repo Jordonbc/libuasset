@@ -46,11 +46,10 @@ constexpr std::array<char, 4> kRowBulkData = {'b', 'u', 'l', 'k'};
 constexpr std::uint64_t kOffsetTableEndTagSize = 4U;
 
 /** Builds a malformed-structure validation error with path and limit fields. */
-Error section_validation_error(std::string message, std::string_view section,
-                               std::string_view path, std::string limit,
-                               std::uint64_t offset, bool has_offset) {
-    Error error = make_error(ErrorCategory::malformed_structure, std::move(message),
-                             std::string(section));
+Error section_validation_error(std::string message, std::string_view section, std::string_view path,
+                               std::string limit, std::uint64_t offset, bool has_offset) {
+    Error error =
+        make_error(ErrorCategory::malformed_structure, std::move(message), std::string(section));
     error.path = std::string(path);
     error.limit = std::move(limit);
     if (has_offset) {
@@ -65,17 +64,16 @@ Error section_validation_error(std::string message, std::string_view section,
 Status validate_section_field_offset(std::int32_t offset, std::uint64_t header_limit,
                                      std::string_view section, std::string_view field) {
     if (offset < 0) {
-        return std::unexpected(section_validation_error(
-            std::string(field) + " is negative (" + std::to_string(offset) + ")",
-            section, field, "minimum=0", 0U, false));
+        return std::unexpected(section_validation_error(std::string(field) + " is negative (" +
+                                                            std::to_string(offset) + ")",
+                                                        section, field, "minimum=0", 0U, false));
     }
     if (offset != 0 && static_cast<std::uint64_t>(offset) > header_limit) {
         const std::uint64_t value = static_cast<std::uint64_t>(offset);
         return std::unexpected(section_validation_error(
-            std::string(field) + " " + std::to_string(value) +
-                " is outside the header limit " + std::to_string(header_limit),
-            section, field, "maximum=header_limit=" + std::to_string(header_limit), value,
-            true));
+            std::string(field) + " " + std::to_string(value) + " is outside the header limit " +
+                std::to_string(header_limit),
+            section, field, "maximum=header_limit=" + std::to_string(header_limit), value, true));
     }
     return {};
 }
@@ -83,20 +81,20 @@ Status validate_section_field_offset(std::int32_t offset, std::uint64_t header_l
 Status validate_nonnegative_section_count(std::int32_t count, std::string_view section,
                                           std::string_view field) {
     if (count < 0) {
-        return std::unexpected(section_validation_error(
-            std::string(field) + " is negative (" + std::to_string(count) + ")", section,
-            field, "minimum=0", 0U, false));
+        return std::unexpected(section_validation_error(std::string(field) + " is negative (" +
+                                                            std::to_string(count) + ")",
+                                                        section, field, "minimum=0", 0U, false));
     }
     return {};
 }
 
 Status validate_section_unsigned_field_offset(std::uint64_t offset, std::uint64_t header_limit,
-                                             std::string_view section, std::string_view field) {
+                                              std::string_view section, std::string_view field) {
     if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-        return std::unexpected(section_validation_error(
-            std::string(field) + " " + std::to_string(offset) +
-                " is negative or exceeds the signed int32 offset range",
-            section, field, "range=0..2147483647", offset, true));
+        return std::unexpected(
+            section_validation_error(std::string(field) + " " + std::to_string(offset) +
+                                         " is negative or exceeds the signed int32 offset range",
+                                     section, field, "range=0..2147483647", offset, true));
     }
     return validate_section_field_offset(static_cast<std::int32_t>(offset), header_limit, section,
                                          field);
@@ -132,8 +130,8 @@ Status validate_section_range_bounds(std::uint64_t offset, std::uint64_t length,
             std::string(field) + " span [" + std::to_string(offset) + ", +" +
                 std::to_string(length) + ") exceeds containing limit " + std::to_string(limit),
             section, field,
-            "maximum=" + std::to_string(length > limit - offset ? limit - offset : 0U),
-            offset, true));
+            "maximum=" + std::to_string(length > limit - offset ? limit - offset : 0U), offset,
+            true));
     }
     return {};
 }
@@ -166,19 +164,16 @@ Status validate_thumbnail_section_structure(const ThumbnailSection& section) {
     }
     if (section.offset == 0U) {
         return std::unexpected(section_validation_error(
-            "Thumbnail table offset is zero while thumbnail entries are present",
-            kThumbnailSection, "ThumbnailTableOffset", "nonzero-required-for-present-table", 0U,
-            false));
+            "Thumbnail table offset is zero while thumbnail entries are present", kThumbnailSection,
+            "ThumbnailTableOffset", "nonzero-required-for-present-table", 0U, false));
     }
     for (std::size_t index = 0U; index < section.entries.size(); ++index) {
         const ThumbnailTableEntry& entry = section.entries[index];
         const ObjectThumbnail& thumbnail = entry.thumbnail;
-        const std::string path_prefix =
-            "thumbnails[" + std::to_string(index) + "]";
+        const std::string path_prefix = "thumbnails[" + std::to_string(index) + "]";
         if (thumbnail.width < 0) {
             return std::unexpected(section_validation_error(
-                path_prefix + ".ImageWidth is negative (" + std::to_string(thumbnail.width) +
-                    ")",
+                path_prefix + ".ImageWidth is negative (" + std::to_string(thumbnail.width) + ")",
                 kThumbnailSection, path_prefix + ".ImageWidth", "minimum=0",
                 entry.original_payload_offset, true));
         }
@@ -192,8 +187,7 @@ Status validate_thumbnail_section_structure(const ThumbnailSection& section) {
         if ((thumbnail.width == 0) != (thumbnail.height == 0)) {
             return std::unexpected(section_validation_error(
                 path_prefix + " has mismatched zero width/height (" +
-                    std::to_string(thumbnail.width) + "x" +
-                    std::to_string(thumbnail.height) + ")",
+                    std::to_string(thumbnail.width) + "x" + std::to_string(thumbnail.height) + ")",
                 kThumbnailSection, path_prefix + ".ImageWidth/ImageHeight",
                 "zero-width-and-height-paired", entry.original_payload_offset, true));
         }
@@ -223,20 +217,17 @@ Status validate_thumbnail_section_structure(const ThumbnailSection& section) {
         if (entry.original_payload_offset > max_offset) {
             return std::unexpected(section_validation_error(
                 path_prefix + " payload range overflows 64-bit offsets", kThumbnailSection,
-                path_prefix + ".FileOffset", "checked-range", entry.original_payload_offset,
-                true));
+                path_prefix + ".FileOffset", "checked-range", entry.original_payload_offset, true));
         }
         const std::uint64_t payload_end =
             entry.original_payload_offset + entry.original_payload_size;
-        if (entry.original_payload_offset >= section.offset ||
-            payload_end > section.offset) {
+        if (entry.original_payload_offset >= section.offset || payload_end > section.offset) {
             return std::unexpected(section_validation_error(
-                path_prefix + " payload range [" +
-                    std::to_string(entry.original_payload_offset) + ", " +
-                    std::to_string(payload_end) + ") is not before ThumbnailTableOffset " +
+                path_prefix + " payload range [" + std::to_string(entry.original_payload_offset) +
+                    ", " + std::to_string(payload_end) + ") is not before ThumbnailTableOffset " +
                     std::to_string(section.offset),
-                kThumbnailSection, path_prefix + ".FileOffset",
-                "payload-range-before-table-offset", entry.original_payload_offset, true));
+                kThumbnailSection, path_prefix + ".FileOffset", "payload-range-before-table-offset",
+                entry.original_payload_offset, true));
         }
     }
     return {};
@@ -299,8 +290,8 @@ std::string offset_row_fourcc(const OffsetTableRow& row) {
 Error offset_row_error(std::size_t index, const OffsetTableRow& row, std::string message,
                        std::string field, std::string limit) {
     const std::uint64_t wire_offset = row.wire_offset != 0U ? row.wire_offset : row.offset;
-    Error error = make_error(ErrorCategory::malformed_structure, std::move(message),
-                             "offset-table", wire_offset);
+    Error error = make_error(ErrorCategory::malformed_structure, std::move(message), "offset-table",
+                             wire_offset);
     error.path = "offset-table.rows[" + std::to_string(index) + "]." + std::move(field);
     error.limit = std::move(limit);
     error.no_output = true;
@@ -325,19 +316,20 @@ Status validate_header_offset_row(const OffsetTableRow& row, std::size_t index,
     }
     const std::string fourcc = offset_row_fourcc(row);
     if (range.end < range.offset) {
-        return std::unexpected(offset_row_error(
-            index, row, "Offset table row '" + fourcc + "' targets an inverted " +
-                            std::string(section_name) + " range",
-            "Span", "decoded_range_end>=decoded_range_offset"));
+        return std::unexpected(offset_row_error(index, row,
+                                                "Offset table row '" + fourcc +
+                                                    "' targets an inverted " +
+                                                    std::string(section_name) + " range",
+                                                "Span", "decoded_range_end>=decoded_range_offset"));
     }
     if (!range.present || range.end == range.offset) {
-        return std::unexpected(offset_row_error(
-            index, row,
-            "Offset table row '" + fourcc + "' has a nonempty span for absent " +
-                std::string(section_name) + " section",
-            "Span",
-            "expected=absent|actual_offset=" + std::to_string(row.offset) +
-                "|actual_end=" + std::to_string(row.offset + row.size)));
+        return std::unexpected(
+            offset_row_error(index, row,
+                             "Offset table row '" + fourcc + "' has a nonempty span for absent " +
+                                 std::string(section_name) + " section",
+                             "Span",
+                             "expected=absent|actual_offset=" + std::to_string(row.offset) +
+                                 "|actual_end=" + std::to_string(row.offset + row.size)));
     }
     if (row.offset != range.offset || row.size != range.size()) {
         return std::unexpected(offset_row_error(
@@ -364,8 +356,9 @@ Status validate_export_payload_offset_row(const Package& package, const OffsetTa
     for (const ExportEntry& entry : exports) {
         if (entry.serial_offset < 0 || entry.serial_size < 0) {
             return std::unexpected(offset_row_error(
-                index, row, "Offset table row 'uexp' cannot be matched because an export has a "
-                            "negative SerialOffset or SerialSize",
+                index, row,
+                "Offset table row 'uexp' cannot be matched because an export has a "
+                "negative SerialOffset or SerialSize",
                 "Span", "export_serial_offset>=0|export_serial_size>=0"));
         }
         if (entry.serial_size == 0) {
@@ -385,20 +378,21 @@ Status validate_export_payload_offset_row(const Package& package, const OffsetTa
     }
     if (!has_payload) {
         return std::unexpected(offset_row_error(
-            index, row, "Offset table row 'uexp' has a nonempty span but no export payload bytes "
-                        "are decoded",
+            index, row,
+            "Offset table row 'uexp' has a nonempty span but no export payload bytes "
+            "are decoded",
             "Span",
             "expected=absent|actual_offset=" + std::to_string(row.offset) +
                 "|actual_end=" + std::to_string(row.offset + row.size)));
     }
     if (row.offset != min_offset || row.size != max_end - min_offset) {
-        return std::unexpected(offset_row_error(
-            index, row,
-            "Offset table row 'uexp' span [" + std::to_string(row.offset) + ", " +
-                std::to_string(row.offset + row.size) +
-                ") does not match the decoded export payload span [" +
-                std::to_string(min_offset) + ", " + std::to_string(max_end) + ")",
-            "Span", span_limit(min_offset, max_end, row)));
+        return std::unexpected(
+            offset_row_error(index, row,
+                             "Offset table row 'uexp' span [" + std::to_string(row.offset) + ", " +
+                                 std::to_string(row.offset + row.size) +
+                                 ") does not match the decoded export payload span [" +
+                                 std::to_string(min_offset) + ", " + std::to_string(max_end) + ")",
+                             "Span", span_limit(min_offset, max_end, row)));
     }
     return {};
 }
@@ -415,9 +409,9 @@ Status validate_bulk_offset_row(const Package& package, const OffsetTableRow& ro
             index, row,
             "Offset table row 'bulk' has a nonempty span but BulkDataStartOffset is an "
             "absent/zero sentinel",
-            "Span", "BulkDataStartOffset>=1|expected=absent|actual_offset=" +
-                        std::to_string(row.offset) +
-                        "|actual_end=" + std::to_string(row.offset + row.size)));
+            "Span",
+            "BulkDataStartOffset>=1|expected=absent|actual_offset=" + std::to_string(row.offset) +
+                "|actual_end=" + std::to_string(row.offset + row.size)));
     }
     const std::uint64_t start = static_cast<std::uint64_t>(bulk_start);
     const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
@@ -436,19 +430,18 @@ Status validate_bulk_offset_row(const Package& package, const OffsetTableRow& ro
             "Offset table row 'bulk' has a nonempty span but the decoded bulk/tail region is "
             "empty or inverted",
             "Span",
-            "expected=absent|BulkDataStartOffset=" + std::to_string(start) +
-                "|data_end=" + std::to_string(data_end) + "|actual_offset=" +
-                std::to_string(row.offset) + "|actual_end=" +
-                std::to_string(row.offset + row.size)));
+            "expected=absent|BulkDataStartOffset=" + std::to_string(start) + "|data_end=" +
+                std::to_string(data_end) + "|actual_offset=" + std::to_string(row.offset) +
+                "|actual_end=" + std::to_string(row.offset + row.size)));
     }
     if (row.offset != start || row.size != data_end - start) {
-        return std::unexpected(offset_row_error(
-            index, row,
-            "Offset table row 'bulk' span [" + std::to_string(row.offset) + ", " +
-                std::to_string(row.offset + row.size) +
-                ") does not match the decoded bulk/tail span [" + std::to_string(start) + ", " +
-                std::to_string(data_end) + ")",
-            "Span", span_limit(start, data_end, row)));
+        return std::unexpected(
+            offset_row_error(index, row,
+                             "Offset table row 'bulk' span [" + std::to_string(row.offset) + ", " +
+                                 std::to_string(row.offset + row.size) +
+                                 ") does not match the decoded bulk/tail span [" +
+                                 std::to_string(start) + ", " + std::to_string(data_end) + ")",
+                             "Span", span_limit(start, data_end, row)));
     }
     return {};
 }
@@ -485,26 +478,26 @@ Status validate_offset_table_row_spans(const Package& package,
             continue;
         }
         if (row.offset > std::numeric_limits<std::uint64_t>::max() - row.size) {
-            return std::unexpected(offset_row_error(
-                index, row, "Offset table row '" + offset_row_fourcc(row) +
-                                "' span overflows 64-bit offsets",
-                "Span", "checked-64-bit-range"));
+            return std::unexpected(offset_row_error(index, row,
+                                                    "Offset table row '" + offset_row_fourcc(row) +
+                                                        "' span overflows 64-bit offsets",
+                                                    "Span", "checked-64-bit-range"));
         }
-        if (extent != 0U &&
-            (row.offset > extent || row.size > extent - row.offset)) {
+        if (extent != 0U && (row.offset > extent || row.size > extent - row.offset)) {
             return std::unexpected(offset_row_error(
                 index, row,
                 "Offset table row '" + offset_row_fourcc(row) + "' span exceeds package bounds",
-                "Span", "file_extent=" + std::to_string(extent) +
-                            "|minimum_offset=0|maximum_end=" + std::to_string(extent)));
+                "Span",
+                "file_extent=" + std::to_string(extent) +
+                    "|minimum_offset=0|maximum_end=" + std::to_string(extent)));
         }
     }
     for (std::size_t index = 0U; index < package.offset_table.rows.size(); ++index) {
         const OffsetTableRow& row = package.offset_table.rows[index];
         switch (classify_offset_row(row)) {
         case OffsetRowKind::name_map: {
-            const Status status = validate_header_offset_row(
-                row, index, "name table", package.name_range, scope.name);
+            const Status status = validate_header_offset_row(row, index, "name table",
+                                                             package.name_range, scope.name);
             if (!status) {
                 return status;
             }
@@ -527,33 +520,33 @@ Status validate_offset_table_row_spans(const Package& package,
             break;
         }
         case OffsetRowKind::imports: {
-            const Status status = validate_header_offset_row(
-                row, index, "import table", package.import_range, scope.imports);
+            const Status status = validate_header_offset_row(row, index, "import table",
+                                                             package.import_range, scope.imports);
             if (!status) {
                 return status;
             }
             break;
         }
         case OffsetRowKind::exports: {
-            const Status status = validate_header_offset_row(
-                row, index, "export table", package.export_range, scope.exports);
+            const Status status = validate_header_offset_row(row, index, "export table",
+                                                             package.export_range, scope.exports);
             if (!status) {
                 return status;
             }
             break;
         }
         case OffsetRowKind::depends: {
-            const Status status = validate_header_offset_row(
-                row, index, "depends map", package.depends_range, scope.depends);
+            const Status status = validate_header_offset_row(row, index, "depends map",
+                                                             package.depends_range, scope.depends);
             if (!status) {
                 return status;
             }
             break;
         }
         case OffsetRowKind::soft_package_references: {
-            const Status status = validate_header_offset_row(
-                row, index, "soft package references", package.soft_ref_range,
-                scope.soft_package_references);
+            const Status status =
+                validate_header_offset_row(row, index, "soft package references",
+                                           package.soft_ref_range, scope.soft_package_references);
             if (!status) {
                 return status;
             }
@@ -568,8 +561,7 @@ Status validate_offset_table_row_spans(const Package& package,
             break;
         }
         case OffsetRowKind::bulk_data: {
-            const Status status =
-                validate_bulk_offset_row(package, row, index, scope.bulk_data);
+            const Status status = validate_bulk_offset_row(package, row, index, scope.bulk_data);
             if (!status) {
                 return status;
             }
@@ -607,8 +599,8 @@ Status validate_offset_table_row_spans(const Package& package,
                     std::to_string(current.offset),
                 "Span",
                 "nonoverlapping|previous=[" + std::to_string(previous.offset) + ", " +
-                    std::to_string(previous.end) + ")|actual=[" +
-                    std::to_string(current.offset) + ", " + std::to_string(current.end) + ")"));
+                    std::to_string(previous.end) + ")|actual=[" + std::to_string(current.offset) +
+                    ", " + std::to_string(current.end) + ")"));
         }
     }
     return {};

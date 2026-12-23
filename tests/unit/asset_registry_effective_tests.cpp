@@ -30,7 +30,9 @@ struct Writer {
     Writer() = default;
     explicit Writer(bool byte_swapped) : swapped(byte_swapped) {}
 
-    void u8(std::uint8_t value) { bytes.push_back(value); }
+    void u8(std::uint8_t value) {
+        bytes.push_back(value);
+    }
 
     void u16(std::uint16_t value) {
         if (swapped) {
@@ -49,7 +51,9 @@ struct Writer {
         }
     }
 
-    void i32(std::int32_t value) { u32(static_cast<std::uint32_t>(value)); }
+    void i32(std::int32_t value) {
+        u32(static_cast<std::uint32_t>(value));
+    }
 
     void u64(std::uint64_t value) {
         for (unsigned int index = 0U; index < 8U; ++index) {
@@ -58,7 +62,9 @@ struct Writer {
         }
     }
 
-    void i64(std::int64_t value) { u64(static_cast<std::uint64_t>(value)); }
+    void i64(std::int64_t value) {
+        u64(static_cast<std::uint64_t>(value));
+    }
 
     void zeros(std::size_t count) {
         for (std::size_t index = 0U; index < count; ++index) {
@@ -232,10 +238,10 @@ std::vector<std::uint8_t> build_package(std::int32_t ue4, bool swapped, Dependen
     if (!registry_missing) {
         offsets.registry = static_cast<std::uint32_t>(cursor);
         const bool has_offset_field = ue4 >= 521;
-        const bool record_mode =
-            mode == DependencyMode::present_record || mode == DependencyMode::short_import_bits ||
-            mode == DependencyMode::short_soft_bits ||
-            mode == DependencyMode::truncated_import_words;
+        const bool record_mode = mode == DependencyMode::present_record ||
+                                 mode == DependencyMode::short_import_bits ||
+                                 mode == DependencyMode::short_soft_bits ||
+                                 mode == DependencyMode::truncated_import_words;
         if (has_offset_field) {
             if (record_mode) {
                 registry_main.i64(static_cast<std::int64_t>(cursor + 12U));
@@ -259,14 +265,14 @@ std::vector<std::uint8_t> build_package(std::int32_t ue4, bool swapped, Dependen
             } else if (mode == DependencyMode::short_soft_bits) {
                 registry_dep.i32(2);
                 registry_dep.u32(0x2U);
-                registry_dep.i32(0); /* Soft NumBits shorter than 1 soft reference. */
+                registry_dep.i32(0);  /* Soft NumBits shorter than 1 soft reference. */
                 registry_dep.u32(0U); /* ExtraPackageDependencies count (UE5 >= 1013). */
             } else if (mode == DependencyMode::truncated_import_words) {
                 registry_dep.i32(2); /* Missing the required word. */
             } else {
-                registry_dep.i32(2); /* ImportUsedInGame NumBits */
+                registry_dep.i32(2);    /* ImportUsedInGame NumBits */
                 registry_dep.u32(0x2U); /* bit 0 clear, bit 1 set */
-                registry_dep.i32(1); /* SoftPackageUsedInGame NumBits */
+                registry_dep.i32(1);    /* SoftPackageUsedInGame NumBits */
                 registry_dep.u32(0U);
                 registry_dep.u32(0U); /* ExtraPackageDependencies count (UE5 >= 1013). */
             }
@@ -315,9 +321,9 @@ std::vector<std::uint8_t> build_package(std::int32_t ue4, bool swapped, Dependen
     Writer summary = build_summary(ue4, swapped, offsets);
     std::vector<std::uint8_t> out;
     const std::vector<const std::vector<std::uint8_t>*> sections = {
-        &summary.bytes,   &names.bytes,      &metadata.bytes, &imports.bytes,
-        &exports.bytes,   &depends.bytes,    &soft_refs.bytes, &searchable.bytes,
-        &ith.bytes,       &registry_main.bytes, &registry_dep.bytes, &payload.bytes,
+        &summary.bytes, &names.bytes,         &metadata.bytes,     &imports.bytes,
+        &exports.bytes, &depends.bytes,       &soft_refs.bytes,    &searchable.bytes,
+        &ith.bytes,     &registry_main.bytes, &registry_dep.bytes, &payload.bytes,
         &end_tag.bytes};
     for (const std::vector<std::uint8_t>* section : sections) {
         out.insert(out.end(), section->begin(), section->end());
@@ -332,8 +338,8 @@ void test_package(std::int32_t ue4, bool swapped, DependencyMode mode, bool regi
     lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
-        std::fprintf(stderr, "open failed ue4=%d swapped=%d missing=%d: %s\n", ue4,
-                     swapped ? 1 : 0, registry_missing ? 1 : 0, error.message);
+        std::fprintf(stderr, "open failed ue4=%d swapped=%d missing=%d: %s\n", ue4, swapped ? 1 : 0,
+                     registry_missing ? 1 : 0, error.message);
         return;
     }
     lu_package_details details;

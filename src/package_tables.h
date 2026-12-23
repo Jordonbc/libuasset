@@ -43,15 +43,23 @@ std::string name_table_duplicate_key(const std::string& text, bool case_preservi
  * Package FName table with lookup and validation helpers.
  */
 class NameTable {
-public:
+  public:
     /** Returns the name entries in table order. */
-    const std::vector<NameEntry>& entries() const noexcept { return entries_; }
+    const std::vector<NameEntry>& entries() const noexcept {
+        return entries_;
+    }
     /** Returns mutable access to the name entries. */
-    std::vector<NameEntry>& entries() noexcept { return entries_; }
+    std::vector<NameEntry>& entries() noexcept {
+        return entries_;
+    }
     /** Returns the number of entries. */
-    std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t size() const noexcept {
+        return entries_.size();
+    }
     /** Returns true when the table is empty. */
-    bool empty() const noexcept { return entries_.empty(); }
+    bool empty() const noexcept {
+        return entries_.empty();
+    }
 
     /**
      * Returns the entry at index, or nullptr when index is invalid.
@@ -103,7 +111,7 @@ public:
      */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 
-private:
+  private:
     std::vector<NameEntry> entries_;
 };
 
@@ -133,15 +141,23 @@ struct ImportEntry {
  * Package import table with parsing and serialization.
  */
 class ImportTable {
-public:
+  public:
     /** Returns import entries in table order. */
-    const std::vector<ImportEntry>& entries() const noexcept { return entries_; }
+    const std::vector<ImportEntry>& entries() const noexcept {
+        return entries_;
+    }
     /** Returns mutable access to import entries. */
-    std::vector<ImportEntry>& entries() noexcept { return entries_; }
+    std::vector<ImportEntry>& entries() noexcept {
+        return entries_;
+    }
     /** Returns the number of import entries. */
-    std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t size() const noexcept {
+        return entries_.size();
+    }
     /** Returns true when the import table is empty. */
-    bool empty() const noexcept { return entries_.empty(); }
+    bool empty() const noexcept {
+        return entries_.empty();
+    }
 
     /**
      * Parses the import table at offset within the header limit.
@@ -166,7 +182,7 @@ public:
     /** Serializes the import table using version-dependent fields. */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 
-private:
+  private:
     std::vector<ImportEntry> entries_;
 };
 
@@ -238,15 +254,23 @@ struct ExportEntry {
  * Package export table with parsing and serialization.
  */
 class ExportTable {
-public:
+  public:
     /** Returns export entries in table order. */
-    const std::vector<ExportEntry>& entries() const noexcept { return entries_; }
+    const std::vector<ExportEntry>& entries() const noexcept {
+        return entries_;
+    }
     /** Returns mutable access to export entries. */
-    std::vector<ExportEntry>& entries() noexcept { return entries_; }
+    std::vector<ExportEntry>& entries() noexcept {
+        return entries_;
+    }
     /** Returns the number of export entries. */
-    std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t size() const noexcept {
+        return entries_.size();
+    }
     /** Returns true when the export table is empty. */
-    bool empty() const noexcept { return entries_.empty(); }
+    bool empty() const noexcept {
+        return entries_.empty();
+    }
 
     /**
      * Parses the export table at offset within the header limit.
@@ -269,7 +293,7 @@ public:
     /** Serializes the export table using version-dependent fields. */
     Status write(BinaryWriter& writer, const PackageFileVersion& versions) const;
 
-private:
+  private:
     std::vector<ExportEntry> entries_;
 };
 
@@ -314,8 +338,7 @@ struct PackageIndexClassification {
  * @param import_count Number of imports.
  * @return Classification result; valid is false when out of range.
  */
-PackageIndexClassification classify_package_index(std::int32_t raw_index,
-                                                  std::int32_t export_count,
+PackageIndexClassification classify_package_index(std::int32_t raw_index, std::int32_t export_count,
                                                   std::int32_t import_count) noexcept;
 /**
  * Validates a package index and returns a descriptive structural error when
@@ -355,8 +378,8 @@ struct DependsMap {
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t export_count, std::int32_t offset,
-                std::int32_t import_count, std::uint64_t header_limit,
-                const ParseLimits& limits, Diagnostics& diagnostics, std::uint64_t& end_offset);
+                std::int32_t import_count, std::uint64_t header_limit, const ParseLimits& limits,
+                Diagnostics& diagnostics, std::uint64_t& end_offset);
     /** Serializes the depends map. */
     Status write(BinaryWriter& writer) const;
 };
@@ -411,8 +434,7 @@ struct SoftObjectPath {
  * @return Parsed path or Error describing the failure.
  */
 ValueResult<SoftObjectPath> read_soft_object_path(BinaryReader& reader, const VersionView& versions,
-                                                  const NameTable& names,
-                                                  const ParseLimits& limits,
+                                                  const NameTable& names, const ParseLimits& limits,
                                                   Diagnostics& diagnostics);
 /**
  * Serializes a soft object path using the variant selected by versions.

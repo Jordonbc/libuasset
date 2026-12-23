@@ -57,14 +57,46 @@ enum convert_name {
     N_GUIDNAME
 };
 
-static const char* const GNames[] = {
-    "Int8Property", "Int64Property", "IntProperty", "UInt32Property", "DoubleProperty",
-    "StrProperty", "Utf8StrProperty", "AnsiStrProperty", "TextProperty", "NameProperty",
-    "ArrayProperty", "MapProperty", "StructProperty", "Vector3f", "Vector", "ByteProperty",
-    "EnumProperty", "EState", "BoolProperty", "VInt", "VInt64", "VUint", "VDouble", "VUtf8",
-    "VStr", "VAnsi", "VText", "VName", "VArray", "VMap", "VStruct", "VStructNaN", "VByte",
-    "VEnumFail", "VInvalidDesc", "Namespace", "Key", "SourceString", "DevNotes", "TypeGuid"
-};
+static const char* const GNames[] = {"Int8Property",
+                                     "Int64Property",
+                                     "IntProperty",
+                                     "UInt32Property",
+                                     "DoubleProperty",
+                                     "StrProperty",
+                                     "Utf8StrProperty",
+                                     "AnsiStrProperty",
+                                     "TextProperty",
+                                     "NameProperty",
+                                     "ArrayProperty",
+                                     "MapProperty",
+                                     "StructProperty",
+                                     "Vector3f",
+                                     "Vector",
+                                     "ByteProperty",
+                                     "EnumProperty",
+                                     "EState",
+                                     "BoolProperty",
+                                     "VInt",
+                                     "VInt64",
+                                     "VUint",
+                                     "VDouble",
+                                     "VUtf8",
+                                     "VStr",
+                                     "VAnsi",
+                                     "VText",
+                                     "VName",
+                                     "VArray",
+                                     "VMap",
+                                     "VStruct",
+                                     "VStructNaN",
+                                     "VByte",
+                                     "VEnumFail",
+                                     "VInvalidDesc",
+                                     "Namespace",
+                                     "Key",
+                                     "SourceString",
+                                     "DevNotes",
+                                     "TypeGuid"};
 
 static lu_value_type_desc leaf(const char* name) {
     lu_value_type_desc descriptor;
@@ -180,9 +212,9 @@ static void test_numeric_and_string_conversions(void) {
         n = pv_tag(payload, n, N_V_ARRAY, array8_type, 2U, 0U, value, v + 2U);
     }
     {
-        size_t v = pv_word(value, 0U, 0U);       /* KeysToRemove count 0 */
-        v = pv_word(value, v, 1U);               /* Entries count 1 */
-        v = pv_word(value, v, 5U);               /* key int8 missing? */
+        size_t v = pv_word(value, 0U, 0U); /* KeysToRemove count 0 */
+        v = pv_word(value, v, 1U);         /* Entries count 1 */
+        v = pv_word(value, v, 5U);         /* key int8 missing? */
         /* Key is Int8: patch layout: 1 byte key after counts. */
         value[8] = 5U;
         value[9] = 1U;
@@ -191,8 +223,8 @@ static void test_numeric_and_string_conversions(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -201,8 +233,8 @@ static void test_numeric_and_string_conversions(void) {
 
     lu_value_type_desc dest = leaf("Int64Property");
     lu_property_value* decoded = NULL;
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 0U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 0U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -221,8 +253,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("Int8Property");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 1U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 1U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -234,8 +266,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("UInt32Property");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 2U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 2U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -247,8 +279,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("IntProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 3U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 3U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -260,8 +292,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("StrProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 5U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 5U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -278,8 +310,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("NameProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 6U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 6U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -294,8 +326,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("AnsiStrProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 6U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 6U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -308,8 +340,8 @@ static void test_numeric_and_string_conversions(void) {
     }
 
     dest = leaf("StrProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 7U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 7U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info;
@@ -317,16 +349,15 @@ static void test_numeric_and_string_conversions(void) {
         CHECK(info.kind == LU_VALUE_FSTRING && info.string_form == LU_VALUE_STRING_FORM_ANSI);
         lu_string text = {0};
         CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) == LU_OK &&
-              text.length == 2U && text.data[0] == 'H' &&
-              (unsigned char)text.data[1] == 0xFFU);
+              text.length == 2U && text.data[0] == 'H' && (unsigned char)text.data[1] == 0xFFU);
         lu_string_release(&text);
         lu_property_value_release(decoded);
         decoded = NULL;
     }
 
     dest = leaf("StrProperty");
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 8U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 8U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         check_string(decoded, "Hi");
@@ -386,8 +417,7 @@ static void test_numeric_and_string_conversions(void) {
         dest = with_children("EnumProperty", enum_children, 2U);
         lu_property_value* unchanged = NULL;
         CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 2U, &dest,
-                                                  &unchanged, NULL) ==
-                  LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                  &unchanged, NULL) == LU_ERROR_SCHEMA_UNRESOLVED &&
               unchanged == NULL);
     }
 
@@ -410,12 +440,8 @@ static void test_struct_variant_conversion(void) {
     uint8_t payload[1024] = {0};
     size_t n = 0U;
     uint8_t value[64] = {0};
-    const pv_type_node struct3f_type[] = {
-        {N_STRUCT, 1U}, {N_VEC3F, 1U}, {PV_CORE, 0U}
-    };
-    const pv_type_node struct_type[] = {
-        {N_STRUCT, 1U}, {N_VEC, 1U}, {PV_CORE, 0U}
-    };
+    const pv_type_node struct3f_type[] = {{N_STRUCT, 1U}, {N_VEC3F, 1U}, {PV_CORE, 0U}};
+    const pv_type_node struct_type[] = {{N_STRUCT, 1U}, {N_VEC, 1U}, {PV_CORE, 0U}};
     value[0] = 0U;
     size_t v = 0U;
     v = pv_float(value, v, 1.5f);
@@ -429,8 +455,8 @@ static void test_struct_variant_conversion(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -439,8 +465,8 @@ static void test_struct_variant_conversion(void) {
     const lu_value_type_desc dest_children[2] = {leaf("Vector"), leaf("/Script/CoreUObject")};
     const lu_value_type_desc dest = with_children("StructProperty", dest_children, 2U);
     lu_property_value* decoded = NULL;
-    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 0U, &dest,
-                                              &decoded, NULL) == LU_OK &&
+    CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 0U, &dest, &decoded,
+                                              NULL) == LU_OK &&
           decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info root;
@@ -463,17 +489,14 @@ static void test_struct_variant_conversion(void) {
     }
     lu_property_value* unchanged = NULL;
     CHECK(lu_package_decode_property_value_as(fixture.package, &fixture.range, 1U, &dest,
-                                              &unchanged, NULL) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+                                              &unchanged, NULL) == LU_ERROR_UNSUPPORTED_OPERATION &&
           unchanged == NULL);
     const lu_value_type_desc narrow_children[2] = {leaf("Vector3f"), leaf("/Script/CoreUObject")};
     const lu_value_type_desc narrow = with_children("StructProperty", narrow_children, 2U);
     uint8_t narrow_payload[256] = {0};
     memset(value, 0, sizeof(value));
     const size_t nv = 24U;
-    const pv_type_node double_struct_type[] = {
-        {N_STRUCT, 1U}, {N_VEC, 1U}, {PV_CORE, 0U}
-    };
+    const pv_type_node double_struct_type[] = {{N_STRUCT, 1U}, {N_VEC, 1U}, {PV_CORE, 0U}};
     size_t nn = pv_tag(narrow_payload, 0U, N_V_STRUCT, double_struct_type, 3U, 0x08U, value, nv);
     nn = pv_terminator(narrow_payload, nn);
     const size_t narrow_length = nn;
@@ -482,10 +505,9 @@ static void test_struct_variant_conversion(void) {
                                                 narrow_payload, nn, narrow_length);
     CHECK(narrow_fixture.package != NULL);
     if (narrow_fixture.package != NULL) {
-        CHECK(lu_package_decode_property_value_as(narrow_fixture.package,
-                                                  &narrow_fixture.range, 0U, &narrow,
-                                                  &unchanged, NULL) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION &&
+        CHECK(lu_package_decode_property_value_as(narrow_fixture.package, &narrow_fixture.range, 0U,
+                                                  &narrow, &unchanged,
+                                                  NULL) == LU_ERROR_UNSUPPORTED_OPERATION &&
               unchanged == NULL);
         pv_release(&narrow_fixture);
     }
@@ -493,15 +515,14 @@ static void test_struct_variant_conversion(void) {
     {
         uint8_t guid_payload[256] = {0};
         const pv_type_node guid_struct_type[] = {
-            {N_STRUCT, 2U}, {N_VEC3F, 1U}, {PV_CORE, 0U}, {N_GUIDNAME, 0U}
-        };
+            {N_STRUCT, 2U}, {N_VEC3F, 1U}, {PV_CORE, 0U}, {N_GUIDNAME, 0U}};
         uint8_t float_bytes[12] = {0};
         size_t fv = 0U;
         fv = pv_float(float_bytes, fv, 4.0f);
         fv = pv_float(float_bytes, fv, 5.0f);
         fv = pv_float(float_bytes, fv, 6.0f);
-        size_t gn = pv_tag(guid_payload, 0U, N_V_STRUCT, guid_struct_type, 4U, 0x08U,
-                           float_bytes, fv);
+        size_t gn =
+            pv_tag(guid_payload, 0U, N_V_STRUCT, guid_struct_type, 4U, 0x08U, float_bytes, fv);
         gn = pv_terminator(guid_payload, gn);
         const size_t guid_length = gn;
         guid_payload[gn++] = 0xE5U;
@@ -510,21 +531,18 @@ static void test_struct_variant_conversion(void) {
         CHECK(guid_fixture.package != NULL);
         if (guid_fixture.package != NULL) {
             const lu_value_type_desc owner_desc = leaf("/Script/CoreUObject");
-            const lu_value_type_desc vector_desc =
-                with_children("Vector", &owner_desc, 1U);
+            const lu_value_type_desc vector_desc = with_children("Vector", &owner_desc, 1U);
             const lu_value_type_desc guid_dest_children[2] = {vector_desc, leaf("TypeGuid")};
             const lu_value_type_desc guid_dest =
                 with_children("StructProperty", guid_dest_children, 2U);
             lu_property_value* guid_value = NULL;
-            CHECK(lu_package_decode_property_value_as(guid_fixture.package,
-                                                      &guid_fixture.range, 0U, &guid_dest,
-                                                      &guid_value, NULL) == LU_OK &&
+            CHECK(lu_package_decode_property_value_as(guid_fixture.package, &guid_fixture.range, 0U,
+                                                      &guid_dest, &guid_value, NULL) == LU_OK &&
                   guid_value != NULL);
             if (guid_value != NULL) {
                 lu_value_node_info root;
                 node_at(guid_value, 0U, &root);
-                CHECK(root.kind == LU_VALUE_STRUCT &&
-                      (root.flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                CHECK(root.kind == LU_VALUE_STRUCT && (root.flags & LU_VALUE_FLAG_CONVERTED) != 0U);
                 lu_value_node_info component;
                 node_at(guid_value, child_at(guid_value, root, 2U), &component);
                 CHECK(component.kind == LU_VALUE_DOUBLE && component.numeric.value.f64 == 6.0);
@@ -552,8 +570,8 @@ static void test_conversion_diagnostics_and_unknown(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

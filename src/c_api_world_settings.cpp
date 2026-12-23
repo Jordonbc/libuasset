@@ -3,8 +3,8 @@
 #include <cstring>
 #include <string>
 
-#include "libuasset/libuasset_world_levels.h"
 #include "level_property_access.h"
+#include "libuasset/libuasset_world_levels.h"
 
 lu_status lu_package_decode_world_settings(const lu_package* package, uint32_t export_index,
                                            lu_world_settings_info* out_info,
@@ -134,9 +134,8 @@ lu_status lu_package_decode_world_settings(const lu_package* package, uint32_t e
                 result.has_level_instance_pivot_offset = 1U;
                 lu_value_node_info info;
                 libuasset::Status node_status = node_info(value, 0U, info);
-                node_status = node_status
-                                  ? node_vector(source, value, info, result.pivot_offset)
-                                  : node_status;
+                node_status = node_status ? node_vector(source, value, info, result.pivot_offset)
+                                          : node_status;
                 result.pivot_offset_decoded = node_status ? 1U : 0U;
                 lu_property_value_release(value);
             }
@@ -154,4 +153,3 @@ lu_status lu_package_decode_world_settings(const lu_package* package, uint32_t e
         },
         GSection, "Unexpected world settings decode failure");
 }
-

@@ -134,8 +134,7 @@ inline constexpr std::uint32_t kReloadingForCooker = 0x40000000U;
 inline constexpr std::uint32_t kFilterEditorOnly = 0x80000000U;
 
 /** Flags masked out of effective package flags. */
-inline constexpr std::uint32_t kTransientMask =
-    kNewlyCreated | kIsSaving | kReloadingForCooker;
+inline constexpr std::uint32_t kTransientMask = kNewlyCreated | kIsSaving | kReloadingForCooker;
 /** Flags that are unsupported when serializing or modifying a package. */
 inline constexpr std::uint32_t kForbiddenMask =
     kCooked | kUnversionedProperties | kLoadUncooked | kCookGenerated | kFilterEditorOnly;
@@ -147,16 +146,15 @@ inline constexpr std::uint32_t kForbiddenMask =
  */
 inline constexpr Guid kEditorObjectVersionKey{0xE4B068EDU, 0xF49442E9U, 0xA231DA0BU, 0x2E46BB41U};
 inline constexpr Guid kFortniteMainBranchObjectVersionKey{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                         0x0DEAC7D6U};
-inline constexpr Guid kReleaseObjectVersionKey{0x9C54D522U, 0xA8264FBEU, 0x94210746U,
-                                               0x61B482D0U};
+                                                          0x0DEAC7D6U};
+inline constexpr Guid kReleaseObjectVersionKey{0x9C54D522U, 0xA8264FBEU, 0x94210746U, 0x61B482D0U};
 inline constexpr Guid kBlueprintsObjectVersionKey{0xB0D832E4U, 0x1F894F0DU, 0xACCF7EB7U,
                                                   0x36FD4AA2U};
 // WorldSettings custom-version stream (format compatibility matrix, section 5).
 inline constexpr Guid kWorldSettingVersionKey{0x1ED048F4U, 0x2F2E4C68U, 0x89D053A4U, 0xF18F102DU};
 inline constexpr Guid kCoreObjectVersionKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
-inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{
-    0xE7086368U, 0x6B234C58U, 0x84391B70U, 0x16265E91U};
+inline constexpr Guid kFortniteReleaseBranchCustomObjectVersionKey{0xE7086368U, 0x6B234C58U,
+                                                                   0x84391B70U, 0x16265E91U};
 
 /**
  * Selected custom-version numeric gate values documented by
@@ -198,8 +196,10 @@ inline constexpr std::int32_t kFortniteMainWorldPartitionActorClassDescSerialize
 inline constexpr std::int32_t kFortniteMainWorldPartitionPrivateDataLayers = 90;
 inline constexpr std::int32_t kFortniteMainLevelInstanceActorDescDeltaSerializeFilter = 92;
 inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeInvalidBounds = 96;
-inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeEditorOnlyReferences = 98;
-inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeSoftObjectPathSupport = 99;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeEditorOnlyReferences =
+    98;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeSoftObjectPathSupport =
+    99;
 inline constexpr std::int32_t kFortniteMainWorldPartitionClassDescGuidTransient = 100;
 inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescIsMainWorldOnly = 101;
 inline constexpr std::int32_t kFortniteMainWorldPartitionRuntimeSpatialHashCVarOverrides = 104;
@@ -218,16 +218,19 @@ inline constexpr std::int32_t kFortniteMainEnumUnderlyingType = 255;
 inline constexpr std::int32_t kFortniteMainAddDevNotesToFText = 260;
 inline constexpr std::int32_t kFortniteMainDynamicDelegatePayloads = 262;
 inline constexpr std::int32_t kFortniteMainCompactDynamicDelegatePayloads = 263;
-inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeAbsoluteTransformFlags = 271;
+inline constexpr std::int32_t kFortniteMainWorldPartitionActorDescSerializeAbsoluteTransformFlags =
+    271;
 inline constexpr std::int32_t kFortniteMainLatest = 273;
 
 inline constexpr std::int32_t kFortniteSeasonAddedWorldDataLayersActorDesc = 1;
 inline constexpr std::int32_t kFortniteSeasonFixedDataLayerInstanceDesc = 2;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescSerializeDataLayerAssets = 3;
-inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescNativeBaseClassSerialization = 5;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescNativeBaseClassSerialization =
+    5;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescTagsSerialization = 6;
 inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescPropertyMapSerialization = 7;
-inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescActorTransformSerialization = 11;
+inline constexpr std::int32_t kFortniteSeasonWorldPartitionActorDescActorTransformSerialization =
+    11;
 
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeHlodInfo = 2;
 inline constexpr std::int32_t kUe5ReleaseLevelInstanceSerializeRuntimeBehavior = 4;
@@ -241,7 +244,8 @@ inline constexpr std::int32_t kUe5ReleaseAddLevelActorFolders = 21;
 inline constexpr std::int32_t kUe5ReleaseLargeWorldCoordinates = 28;
 inline constexpr std::int32_t kUe5ReleaseBlueprintPinsUseRealNumbers = 29;
 inline constexpr std::int32_t kUe5ReleaseSerializeFloatPinDefaultValuesAsSinglePrecision = 36;
-inline constexpr std::int32_t kUe5ReleaseWorldPartitionActorDescSerializeActorIsListedInSceneOutliner = 46;
+inline constexpr std::int32_t
+    kUe5ReleaseWorldPartitionActorDescSerializeActorIsListedInSceneOutliner = 46;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionExternalDataLayers = 48;
 inline constexpr std::int32_t kUe5ReleaseWorldPartitionAddStandaloneHlodSupport = 55;
 
@@ -315,24 +319,33 @@ struct CustomVersionEntry {
     /** True when friendly_name was serialized. */
     bool has_friendly_name = false;
 
-    friend bool operator==(const CustomVersionEntry& left, const CustomVersionEntry& right) = default;
+    friend bool operator==(const CustomVersionEntry& left,
+                           const CustomVersionEntry& right) = default;
 };
 
 /**
  * Ordered collection of custom version entries with lookup and I/O helpers.
  */
 class CustomVersionContainer {
-public:
+  public:
     CustomVersionContainer() = default;
 
     /** Returns entries in serialized order. */
-    const std::vector<CustomVersionEntry>& entries() const noexcept { return entries_; }
+    const std::vector<CustomVersionEntry>& entries() const noexcept {
+        return entries_;
+    }
     /** Returns mutable access to entries. */
-    std::vector<CustomVersionEntry>& entries() noexcept { return entries_; }
+    std::vector<CustomVersionEntry>& entries() noexcept {
+        return entries_;
+    }
     /** Returns true when there are no entries. */
-    bool empty() const noexcept { return entries_.empty(); }
+    bool empty() const noexcept {
+        return entries_.empty();
+    }
     /** Returns the number of entries. */
-    std::size_t size() const noexcept { return entries_.size(); }
+    std::size_t size() const noexcept {
+        return entries_.size();
+    }
 
     /**
      * Finds the first entry matching key.
@@ -387,7 +400,7 @@ public:
      */
     Status write(BinaryWriter& writer, std::int32_t legacy_file_version) const;
 
-private:
+  private:
     std::vector<CustomVersionEntry> entries_;
 };
 
@@ -411,9 +424,13 @@ struct PackageFileVersion {
     bool ue5_field_present = true;
 
     /** Returns ue4 >= threshold. */
-    bool ue4_at_least(std::int32_t threshold) const noexcept { return ue4 >= threshold; }
+    bool ue4_at_least(std::int32_t threshold) const noexcept {
+        return ue4 >= threshold;
+    }
     /** Returns ue5 >= threshold. */
-    bool ue5_at_least(std::int32_t threshold) const noexcept { return ue5 >= threshold; }
+    bool ue5_at_least(std::int32_t threshold) const noexcept {
+        return ue5 >= threshold;
+    }
     /** Returns legacy_file_version <= threshold. */
     bool legacy_at_most(std::int32_t threshold) const noexcept {
         return legacy_file_version <= threshold;
@@ -423,7 +440,9 @@ struct PackageFileVersion {
         return legacy_file_version >= threshold;
     }
     /** Returns true when ue4, ue5, and licensee versions are all zero. */
-    bool is_unversioned_native() const noexcept { return ue4 == 0 && ue5 == 0 && licensee == 0; }
+    bool is_unversioned_native() const noexcept {
+        return ue4 == 0 && ue5 == 0 && licensee == 0;
+    }
 };
 
 /**
@@ -500,8 +519,8 @@ std::vector<RegisteredCustomVersion> all_registered_custom_versions();
  * @param has_latest_supported True to enforce nonnegative bounded revisions.
  * @return Empty Status on success, or invalid_argument Error.
  */
-Status register_custom_version(const Guid& key, std::string name,
-                               std::int32_t latest_supported, bool has_latest_supported);
+Status register_custom_version(const Guid& key, std::string name, std::int32_t latest_supported,
+                               bool has_latest_supported);
 /** Checks a single declaration. Unknown keys are allowed and optionally diagnosed. */
 Status validate_custom_version(const Guid& key, std::int32_t version, Diagnostics* diagnostics);
 /**
@@ -551,17 +570,29 @@ struct VersionView {
         : file_(file_versions), custom_(custom_versions) {}
 
     /** Returns the stored file versions. */
-    const PackageFileVersion& file() const noexcept { return file_; }
+    const PackageFileVersion& file() const noexcept {
+        return file_;
+    }
     /** Returns the borrowed custom version container. */
-    const CustomVersionContainer& custom() const noexcept { return custom_; }
+    const CustomVersionContainer& custom() const noexcept {
+        return custom_;
+    }
     /** Returns the UE4 version. */
-    std::int32_t ue4() const noexcept { return file_.ue4; }
+    std::int32_t ue4() const noexcept {
+        return file_.ue4;
+    }
     /** Returns the UE5 version. */
-    std::int32_t ue5() const noexcept { return file_.ue5; }
+    std::int32_t ue5() const noexcept {
+        return file_.ue5;
+    }
     /** Returns true when the UE4 version is at least threshold. */
-    bool ue4_at_least(std::int32_t threshold) const noexcept { return file_.ue4_at_least(threshold); }
+    bool ue4_at_least(std::int32_t threshold) const noexcept {
+        return file_.ue4_at_least(threshold);
+    }
     /** Returns true when the UE5 version is at least threshold. */
-    bool ue5_at_least(std::int32_t threshold) const noexcept { return file_.ue5_at_least(threshold); }
+    bool ue5_at_least(std::int32_t threshold) const noexcept {
+        return file_.ue5_at_least(threshold);
+    }
     /** Returns the custom version value for key when present. */
     std::optional<std::int32_t> custom_version(const Guid& key) const noexcept {
         return custom_.version(key);
@@ -605,7 +636,7 @@ struct VersionView {
     /** Returns the delegate payload custom version, or 0 when absent. */
     std::int32_t delegate_payload_version() const noexcept;
 
-private:
+  private:
     PackageFileVersion file_;
     const CustomVersionContainer& custom_;
 };

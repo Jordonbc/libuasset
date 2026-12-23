@@ -76,9 +76,10 @@ Status validate_conversion_schema(const EnumSchemaIndex& index,
                                   const char* section = "stored-enum");
 
 /** Resolves one stored numeric value through validated enum schema rules. */
-lu_enum_numeric_conversion_result
-convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t stored_value,
-                      bool stored_unsigned, bool stored_negative) noexcept;
+lu_enum_numeric_conversion_result convert_numeric_value(const EnumSchemaIndex& index,
+                                                        uint64_t raw_bits, int64_t stored_value,
+                                                        bool stored_unsigned,
+                                                        bool stored_negative) noexcept;
 
 /** Caller-supplied enum schema lookup context used by the value decoder. */
 struct EnumSchemaResolver {
@@ -88,7 +89,9 @@ struct EnumSchemaResolver {
     lu_value_enum_schema_resolver callback = nullptr;
 
     /** True when a resolver callback has been configured. */
-    bool present() const noexcept { return callback != nullptr; }
+    bool present() const noexcept {
+        return callback != nullptr;
+    }
 };
 
 /** Looks up and validates the schema for one resolved enum path.

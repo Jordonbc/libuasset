@@ -85,7 +85,9 @@ struct FixtureByteOrderGuard {
         GFixtureByteSwapped = swapped;
     }
     /** Restores the previous fixture byte-order state. */
-    ~FixtureByteOrderGuard() { GFixtureByteSwapped = previous; }
+    ~FixtureByteOrderGuard() {
+        GFixtureByteSwapped = previous;
+    }
     FixtureByteOrderGuard(const FixtureByteOrderGuard&) = delete;
     FixtureByteOrderGuard& operator=(const FixtureByteOrderGuard&) = delete;
     /** Previous byte-order state. */

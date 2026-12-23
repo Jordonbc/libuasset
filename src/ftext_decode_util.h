@@ -25,8 +25,7 @@ inline bool valid_gate(std::uint8_t gate) noexcept {
 }
 
 inline Status resolve_gate(std::uint8_t gate, bool provable, bool value,
-                           const char* unresolved_message, std::uint64_t offset,
-                           bool& out) {
+                           const char* unresolved_message, std::uint64_t offset, bool& out) {
     if (!valid_gate(gate))
         return std::unexpected(malformed("FText gate value is outside 0..2", offset));
     if (gate == kGatePresent) {

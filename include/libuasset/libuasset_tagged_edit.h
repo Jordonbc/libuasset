@@ -23,15 +23,15 @@ typedef struct lu_tagged_value_edit lu_tagged_value_edit;
  * On error out remains unchanged. Release the snapshot with
  * lu_tagged_value_edit_release. */
 LU_API lu_status lu_package_prepare_tagged_value_edit(lu_package* package, uint32_t export_index,
-                                                       uint32_t ordinal,
-                                                       lu_tagged_value_edit** out, lu_error* error);
+                                                      uint32_t ordinal, lu_tagged_value_edit** out,
+                                                      lu_error* error);
 
 /** Borrow the captured original value (without its property tag) until edit
  * is released. The immutable bytes remain readable if the package is closed.
  * Both outputs remain unchanged on error. */
 LU_API lu_status lu_tagged_value_edit_get_original_value(const lu_tagged_value_edit* edit,
-                                                          const uint8_t** out_data,
-                                                          size_t* out_size, lu_error* error);
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error);
 
 /** Apply a complete detached value in the originating live package's byte
  * order and existing schema. Closing that handle invalidates its snapshots
@@ -49,9 +49,9 @@ LU_API lu_status lu_tagged_value_edit_get_original_value(const lu_tagged_value_e
  * failures keep their existing codec status. Rediscover after
  * success before preparing another edit. */
 LU_API lu_status lu_package_apply_tagged_value_edit(lu_package* package,
-                                                     const lu_tagged_value_edit* edit,
-                                                     const uint8_t* value, size_t value_size,
-                                                     lu_error* error);
+                                                    const lu_tagged_value_edit* edit,
+                                                    const uint8_t* value, size_t value_size,
+                                                    lu_error* error);
 
 /** Release a snapshot; NULL is accepted. */
 LU_API void lu_tagged_value_edit_release(lu_tagged_value_edit* edit);

@@ -59,8 +59,7 @@ libuasset::ExportEntry make_export(std::int32_t class_index, std::int32_t super_
 
 void patch_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
     for (std::size_t index = 0U; index < sizeof(std::uint32_t); ++index) {
-        bytes[offset + index] =
-            static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
+        bytes[offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
 
@@ -89,8 +88,8 @@ void expect_public_open_error(const std::vector<std::uint8_t>& bytes, const char
 
 void test_export_and_import_object_graph_diagnostics() {
     libuasset::Package package;
-    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
-                             "Parent", "Child", "Asset"}) {
+    for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Parent",
+                             "Child", "Asset"}) {
         add_name(package, name);
     }
     package.imports.entries().push_back(make_import(1, 2, 3));
@@ -108,13 +107,13 @@ void test_export_and_import_object_graph_diagnostics() {
     for (const libuasset::Diagnostic& diagnostic : package.diagnostics.items()) {
         if (diagnostic.severity == libuasset::Severity::warning &&
             contains(diagnostic.message, "Duplicate export full object name")) {
-            saw_duplicate_full_name = diagnostic.path == "export[3]" &&
-                                      diagnostic.limit == "unique-full-name";
+            saw_duplicate_full_name =
+                diagnostic.path == "export[3]" && diagnostic.limit == "unique-full-name";
         }
         if (diagnostic.severity == libuasset::Severity::warning &&
             contains(diagnostic.message, "Duplicate import object name")) {
-            saw_duplicate_import = diagnostic.path == "import[1]" &&
-                                   diagnostic.limit == "unique-name-under-outer";
+            saw_duplicate_import =
+                diagnostic.path == "import[1]" && diagnostic.limit == "unique-name-under-outer";
         }
     }
     CHECK(saw_duplicate_full_name);
@@ -137,8 +136,8 @@ void check_class_zero_error(const libuasset::Status& status) {
 void test_class_index_zero_validation() {
     {
         libuasset::Package package;
-        for (const char* name : {"None", "/Script/CoreUObject", "Class", "Object", "Package",
-                                 "Asset"}) {
+        for (const char* name :
+             {"None", "/Script/CoreUObject", "Class", "Object", "Package", "Asset"}) {
             add_name(package, name);
         }
         package.exports.entries().push_back(make_export(0, 0, 0, 5)); // Asset with ClassIndex 0.

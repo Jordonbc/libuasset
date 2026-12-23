@@ -28,7 +28,9 @@ struct Writer {
     std::vector<std::uint8_t> bytes;
     bool swapped = false;
 
-    void u8(std::uint8_t value) { bytes.push_back(value); }
+    void u8(std::uint8_t value) {
+        bytes.push_back(value);
+    }
 
     void u32(std::uint32_t value) {
         for (std::size_t index = 0U; index < 4U; ++index) {
@@ -37,7 +39,9 @@ struct Writer {
         }
     }
 
-    void i32(std::int32_t value) { u32(static_cast<std::uint32_t>(value)); }
+    void i32(std::int32_t value) {
+        u32(static_cast<std::uint32_t>(value));
+    }
 
     void fstring(const char* text) {
         const std::size_t length = std::strlen(text);

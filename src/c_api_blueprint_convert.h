@@ -19,8 +19,7 @@ inline void store_guid_bytes(const Guid& guid, std::uint8_t out[16]) {
     const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
     for (std::size_t word = 0; word < 4U; ++word) {
         for (std::size_t byte = 0; byte < 4U; ++byte) {
-            out[word * 4U + byte] =
-                static_cast<std::uint8_t>((words[word] >> (8U * byte)) & 0xFFU);
+            out[word * 4U + byte] = static_cast<std::uint8_t>((words[word] >> (8U * byte)) & 0xFFU);
         }
     }
 }
@@ -59,7 +58,9 @@ class LuStringReleaseGuard {
     }
 
     /** Relinquishes ownership without releasing the guarded string. */
-    void dismiss() noexcept { armed_ = false; }
+    void dismiss() noexcept {
+        armed_ = false;
+    }
 
   private:
     lu_string& value_;
@@ -81,7 +82,9 @@ class PinTypeReleaseGuard {
     }
 
     /** Relinquishes ownership without releasing the guarded pin type. */
-    void dismiss() noexcept { armed_ = false; }
+    void dismiss() noexcept {
+        armed_ = false;
+    }
 
   private:
     lu_blueprint_pin_type& value_;
@@ -103,7 +106,9 @@ class PinReleaseGuard {
     }
 
     /** Relinquishes ownership without releasing the guarded pin. */
-    void dismiss() noexcept { armed_ = false; }
+    void dismiss() noexcept {
+        armed_ = false;
+    }
 
   private:
     lu_blueprint_pin& value_;
@@ -146,7 +151,9 @@ class GuidEntryGuard {
     GuidEntryGuard& operator=(const GuidEntryGuard&) = delete;
 
     /** Releases the wrapped entry. */
-    ~GuidEntryGuard() { lu_blueprint_guid_entry_release(&value_); }
+    ~GuidEntryGuard() {
+        lu_blueprint_guid_entry_release(&value_);
+    }
 
   private:
     lu_blueprint_guid_entry& value_;
@@ -160,7 +167,9 @@ class TagInfoGuard {
     TagInfoGuard& operator=(const TagInfoGuard&) = delete;
 
     /** Releases the wrapped tag record. */
-    ~TagInfoGuard() { lu_blueprint_tag_info_release(&value_); }
+    ~TagInfoGuard() {
+        lu_blueprint_tag_info_release(&value_);
+    }
 
   private:
     lu_blueprint_tag_info& value_;

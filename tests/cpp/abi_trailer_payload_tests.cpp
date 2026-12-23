@@ -13,11 +13,11 @@
 
 namespace {
 
-using test_fixtures::trailer::TrailerEntry;
 using test_fixtures::trailer::attach_trailer;
 using test_fixtures::trailer::build_trailer;
 using test_fixtures::trailer::build_uncompressed_buffer;
 using test_fixtures::trailer::make_local_entry;
+using test_fixtures::trailer::TrailerEntry;
 
 using Package = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using Buffer = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
@@ -86,7 +86,8 @@ void check_header_status(const lu_package* package, std::uint32_t index, lu_stat
                          const char* explanation = nullptr) {
     lu_error error{};
     error.code = LU_ERROR_INTERNAL;
-    CHECK(lu_package_validate_trailer_local_uncompressed_header(package, index, &error) == expected);
+    CHECK(lu_package_validate_trailer_local_uncompressed_header(package, index, &error) ==
+          expected);
     CHECK(error.code == expected);
     if (expected != LU_OK) {
         CHECK(std::strcmp(error.section, "trailer-payload") == 0);
@@ -147,13 +148,13 @@ void test_versioned_views() {
     constexpr std::int32_t kTrailerV1 = 1;
     constexpr std::int32_t kTrailerV2 = 2;
     for (std::int32_t version : {kTrailerV1, kTrailerV2}) {
-        const std::vector<std::uint8_t> raw =
-            version == kTrailerV1 ? std::vector<std::uint8_t>{0x61U, 0x00U, 0xF0U}
-                                  : std::vector<std::uint8_t>{};
+        const std::vector<std::uint8_t> raw = version == kTrailerV1
+                                                  ? std::vector<std::uint8_t>{0x61U, 0x00U, 0xF0U}
+                                                  : std::vector<std::uint8_t>{};
         const std::vector<std::uint8_t> encoded = build_uncompressed_buffer(raw);
         const TrailerEntry local = make_local_entry(0x10U, encoded.size(), raw.size());
-        std::vector<std::uint8_t> input =
-            attach_trailer(test_fixtures::build_f1_package(), build_trailer(version, {local}, encoded));
+        std::vector<std::uint8_t> input = attach_trailer(test_fixtures::build_f1_package(),
+                                                         build_trailer(version, {local}, encoded));
         const std::vector<std::uint8_t> original = input;
         const Package package = open_package(input.data(), input.size());
         if (!package) {
@@ -205,7 +206,8 @@ void test_mixed_lookup() {
     referenced.access_mode = GReferenced; // Numerical offset zero must not expose local data.
     TrailerEntry local_second = make_local_entry(0x30U, second.size(), 2U);
     local_second.offset_in_file = static_cast<std::int64_t>(first.size());
-    TrailerEntry virtualized = make_local_entry(0x40U, std::numeric_limits<std::uint64_t>::max(), 2U);
+    TrailerEntry virtualized =
+        make_local_entry(0x40U, std::numeric_limits<std::uint64_t>::max(), 2U);
     virtualized.offset_in_file = -1;
     virtualized.access_mode = GVirtualized;
 
@@ -281,8 +283,8 @@ void test_relocated_trailer() {
     lu_trailer_info before{};
     CHECK(lu_package_get_trailer_info(package.get(), &before, nullptr) == LU_OK);
     const std::vector<std::uint8_t> new_export = test_fixtures::build_f6_payload_hello();
-    CHECK(lu_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(),
-                                       0, GF6NewScriptEnd, nullptr) == LU_OK);
+    CHECK(lu_package_set_export_payload(package.get(), 0U, new_export.data(), new_export.size(), 0,
+                                        GF6NewScriptEnd, nullptr) == LU_OK);
 
     lu_write_options options{};
     lu_write_options_init(&options);

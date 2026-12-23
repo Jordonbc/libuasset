@@ -142,10 +142,8 @@ decode_tagged_property_value(const Package& package, const TaggedPropertyTag& ta
  * resolver. Behavior matches decode_tagged_property_value; a present resolver
  * may additionally attach numeric values to enum nodes.
  */
-ValueResult<DecodedPropertyValue>
-decode_tagged_property_value_with_resolver(const Package& package, const TaggedPropertyTag& tag,
-                                           std::span<const std::uint8_t> value_bytes,
-                                           const ParseLimits& limits,
-                                           const EnumSchemaResolver& resolver);
+ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_resolver(
+    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
+    const ParseLimits& limits, const EnumSchemaResolver& resolver);
 
 } // namespace libuasset

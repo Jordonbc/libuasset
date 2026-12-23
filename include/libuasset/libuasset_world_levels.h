@@ -32,9 +32,9 @@ typedef struct lu_world_native lu_world_native;
  * specified. Persistent/level/current references are validated against the
  * package tables. Release success with lu_world_native_release.
  */
-LU_API lu_status lu_package_decode_world_native(const lu_package* package,
-                                                uint32_t export_index, uint32_t archive_mode,
-                                                lu_world_native** out, lu_error* error);
+LU_API lu_status lu_package_decode_world_native(const lu_package* package, uint32_t export_index,
+                                                uint32_t archive_mode, lu_world_native** out,
+                                                lu_error* error);
 
 /** Returns the PersistentLevel package index or 0 for NULL. */
 LU_API int32_t lu_world_native_persistent_level(const lu_world_native* native);
@@ -94,10 +94,8 @@ typedef struct lu_world_members lu_world_members;
  * corresponding has flag zero. Outputs are unchanged on failure. Release
  * success with lu_world_members_release.
  */
-LU_API lu_status lu_package_decode_world_members(const lu_package* package,
-                                                 uint32_t export_index,
-                                                 lu_world_members** out_members,
-                                                 lu_error* error);
+LU_API lu_status lu_package_decode_world_members(const lu_package* package, uint32_t export_index,
+                                                 lu_world_members** out_members, lu_error* error);
 
 /** Copies fixed world member counts and presence flags. */
 LU_API lu_status lu_world_members_get_info(const lu_world_members* members,
@@ -109,8 +107,9 @@ LU_API lu_status lu_world_members_get_streaming_level(const lu_world_members* me
                                                       lu_error* error);
 
 /** Copies one ExtraReferencedObjects package index. Out unchanged on error. */
-LU_API lu_status lu_world_members_get_extra_referenced_object(
-    const lu_world_members* members, uint32_t index, int32_t* out_ref, lu_error* error);
+LU_API lu_status lu_world_members_get_extra_referenced_object(const lu_world_members* members,
+                                                              uint32_t index, int32_t* out_ref,
+                                                              lu_error* error);
 
 /** Copies one editor-only Layers package index. Out unchanged on error. */
 LU_API lu_status lu_world_members_get_layer(const lu_world_members* members, uint32_t index,
@@ -202,10 +201,8 @@ typedef struct lu_level_reflected_info {
  * outputs unchanged. Native ActorFolders/PIE/navigation ordering remains
  * unspecified and is not inferred here.
  */
-LU_API lu_status lu_package_decode_level_reflected(const lu_package* package,
-                                                   uint32_t export_index,
-                                                   lu_level_reflected_info* out,
-                                                   lu_error* error);
+LU_API lu_status lu_package_decode_level_reflected(const lu_package* package, uint32_t export_index,
+                                                   lu_level_reflected_info* out, lu_error* error);
 
 /** Opaque variable payloads decoded from ULevel reflected properties. */
 typedef struct lu_level_reflected_extras lu_level_reflected_extras;
@@ -218,9 +215,10 @@ typedef struct lu_level_reflected_extras lu_level_reflected_extras;
  * absent properties yield empty payloads. Outputs unchanged on failure.
  * Release success with lu_level_reflected_extras_release.
  */
-LU_API lu_status lu_package_decode_level_reflected_extras(
-    const lu_package* package, uint32_t export_index, lu_level_reflected_extras** out_extras,
-    lu_error* error);
+LU_API lu_status lu_package_decode_level_reflected_extras(const lu_package* package,
+                                                          uint32_t export_index,
+                                                          lu_level_reflected_extras** out_extras,
+                                                          lu_error* error);
 
 /** Borrows the exact stored NavDataChunks value bytes (may be NULL/0 when absent). */
 LU_API lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(
@@ -297,13 +295,12 @@ typedef struct lu_actor_fields lu_actor_fields;
  * has flags zero. Outputs are unchanged on failure. Release success with
  * lu_actor_fields_release.
  */
-LU_API lu_status lu_package_decode_actor_fields(const lu_package* package,
-                                                uint32_t export_index,
+LU_API lu_status lu_package_decode_actor_fields(const lu_package* package, uint32_t export_index,
                                                 lu_actor_fields** out_actor, lu_error* error);
 
 /** Copies fixed decoded AActor fields. */
-LU_API lu_status lu_actor_fields_get_info(const lu_actor_fields* actor,
-                                          lu_actor_fields_info* out, lu_error* error);
+LU_API lu_status lu_actor_fields_get_info(const lu_actor_fields* actor, lu_actor_fields_info* out,
+                                          lu_error* error);
 
 /** Copies one Tags FName reference. Out unchanged on error. */
 LU_API lu_status lu_actor_fields_get_tag(const lu_actor_fields* actor, uint32_t index,
@@ -341,9 +338,10 @@ typedef struct lu_actor_component_fields_info {
  * an unspecified legacy fixup) and bIsEditorOnly. Missing properties succeed
  * with has flags zero. Outputs are unchanged on failure.
  */
-LU_API lu_status lu_package_decode_actor_component_fields(
-    const lu_package* package, uint32_t export_index,
-    lu_actor_component_fields_info* out, lu_error* error);
+LU_API lu_status lu_package_decode_actor_component_fields(const lu_package* package,
+                                                          uint32_t export_index,
+                                                          lu_actor_component_fields_info* out,
+                                                          lu_error* error);
 
 /** Decoded ULevel Actors TArray prefix metadata. */
 typedef struct lu_level_actors_info {
@@ -374,7 +372,7 @@ LU_API lu_status lu_level_native_actors_decode(uint8_t swapped, const uint8_t* d
  * Reads one actor package index from decoded ULevel Actors bytes.
  */
 LU_API lu_status lu_level_native_actor_ref(const uint8_t* data, size_t size, uint8_t swapped,
-                                          uint32_t index, int32_t* out_ref, lu_error* error);
+                                           uint32_t index, int32_t* out_ref, lu_error* error);
 
 /**
  * Decodes FActorInstanceGuid: two consecutive 16-byte FGuid values.
@@ -450,19 +448,21 @@ LU_API lu_status lu_level_instance_id_hash_policy(
  * lu_level_instance_id_hash_policy with is_game_world. Output unchanged on
  * error.
  */
-LU_API lu_status lu_level_instance_id_build(
-    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes,
-    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
-    size_t package_short_name_size, lu_name_ref actor_name, lu_name_ref package_short_name,
-    uint8_t is_game_world, lu_level_instance_id* out_id, lu_error* error);
+LU_API lu_status lu_level_instance_id_build(const uint32_t container_id_words[4],
+                                            const uint8_t* actor_fname_bytes,
+                                            size_t actor_fname_size,
+                                            const uint8_t* package_short_name_bytes,
+                                            size_t package_short_name_size, lu_name_ref actor_name,
+                                            lu_name_ref package_short_name, uint8_t is_game_world,
+                                            lu_level_instance_id* out_id, lu_error* error);
 
 /**
  * Compares two FLevelInstanceID values including Hash, ContainerID, ActorName
  * and PackageShortName. out_equal receives 1 on equality and 0 otherwise.
  */
 LU_API lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
-                                             const lu_level_instance_id* right,
-                                             uint8_t* out_equal, lu_error* error);
+                                             const lu_level_instance_id* right, uint8_t* out_equal,
+                                             lu_error* error);
 
 /**
  * Looks up the WorldSettingVer custom version in a package.
@@ -472,8 +472,7 @@ LU_API lu_status lu_level_instance_id_equals(const lu_level_instance_id* left,
  */
 LU_API lu_status lu_package_get_world_setting_custom_version(const lu_package* package,
                                                              uint8_t* out_found,
-                                                             int32_t* out_version,
-                                                             lu_error* error);
+                                                             int32_t* out_version, lu_error* error);
 
 #ifdef __cplusplus
 }

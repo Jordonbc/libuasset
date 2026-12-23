@@ -59,11 +59,16 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-inline const char* const GNames[N_COUNT] = {
-    "None",          "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "Field",         "Value",               "IntProperty", "BoolProperty", "ArrayProperty",
-    "SetProperty",   "MapProperty",         "OptionalProperty", "StructProperty", "Vector",
-    "MyStruct",      "UnknownStruct",       "MyGame", "UnknownFutureProperty"};
+inline const char* const GNames[N_COUNT] = {"None",           "/Script/CoreUObject",
+                                            "Package",        "Class",
+                                            "Object",         "Asset",
+                                            "Field",          "Value",
+                                            "IntProperty",    "BoolProperty",
+                                            "ArrayProperty",  "SetProperty",
+                                            "MapProperty",    "OptionalProperty",
+                                            "StructProperty", "Vector",
+                                            "MyStruct",       "UnknownStruct",
+                                            "MyGame",         "UnknownFutureProperty"};
 
 struct TypeNode {
     std::uint32_t name = N_NONE;
@@ -201,8 +206,7 @@ inline libuasset::TypeNameNode make_type_name_node(const TypeNode& source) {
 }
 
 inline libuasset::TaggedPropertyTag make_modern_tag(std::uint32_t name, const TypeNode& type,
-                                                    std::uint32_t size,
-                                                    std::uint8_t flags = 0U) {
+                                                    std::uint32_t size, std::uint8_t flags = 0U) {
     libuasset::TaggedPropertyTag tag;
     tag.name = libuasset::NameRef{static_cast<std::int32_t>(name), 0};
     tag.name_text = GNames[name];
@@ -257,8 +261,8 @@ inline std::string node_text(const libuasset::DecodedPropertyValue& document,
     return std::string(document.text_pool.data() + span.offset, span.length);
 }
 
-inline const libuasset::Diagnostic*
-find_diagnostic(const libuasset::DecodedPropertyValue& document, const char* fragment) {
+inline const libuasset::Diagnostic* find_diagnostic(const libuasset::DecodedPropertyValue& document,
+                                                    const char* fragment) {
     for (const libuasset::Diagnostic& diagnostic : document.diagnostics) {
         if (diagnostic.message.find(fragment) != std::string::npos) {
             return &diagnostic;

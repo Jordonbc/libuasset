@@ -35,8 +35,8 @@ lu_status get_region_bytes(const lu_object_payload* payload, std::uint64_t offse
         return required;
     }
     if (out_data == nullptr || out_size == nullptr) {
-        return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_INVALID_ARGUMENT, "Byte output pointers are required", GSection);
+        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                     "Byte output pointers are required", GSection);
     }
     const std::vector<std::uint8_t>& bytes = payload->snapshot.payload_bytes;
     if (offset > bytes.size() || size > bytes.size() - offset) {
@@ -59,14 +59,14 @@ lu_status get_region_bytes(const lu_object_payload* payload, std::uint64_t offse
 } // namespace
 
 lu_status lu_package_decode_object_payload(const lu_package* package, uint32_t export_index,
-                                          lu_object_payload** out_payload, lu_error* error) {
+                                           lu_object_payload** out_payload, lu_error* error) {
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out_payload == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT,
-                    "Package and output pointer are required", GSection);
+                    error, LU_ERROR_INVALID_ARGUMENT, "Package and output pointer are required",
+                    GSection);
             }
             libuasset::ValueResult<libuasset::ObjectPayloadSnapshot> decoded =
                 libuasset::decode_object_payload(package->package, export_index);
@@ -86,17 +86,17 @@ lu_status lu_object_payload_get_info(const lu_object_payload* payload,
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_info == nullptr) {
-        return libuasset::c_api_detail::tagged_error(
-            error, LU_ERROR_INVALID_ARGUMENT, "Info output is required", GSection);
-    }
-    *out_info = payload->snapshot.info;
-    out_info->struct_size = sizeof(*out_info);
-    return LU_OK;
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_info == nullptr) {
+                return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                             "Info output is required", GSection);
+            }
+            *out_info = payload->snapshot.info;
+            out_info->struct_size = sizeof(*out_info);
+            return LU_OK;
         },
         GSection, "Unexpected object payload info read failure");
 }
@@ -111,8 +111,8 @@ lu_status lu_object_payload_get_class_path(const lu_object_payload* payload, lu_
                 return required;
             }
             if (out == nullptr) {
-                return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT, "String output is required", GSection);
+                return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                             "String output is required", GSection);
             }
             return libuasset::c_api_detail::make_lu_string(payload->snapshot.class_path, out,
                                                            error);
@@ -126,12 +126,12 @@ lu_status lu_object_payload_get_prefix_bytes(const lu_object_payload* payload,
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    return get_region_bytes(payload, payload->snapshot.info.prefix_offset,
-                            payload->snapshot.info.prefix_size, out_data, out_size, error);
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            return get_region_bytes(payload, payload->snapshot.info.prefix_offset,
+                                    payload->snapshot.info.prefix_size, out_data, out_size, error);
         },
         GSection, "Unexpected object payload prefix read failure");
 }
@@ -142,12 +142,12 @@ lu_status lu_object_payload_get_script_bytes(const lu_object_payload* payload,
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    return get_region_bytes(payload, payload->snapshot.info.script_offset,
-                            payload->snapshot.info.script_size, out_data, out_size, error);
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            return get_region_bytes(payload, payload->snapshot.info.script_offset,
+                                    payload->snapshot.info.script_size, out_data, out_size, error);
         },
         GSection, "Unexpected object payload script read failure");
 }
@@ -158,12 +158,12 @@ lu_status lu_object_payload_get_marker_bytes(const lu_object_payload* payload,
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    return get_region_bytes(payload, payload->snapshot.info.marker_offset,
-                            payload->snapshot.info.marker_size, out_data, out_size, error);
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            return get_region_bytes(payload, payload->snapshot.info.marker_offset,
+                                    payload->snapshot.info.marker_size, out_data, out_size, error);
         },
         GSection, "Unexpected object payload marker read failure");
 }
@@ -174,12 +174,13 @@ lu_status lu_object_payload_get_native_tail_bytes(const lu_object_payload* paylo
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    return get_region_bytes(payload, payload->snapshot.info.native_tail_offset,
-                            payload->snapshot.info.native_tail_size, out_data, out_size, error);
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            return get_region_bytes(payload, payload->snapshot.info.native_tail_offset,
+                                    payload->snapshot.info.native_tail_size, out_data, out_size,
+                                    error);
         },
         GSection, "Unexpected object payload native tail read failure");
 }
@@ -190,20 +191,21 @@ lu_status lu_object_payload_get_payload_bytes(const lu_object_payload* payload,
     return libuasset::c_api_detail::guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_payload(payload, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    return get_region_bytes(payload, 0U, payload->snapshot.info.payload_size, out_data, out_size,
-                            error);
+            const lu_status required = require_payload(payload, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            return get_region_bytes(payload, 0U, payload->snapshot.info.payload_size, out_data,
+                                    out_size, error);
         },
         GSection, "Unexpected object payload byte read failure");
 }
 
-lu_status lu_object_payload_classify_guid_remap(
-    const lu_object_payload* payload, const lu_lazy_guid_remap_entry* entries,
-    uint32_t entry_count, uint32_t out_words[4], uint8_t* out_remapped,
-    uint32_t* out_entry_index, lu_error* error) {
+lu_status lu_object_payload_classify_guid_remap(const lu_object_payload* payload,
+                                                const lu_lazy_guid_remap_entry* entries,
+                                                uint32_t entry_count, uint32_t out_words[4],
+                                                uint8_t* out_remapped, uint32_t* out_entry_index,
+                                                lu_error* error) {
     try {
         if (error != nullptr) {
             lu_error_clear(error);
@@ -238,8 +240,8 @@ lu_status lu_object_payload_classify_guid_remap(
                 }
                 if (!nonzero) {
                     return libuasset::c_api_detail::tagged_error(
-                        error, LU_ERROR_INVALID_ARGUMENT,
-                        "Remap target GUID must be nonzero", GSection);
+                        error, LU_ERROR_INVALID_ARGUMENT, "Remap target GUID must be nonzero",
+                        GSection);
                 }
                 for (std::size_t word = 0U; word < 4U; ++word) {
                     result_words[word] = entry.to_words[word];
@@ -256,12 +258,14 @@ lu_status lu_object_payload_classify_guid_remap(
         *out_entry_index = selected;
         return LU_OK;
     } catch (const std::bad_alloc&) {
-        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INTERNAL,
-                                                     "Allocation failed", GSection);
+        return libuasset::c_api_detail::tagged_error(error, LU_ERROR_INTERNAL, "Allocation failed",
+                                                     GSection);
     } catch (...) {
         return libuasset::c_api_detail::tagged_error(
             error, LU_ERROR_INTERNAL, "Unexpected GUID remap classification failure", GSection);
     }
 }
 
-void lu_object_payload_release(lu_object_payload* payload) { delete payload; }
+void lu_object_payload_release(lu_object_payload* payload) {
+    delete payload;
+}

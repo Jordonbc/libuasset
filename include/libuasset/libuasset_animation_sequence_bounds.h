@@ -68,9 +68,11 @@ typedef struct lu_anim_compressed_bounds_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed-structure error.
  */
-LU_API lu_status lu_anim_compressed_inspect_bounds(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_compressed_bounds_info* out, lu_error* error);
+LU_API lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data,
+                                                   size_t size, uint8_t ddc_curve_names,
+                                                   uint8_t has_bulk_flag_gate,
+                                                   lu_anim_compressed_bounds_info* out,
+                                                   lu_error* error);
 
 /** UAnimSequence export compressed-data flag and framing boundaries. */
 typedef struct lu_anim_sequence_compressed_bounds_info {
@@ -120,8 +122,7 @@ typedef struct lu_anim_sequence_compressed_bounds_info {
  */
 LU_API lu_status lu_package_inspect_anim_sequence_compressed_bounds(
     const lu_package* package, uint32_t export_index, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_sequence_compressed_bounds_info* out,
-    lu_error* error);
+    uint8_t has_bulk_flag_gate, lu_anim_sequence_compressed_bounds_info* out, lu_error* error);
 
 #ifdef __cplusplus
 }

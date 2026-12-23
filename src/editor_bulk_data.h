@@ -80,9 +80,11 @@ ValueResult<std::size_t> classify_editor_bulk(std::span<const std::uint8_t> data
  * content identifier. No decompression is performed. The out parameter is
  * modified only on success.
  */
-ValueResult<std::size_t> validate_editor_bulk_in_package(
-    const Package& package, std::span<const std::uint8_t> data, bool swapped,
-    std::uint64_t stream_position_after_record, EditorBulkValidation& out);
+ValueResult<std::size_t> validate_editor_bulk_in_package(const Package& package,
+                                                         std::span<const std::uint8_t> data,
+                                                         bool swapped,
+                                                         std::uint64_t stream_position_after_record,
+                                                         EditorBulkValidation& out);
 
 /**
  * Derives converted editor bulk flags from legacy generic bulk flags.

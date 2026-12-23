@@ -42,8 +42,7 @@ lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* dat
                 const libuasset::Status status = reader.read_bool32(saved);
                 if (!status) {
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                        "bSavedCachedData bool is truncated or invalid",
-                                        GSection);
+                                        "bSavedCachedData bool is truncated or invalid", GSection);
                 }
                 result.has_saved_cached_data = 1U;
                 result.saved_cached_data = saved ? 1U : 0U;
@@ -94,8 +93,8 @@ lu_status lu_package_find_asset_tagged_property(const lu_package* package, uint3
                 if (lu_tagged_property_list_get(list, ordinal, &info, nullptr) != LU_OK) {
                     continue;
                 }
-                const ValueResult<std::string> resolved = libuasset::resolve_name_ref(
-                    source, {info.name.index, info.name.number});
+                const ValueResult<std::string> resolved =
+                    libuasset::resolve_name_ref(source, {info.name.index, info.name.number});
                 if (resolved && *resolved == property_name) {
                     *out_ordinal = ordinal;
                     *out_info = info;

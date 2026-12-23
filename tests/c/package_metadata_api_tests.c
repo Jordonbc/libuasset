@@ -5,7 +5,13 @@
 #include <stdio.h>
 #include <string.h>
 
-#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+#define REQUIRE(x)                                                                                 \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            fprintf(stderr, "%d: %s\n", __LINE__, #x);                                             \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 static int expect_string(const lu_string* value, const char* expected) {
     return value->data != NULL && value->length == strlen(expected) &&
@@ -94,8 +100,7 @@ int main(void) {
     REQUIRE(lu_object_paths_equal("/Game/Asset.Asset", "/game/asset.asset", &equal, &error) ==
             LU_OK);
     REQUIRE(equal == 1U);
-    REQUIRE(lu_object_paths_equal("/Game/Asset.Asset", "/Game/Asset.Sub", &equal, &error) ==
-            LU_OK);
+    REQUIRE(lu_object_paths_equal("/Game/Asset.Asset", "/Game/Asset.Sub", &equal, &error) == LU_OK);
     REQUIRE(equal == 0U);
     REQUIRE(lu_object_paths_equal(NULL, "a", &equal, &error) == LU_ERROR_INVALID_ARGUMENT);
     REQUIRE(lu_object_paths_equal("a", "a", NULL, &error) == LU_ERROR_INVALID_ARGUMENT);

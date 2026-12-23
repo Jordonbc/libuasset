@@ -106,8 +106,8 @@ lu_status decode_ftext_buffer(const Package& source, bool byte_swapped, const ui
         return set_error(error, root.error());
     const size_t used = static_cast<size_t>(reader.position());
     if (used == 0U)
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                            "FText record consumed no bytes", GSection);
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, "FText record consumed no bytes",
+                            GSection);
     state.doc.nodes[*root].value_offset = 0U;
     state.doc.nodes[*root].value_size = used;
     if (property_name != nullptr && !property_name->empty()) {
@@ -122,8 +122,8 @@ lu_status decode_ftext_buffer(const Package& source, bool byte_swapped, const ui
 }
 } // namespace
 
-lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t* data,
-                                        size_t size, const lu_ftext_decode_gates* gates_in,
+lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t* data, size_t size,
+                                        const lu_ftext_decode_gates* gates_in,
                                         lu_property_value** out_value, size_t* consumed,
                                         lu_error* error) {
     return guard_tagged_operation(
@@ -134,15 +134,14 @@ lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package, input, snapshot and consumed outputs are required",
                                     GSection);
-            return decode_ftext_buffer(package->package, package->package.byte_swapped, data,
-                                       size, gates_in, nullptr, out_value, consumed, error);
+            return decode_ftext_buffer(package->package, package->package.byte_swapped, data, size,
+                                       gates_in, nullptr, out_value, consumed, error);
         },
         GSection, "Unexpected FText value decode error");
 }
 
 lu_status lu_package_get_ftext_property_value(lu_package* package,
-                                              const lu_tagged_stream_range* range,
-                                              uint32_t ordinal,
+                                              const lu_tagged_stream_range* range, uint32_t ordinal,
                                               const lu_ftext_decode_gates* gates,
                                               lu_property_value** out_value, lu_error* error) {
     return guard_tagged_operation(
@@ -163,14 +162,12 @@ lu_status lu_package_get_ftext_property_value(lu_package* package,
             if (tag.has_unknown_flags || tag.has_binary_or_native_serialize ||
                 tag.skipped_serialize || tag.bool_true || !tag.has_value_bytes)
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "FText tag has unsupported flags or no value bytes",
-                                    GSection);
+                                    "FText tag has unsupported flags or no value bytes", GSection);
             if (tag.array_index < 0)
                 return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                                     "FText tag array index is negative", GSection);
             if (tag.modern) {
-                if (tag.type_tree.size() != 1U ||
-                    tag.type_tree.front().name.number != 0 ||
+                if (tag.type_tree.size() != 1U || tag.type_tree.front().name.number != 0 ||
                     !tag.type_tree.front().children.empty())
                     return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                         "Modern FText tag has unsupported type parameters",
@@ -184,15 +181,14 @@ lu_status lu_package_get_ftext_property_value(lu_package* package,
                 tag.value_size > parsed->payload.size() - absolute)
                 return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                                     "FText value exceeds the parsed payload", GSection);
-            const std::span<const std::uint8_t> value =
-                parsed->payload.subspan(static_cast<std::size_t>(absolute),
-                                        static_cast<std::size_t>(tag.value_size));
+            const std::span<const std::uint8_t> value = parsed->payload.subspan(
+                static_cast<std::size_t>(absolute), static_cast<std::size_t>(tag.value_size));
             const std::string tag_name = tag.name_text;
             size_t consumed = 0;
             lu_property_value* decoded_value = nullptr;
             const lu_status status = decode_ftext_buffer(
-                package->package, package->package.byte_swapped, value.data(), value.size(),
-                gates, &tag_name, &decoded_value, &consumed, error);
+                package->package, package->package.byte_swapped, value.data(), value.size(), gates,
+                &tag_name, &decoded_value, &consumed, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -208,8 +204,7 @@ lu_status lu_package_get_ftext_property_value(lu_package* package,
 }
 
 lu_status lu_package_decode_ftext_argument_value(const lu_package* package, const uint8_t* data,
-                                                 size_t size,
-                                                 const lu_ftext_decode_gates* gates_in,
+                                                 size_t size, const lu_ftext_decode_gates* gates_in,
                                                  lu_property_value** out_value, size_t* consumed,
                                                  lu_error* error) {
     return guard_tagged_operation(
@@ -240,8 +235,7 @@ lu_status lu_package_decode_ftext_argument_value(const lu_package* package, cons
 }
 
 lu_status lu_package_decode_ftext_argument_data(const lu_package* package, const uint8_t* data,
-                                                size_t size,
-                                                const lu_ftext_decode_gates* gates_in,
+                                                size_t size, const lu_ftext_decode_gates* gates_in,
                                                 lu_property_value** out_value, size_t* consumed,
                                                 lu_error* error) {
     return guard_tagged_operation(

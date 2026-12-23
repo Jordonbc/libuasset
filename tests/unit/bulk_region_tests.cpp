@@ -52,8 +52,7 @@ void write_u8(std::vector<std::uint8_t>& data, std::size_t offset, std::uint8_t 
 
 void write_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64u; shift += 8u) {
-        write_u8(data, offset + (shift / 8u),
-                 static_cast<std::uint8_t>((value >> shift) & 0xFFu));
+        write_u8(data, offset + (shift / 8u), static_cast<std::uint8_t>((value >> shift) & 0xFFu));
     }
 }
 
@@ -62,9 +61,8 @@ std::vector<std::uint8_t> slice(const std::vector<std::uint8_t>& bytes, std::siz
     if (offset > bytes.size() || size > bytes.size() - offset) {
         return {};
     }
-    return std::vector<std::uint8_t>(
-        bytes.begin() + static_cast<std::ptrdiff_t>(offset),
-        bytes.begin() + static_cast<std::ptrdiff_t>(offset + size));
+    return std::vector<std::uint8_t>(bytes.begin() + static_cast<std::ptrdiff_t>(offset),
+                                     bytes.begin() + static_cast<std::ptrdiff_t>(offset + size));
 }
 
 std::vector<std::uint8_t> zero_hash_field(const std::vector<std::uint8_t>& bytes) {
@@ -98,8 +96,8 @@ BulkFixture build_bulk_fixture(const std::vector<std::uint8_t>& base, std::size_
                          base.begin() + static_cast<std::ptrdiff_t>(export_end));
     fixture.bytes.insert(fixture.bytes.end(), gap.begin(), gap.end());
     fixture.bytes.insert(fixture.bytes.end(), bulk.begin(), bulk.end());
-    fixture.bytes.insert(fixture.bytes.end(), base.begin() + static_cast<std::ptrdiff_t>(export_end),
-                         base.end());
+    fixture.bytes.insert(fixture.bytes.end(),
+                         base.begin() + static_cast<std::ptrdiff_t>(export_end), base.end());
     write_u64(fixture.bytes, kBulkDataStartFieldOffset,
               static_cast<std::uint64_t>(fixture.bulk_start));
     return fixture;
@@ -108,8 +106,8 @@ BulkFixture build_bulk_fixture(const std::vector<std::uint8_t>& base, std::size_
 void test_bulk_region_roundtrip() {
     const std::vector<std::uint8_t> gap = {0x11u, 0x22u, 0x33u, 0x44u, 0x55u, 0x66u};
     const std::vector<std::uint8_t> bulk = {
-        0xDEu, 0xADu, 0xBEu, 0xEFu, 0x00u, 0x01u, 0x02u, 0x03u, 0x7Fu, 0x80u, 0x81u,
-        0xA5u, 0x5Au, 0x13u, 0x37u, 0x99u, 0x42u, 0x55u, 0xAAu, 0xCCu,
+        0xDEu, 0xADu, 0xBEu, 0xEFu, 0x00u, 0x01u, 0x02u, 0x03u, 0x7Fu, 0x80u,
+        0x81u, 0xA5u, 0x5Au, 0x13u, 0x37u, 0x99u, 0x42u, 0x55u, 0xAAu, 0xCCu,
     };
     const std::vector<std::uint8_t> base = test_fixtures::build_f6_base_package();
     const BulkFixture fixture = build_bulk_fixture(base, kF6ExportEndOffset, gap, bulk);
@@ -126,8 +124,8 @@ void test_bulk_region_roundtrip() {
     CHECK(loaded->end_tag_offset == fixture.end_tag);
     CHECK(fixture.bulk_start == kF6ExportEndOffset + gap.size());
     CHECK(fixture.bytes.size() == base.size() + gap.size() + bulk.size());
-    CHECK(slice(loaded->original_bytes, fixture.bulk_start,
-                fixture.end_tag - fixture.bulk_start) == bulk);
+    CHECK(slice(loaded->original_bytes, fixture.bulk_start, fixture.end_tag - fixture.bulk_start) ==
+          bulk);
 
     std::span<const std::uint8_t> payload;
     CHECK(loaded->get_export_payload(0, payload));
@@ -191,11 +189,10 @@ void test_bulk_region_at_export_boundary() {
     if (!loaded) {
         return;
     }
-    CHECK(loaded->summary.bulk_data_start_offset ==
-          static_cast<std::int64_t>(kF6ExportEndOffset));
+    CHECK(loaded->summary.bulk_data_start_offset == static_cast<std::int64_t>(kF6ExportEndOffset));
     CHECK(loaded->end_tag_offset == fixture.end_tag);
-    CHECK(slice(loaded->original_bytes, fixture.bulk_start,
-                fixture.end_tag - fixture.bulk_start) == bulk);
+    CHECK(slice(loaded->original_bytes, fixture.bulk_start, fixture.end_tag - fixture.bulk_start) ==
+          bulk);
 
     libuasset::WriteOptions write_options;
     write_options.verify_after_write = true;
@@ -212,8 +209,8 @@ void test_bulk_region_at_export_boundary() {
 void test_bulk_region_relocation_on_export_growth() {
     const std::vector<std::uint8_t> gap = {0xA1u, 0xB2u, 0xC3u, 0xD4u, 0xE5u};
     const std::vector<std::uint8_t> bulk = {
-        0x5Au, 0xA5u, 0x00u, 0xFFu, 0x12u, 0x34u, 0x56u, 0x78u, 0x9Au, 0xBCu, 0xDEu,
-        0xF0u, 0x0Fu, 0x1Eu, 0x2Du, 0x3Cu, 0x4Bu, 0x5Au,
+        0x5Au, 0xA5u, 0x00u, 0xFFu, 0x12u, 0x34u, 0x56u, 0x78u, 0x9Au,
+        0xBCu, 0xDEu, 0xF0u, 0x0Fu, 0x1Eu, 0x2Du, 0x3Cu, 0x4Bu, 0x5Au,
     };
     const std::vector<std::uint8_t> base = test_fixtures::build_f5_package();
     const BulkFixture fixture = build_bulk_fixture(base, kF5ExportEndOffset, gap, bulk);
@@ -287,8 +284,7 @@ void test_bulk_region_relocation_on_export_growth() {
         return;
     }
     CHECK(reopened->saved_hash_verified);
-    CHECK(reopened->summary.bulk_data_start_offset ==
-          static_cast<std::int64_t>(new_bulk_start));
+    CHECK(reopened->summary.bulk_data_start_offset == static_cast<std::int64_t>(new_bulk_start));
     CHECK(reopened->end_tag_offset == new_end_tag);
     CHECK(reopened->exports.entries()[0].serial_offset ==
           static_cast<std::int64_t>(new_export0_offset));
@@ -387,10 +383,9 @@ void test_bulk_start_offset_rejections() {
     const Mutation mutations[] = {
         {"inside header", kInsideHeaderOffset, "precedes TotalHeaderSize",
          "summary.BulkDataStartOffset", "minimum=TotalHeaderSize"},
-        {"inside export payload", kInsideExportPayloadOffset,
-         "overlaps the bulk data region", nullptr, nullptr},
-        {"beyond end tag within file",
-         static_cast<std::uint64_t>(fixture.end_tag + 1u),
+        {"inside export payload", kInsideExportPayloadOffset, "overlaps the bulk data region",
+         nullptr, nullptr},
+        {"beyond end tag within file", static_cast<std::uint64_t>(fixture.end_tag + 1u),
          "BulkDataStartOffset is inconsistent", nullptr, nullptr},
         {"beyond file", static_cast<std::uint64_t>(fixture.bytes.size() + kOutsideFileOvershoot),
          "BulkDataStartOffset is outside file bounds", nullptr, nullptr},
@@ -407,8 +402,8 @@ void test_bulk_start_offset_rejections() {
             const bool message_matches =
                 result.error().message.find(mutation.message_fragment) != std::string::npos;
             if (!message_matches) {
-                std::cerr << "mutation '" << mutation.label << "' gave unexpected message: "
-                          << result.error().message << "\n";
+                std::cerr << "mutation '" << mutation.label
+                          << "' gave unexpected message: " << result.error().message << "\n";
             }
             CHECK(message_matches);
             if (mutation.expected_path != nullptr) {

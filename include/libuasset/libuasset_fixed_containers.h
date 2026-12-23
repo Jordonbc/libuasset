@@ -83,9 +83,8 @@ LU_API lu_status lu_package_read_fixed_container(const lu_package* package,
 LU_API uint32_t lu_fixed_container_count(const lu_fixed_container* container);
 
 /** Copies one node and leaves out unchanged on failure. error may be NULL. */
-LU_API lu_status lu_fixed_container_get(const lu_fixed_container* container,
-                                        uint32_t node_index, lu_fixed_container_node_info* out,
-                                        lu_error* error);
+LU_API lu_status lu_fixed_container_get(const lu_fixed_container* container, uint32_t node_index,
+                                        lu_fixed_container_node_info* out, lu_error* error);
 
 /** Releases an owned snapshot; NULL is accepted. */
 LU_API void lu_fixed_container_release(lu_fixed_container* container);
@@ -101,8 +100,7 @@ LU_API void lu_fixed_container_release(lu_fixed_container* container);
  */
 LU_API lu_status lu_package_set_fixed_container_leaf(lu_package* package,
                                                      const lu_tagged_stream_range* range,
-                                                     uint32_t property_ordinal,
-                                                     uint32_t node_index,
+                                                     uint32_t property_ordinal, uint32_t node_index,
                                                      const lu_fixed_container_leaf* replacement,
                                                      lu_error* error);
 

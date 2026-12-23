@@ -28,7 +28,8 @@ bool has_flag(std::uint32_t flags, std::uint32_t bit) noexcept {
 }
 
 /** Builds a structured editor-bulk validation error. */
-Error editor_error(ErrorCategory category, std::string message, std::string path, std::string limit) {
+Error editor_error(ErrorCategory category, std::string message, std::string path,
+                   std::string limit) {
     Error error = make_error(category, std::move(message), "bulk-editor");
     error.path = std::move(path);
     error.limit = std::move(limit);
@@ -72,8 +73,7 @@ EditorBulkPlacement classify_decoded_editor_bulk(const EditorBulkDataInfo& decod
     } else if (sidecar) {
         placement.branch = EditorBulkBranch::sidecar_legacy;
         placement.payload_at_offset_in_file = true;
-    } else if (static_cast<std::uint64_t>(decoded.offset_in_file) ==
-               stream_position_after_record) {
+    } else if (static_cast<std::uint64_t>(decoded.offset_in_file) == stream_position_after_record) {
         placement.branch = EditorBulkBranch::self_contained_inline;
         placement.payload_at_offset_in_file = true;
     } else {
@@ -101,10 +101,10 @@ inline_export_span(const Package& package, std::uint64_t record_start,
             return std::pair<std::uint64_t, std::uint64_t>{start, end};
         }
     }
-    return std::unexpected(editor_error(
-        ErrorCategory::malformed_structure,
-        "Inline editor bulk record lies outside its owning export payload",
-        "EditorBulkData.StreamPosition", "inside-export-SerialSize"));
+    return std::unexpected(
+        editor_error(ErrorCategory::malformed_structure,
+                     "Inline editor bulk record lies outside its owning export payload",
+                     "EditorBulkData.StreamPosition", "inside-export-SerialSize"));
 }
 
 /** Loads a 64-byte FCompressedBuffer at an absolute package offset. */
@@ -118,9 +118,8 @@ decode_package_compressed_buffer(std::span<const std::uint8_t> original, std::ui
                                             "EditorBulkData.OffsetInFile",
                                             "OffsetInFile<=region-end"));
     }
-    const std::span<const std::uint8_t> available =
-        original.subspan(static_cast<std::size_t>(offset),
-                         static_cast<std::size_t>(region_end - offset));
+    const std::span<const std::uint8_t> available = original.subspan(
+        static_cast<std::size_t>(offset), static_cast<std::size_t>(region_end - offset));
     std::size_t consumed = 0U;
     ValueResult<CompressedBufferHeader> header = decode_compressed_buffer(available, consumed);
     if (!header) {
@@ -169,9 +168,11 @@ ValueResult<std::size_t> classify_editor_bulk(std::span<const std::uint8_t> data
     return consumed;
 }
 
-ValueResult<std::size_t> validate_editor_bulk_in_package(
-    const Package& package, std::span<const std::uint8_t> data, bool swapped,
-    std::uint64_t stream_position_after_record, EditorBulkValidation& out) {
+ValueResult<std::size_t> validate_editor_bulk_in_package(const Package& package,
+                                                         std::span<const std::uint8_t> data,
+                                                         bool swapped,
+                                                         std::uint64_t stream_position_after_record,
+                                                         EditorBulkValidation& out) {
     EditorBulkDataInfo decoded;
     ValueResult<std::size_t> consumed = decode_editor_bulk_data(data, swapped, decoded);
     if (!consumed) {
@@ -202,11 +203,11 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
             "EditorBulkData.Flags", "LegacyFileIsCompressed=>ReferencesLegacyFile"));
     }
     if (sidecar && (trailer || virtualized || cooked)) {
-        return std::unexpected(editor_error(
-            ErrorCategory::malformed_structure,
-            "HasPayloadSidecarFile requires the 56-byte legacy-offset record form",
-            "EditorBulkData.Flags",
-            "HasPayloadSidecarFile requires no trailer/virtualized/cooked bit"));
+        return std::unexpected(
+            editor_error(ErrorCategory::malformed_structure,
+                         "HasPayloadSidecarFile requires the 56-byte legacy-offset record form",
+                         "EditorBulkData.Flags",
+                         "HasPayloadSidecarFile requires no trailer/virtualized/cooked bit"));
     }
     if (decoded.has_offset_in_file && decoded.offset_in_file < 0) {
         return std::unexpected(editor_error(ErrorCategory::malformed_structure,
@@ -214,10 +215,10 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
                                             "EditorBulkData.OffsetInFile", "minimum=0"));
     }
     if (stream_position_after_record < prefix_bytes) {
-        return std::unexpected(editor_error(
-            ErrorCategory::malformed_structure,
-            "Editor bulk data stream position precedes the end of its prefix",
-            "EditorBulkData.StreamPosition", ">=prefix-size"));
+        return std::unexpected(
+            editor_error(ErrorCategory::malformed_structure,
+                         "Editor bulk data stream position precedes the end of its prefix",
+                         "EditorBulkData.StreamPosition", ">=prefix-size"));
     }
 
     EditorBulkValidation result;
@@ -248,10 +249,10 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
         result.trailer_entry_index = static_cast<std::int64_t>(entry_index);
         const TrailerLookupEntry& entry = trailer_info.entries[entry_index];
         if (static_cast<std::uint64_t>(decoded.payload_size) != entry.raw_size) {
-            return std::unexpected(editor_error(
-                ErrorCategory::malformed_structure,
-                "Editor bulk data PayloadSize disagrees with trailer entry RawSize",
-                "EditorBulkData.PayloadSize", "entry.RawSize"));
+            return std::unexpected(
+                editor_error(ErrorCategory::malformed_structure,
+                             "Editor bulk data PayloadSize disagrees with trailer entry RawSize",
+                             "EditorBulkData.PayloadSize", "entry.RawSize"));
         }
         if (entry.access_mode == GAccessModeReferenced) {
             result.resolution = EditorBulkResolution::unresolvable_referenced;
@@ -274,7 +275,7 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
                                                 "Trailer.PayloadData", "loaded-package"));
         }
         const std::span<const std::uint8_t> original(package.original_bytes.data(),
-                                                      package.original_bytes.size());
+                                                     package.original_bytes.size());
         const std::span<const std::uint8_t> buffer =
             trailer_info.local_payload_view(original, entry);
         if (buffer.empty()) {
@@ -304,14 +305,13 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
                 "EditorBulkData.PayloadContentId", "method=None"));
         }
         if (header->total_raw_size > buffer.size() - kCompressedBufferHeaderBytes) {
-            return std::unexpected(editor_error(
-                ErrorCategory::malformed_structure,
-                "Trailer raw payload exceeds the stored compressed-buffer bytes",
-                "CompressedBuffer.TotalRawSize", "TotalRawSize<=available-bytes"));
+            return std::unexpected(
+                editor_error(ErrorCategory::malformed_structure,
+                             "Trailer raw payload exceeds the stored compressed-buffer bytes",
+                             "CompressedBuffer.TotalRawSize", "TotalRawSize<=available-bytes"));
         }
-        const std::span<const std::uint8_t> raw =
-            buffer.subspan(kCompressedBufferHeaderBytes,
-                           static_cast<std::size_t>(header->total_raw_size));
+        const std::span<const std::uint8_t> raw = buffer.subspan(
+            kCompressedBufferHeaderBytes, static_cast<std::size_t>(header->total_raw_size));
         if (!content_id_matches(decoded.payload_content_id, raw)) {
             return std::unexpected(editor_error(
                 ErrorCategory::hash_mismatch,
@@ -342,7 +342,7 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
     }
 
     const std::span<const std::uint8_t> original(package.original_bytes.data(),
-                                                  package.original_bytes.size());
+                                                 package.original_bytes.size());
     if (legacy) {
         if (legacy_compressed) {
             return std::unexpected(editor_error(
@@ -353,8 +353,7 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
         if (!package.loaded_from_source) {
             return std::unexpected(editor_error(ErrorCategory::malformed_structure,
                                                 "Editor bulk payload bytes are unavailable",
-                                                "EditorBulkData.OffsetInFile",
-                                                "loaded-package"));
+                                                "EditorBulkData.OffsetInFile", "loaded-package"));
         }
         const std::uint64_t offset = static_cast<std::uint64_t>(decoded.offset_in_file);
         const std::uint64_t payload_size = static_cast<std::uint64_t>(decoded.payload_size);
@@ -367,9 +366,8 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
                 "Legacy editor bulk payload lies outside the package payload region",
                 "EditorBulkData.OffsetInFile", "OffsetInFile+PayloadSize<=region-end"));
         }
-        const std::span<const std::uint8_t> raw =
-            original.subspan(static_cast<std::size_t>(offset),
-                             static_cast<std::size_t>(payload_size));
+        const std::span<const std::uint8_t> raw = original.subspan(
+            static_cast<std::size_t>(offset), static_cast<std::size_t>(payload_size));
         if (!has_flag(flags, editor_bulk_flags::kLegacyKeyWasGuidDerived)) {
             if (!content_id_matches(decoded.payload_content_id, raw)) {
                 return std::unexpected(editor_error(
@@ -424,10 +422,10 @@ ValueResult<std::size_t> validate_editor_bulk_in_package(
     } else {
         const BulkPayloadBounds bounds = bulk_payload_bounds_for_package(package);
         if (offset < bounds.region_start || offset > bounds.region_end) {
-            return std::unexpected(editor_error(
-                ErrorCategory::malformed_structure,
-                "Editor bulk payload offset lies outside the package payload region",
-                "EditorBulkData.OffsetInFile", "OffsetInFile<=region-end"));
+            return std::unexpected(
+                editor_error(ErrorCategory::malformed_structure,
+                             "Editor bulk payload offset lies outside the package payload region",
+                             "EditorBulkData.OffsetInFile", "OffsetInFile<=region-end"));
         }
         region_end = bounds.region_end;
     }

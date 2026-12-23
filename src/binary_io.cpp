@@ -31,11 +31,10 @@ BinaryReader::BinaryReader(std::span<const std::uint8_t> data, bool byte_swapped
 
 Status BinaryReader::seek(std::uint64_t absolute_position) {
     if (absolute_position > size()) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Seek position " + std::to_string(absolute_position) +
-                " exceeds buffer size " + std::to_string(size()),
-            "binary-reader", position_));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Seek position " + std::to_string(absolute_position) +
+                                              " exceeds buffer size " + std::to_string(size()),
+                                          "binary-reader", position_));
     }
     position_ = absolute_position;
     return {};
@@ -43,11 +42,11 @@ Status BinaryReader::seek(std::uint64_t absolute_position) {
 
 Status BinaryReader::skip(std::uint64_t count) {
     if (count > remaining()) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Skip of " + std::to_string(count) + " bytes exceeds remaining " +
-                std::to_string(remaining()),
-            "binary-reader", position_));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Skip of " + std::to_string(count) +
+                                              " bytes exceeds remaining " +
+                                              std::to_string(remaining()),
+                                          "binary-reader", position_));
     }
     position_ += count;
     return {};
@@ -55,11 +54,10 @@ Status BinaryReader::skip(std::uint64_t count) {
 
 Status BinaryReader::require_bytes(std::uint64_t count, std::uint64_t& offset) const {
     if (count > remaining()) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Truncated input: need " + std::to_string(count) + " bytes, have " +
-                std::to_string(remaining()),
-            "binary-reader", position_));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Truncated input: need " + std::to_string(count) +
+                                              " bytes, have " + std::to_string(remaining()),
+                                          "binary-reader", position_));
     }
     offset = position_;
     return {};
@@ -96,15 +94,15 @@ ValueResult<BinaryReader> BinaryReader::subreader(std::uint64_t count) {
 ValueResult<BinaryReader> BinaryReader::reader_at(std::uint64_t absolute_offset,
                                                   std::uint64_t length) const {
     if (absolute_offset > size() || length > size() - absolute_offset) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Range [" + std::to_string(absolute_offset) + ", +" + std::to_string(length) +
-                ") exceeds buffer size " + std::to_string(size()),
-            "binary-reader", absolute_offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Range [" + std::to_string(absolute_offset) + ", +" +
+                                              std::to_string(length) + ") exceeds buffer size " +
+                                              std::to_string(size()),
+                                          "binary-reader", absolute_offset));
     }
-    return BinaryReader(data_.subspan(static_cast<std::size_t>(absolute_offset),
-                                      static_cast<std::size_t>(length)),
-                        byte_swapped_);
+    return BinaryReader(
+        data_.subspan(static_cast<std::size_t>(absolute_offset), static_cast<std::size_t>(length)),
+        byte_swapped_);
 }
 
 std::uint16_t BinaryReader::swap16(std::uint16_t value) const noexcept {
@@ -149,8 +147,7 @@ Status BinaryReader::read_u16(std::uint16_t& out) {
     const std::size_t base = static_cast<std::size_t>(offset);
     const std::uint16_t raw =
         static_cast<std::uint16_t>(static_cast<std::uint16_t>(data_[base]) |
-                                   (static_cast<std::uint16_t>(data_[base + 1])
-                                    << kBitsPerByte));
+                                   (static_cast<std::uint16_t>(data_[base + 1]) << kBitsPerByte));
     out = swap16(raw);
     position_ += kUint16SizeBytes;
     return {};
@@ -173,11 +170,10 @@ Status BinaryReader::read_u32(std::uint32_t& out) {
         return status;
     }
     const std::size_t base = static_cast<std::size_t>(offset);
-    const std::uint32_t raw =
-        static_cast<std::uint32_t>(data_[base]) |
-        (static_cast<std::uint32_t>(data_[base + 1]) << kBitsPerByte) |
-        (static_cast<std::uint32_t>(data_[base + 2]) << (2U * kBitsPerByte)) |
-        (static_cast<std::uint32_t>(data_[base + 3]) << (3U * kBitsPerByte));
+    const std::uint32_t raw = static_cast<std::uint32_t>(data_[base]) |
+                              (static_cast<std::uint32_t>(data_[base + 1]) << kBitsPerByte) |
+                              (static_cast<std::uint32_t>(data_[base + 2]) << (2U * kBitsPerByte)) |
+                              (static_cast<std::uint32_t>(data_[base + 3]) << (3U * kBitsPerByte));
     out = swap32(raw);
     position_ += kUint32SizeBytes;
     return {};
@@ -247,10 +243,10 @@ Status BinaryReader::read_bool32(bool& out) {
         return status;
     }
     if (raw > kBooleanTrueValue) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Generic 32-bit boolean has invalid value " + std::to_string(raw),
-            "binary-reader", position_ - kUint32SizeBytes));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Generic 32-bit boolean has invalid value " + std::to_string(raw),
+                       "binary-reader", position_ - kUint32SizeBytes));
     }
     out = raw == kBooleanTrueValue;
     return {};
@@ -263,10 +259,10 @@ Status BinaryReader::read_bool8(bool& out) {
         return status;
     }
     if (raw > kBooleanTrueValue) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Direct 8-bit boolean has invalid value " +
-                                              std::to_string(raw),
-                                          "binary-reader", position_ - 1));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Direct 8-bit boolean has invalid value " + std::to_string(raw),
+                       "binary-reader", position_ - 1));
     }
     out = raw == kBooleanTrueValue;
     return {};
@@ -298,8 +294,7 @@ Status BinaryReader::read_name_ref(NameRef& out) {
 
 ValueResult<FString> BinaryReader::read_fstring(const ParseLimits& limits,
                                                 std::size_t max_characters) {
-    const std::size_t limit =
-        max_characters == 0 ? limits.max_string_characters : max_characters;
+    const std::size_t limit = max_characters == 0 ? limits.max_string_characters : max_characters;
     std::int32_t length = 0;
     const Status length_status = read_i32(length);
     if (!length_status) {
@@ -310,8 +305,8 @@ ValueResult<FString> BinaryReader::read_fstring(const ParseLimits& limits,
     }
     if (length == std::numeric_limits<std::int32_t>::min()) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "FString length INT32_MIN cannot be negated",
-                                          "fstring", position_ - kUint32SizeBytes));
+                                          "FString length INT32_MIN cannot be negated", "fstring",
+                                          position_ - kUint32SizeBytes));
     }
     if (length > 0) {
         const std::uint64_t count = static_cast<std::uint64_t>(length);
@@ -339,8 +334,7 @@ ValueResult<FString> BinaryReader::read_fstring(const ParseLimits& limits,
         }
         return value;
     }
-    const std::uint64_t units =
-        static_cast<std::uint64_t>(-static_cast<std::int64_t>(length));
+    const std::uint64_t units = static_cast<std::uint64_t>(-static_cast<std::int64_t>(length));
     if (units - kFstringTerminatorSize > limit) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "FString UTF-16 length " + std::to_string(units) +
@@ -348,9 +342,9 @@ ValueResult<FString> BinaryReader::read_fstring(const ParseLimits& limits,
                                           "fstring", position_ - kUint32SizeBytes));
     }
     if (units > remaining() / kUtf16UnitSizeBytes) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Truncated FString UTF-16 payload", "fstring", position_ - kUint32SizeBytes));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Truncated FString UTF-16 payload", "fstring",
+                                          position_ - kUint32SizeBytes));
     }
     FString value;
     value.encoding = FString::Encoding::utf16;
@@ -381,8 +375,8 @@ ValueResult<std::string> BinaryReader::read_compact_bytes(const ParseLimits& lim
     }
     if (count < 0) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Compact string length is negative",
-                                          "compact-string", position_ - kUint32SizeBytes));
+                                          "Compact string length is negative", "compact-string",
+                                          position_ - kUint32SizeBytes));
     }
     const std::uint64_t length = static_cast<std::uint64_t>(count);
     if (length > limits.max_string_characters) {
@@ -461,8 +455,8 @@ ValueResult<std::uint64_t> BinaryReader::read_packed_uint(unsigned max_bytes) {
             static_cast<std::uint64_t>((byte >> kPackedPayloadShift) & kPackedPayloadMask);
         if (shift >= kUint64Bits || group > (std::numeric_limits<std::uint64_t>::max() >> shift)) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Packed integer overflows 64 bits",
-                                              "packed-integer", position_ - 1));
+                                              "Packed integer overflows 64 bits", "packed-integer",
+                                              position_ - 1));
         }
         value |= group << shift;
         shift += kPackedPayloadBits;
@@ -470,10 +464,10 @@ ValueResult<std::uint64_t> BinaryReader::read_packed_uint(unsigned max_bytes) {
             return value;
         }
     }
-    return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                      "Packed integer exceeds maximum byte count " +
-                                          std::to_string(max_bytes),
-                                      "packed-integer", position_));
+    return std::unexpected(
+        make_error(ErrorCategory::malformed_structure,
+                   "Packed integer exceeds maximum byte count " + std::to_string(max_bytes),
+                   "packed-integer", position_));
 }
 
 ValueResult<std::uint32_t> BinaryReader::read_packed_u32() {
@@ -507,7 +501,9 @@ std::uint64_t BinaryWriter::swap64(std::uint64_t value) const noexcept {
     return byte_swapped_ ? std::byteswap(value) : value;
 }
 
-void BinaryWriter::write_u8(std::uint8_t value) { bytes_.push_back(value); }
+void BinaryWriter::write_u8(std::uint8_t value) {
+    bytes_.push_back(value);
+}
 
 void BinaryWriter::write_i8(std::int8_t value) {
     bytes_.push_back(static_cast<std::uint8_t>(value));
@@ -538,8 +534,7 @@ void BinaryWriter::write_i32(std::int32_t value) {
 void BinaryWriter::write_u64(std::uint64_t value) {
     const std::uint64_t stored = swap64(value);
     for (std::uint64_t index = 0; index < kUint64SizeBytes; ++index) {
-        bytes_.push_back(
-            static_cast<std::uint8_t>((stored >> (index * kBitsPerByte)) & kByteMask));
+        bytes_.push_back(static_cast<std::uint8_t>((stored >> (index * kBitsPerByte)) & kByteMask));
     }
 }
 
@@ -547,15 +542,21 @@ void BinaryWriter::write_i64(std::int64_t value) {
     write_u64(static_cast<std::uint64_t>(value));
 }
 
-void BinaryWriter::write_f32(float value) { write_u32(std::bit_cast<std::uint32_t>(value)); }
+void BinaryWriter::write_f32(float value) {
+    write_u32(std::bit_cast<std::uint32_t>(value));
+}
 
-void BinaryWriter::write_f64(double value) { write_u64(std::bit_cast<std::uint64_t>(value)); }
+void BinaryWriter::write_f64(double value) {
+    write_u64(std::bit_cast<std::uint64_t>(value));
+}
 
 void BinaryWriter::write_bool32(bool value) {
     write_u32(value ? kBooleanTrueValue : 0U);
 }
 
-void BinaryWriter::write_bool8(bool value) { write_u8(value ? kBooleanTrueValue : 0U); }
+void BinaryWriter::write_bool8(bool value) {
+    write_u8(value ? kBooleanTrueValue : 0U);
+}
 
 void BinaryWriter::write_guid(const Guid& value) {
     write_u32(value.a);
@@ -599,8 +600,8 @@ Status BinaryWriter::write_fstring(const FString& value) {
         const std::uint64_t units =
             static_cast<std::uint64_t>(value.utf16.size()) + kFstringTerminatorSize;
         if (units > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
-            return std::unexpected(
-                make_error(ErrorCategory::invalid_argument, "FString is too long for int32 length"));
+            return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                              "FString is too long for int32 length"));
         }
         write_i32(-static_cast<std::int32_t>(units));
         for (char16_t unit : value.utf16) {
@@ -663,19 +664,17 @@ void BinaryWriter::write_packed_u64(std::uint64_t value) {
     std::uint64_t remaining = value;
     while (remaining > kPackedPayloadMask) {
         write_u8(static_cast<std::uint8_t>(
-            ((remaining & kPackedPayloadMask) << kPackedPayloadShift) |
-            kPackedContinuationFlag));
+            ((remaining & kPackedPayloadMask) << kPackedPayloadShift) | kPackedContinuationFlag));
         remaining >>= kPackedPayloadBits;
     }
     write_u8(static_cast<std::uint8_t>(remaining << kPackedPayloadShift));
 }
 
-Status BinaryWriter::patch_bytes(std::uint64_t offset,
-                                 std::span<const std::uint8_t> bytes) {
+Status BinaryWriter::patch_bytes(std::uint64_t offset, std::span<const std::uint8_t> bytes) {
     if (offset > size() || bytes.size() > size() - offset) {
         return std::unexpected(make_error(ErrorCategory::internal_error,
-                                          "Patch range exceeds writer buffer",
-                                          "binary-writer", offset));
+                                          "Patch range exceeds writer buffer", "binary-writer",
+                                          offset));
     }
     for (std::size_t index = 0; index < bytes.size(); ++index) {
         bytes_[static_cast<std::size_t>(offset) + index] = bytes[index];

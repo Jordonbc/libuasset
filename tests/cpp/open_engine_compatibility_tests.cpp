@@ -69,8 +69,8 @@ void set_target(lu_open_options& options, std::uint16_t major, std::uint16_t min
     options.target_engine_branch = branch;
 }
 
-lu_package* open_memory(const std::vector<std::uint8_t>& bytes,
-                        const lu_open_options* options, lu_error& error) {
+lu_package* open_memory(const std::vector<std::uint8_t>& bytes, const lu_open_options* options,
+                        lu_error& error) {
     lu_error_clear(&error);
     return lu_package_open_memory(bytes.data(), bytes.size(), options, &error);
 }
@@ -189,8 +189,8 @@ void test_memory_compatibility_predicate(const std::vector<std::uint8_t>& fixtur
     CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);
     CHECK(std::strstr(error.message, "CompatibleWithEngineVersion") != nullptr);
 
-    set_target(options, kFixtureMajor, kFixtureMinor, static_cast<std::uint16_t>(kFixturePatch + 1U),
-               kFixtureChangelist, kFixtureBranch);
+    set_target(options, kFixtureMajor, kFixtureMinor,
+               static_cast<std::uint16_t>(kFixturePatch + 1U), kFixtureChangelist, kFixtureBranch);
     package = open_memory(fixture, &options, error);
     CHECK(package == nullptr);
     CHECK(error.code == LU_ERROR_UNSUPPORTED_VERSION);

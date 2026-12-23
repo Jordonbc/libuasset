@@ -49,16 +49,15 @@ void set_stale_error(lu_error& error) {
 }
 
 void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO &&
-          error.category[0] == '\0' && error.message[0] == '\0' &&
-          error.section[0] == '\0' && error.path[0] == '\0' && error.limit[0] == '\0' &&
-          error.offset == 0U && error.has_offset == 0U && error.no_output == 0U);
+    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
+          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
+          error.no_output == 0U);
 }
 
 void check_structured_failure(const lu_error& error, lu_status expected) {
     CHECK(error.code == expected && error.severity == LU_SEVERITY_ERROR &&
-          error.category[0] != '\0' && error.message[0] != '\0' &&
-          error.no_output == 1U);
+          error.category[0] != '\0' && error.message[0] != '\0' && error.no_output == 1U);
 }
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value) {
@@ -98,9 +97,8 @@ PackageOwner make_data_asset_package() {
     if (!package) {
         return package;
     }
-    const char* names[] = {"None",          "/Script/CoreUObject",
-                           "Class",         "/Script/Engine",
-                           "PrimaryDataAsset", "Score",
+    const char* names[] = {"None",           "/Script/CoreUObject", "Class",
+                           "/Script/Engine", "PrimaryDataAsset",    "Score",
                            "IntProperty"};
     for (const char* name : names) {
         CHECK(add_name(package.get(), name) != UINT32_MAX);
@@ -195,8 +193,9 @@ void test_data_asset_invariants() {
     CHECK(lu_data_asset_get_asset_bundle_data(asset, &present, &ordinal, &property, &data, &size,
                                               &error) == LU_OK);
     check_error_cleared(error);
-    CHECK(present == 0U && ordinal == 7U && data == reinterpret_cast<const std::uint8_t*>(0x1234U) &&
-          size == 5U && std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
+    CHECK(present == 0U && ordinal == 7U &&
+          data == reinterpret_cast<const std::uint8_t*>(0x1234U) && size == 5U &&
+          std::memcmp(&property, &sentinel_property, sizeof(property)) == 0);
 
     set_stale_error(error);
     CHECK(lu_data_asset_get_property_value_bytes(asset, 0U, &data, &size, &error) == LU_OK);
@@ -290,9 +289,9 @@ void test_animation_blueprint_invariants() {
 
     lu_string sentinel_path{reinterpret_cast<char*>(0x1234U), 5U};
     set_stale_error(error);
-    CHECK(lu_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present,
-                                                     &reference, &sentinel_path, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_animation_blueprint_get_target_skeleton(fixture.package, nullptr, &present, &reference,
+                                                     &sentinel_path,
+                                                     &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(present == 0U && reference == 0 &&
           sentinel_path.data == reinterpret_cast<char*>(0x1234U) && sentinel_path.length == 5U);
@@ -309,10 +308,18 @@ PackageOwner make_ai_input_package() {
     }
     package->package.summary.versions.ue4 = static_cast<std::int32_t>(kSourceVersionUe4);
     package->package.summary.versions.ue5 = static_cast<std::int32_t>(kSourceVersionUe5);
-    const char* names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "/Script/AIModule",
-        "/Script/EnhancedInput", "BehaviorTree", "BlackboardData", "InputAction",
-        "InputMappingContext", "AIExport"};
+    const char* names[] = {"None",
+                           "/Script/CoreUObject",
+                           "Package",
+                           "Class",
+                           "Object",
+                           "/Script/AIModule",
+                           "/Script/EnhancedInput",
+                           "BehaviorTree",
+                           "BlackboardData",
+                           "InputAction",
+                           "InputMappingContext",
+                           "AIExport"};
     for (const char* name : names) {
         CHECK(add_name(package.get(), name) != UINT32_MAX);
     }
@@ -409,10 +416,11 @@ PackageOwner make_data_table_package(std::vector<std::uint8_t>& data_section) {
     }
     package->package.summary.versions.ue4 = static_cast<std::int32_t>(kSourceVersionUe4);
     package->package.summary.versions.ue5 = 1012;
-    const char* names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "/Script/Engine", "DataTable",
-        "RowStruct", "RowStructPathName", "ImportOptions", "Row1", "FieldUnknown",
-        "ObjectProperty", "StrProperty", "UnknownProperty"};
+    const char* names[] = {"None",        "/Script/CoreUObject", "Package",
+                           "Class",       "/Script/Engine",      "DataTable",
+                           "RowStruct",   "RowStructPathName",   "ImportOptions",
+                           "Row1",        "FieldUnknown",        "ObjectProperty",
+                           "StrProperty", "UnknownProperty"};
     for (const char* name : names) {
         CHECK(add_name(package.get(), name) != UINT32_MAX);
     }
@@ -555,16 +563,14 @@ void test_data_table_invariants() {
     std::memset(&info, kStaleByte, sizeof(info));
     const lu_data_table_inspection_info sentinel_info = info;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_info(nullptr, &info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_data_table_inspection_get_info(nullptr, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &sentinel_info, sizeof(info)) == 0);
 
     std::memset(&row, kStaleByte, sizeof(row));
     const lu_data_table_row_info sentinel_row = row;
     set_stale_error(error);
-    CHECK(lu_data_table_inspection_get_row(report, 99U, &row, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_data_table_inspection_get_row(report, 99U, &row, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&row, &sentinel_row, sizeof(row)) == 0);
     lu_data_table_inspection_release(report);

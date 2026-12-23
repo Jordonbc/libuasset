@@ -64,9 +64,9 @@ enum NameIndex : std::uint32_t {
 };
 
 constexpr const char* GNames[N_COUNT] = {
-    "None",             "/Script/CoreUObject", "Package",       "Class",
-    "ScriptStruct",     "/Script/Engine",      "DataTable",     "Asset",
-    "RowStructAsset",   "IntProperty",         "StructProperty", "FieldA",
+    "None",           "/Script/CoreUObject", "Package",        "Class",
+    "ScriptStruct",   "/Script/Engine",      "DataTable",      "Asset",
+    "RowStructAsset", "IntProperty",         "StructProperty", "FieldA",
     "FieldStruct"};
 
 void put_u16_order(Bytes& out, std::uint16_t value, bool swapped) {
@@ -106,10 +106,10 @@ void append_schema_field_body(Bytes& out, bool swapped, std::uint32_t field_name
     put_u32_order(out, 0U, swapped); // Metadata presence.
     put_i32_order(out, static_cast<std::int32_t>(array_dim), swapped);
     put_i32_order(out, static_cast<std::int32_t>(element_size), swapped);
-    put_u64_order(out, 0U, swapped); // PropertyFlags.
-    put_u16_order(out, 0U, swapped); // DefaultRepIndex.
+    put_u64_order(out, 0U, swapped);      // PropertyFlags.
+    put_u16_order(out, 0U, swapped);      // DefaultRepIndex.
     put_name_order(out, N_NONE, swapped); // RepNotifyFunc.
-    out.push_back(0U); // BlueprintReplicationCondition.
+    out.push_back(0U);                    // BlueprintReplicationCondition.
 }
 
 void append_int_schema_field(Bytes& out, bool swapped) {
@@ -127,9 +127,9 @@ Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
     Bytes out;
     out.push_back(0U); // Root class-control byte.
     put_name_order(out, N_NONE, swapped);
-    put_i32_order(out, 0, swapped); // Lazy GUID marker: false.
+    put_i32_order(out, 0, swapped);            // Lazy GUID marker: false.
     put_i32_order(out, super_struct, swapped); // SuperStruct.
-    put_i32_order(out, 0, swapped); // Children count.
+    put_i32_order(out, 0, swapped);            // Children count.
     put_i32_order(out, static_cast<std::int32_t>(GSchemaFieldCount), swapped);
     append_int_schema_field(out, swapped);
     append_struct_schema_field(out, swapped);
@@ -164,9 +164,8 @@ bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t obj
     entry.object_name.index = static_cast<std::int32_t>(object_name);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
-    const bool stores_offsets =
-        package->package.summary.versions.ue5_at_least(
-            libuasset::ue5_version::kScriptSerializationOffset);
+    const bool stores_offsets = package->package.summary.versions.ue5_at_least(
+        libuasset::ue5_version::kScriptSerializationOffset);
     entry.script_serialization_end_offset = stores_offsets ? script_end : 0;
     return lu_package_add_export(package, &entry, payload.data(), payload.size(), out_index,
                                  nullptr) == LU_OK;
@@ -285,8 +284,7 @@ void test_legacy_and_malformed() {
     CHECK(malformed != nullptr);
     if (malformed) {
         const libuasset::StructSchemaResolution result =
-            libuasset::resolve_local_script_struct_schema(malformed->package,
-                                                          GSelfStructReference);
+            libuasset::resolve_local_script_struct_schema(malformed->package, GSelfStructReference);
         CHECK(result.status == libuasset::StructSchemaResolutionStatus::malformed);
         CHECK(result.error.category == libuasset::ErrorCategory::malformed_property ||
               result.error.category == libuasset::ErrorCategory::malformed_structure);

@@ -51,10 +51,19 @@ enum NameIndex : std::uint32_t {
     N_COUNT = 13U
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "SoftObjProp", "SoftClassProp", "SoftObjectProperty", "SoftClassProperty",
-    "/Game/TablePkg", "TableAsset", "LegacyPath"};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Package",
+                                     "Class",
+                                     "Object",
+                                     "Asset",
+                                     "SoftObjProp",
+                                     "SoftClassProp",
+                                     "SoftObjectProperty",
+                                     "SoftClassProperty",
+                                     "/Game/TablePkg",
+                                     "TableAsset",
+                                     "LegacyPath"};
 
 void set_stale_error(lu_error& error) {
     lu_error_clear(&error);
@@ -69,10 +78,10 @@ void set_stale_error(lu_error& error) {
 }
 
 void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO &&
-          error.category[0] == '\0' && error.message[0] == '\0' &&
-          error.section[0] == '\0' && error.path[0] == '\0' && error.limit[0] == '\0' &&
-          error.offset == 0U && error.has_offset == 0U && error.no_output == 0U);
+    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
+          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
+          error.no_output == 0U);
 }
 
 void check_failure(const lu_error& error, lu_status expected) {

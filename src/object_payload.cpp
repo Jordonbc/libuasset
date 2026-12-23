@@ -22,8 +22,7 @@ constexpr std::string_view GStructPath = "/Script/CoreUObject.ScriptStruct";
 constexpr std::string_view GFunctionPath = "/Script/CoreUObject.Function";
 constexpr std::string_view GObjectPath = "/Script/CoreUObject.Object";
 constexpr std::string_view GEnumPath = "/Script/CoreUObject.Enum";
-constexpr std::string_view GBlueprintGeneratedClassPath =
-    "/Script/Engine.BlueprintGeneratedClass";
+constexpr std::string_view GBlueprintGeneratedClassPath = "/Script/Engine.BlueprintGeneratedClass";
 constexpr std::string_view GUserDefinedEnumPath = "/Script/Engine.UserDefinedEnum";
 constexpr std::string_view GEnginePackagePath = "/Script/Engine";
 constexpr std::string_view GBlueprintGeneratedClassName = "BlueprintGeneratedClass";
@@ -40,9 +39,8 @@ Error unsupported(const char* message) {
 }
 
 /** Resolves the export class path and classifies its documented family. */
-ValueResult<lu_object_payload_family> classify_family(const Package& package,
-                                                      const ExportEntry& entry,
-                                                      std::string& out_path) {
+ValueResult<lu_object_payload_family>
+classify_family(const Package& package, const ExportEntry& entry, std::string& out_path) {
     out_path.clear();
     if (entry.class_index == 0) {
         return LU_OBJECT_PAYLOAD_EXACT_UCLASS;
@@ -95,9 +93,9 @@ ValueResult<lu_object_payload_family> classify_family(const Package& package,
                    : LU_OBJECT_PAYLOAD_UNKNOWN;
     }
     const std::size_t separator = out_path.find_last_of(".:");
-    const std::string_view class_name =
-        separator == std::string::npos ? std::string_view(out_path)
-                                       : std::string_view(out_path).substr(separator + 1U);
+    const std::string_view class_name = separator == std::string::npos
+                                            ? std::string_view(out_path)
+                                            : std::string_view(out_path).substr(separator + 1U);
     if (class_name == "Enum" || class_name == "UserDefinedEnum") {
         return LU_OBJECT_PAYLOAD_ENUM;
     }
@@ -105,11 +103,8 @@ ValueResult<lu_object_payload_family> classify_family(const Package& package,
 }
 
 /** Reads and validates the lazy-object GUID marker at a payload offset. */
-Status read_lazy_marker(std::span<const std::uint8_t> payload,
-                        std::uint64_t offset,
-                        bool byte_swapped,
-                        std::uint64_t& out_end,
-                        bool& out_has_guid,
+Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset,
+                        bool byte_swapped, std::uint64_t& out_end, bool& out_has_guid,
                         std::uint32_t (&out_words)[4]) {
     if (offset > payload.size()) {
         return std::unexpected(malformed("Lazy GUID marker starts beyond payload", offset));
@@ -139,16 +134,15 @@ Status read_lazy_marker(std::span<const std::uint8_t> payload,
 }
 
 /** Parses and requires an exact None-terminated script-property stream. */
-Status validate_script_stream(const Package& package,
-                              std::span<const std::uint8_t> script_bytes) {
+Status validate_script_stream(const Package& package, std::span<const std::uint8_t> script_bytes) {
     if (script_bytes.empty()) {
         return std::unexpected(malformed("Script stream is empty", 0U));
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script_bytes, true, versions, package.names, package.limits, diagnostics,
-        package.byte_swapped, false);
+    ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(script_bytes, true, versions, package.names, package.limits,
+                                     diagnostics, package.byte_swapped, false);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
@@ -162,8 +156,7 @@ Status validate_script_stream(const Package& package,
 /** Initializes common fields of the public framing record. */
 lu_object_payload_info make_base_info(const ExportEntry& entry,
                                       std::span<const std::uint8_t> payload,
-                                      lu_object_payload_family family,
-                                      bool is_cdo) {
+                                      lu_object_payload_family family, bool is_cdo) {
     lu_object_payload_info info{};
     info.struct_size = static_cast<std::uint32_t>(sizeof(info));
     info.family = static_cast<std::uint32_t>(family);
@@ -207,8 +200,7 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
                                                        const ExportEntry& entry,
                                                        std::span<const std::uint8_t> payload,
                                                        lu_object_payload_family family,
-                                                       std::string class_path,
-                                                       bool is_cdo) {
+                                                       std::string class_path, bool is_cdo) {
     if (!entry.has_script_offsets) {
         return std::unexpected(malformed("Package stores script offsets but export has none", 0U));
     }
@@ -244,9 +236,9 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
             result.info.native_tail_size = payload.size();
             return result;
         }
-        const Status script = validate_script_stream(
-            package, payload.subspan(static_cast<std::size_t>(start),
-                                     static_cast<std::size_t>(end - start)));
+        const Status script =
+            validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
+                                                            static_cast<std::size_t>(end - start)));
         if (!script) {
             return std::unexpected(script.error());
         }
@@ -263,9 +255,9 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
         return std::unexpected(
             unsupported("Object has no authoritative script range to locate its lazy marker"));
     }
-    const Status script = validate_script_stream(
-        package, payload.subspan(static_cast<std::size_t>(start),
-                                 static_cast<std::size_t>(end - start)));
+    const Status script =
+        validate_script_stream(package, payload.subspan(static_cast<std::size_t>(start),
+                                                        static_cast<std::size_t>(end - start)));
     if (!script) {
         return std::unexpected(script.error());
     }
@@ -273,8 +265,8 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
     result.info.has_script_block = 1U;
     result.info.script_offset = static_cast<std::uint64_t>(start);
     result.info.script_size = static_cast<std::uint64_t>(end - start);
-    const Status marker = apply_marker(package, payload, static_cast<std::uint64_t>(end),
-                                       result.info);
+    const Status marker =
+        apply_marker(package, payload, static_cast<std::uint64_t>(end), result.info);
     if (!marker) {
         return std::unexpected(marker.error());
     }
@@ -282,11 +274,11 @@ ValueResult<ObjectPayloadSnapshot> decode_with_offsets(const Package& package,
 }
 
 /** Decodes legacy UE5 1000..1009 exact UClass marker framing. */
-ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(
-    const Package& package, const ExportEntry& entry, std::span<const std::uint8_t> payload,
-    std::string class_path, bool is_cdo) {
-    if (is_cdo || entry.has_script_offsets ||
-        entry.script_serialization_start_offset != 0 ||
+ValueResult<ObjectPayloadSnapshot> decode_legacy_exact_uclass(const Package& package,
+                                                              const ExportEntry& entry,
+                                                              std::span<const std::uint8_t> payload,
+                                                              std::string class_path, bool is_cdo) {
+    if (is_cdo || entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset != 0) {
         return std::unexpected(
             unsupported("Legacy exact UClass frame has unexpected script offset fields"));
@@ -315,9 +307,9 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
     }
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        payload, true, versions, package.names, package.limits, diagnostics,
-        package.byte_swapped, false);
+    ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(payload, true, versions, package.names, package.limits,
+                                     diagnostics, package.byte_swapped, false);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
@@ -346,8 +338,8 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
                                                          std::uint32_t export_index) {
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Export index is out of range", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = exports[export_index];
     std::span<const std::uint8_t> payload;
@@ -355,7 +347,8 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
         return std::unexpected(malformed("Export payload is unavailable", 0U));
     }
     if (!package.summary.versions.ue5_at_least(ue5_version::kInitial)) {
-        return std::unexpected(unsupported("Object payload framing requires a supported UE5 package"));
+        return std::unexpected(
+            unsupported("Object payload framing requires a supported UE5 package"));
     }
     std::string class_path;
     ValueResult<lu_object_payload_family> family = classify_family(package, entry, class_path);
@@ -365,11 +358,11 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
     ValueResult<ObjectPayloadSnapshot> decoded;
     if (package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        decoded = decode_with_offsets(package, entry, payload, *family, std::move(class_path),
-                                      is_cdo);
+        decoded =
+            decode_with_offsets(package, entry, payload, *family, std::move(class_path), is_cdo);
     } else if (*family == LU_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
-        decoded = decode_legacy_exact_uclass(package, entry, payload, std::move(class_path),
-                                             is_cdo);
+        decoded =
+            decode_legacy_exact_uclass(package, entry, payload, std::move(class_path), is_cdo);
     } else {
         decoded = decode_legacy_object(package, entry, payload, class_path, is_cdo);
     }

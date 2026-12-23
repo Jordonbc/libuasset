@@ -152,21 +152,18 @@ bool patch_offset_table(std::vector<std::uint8_t>& bytes, bool byte_swapped,
     if (!find_section(bytes, "name table", name_section) || !name_section.present) {
         return false;
     }
-    const std::uint64_t table_offset =
-        (name_section.offset + kOffsetTableAlignment - 1U) &
-        ~static_cast<std::uint64_t>(kOffsetTableAlignment - 1U);
+    const std::uint64_t table_offset = (name_section.offset + kOffsetTableAlignment - 1U) &
+                                       ~static_cast<std::uint64_t>(kOffsetTableAlignment - 1U);
     if (table_offset < name_section.offset ||
         table_offset + kOffsetTableBlockSize > name_section.end_offset) {
         return false;
     }
-    libuasset::ValueResult<std::int32_t> packed =
-        libuasset::pack_legacy_file_version(kLegacyVersion,
-                                            static_cast<std::int64_t>(table_offset));
+    libuasset::ValueResult<std::int32_t> packed = libuasset::pack_legacy_file_version(
+        kLegacyVersion, static_cast<std::int64_t>(table_offset));
     if (!packed) {
         return false;
     }
-    write_u32(bytes, kLegacyVersionFieldOffset, static_cast<std::uint32_t>(*packed),
-              byte_swapped);
+    write_u32(bytes, kLegacyVersionFieldOffset, static_cast<std::uint32_t>(*packed), byte_swapped);
     const std::vector<std::uint8_t> block = build_offset_table_block(byte_swapped);
     std::copy(block.begin(), block.end(),
               bytes.begin() + static_cast<std::ptrdiff_t>(table_offset));
@@ -178,8 +175,8 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
                                    std::uint64_t table_offset, bool byte_swapped) {
     lu_error error{};
     lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        bytes.data(), bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE),
-        nullptr, &error);
+        bytes.data(), bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE), nullptr,
+        &error);
     CHECK(inspection != nullptr);
     if (inspection == nullptr) {
         std::cerr << "offset table inspection failed: " << error.message << "\n";
@@ -187,8 +184,7 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
     }
     lu_package_inspection_summary summary{};
     CHECK(lu_package_inspection_get_summary(inspection, &summary, &error) == LU_OK);
-    CHECK(summary.requested_sections ==
-          static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE));
+    CHECK(summary.requested_sections == static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE));
     CHECK(summary.loaded_sections == static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE));
     CHECK(summary.has_offset_table == 1U);
     CHECK(summary.has_trailer == 1U);
@@ -210,7 +206,7 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
     CHECK(lu_package_inspection_offset_table_nested_offset_count(inspection) == 1U);
     std::uint64_t nested_offset = 0U;
     CHECK(lu_package_inspection_get_offset_table_nested_offset(inspection, 0U, &nested_offset,
-                                                                &error) == LU_OK);
+                                                               &error) == LU_OK);
     CHECK(nested_offset == table_offset);
     CHECK(lu_package_inspection_offset_table_range_count(inspection) == 1U);
     lu_offset_table_range_info range{};
@@ -244,8 +240,8 @@ void test_trailer_selection() {
     entry.filter_flags = kExpectedFilterFlags;
     const std::vector<std::uint8_t> trailer =
         test_fixtures::trailer::build_trailer(2, {entry}, payload);
-    const std::vector<std::uint8_t> bytes = test_fixtures::trailer::attach_trailer(
-        test_fixtures::build_f1_package(), trailer);
+    const std::vector<std::uint8_t> bytes =
+        test_fixtures::trailer::attach_trailer(test_fixtures::build_f1_package(), trailer);
 
     lu_error error{};
     lu_package_inspection* inspection = lu_package_inspection_open_memory(
@@ -287,18 +283,16 @@ void test_trailer_selection() {
     CHECK(entry_info.compressed_size == payload.size());
     CHECK(entry_info.raw_size == kExpectedRawLength);
     for (std::size_t index = 0U; index < 20U; ++index) {
-        CHECK(entry_info.identifier[index] ==
-              static_cast<std::uint8_t>(kEntrySeed + index));
+        CHECK(entry_info.identifier[index] == static_cast<std::uint8_t>(kEntrySeed + index));
     }
     CHECK(mode_name.data != nullptr && std::string(mode_name.data) == "Local");
     lu_string_release(&mode_name);
     lu_package_inspection_release(inspection);
 
-    const std::vector<std::uint8_t> swapped =
-        test_fixtures::build_metadata_rich_package_swapped();
+    const std::vector<std::uint8_t> swapped = test_fixtures::build_metadata_rich_package_swapped();
     inspection = lu_package_inspection_open_memory(
-        swapped.data(), swapped.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER),
-        nullptr, &error);
+        swapped.data(), swapped.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr,
+        &error);
     CHECK(inspection != nullptr);
     if (inspection == nullptr) {
         return;
@@ -328,8 +322,8 @@ void test_selected_unselected_failures() {
     CHECK(patch_offset_table(patched, false, table_offset));
     write_u8(patched, table_offset, static_cast<std::uint8_t>('X'));
     lu_package_inspection* trailer_only = lu_package_inspection_open_memory(
-        patched.data(), patched.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER),
-        nullptr, &error);
+        patched.data(), patched.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr,
+        &error);
     CHECK(trailer_only != nullptr);
     if (trailer_only != nullptr) {
         lu_package_inspection_summary summary{};
@@ -343,10 +337,9 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(trailer_only);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              patched.data(), patched.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE), nullptr, &error) ==
-          nullptr);
+    CHECK(lu_package_inspection_open_memory(patched.data(), patched.size(),
+                                            static_cast<std::uint32_t>(LU_INSPECTION_OFFSET_TABLE),
+                                            nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -370,25 +363,25 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(names_only);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_trailer.data(), bad_trailer.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr, &error) == nullptr);
+    CHECK(lu_package_inspection_open_memory(bad_trailer.data(), bad_trailer.size(),
+                                            static_cast<std::uint32_t>(LU_INSPECTION_TRAILER),
+                                            nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 
     std::vector<std::uint8_t> bad_end_tag = base;
     write_u32(bad_end_tag, trailer_section.offset - 4U, 0U, false);
-    names_only = lu_package_inspection_open_memory(
-        bad_end_tag.data(), bad_end_tag.size(), static_cast<std::uint32_t>(LU_INSPECTION_NAMES),
-        nullptr, &error);
+    names_only = lu_package_inspection_open_memory(bad_end_tag.data(), bad_end_tag.size(),
+                                                   static_cast<std::uint32_t>(LU_INSPECTION_NAMES),
+                                                   nullptr, &error);
     CHECK(names_only != nullptr);
     if (names_only != nullptr) {
         lu_package_inspection_release(names_only);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_end_tag.data(), bad_end_tag.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr, &error) == nullptr);
+    CHECK(lu_package_inspection_open_memory(bad_end_tag.data(), bad_end_tag.size(),
+                                            static_cast<std::uint32_t>(LU_INSPECTION_TRAILER),
+                                            nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
 }
@@ -419,9 +412,8 @@ void test_failure_outputs() {
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&range, &range_sentinel, sizeof(range)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
-        CHECK(lu_package_inspection_get_offset_table_nested_offset(names_only, 0U, &nested_offset,
-                                                                    &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_offset_table_nested_offset(
+                  names_only, 0U, &nested_offset, &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(nested_offset == kSentinelOffset);
         lu_trailer_info trailer_info{};
         std::memset(&trailer_info, kSentinelByte, sizeof(trailer_info));
@@ -442,8 +434,7 @@ void test_failure_outputs() {
 
     const std::vector<std::uint8_t> f1 = test_fixtures::build_f1_package();
     lu_package_inspection* absent_trailer = lu_package_inspection_open_memory(
-        f1.data(), f1.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr,
-        &error);
+        f1.data(), f1.size(), static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr, &error);
     CHECK(absent_trailer != nullptr);
     if (absent_trailer != nullptr) {
         lu_package_inspection_summary summary{};
@@ -456,9 +447,8 @@ void test_failure_outputs() {
         CHECK(lu_package_inspection_trailer_entry_count(absent_trailer) == 0U);
         lu_trailer_entry_info entry_info{};
         lu_string mode_name{};
-        CHECK(lu_package_inspection_get_trailer_entry(absent_trailer, 0U, &entry_info,
-                                                      &mode_name, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_trailer_entry(absent_trailer, 0U, &entry_info, &mode_name,
+                                                      &error) == LU_ERROR_INVALID_ARGUMENT);
         lu_package_inspection_release(absent_trailer);
     }
 
@@ -480,9 +470,8 @@ void test_failure_outputs() {
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&row, &row_sentinel, sizeof(row)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
-        CHECK(lu_package_inspection_get_offset_table_nested_offset(offset_absent, 0U,
-                                                                    &nested_offset, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_offset_table_nested_offset(
+                  offset_absent, 0U, &nested_offset, &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(nested_offset == kSentinelOffset);
         lu_package_inspection_release(offset_absent);
     }
@@ -504,13 +493,12 @@ void test_failure_outputs() {
         lu_offset_table_range_info range{};
         std::memset(&range, kSentinelByte, sizeof(range));
         const lu_offset_table_range_info range_sentinel = range;
-        CHECK(lu_package_inspection_get_offset_table_range(offset_rows, kInvalidNestedIndex,
-                                                           &range, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_offset_table_range(offset_rows, kInvalidNestedIndex, &range,
+                                                           &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&range, &range_sentinel, sizeof(range)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
-        CHECK(lu_package_inspection_get_offset_table_nested_offset(
-                  offset_rows, kInvalidNestedIndex, &nested_offset, &error) ==
+        CHECK(lu_package_inspection_get_offset_table_nested_offset(offset_rows, kInvalidNestedIndex,
+                                                                   &nested_offset, &error) ==
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(nested_offset == kSentinelOffset);
         lu_package_inspection_release(offset_rows);
@@ -522,8 +510,8 @@ void test_failure_outputs() {
         kEntrySeed, static_cast<std::uint64_t>(payload.size()), kExpectedRawLength);
     const std::vector<std::uint8_t> trailer =
         test_fixtures::trailer::build_trailer(2, {entry}, payload);
-    const std::vector<std::uint8_t> trailer_package = test_fixtures::trailer::attach_trailer(
-        test_fixtures::build_f1_package(), trailer);
+    const std::vector<std::uint8_t> trailer_package =
+        test_fixtures::trailer::attach_trailer(test_fixtures::build_f1_package(), trailer);
     lu_package_inspection* trailer_loaded = lu_package_inspection_open_memory(
         trailer_package.data(), trailer_package.size(),
         static_cast<std::uint32_t>(LU_INSPECTION_TRAILER), nullptr, &error);
@@ -533,9 +521,9 @@ void test_failure_outputs() {
         std::memset(&info, kSentinelByte, sizeof(info));
         const lu_trailer_entry_info info_sentinel = info;
         lu_string mode_name{};
-        CHECK(lu_package_inspection_get_trailer_entry(
-                  trailer_loaded, kInvalidTrailerEntryIndex, &info, &mode_name, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_trailer_entry(trailer_loaded, kInvalidTrailerEntryIndex,
+                                                      &info, &mode_name,
+                                                      &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
         CHECK(mode_name.data == nullptr && mode_name.length == 0U);
         lu_package_inspection_release(trailer_loaded);

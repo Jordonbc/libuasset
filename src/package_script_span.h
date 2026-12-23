@@ -9,8 +9,8 @@ namespace libuasset {
  * script span is exactly (0,0); every actual span is nonempty. This validates
  * only the envelope and does not reinterpret its payload. */
 inline constexpr const char* export_script_span_error(bool stores_offsets, std::int64_t start,
-                                                        std::int64_t end,
-                                                        std::uint64_t payload_size) noexcept {
+                                                      std::int64_t end,
+                                                      std::uint64_t payload_size) noexcept {
     if (start == 0 && end == 0) {
         return nullptr;
     }

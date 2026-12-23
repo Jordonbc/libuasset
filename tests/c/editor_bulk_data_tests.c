@@ -52,8 +52,9 @@ static void test_editor_bulk_branches(void) {
     CHECK(lu_editor_bulk_classify(0U, record, 56U, 100U, &info, &consumed, NULL) == LU_OK);
     CHECK(info.branch == 5U && info.payload_at_offset_in_file == 1U);
 
-    build_editor_prefix(record, LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
-                                    LU_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED,
+    build_editor_prefix(record,
+                        LU_EDITOR_BULK_FLAG_REFERENCES_LEGACY_FILE |
+                            LU_EDITOR_BULK_FLAG_LEGACY_FILE_IS_COMPRESSED,
                         200, 30);
     memset(&info, 0, sizeof(info));
     CHECK(lu_editor_bulk_classify(0U, record, 56U, 56U, &info, &consumed, NULL) == LU_OK);
@@ -80,10 +81,9 @@ static void test_editor_bulk_branches(void) {
     CHECK(info.branch == LU_EDITOR_BULK_BRANCH_SIDECAR_LEGACY &&
           info.payload_at_offset_in_file == 1U);
 
-    build_editor_prefix(record,
-                        LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED |
-                            LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER,
-                        0, 12);
+    build_editor_prefix(
+        record, LU_EDITOR_BULK_FLAG_IS_VIRTUALIZED | LU_EDITOR_BULK_FLAG_STORED_IN_PACKAGE_TRAILER,
+        0, 12);
     memset(&info, 0, sizeof(info));
     CHECK(lu_editor_bulk_classify(0U, record, 48U, 48U, &info, &consumed, NULL) == LU_OK);
     CHECK(consumed == 48U && info.branch == LU_EDITOR_BULK_BRANCH_TRAILER &&
@@ -163,8 +163,8 @@ static void test_bulk_payload_borrow(void) {
     size_t size = 77U;
     CHECK(lu_package_get_bulk_payload(package, export_index, &record, 0U, &data, &size, NULL) ==
           LU_OK);
-    CHECK(data != NULL && size == 4U && data[0] == 0xAAU && data[1] == 0xBBU &&
-          data[2] == 0xCCU && data[3] == 0xDDU);
+    CHECK(data != NULL && size == 4U && data[0] == 0xAAU && data[1] == 0xBBU && data[2] == 0xCCU &&
+          data[3] == 0xDDU);
     const uint8_t* export_data = NULL;
     size_t export_size = 0U;
     CHECK(lu_package_get_export_payload(package, export_index, &export_data, &export_size, NULL) ==

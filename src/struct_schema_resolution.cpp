@@ -70,12 +70,12 @@ StructSchemaResolution resolve_local_script_struct_schema(const Package& package
                        GSection));
     }
     if (classified.kind != PackageIndexKind::local_export || classified.resolved_index < 0) {
-        return make_failure(
-            StructSchemaResolutionStatus::out_of_range,
-            make_error(ErrorCategory::malformed_structure,
-                       "UScriptStruct package index " + std::to_string(object_reference) +
-                           " does not identify a local export",
-                       GSection));
+        return make_failure(StructSchemaResolutionStatus::out_of_range,
+                            make_error(ErrorCategory::malformed_structure,
+                                       "UScriptStruct package index " +
+                                           std::to_string(object_reference) +
+                                           " does not identify a local export",
+                                       GSection));
     }
 
     const std::uint32_t export_index = static_cast<std::uint32_t>(classified.resolved_index);
@@ -105,10 +105,10 @@ StructSchemaResolution resolve_local_script_struct_schema(const Package& package
             error.section = GSection;
         }
         const bool unsupported = is_unsupported_category(error.category);
-        StructSchemaResolution result = make_failure(
-            unsupported ? StructSchemaResolutionStatus::unsupported_layout
-                        : StructSchemaResolutionStatus::malformed,
-            std::move(error));
+        StructSchemaResolution result =
+            make_failure(unsupported ? StructSchemaResolutionStatus::unsupported_layout
+                                     : StructSchemaResolutionStatus::malformed,
+                         std::move(error));
         result.export_index = export_index;
         return result;
     }

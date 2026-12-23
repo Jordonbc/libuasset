@@ -37,8 +37,7 @@ void test_sound_cue_native_error_paths() {
     lu_error error{};
 
     set_stale_error(error);
-    CHECK(lu_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, &error) ==
-          LU_OK);
+    CHECK(lu_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, &error) == LU_OK);
     CHECK(info.has_strip_and_graph == 1U && info.sound_cue_graph_ref == 42);
     CHECK(consumed == sizeof(cue) && info.opaque_tail_offset == sizeof(cue) &&
           info.opaque_tail_size == 0U);
@@ -54,8 +53,7 @@ void test_sound_cue_native_error_paths() {
           LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE && error.message[0] != '\0');
 
-    CHECK(lu_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, nullptr) ==
-          LU_OK);
+    CHECK(lu_sound_cue_native_decode(0U, cue, sizeof(cue), 1U, &info, &consumed, nullptr) == LU_OK);
 }
 
 void test_object_graph_outer_chain_error_paths() {

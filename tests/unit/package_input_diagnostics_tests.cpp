@@ -59,8 +59,8 @@ struct DiagnosticCase {
     const char* trigger;
 };
 
-libuasset::ValueResult<libuasset::Package>
-load_with_source(const std::vector<std::uint8_t>& bytes, const char* source_name) {
+libuasset::ValueResult<libuasset::Package> load_with_source(const std::vector<std::uint8_t>& bytes,
+                                                            const char* source_name) {
     libuasset::OpenOptions options;
     options.source_name = source_name;
     return libuasset::load_package_from_memory(bytes, options);
@@ -73,8 +73,8 @@ void test_summary_diagnostic_fields() {
          0U, "0x9E2A83C1|0xC1832A9E", "0x12345678"},
         {kPackageFlagsOffset,
          libuasset::package_flags::kCooked | libuasset::package_flags::kFilterEditorOnly,
-         libuasset::ErrorCategory::unsupported_cooked, "summary.PackageFlags",
-         kPackageFlagsOffset, "unsupported-mask=0x88082200", "PKG_FilterEditorOnly"},
+         libuasset::ErrorCategory::unsupported_cooked, "summary.PackageFlags", kPackageFlagsOffset,
+         "unsupported-mask=0x88082200", "PKG_FilterEditorOnly"},
         {kPackageFlagsOffset, libuasset::package_flags::kUnversionedProperties,
          libuasset::ErrorCategory::unsupported_unversioned, "summary.PackageFlags",
          kPackageFlagsOffset, "unsupported-mask=0x88082200", "PKG_UnversionedProperties"},
@@ -260,8 +260,7 @@ void test_file_rejection_taxonomy(const std::filesystem::path& output_path) {
         CHECK(static_cast<bool>(registry_stream));
     }
     lu_error bin_error{};
-    CHECK(lu_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) ==
-          nullptr);
+    CHECK(lu_package_open_file(registry_bin_path.string().c_str(), nullptr, &bin_error) == nullptr);
     CHECK(bin_error.code == LU_ERROR_UNSUPPORTED_CONTAINER);
     CHECK(std::string(bin_error.category) == "unsupported-container");
     CHECK(std::string(bin_error.section) == "path-classification");
@@ -345,15 +344,14 @@ void test_c_api_unversioned_and_flag_taxonomy() {
          "PKG_Cooked"},
         {libuasset::package_flags::kUnversionedProperties, LU_ERROR_UNSUPPORTED_UNVERSIONED,
          "unsupported-unversioned", "PKG_UnversionedProperties"},
-        {libuasset::package_flags::kLoadUncooked, LU_ERROR_UNSUPPORTED_COOKED,
-         "unsupported-cooked", "PKG_LoadUncooked"},
+        {libuasset::package_flags::kLoadUncooked, LU_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked",
+         "PKG_LoadUncooked"},
         {libuasset::package_flags::kCookGenerated, LU_ERROR_UNSUPPORTED_COOKED,
          "unsupported-cooked", "PKG_CookGenerated"},
         {libuasset::package_flags::kFilterEditorOnly, LU_ERROR_UNSUPPORTED_COOKED,
          "unsupported-cooked", "PKG_FilterEditorOnly"},
         {libuasset::package_flags::kCooked | libuasset::package_flags::kLoadUncooked |
-             libuasset::package_flags::kCookGenerated |
-             libuasset::package_flags::kFilterEditorOnly,
+             libuasset::package_flags::kCookGenerated | libuasset::package_flags::kFilterEditorOnly,
          LU_ERROR_UNSUPPORTED_COOKED, "unsupported-cooked", "PKG_Cooked"},
     };
     for (const FlagCase& flag_case : flag_cases) {

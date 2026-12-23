@@ -14,7 +14,8 @@ bool name_property_index_exists(const Package& package, std::int32_t index) noex
     return package.names.get(index) != nullptr;
 }
 
-ValueResult<NameRef> read_bare_name_property(const Package& package, std::span<const uint8_t> wire) {
+ValueResult<NameRef> read_bare_name_property(const Package& package,
+                                             std::span<const uint8_t> wire) {
     if (wire.size() != GNamePropertyWireBytes)
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "A NameProperty value must be exactly eight bytes",
@@ -116,7 +117,8 @@ lu_status lu_package_encode_name_value(lu_package* package, lu_name_ref value, u
             if (!name_property_index_exists(package->package, value.index))
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Replacement name index is outside the package table");
-            write_validated_bare_name_property(package->package, {value.index, value.number}, {out, size});
+            write_validated_bare_name_property(package->package, {value.index, value.number},
+                                               {out, size});
             return LU_OK;
         },
         kSection);

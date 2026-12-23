@@ -68,12 +68,16 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-constexpr const char* GNames[N_COUNT] = {
-    "None",             "/Script/CoreUObject", "Package",        "Class",
-    "ScriptStruct",     "/Script/Engine",      "DataTable",      "MyTable",
-    "MyRowStruct",      "RowStruct",           "ObjectProperty", "IntProperty",
-    "ArrayProperty",    "Row1",                "FieldInt",       "FieldArray",
-    "InnerInt",         "UInt16Property",      "FieldExtra"};
+constexpr const char* GNames[N_COUNT] = {"None",           "/Script/CoreUObject",
+                                         "Package",        "Class",
+                                         "ScriptStruct",   "/Script/Engine",
+                                         "DataTable",      "MyTable",
+                                         "MyRowStruct",    "RowStruct",
+                                         "ObjectProperty", "IntProperty",
+                                         "ArrayProperty",  "Row1",
+                                         "FieldInt",       "FieldArray",
+                                         "InnerInt",       "UInt16Property",
+                                         "FieldExtra"};
 
 enum FixtureMode {
     FIXTURE_VALID = 0,
@@ -121,10 +125,10 @@ void append_schema_field_body(Bytes& out, bool swapped, std::uint32_t field_name
     put_u32_order(out, 0U, swapped); // Metadata presence.
     put_i32_order(out, static_cast<std::int32_t>(array_dim), swapped);
     put_i32_order(out, static_cast<std::int32_t>(element_size), swapped);
-    put_u64_order(out, 0U, swapped); // PropertyFlags.
-    put_u16_order(out, 0U, swapped); // DefaultRepIndex.
+    put_u64_order(out, 0U, swapped);      // PropertyFlags.
+    put_u16_order(out, 0U, swapped);      // DefaultRepIndex.
     put_name_order(out, N_NONE, swapped); // RepNotifyFunc.
-    out.push_back(0U); // BlueprintReplicationCondition.
+    out.push_back(0U);                    // BlueprintReplicationCondition.
 }
 
 void append_tag_leaf(Bytes& out, bool swapped, std::uint32_t name, std::uint32_t type,
@@ -167,9 +171,9 @@ Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
     Bytes out;
     out.push_back(0U); // Root class-control byte.
     put_name_order(out, N_NONE, swapped);
-    put_i32_order(out, 0, swapped); // Lazy GUID marker: false.
+    put_i32_order(out, 0, swapped);            // Lazy GUID marker: false.
     put_i32_order(out, super_struct, swapped); // SuperStruct.
-    put_i32_order(out, 0, swapped); // Children count.
+    put_i32_order(out, 0, swapped);            // Children count.
     put_i32_order(out, static_cast<std::int32_t>(GSchemaFieldCount), swapped);
     put_name_order(out, N_INT_PROPERTY, swapped);
     append_schema_field_body(out, swapped, N_FIELD_INT, GSchemaArrayDim, GIntElementSize);
@@ -271,8 +275,7 @@ PackageOwner make_package(const Bytes& row_stream, FixtureMode mode, bool swappe
     package->package.summary.versions.ue5 = GUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    if (lu_package_declare_custom_version(package.get(), GCoreKey,
-                                          GCurrentCorePropertiesVersion,
+    if (lu_package_declare_custom_version(package.get(), GCoreKey, GCurrentCorePropertiesVersion,
                                           nullptr) != LU_OK) {
         return PackageOwner(nullptr, lu_package_release);
     }
@@ -304,8 +307,7 @@ PackageOwner make_package(const Bytes& row_stream, FixtureMode mode, bool swappe
     put_name_order(table_payload, N_ROW1, swapped);
     table_payload.insert(table_payload.end(), row_stream.begin(), row_stream.end());
 
-    const std::int32_t super_struct =
-        mode == FIXTURE_INHERITED_ROW_STRUCT ? 1 : 0;
+    const std::int32_t super_struct = mode == FIXTURE_INHERITED_ROW_STRUCT ? 1 : 0;
     const Bytes struct_payload = make_struct_payload(swapped, super_struct);
     std::uint32_t export_index = 0U;
     if (!add_export(package.get(), GDataTableClassReference, N_DATA_TABLE_ASSET, table_payload,
@@ -371,8 +373,7 @@ void test_auto_row_decode(bool swapped) {
             CHECK(first.kind == LU_VALUE_INT32 && first.numeric.value.i32 == GArrayFirstValue);
             lu_value_node_info second;
             std::memset(&second, 0, sizeof(second));
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) ==
-                  LU_OK);
+            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
             CHECK(second.kind == LU_VALUE_INT32 && second.numeric.value.i32 == GArraySecondValue);
             lu_property_value_release(value);
         }
@@ -392,8 +393,7 @@ void test_auto_row_decode(bool swapped) {
 void test_row_struct_failures(bool swapped) {
     const Bytes row_stream = make_valid_row_stream(swapped);
     const FixtureMode modes[] = {FIXTURE_NO_ROW_STRUCT_PROPERTY, FIXTURE_NULL_ROW_STRUCT,
-                                 FIXTURE_IMPORTED_ROW_STRUCT,
-                                 FIXTURE_NON_STRUCT_ROW_STRUCT};
+                                 FIXTURE_IMPORTED_ROW_STRUCT, FIXTURE_NON_STRUCT_ROW_STRUCT};
     for (std::size_t index = 0U; index < sizeof(modes) / sizeof(modes[0]); ++index) {
         PackageOwner package = make_package(row_stream, modes[index], swapped);
         CHECK(package != nullptr);
@@ -411,9 +411,8 @@ void test_row_struct_failures(bool swapped) {
         lu_data_table_row_values* unchanged = sentinel;
         lu_error error;
         std::memset(&error, 0, sizeof(error));
-        CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U,
-                                                               &unchanged, &error) ==
-              LU_ERROR_SCHEMA_UNRESOLVED);
+        CHECK(lu_package_decode_data_table_row_values_resolved(
+                  package.get(), rows, 0U, &unchanged, &error) == LU_ERROR_SCHEMA_UNRESOLVED);
         CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
         lu_data_table_rows_release(rows);
     }
@@ -438,8 +437,7 @@ void test_mismatched_schema(bool swapped) {
     lu_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+                                                           &error) == LU_ERROR_SCHEMA_UNRESOLVED);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED);
     lu_data_table_rows_release(rows);
 }
@@ -463,8 +461,7 @@ void test_array_index_mismatch(bool swapped) {
     lu_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+                                                           &error) == LU_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_PROPERTY);
     CHECK(std::strcmp(error.category, "malformed-property") == 0);
     CHECK(std::strcmp(error.section, "schema-match") == 0);
@@ -492,8 +489,7 @@ void test_inherited_row_struct(bool swapped) {
     lu_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+                                                           &error) == LU_ERROR_SCHEMA_UNRESOLVED);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_SCHEMA_UNRESOLVED &&
           std::strstr(error.message, "SuperStruct") != nullptr);
     lu_data_table_rows_release(rows);
@@ -521,8 +517,7 @@ void test_malformed_stream_bounds(bool swapped) {
     lu_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(lu_package_decode_data_table_row_values_resolved(package.get(), rows, 0U, &unchanged,
-                                                           &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                                           &error) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_STRUCTURE);
     lu_data_table_rows_release(rows);
 }

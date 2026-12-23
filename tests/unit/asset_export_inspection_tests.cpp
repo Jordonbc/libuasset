@@ -10,9 +10,9 @@
 #include "unit/world_asset_fixture.h"
 
 namespace {
-using world_asset_fixture::PackageOwner;
 using world_asset_fixture::add_name;
 using world_asset_fixture::build_payload;
+using world_asset_fixture::PackageOwner;
 using world_asset_fixture::put_bool32;
 using world_asset_fixture::tag_int;
 using world_asset_fixture::tag_terminator;
@@ -79,8 +79,8 @@ PackageOwner make_regions_package(const std::string& class_name,
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK) {
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package;
@@ -121,12 +121,12 @@ void test_common_region_ordering_and_opaque_preservation() {
     put_bool32(payload, false); /* Lazy GUID marker. */
     const std::size_t native_tail_offset = payload.size();
     payload.insert(payload.end(), {0x10U, 0x20U, 0x30U, 0x40U, 0x50U});
-    CHECK(payload.size() == prefix.size() + script_end - prefix.size() + kLazyMarkerSize + kTailSize);
+    CHECK(payload.size() ==
+          prefix.size() + script_end - prefix.size() + kLazyMarkerSize + kTailSize);
 
-    PackageOwner package =
-        make_regions_package("DataAsset", payload, static_cast<int64_t>(prefix.size()),
-                             static_cast<int64_t>(script_end), true,
-                             {"UnknownProperty", "IntProperty"});
+    PackageOwner package = make_regions_package(
+        "DataAsset", payload, static_cast<int64_t>(prefix.size()), static_cast<int64_t>(script_end),
+        true, {"UnknownProperty", "IntProperty"});
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -144,8 +144,7 @@ void test_common_region_ordering_and_opaque_preservation() {
     CHECK(info.tagged_stream_offset == kPrefixSize &&
           info.tagged_stream_length == script_end - kPrefixSize);
     CHECK(info.native_tail_offset == native_tail_offset);
-    CHECK(info.has_opaque_native_block == 1U &&
-          info.opaque_native_offset == native_tail_offset &&
+    CHECK(info.has_opaque_native_block == 1U && info.opaque_native_offset == native_tail_offset &&
           info.opaque_native_size == kTailSize);
     CHECK(info.opaque_is_cooked_only == 0U);
     CHECK(info.tagged_property_count == 1U);
@@ -158,9 +157,8 @@ void test_common_region_ordering_and_opaque_preservation() {
     std::vector<uint8_t> plain_tags;
     std::size_t plain_script_end = 0U;
     const std::vector<uint8_t> plain_payload = build_payload(plain_tags, {}, &plain_script_end);
-    PackageOwner plain_package =
-        make_regions_package("DataAsset", plain_payload, 0,
-                             static_cast<int64_t>(plain_script_end), true);
+    PackageOwner plain_package = make_regions_package("DataAsset", plain_payload, 0,
+                                                      static_cast<int64_t>(plain_script_end), true);
     CHECK(plain_package != nullptr);
     if (plain_package) {
         std::memset(&info, 0, sizeof(info));
@@ -168,8 +166,7 @@ void test_common_region_ordering_and_opaque_preservation() {
         CHECK(info.payload_size == plain_payload.size());
         CHECK(info.has_native_prefix == 0U && info.has_opaque_native_prefix == 0U);
         CHECK(info.native_prefix_size == 0U);
-        CHECK(info.tagged_stream_offset == 0U &&
-              info.tagged_stream_length == plain_script_end);
+        CHECK(info.tagged_stream_offset == 0U && info.tagged_stream_length == plain_script_end);
         CHECK(info.has_opaque_native_block == 0U);
         CHECK(lu_asset_export_validate_layout(&info, nullptr) == LU_OK);
     }
@@ -177,8 +174,7 @@ void test_common_region_ordering_and_opaque_preservation() {
 
 void test_unframed_opaque_and_cooked_rejection() {
     const std::vector<uint8_t> opaque_payload = {0x01U, 0x02U, 0x03U};
-    PackageOwner data_asset =
-        make_regions_package("DataAsset", opaque_payload, 0, 0, false);
+    PackageOwner data_asset = make_regions_package("DataAsset", opaque_payload, 0, 0, false);
     CHECK(data_asset != nullptr);
     if (data_asset) {
         std::vector<uint8_t> before;
@@ -217,10 +213,8 @@ void test_texture_and_sound_cooked_checks() {
     std::vector<uint8_t> uncooked_tail = {kGlobalStripByte, kClassStripByte};
     put_bool32(uncooked_tail, false);
     std::size_t script_end = 0U;
-    const std::vector<uint8_t> uncooked_payload =
-        build_payload({}, uncooked_tail, &script_end);
-    PackageOwner uncooked =
-        make_single_class_package("Texture2D", uncooked_payload, script_end);
+    const std::vector<uint8_t> uncooked_payload = build_payload({}, uncooked_tail, &script_end);
+    PackageOwner uncooked = make_single_class_package("Texture2D", uncooked_payload, script_end);
     CHECK(uncooked != nullptr);
     if (uncooked) {
         lu_asset_export_inspection info;
@@ -231,8 +225,7 @@ void test_texture_and_sound_cooked_checks() {
               info.class_strip_flags == kClassStripByte);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 0U);
         CHECK(info.opaque_is_cooked_only == 0U);
-        CHECK(info.has_opaque_native_block == 1U &&
-              info.opaque_native_size == kStripAndCookedSize);
+        CHECK(info.has_opaque_native_block == 1U && info.opaque_native_size == kStripAndCookedSize);
         CHECK(lu_asset_export_validate_layout(&info, nullptr) == LU_OK);
         CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
     }
@@ -254,10 +247,8 @@ void test_texture_and_sound_cooked_checks() {
 
     const std::vector<uint8_t> truncated_tail = {kGlobalStripByte, kClassStripByte};
     script_end = 0U;
-    const std::vector<uint8_t> truncated_payload =
-        build_payload({}, truncated_tail, &script_end);
-    PackageOwner truncated =
-        make_single_class_package("Texture2D", truncated_payload, script_end);
+    const std::vector<uint8_t> truncated_payload = build_payload({}, truncated_tail, &script_end);
+    PackageOwner truncated = make_single_class_package("Texture2D", truncated_payload, script_end);
     CHECK(truncated != nullptr);
     if (truncated) {
         lu_asset_export_inspection info;
@@ -271,8 +262,7 @@ void test_texture_and_sound_cooked_checks() {
 
     std::vector<uint8_t> bad_bool_tail = {kGlobalStripByte, kClassStripByte, 2U, 0U, 0U, 0U};
     script_end = 0U;
-    const std::vector<uint8_t> bad_bool_payload =
-        build_payload({}, bad_bool_tail, &script_end);
+    const std::vector<uint8_t> bad_bool_payload = build_payload({}, bad_bool_tail, &script_end);
     PackageOwner bad_bool = make_single_class_package("Texture2D", bad_bool_payload, script_end);
     CHECK(bad_bool != nullptr);
     if (bad_bool) {
@@ -329,8 +319,7 @@ void test_texture_and_sound_cooked_checks() {
     if (sound_truncated) {
         lu_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(sound_truncated.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_inspect_asset_export(sound_truncated.get(), 0U, &info, nullptr) == LU_OK);
         CHECK(info.has_sound_wave_flags == 0U && info.has_cooked_flag == 0U);
         CHECK(info.has_opaque_native_block == 1U && info.opaque_is_cooked_only == 1U);
         CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_ERROR_UNSUPPORTED_COOKED);

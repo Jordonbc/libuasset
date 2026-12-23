@@ -1,6 +1,6 @@
 #include <libuasset/libuasset_world_composition.h>
-#include <libuasset/libuasset_world_partition.h>
 #include <libuasset/libuasset_world_levels.h>
+#include <libuasset/libuasset_world_partition.h>
 #include <libuasset/libuasset_world_validation.h>
 
 #include <stdio.h>
@@ -58,8 +58,7 @@ static void test_ofpa_naming(void) {
     CHECK(lu_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
                                      "MyMap", LU_OFPA_PACKAGING_SCHEME_ORIGINAL, 0U, &path,
                                      NULL) == LU_OK);
-    CHECK(string_equals(
-        &path, "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7"));
+    CHECK(string_equals(&path, "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7"));
     lu_string_release(&path);
 
     CHECK(lu_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
@@ -73,8 +72,8 @@ static void test_ofpa_naming(void) {
                                      NULL) == LU_OK);
     CHECK(string_equals(&path, "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7"));
     lu_string_release(&path);
-    CHECK(lu_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/",
-                                     "", LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
+    CHECK(lu_ofpa_actor_package_path("/Game/Map.Map:PersistentLevel.Actor_1", "/Game/", "Maps/", "",
+                                     LU_OFPA_PACKAGING_SCHEME_REDUCED, 0U, &path,
                                      NULL) == LU_ERROR_INVALID_ARGUMENT);
 
     uint32_t scheme = 9U;
@@ -84,8 +83,8 @@ static void test_ofpa_naming(void) {
           scheme == LU_OFPA_PACKAGING_SCHEME_REDUCED);
     CHECK(lu_ofpa_infer_packaging_scheme("short", &scheme, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
 
-    CHECK(lu_ofpa_content_bundle_prefix("/Game/__ExternalActors__", "GUID-1", "Maps/Map",
-                                        &path, NULL) == LU_OK);
+    CHECK(lu_ofpa_content_bundle_prefix("/Game/__ExternalActors__", "GUID-1", "Maps/Map", &path,
+                                        NULL) == LU_OK);
     CHECK(string_equals(&path, "/Game/__ExternalActors__/ContentBundle/GUID-1/Maps/Map"));
     lu_string_release(&path);
     CHECK(lu_ofpa_edl_prefix("/Game/__ExternalActors__", "GUID-2", "Maps", "Map", &path, NULL) ==
@@ -119,14 +118,14 @@ static void test_cell_algorithms(void) {
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
     CHECK(lu_world_partition_guid_cityhash64(NULL, &hash, NULL) == LU_ERROR_INVALID_ARGUMENT);
 
-    const uint8_t arbitrary[16] = {1U, 2U, 3U, 4U, 5U, 6U, 7U, 8U,
+    const uint8_t arbitrary[16] = {1U, 2U,  3U,  4U,  5U,  6U,  7U,  8U,
                                    9U, 10U, 11U, 12U, 13U, 14U, 15U, 16U};
     CHECK(lu_world_partition_cityhash64(arbitrary, sizeof(arbitrary), &hash, NULL) == LU_OK);
     CHECK(hash == 0x4C37B8BD3A7AFCFCULL);
     CHECK(lu_world_partition_cityhash64(NULL, 0U, &hash, NULL) == LU_OK);
     CHECK(hash == 0x9AE16A3B2F90404FULL);
-    CHECK(lu_world_partition_cityhash64_with_seeds((const uint8_t*)"Actor", 5U, 123U, 456U,
-                                                   &hash, NULL) == LU_OK);
+    CHECK(lu_world_partition_cityhash64_with_seeds((const uint8_t*)"Actor", 5U, 123U, 456U, &hash,
+                                                   NULL) == LU_OK);
     CHECK(hash == 0xEBDF6640BBCC264DULL);
     CHECK(lu_world_partition_cityhash64_with_seed(arbitrary, sizeof(arbitrary),
                                                   0x07FE25948822802AULL, &hash, NULL) == LU_OK);
@@ -154,8 +153,7 @@ static void test_actor_metadata(void) {
         size_t descriptor_size = 0U;
         CHECK(lu_actor_metadata_get_descriptor(metadata, &descriptor, &descriptor_size, NULL) ==
               LU_OK);
-        CHECK(descriptor != NULL && descriptor_size == 4U &&
-              memcmp(descriptor, "DESC", 4U) == 0);
+        CHECK(descriptor != NULL && descriptor_size == 4U && memcmp(descriptor, "DESC", 4U) == 0);
 
         uint8_t opaque = 0U;
         lu_string reason = {0};
@@ -196,14 +194,13 @@ static void test_actor_metadata(void) {
         CHECK(lu_actor_metadata_get_version(metadata, 0U, &version, NULL) == LU_OK);
         CHECK(version.version == 274);
         uint8_t opaque = 0U;
-        CHECK(lu_world_partition_descriptor_classify(NULL, 0U, &version, 1U, &opaque, NULL,
-                                                     NULL) == LU_ERROR_UNSUPPORTED_VERSION);
+        CHECK(lu_world_partition_descriptor_classify(NULL, 0U, &version, 1U, &opaque, NULL, NULL) ==
+              LU_ERROR_UNSUPPORTED_VERSION);
         lu_actor_metadata_release(metadata);
     }
 
     metadata = NULL;
-    CHECK(lu_actor_metadata_parse("not-base64!", &metadata, NULL) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_actor_metadata_parse("not-base64!", &metadata, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(metadata == NULL);
     CHECK(lu_actor_metadata_parse("AAAA", &metadata, NULL) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_actor_metadata_parse(NULL, &metadata, NULL) == LU_ERROR_INVALID_ARGUMENT);
@@ -289,7 +286,7 @@ static void test_world_composition_tile(void) {
     bytes[pos++] = 0U;
     le32(bytes + pos, 1U); /* LOD info count */
     pos += 4U;
-    pos += 20U; /* one LOD entry */
+    pos += 20U;            /* one LOD entry */
     le32(bytes + pos, 9U); /* z_order */
     pos += 4U;
     le32(bytes + pos, 1U); /* LOD package name count */
@@ -333,9 +330,9 @@ static void test_world_composition_tile(void) {
         memset(&lod_info, 0, sizeof(lod_info));
         CHECK(lu_world_composition_tile_get_lod_info(tile, 0U, &lod_info, NULL) == LU_OK);
         CHECK(lod_info.struct_size == sizeof(lod_info) &&
-              lod_info.relative_streaming_distance == 0 &&
-              float_bits(lod_info.reserved0) == 0U && float_bits(lod_info.reserved1) == 0U &&
-              lod_info.reserved2 == 0 && lod_info.reserved3 == 0);
+              lod_info.relative_streaming_distance == 0 && float_bits(lod_info.reserved0) == 0U &&
+              float_bits(lod_info.reserved1) == 0U && lod_info.reserved2 == 0 &&
+              lod_info.reserved3 == 0);
         CHECK(lu_world_composition_tile_get_lod_info(tile, 1U, &lod_info, NULL) ==
               LU_ERROR_INVALID_ARGUMENT);
         lu_world_composition_tile_release(tile);
@@ -411,8 +408,8 @@ static void test_world_composition_tile(void) {
     be32(swapped + spos, 1U);
     spos += 4U;
     lu_world_composition_tile* swapped_tile = NULL;
-    CHECK(lu_world_composition_tile_decode(1U, swapped, spos, 3U, &swapped_tile, &consumed,
-                                           NULL) == LU_OK);
+    CHECK(lu_world_composition_tile_decode(1U, swapped, spos, 3U, &swapped_tile, &consumed, NULL) ==
+          LU_OK);
     CHECK(consumed == spos && swapped_tile != NULL);
     if (swapped_tile != NULL) {
         lu_world_tile_info_data info;
@@ -427,15 +424,13 @@ static void test_world_composition_tile(void) {
         CHECK(entry.relative_streaming_distance == 0x11223344 &&
               float_bits(entry.reserved0) == 0x01020304U &&
               float_bits(entry.reserved1) == 0x05060708U &&
-              entry.reserved2 == (int32_t)0x090A0B0CU &&
-              entry.reserved3 == (int32_t)0x0D0E0F10U);
+              entry.reserved2 == (int32_t)0x090A0B0CU && entry.reserved3 == (int32_t)0x0D0E0F10U);
         CHECK(lu_world_composition_tile_get_lod_info(swapped_tile, 1U, &entry, NULL) == LU_OK);
         CHECK(entry.relative_streaming_distance == -7 && float_bits(entry.reserved0) == 1U &&
               float_bits(entry.reserved1) == 2U && entry.reserved2 == 3 && entry.reserved3 == 4);
         lu_world_composition_tile* sentinel = swapped_tile;
-        CHECK(lu_world_composition_tile_decode(1U, swapped, spos - 5U, 3U, &swapped_tile,
-                                               &consumed, NULL) ==
-                  LU_ERROR_MALFORMED_STRUCTURE &&
+        CHECK(lu_world_composition_tile_decode(1U, swapped, spos - 5U, 3U, &swapped_tile, &consumed,
+                                               NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
               swapped_tile == sentinel);
         CHECK(lu_world_composition_tile_decode(1U, swapped, spos, 3U, NULL, &consumed, NULL) ==
               LU_ERROR_INVALID_ARGUMENT);
@@ -476,8 +471,7 @@ static void test_world_composition_tile(void) {
     lpos += 4U;
     le32(legacy + lpos, 0U); /* LOD package names count */
     lpos += 4U;
-    CHECK(lu_world_composition_tile_decode(0U, legacy, lpos, 0U, &tile, &consumed, NULL) ==
-          LU_OK);
+    CHECK(lu_world_composition_tile_decode(0U, legacy, lpos, 0U, &tile, &consumed, NULL) == LU_OK);
     CHECK(tile != NULL && consumed == lpos);
     if (tile != NULL) {
         lu_world_tile_info_data info;
@@ -507,8 +501,7 @@ static void test_world_composition_tile(void) {
     size_t array_consumed = 77U;
     CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 3U, &tiles, &array_consumed,
                                             NULL) == LU_OK);
-    CHECK(tiles != NULL && array_consumed == apos &&
-          lu_world_composition_tiles_count(tiles) == 2U);
+    CHECK(tiles != NULL && array_consumed == apos && lu_world_composition_tiles_count(tiles) == 2U);
     CHECK(lu_world_composition_tiles_count(NULL) == 0U);
     if (tiles != NULL) {
         lu_world_composition_tile* second = NULL;
@@ -531,18 +524,18 @@ static void test_world_composition_tile(void) {
         lu_world_composition_tiles* sentinel_tiles = tiles;
         array_consumed = 55U;
         CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos - 1U, 3U, &sentinel_tiles,
-                                                &array_consumed, NULL) ==
-                  LU_ERROR_MALFORMED_STRUCTURE &&
+                                                &array_consumed,
+                                                NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
               sentinel_tiles == tiles && array_consumed == 55U);
         CHECK(lu_world_composition_tiles_decode(0U, tile_array, apos, 4U, &sentinel_tiles,
-                                                &array_consumed, NULL) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+                                                &array_consumed,
+                                                NULL) == LU_ERROR_INVALID_ARGUMENT &&
               sentinel_tiles == tiles && array_consumed == 55U);
         uint8_t negative_count[4] = {0};
         le32(negative_count, (uint32_t)-1);
         CHECK(lu_world_composition_tiles_decode(0U, negative_count, sizeof(negative_count), 3U,
-                                                &sentinel_tiles, &array_consumed, NULL) ==
-                  LU_ERROR_MALFORMED_STRUCTURE &&
+                                                &sentinel_tiles, &array_consumed,
+                                                NULL) == LU_ERROR_MALFORMED_STRUCTURE &&
               sentinel_tiles == tiles);
         lu_world_composition_tiles_release(tiles);
     }
@@ -557,8 +550,8 @@ static void test_world_composition_tile(void) {
     sa_pos += spos;
     tiles = NULL;
     array_consumed = 0U;
-    CHECK(lu_world_composition_tiles_decode(1U, swapped_array, sa_pos, 3U, &tiles,
-                                            &array_consumed, NULL) == LU_OK);
+    CHECK(lu_world_composition_tiles_decode(1U, swapped_array, sa_pos, 3U, &tiles, &array_consumed,
+                                            NULL) == LU_OK);
     CHECK(tiles != NULL && array_consumed == sa_pos &&
           lu_world_composition_tiles_count(tiles) == 1U);
     if (tiles != NULL) {
@@ -603,11 +596,11 @@ static void test_scheme_and_level_instance_identity(void) {
     uint64_t non_game = 0U;
     uint64_t game = 0U;
     CHECK(lu_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
-                                           sizeof(actor), pkg, sizeof(pkg), 0U, &non_game, NULL) ==
-          LU_OK);
+                                           sizeof(actor), pkg, sizeof(pkg), 0U, &non_game,
+                                           NULL) == LU_OK);
     CHECK(lu_level_instance_id_hash_policy(container_bytes, sizeof(container_bytes), actor,
-                                           sizeof(actor), pkg, sizeof(pkg), 1U, &game, NULL) ==
-          LU_OK);
+                                           sizeof(actor), pkg, sizeof(pkg), 1U, &game,
+                                           NULL) == LU_OK);
     CHECK(non_game != game);
     lu_level_instance_id left;
     lu_level_instance_id right;

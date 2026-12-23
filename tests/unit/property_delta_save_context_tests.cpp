@@ -46,13 +46,12 @@ enum NameIndex : std::uint32_t {
 };
 
 const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "IntProperty", "Asset",
-    "TransientField", "EditorOnlyField", "NoDefaultField"};
+    "None",  "/Script/CoreUObject", "Package",         "Class",         "Object", "IntProperty",
+    "Asset", "TransientField",      "EditorOnlyField", "NoDefaultField"};
 
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < kBytesPerWord; ++index) {
-        const std::uint32_t shift =
-            (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
+        const std::uint32_t shift = (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
         out.push_back(static_cast<std::uint8_t>((value >> shift) & kByteMask));
     }
 }
@@ -99,8 +98,8 @@ void add_export(lu_package* package, const Bytes& stream, std::size_t script_end
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t index = 0U;
-    CHECK(lu_package_add_export(package, &entry, stream.data(), stream.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(lu_package_add_export(package, &entry, stream.data(), stream.size(), &index, nullptr) ==
+          LU_OK);
     (void)object_name;
 }
 
@@ -176,8 +175,7 @@ void test_endian(bool swapped) {
           filter_summary.transient_count == 1U && filter_summary.editor_only_count == 1U);
     for (std::uint32_t index = 0U; index < 2U; ++index) {
         lu_property_delta_field_result field_result{};
-        CHECK(lu_property_delta_result_get_field(result, index, &field_result, &error) ==
-                  LU_OK &&
+        CHECK(lu_property_delta_result_get_field(result, index, &field_result, &error) == LU_OK &&
               (field_result.flags & LU_PROPERTY_DELTA_FILTERED) != 0U &&
               (field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) == 0U);
     }
@@ -194,8 +192,7 @@ void test_endian(bool swapped) {
     context.save_context_flags = 0U;
     result = reinterpret_cast<lu_property_delta_result*>(0x1234U);
     const lu_status status =
-        lu_package_resolve_property_delta(package.get(), 1U, nullptr, &context, &result,
-                                          &error);
+        lu_package_resolve_property_delta(package.get(), 1U, nullptr, &context, &result, &error);
     CHECK(status == LU_ERROR_SCHEMA_UNRESOLVED &&
           result == reinterpret_cast<lu_property_delta_result*>(0x1234U) &&
           error.code == LU_ERROR_SCHEMA_UNRESOLVED);

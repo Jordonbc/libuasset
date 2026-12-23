@@ -383,15 +383,14 @@ void check_other_pending_opaque_export(const char* destination) {
     }
     constexpr std::uint32_t other_export = 1;
     constexpr std::array<std::uint8_t, 4> pending{0xe1U, 0xe2U, 0xe3U, 0xe4U};
-    CHECK(lu_package_set_export_payload(package.get(), other_export, pending.data(),
-                                         pending.size(), 0, 0, nullptr) == LU_OK);
+    CHECK(lu_package_set_export_payload(package.get(), other_export, pending.data(), pending.size(),
+                                        0, 0, nullptr) == LU_OK);
     const Bytes before = save(package.get());
     CHECK(lu_package_write_file(package.get(), destination, nullptr, nullptr) == LU_OK);
     const StringHandle wide = new_wide();
     lu_error error{};
-    const lu_status status =
-        lu_package_resize_fstring_property(package.get(), kExport, kCaptionOrdinal, wide.get(),
-                                            &error);
+    const lu_status status = lu_package_resize_fstring_property(
+        package.get(), kExport, kCaptionOrdinal, wide.get(), &error);
     CHECK(status == LU_ERROR_PRESERVATION);
     if (status != LU_ERROR_PRESERVATION) {
         std::cerr << error.message << '\n';
@@ -402,7 +401,7 @@ void check_other_pending_opaque_export(const char* destination) {
     const std::uint8_t* retained = nullptr;
     std::size_t retained_size = 0;
     CHECK(lu_package_get_export_payload(package.get(), other_export, &retained, &retained_size,
-                                         nullptr) == LU_OK);
+                                        nullptr) == LU_OK);
     CHECK(retained != nullptr && std::ranges::equal(std::span(retained, retained_size), pending));
 }
 

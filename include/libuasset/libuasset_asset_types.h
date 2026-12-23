@@ -89,8 +89,8 @@ typedef struct lu_asset_class_info {
  * Unknown classes succeed with LU_ASSET_FAMILY_UNKNOWN and all flags zero; the
  * caller must use the generic package/property contract and preserve bytes.
  */
-LU_API lu_status lu_asset_classify_class_path(const char* class_path,
-                                              lu_asset_class_info* out, lu_error* error);
+LU_API lu_status lu_asset_classify_class_path(const char* class_path, lu_asset_class_info* out,
+                                              lu_error* error);
 
 /**
  * Decodes UAssetImportData's JSON FString blob prefix.
@@ -284,9 +284,11 @@ typedef struct lu_material_interface_prefix_info {
  * a serialized FMaterialCachedExpressionData struct follows opaque at
  * opaque_tail_offset (decodable only through the tagged/schema mechanisms).
  */
-LU_API lu_status lu_material_interface_prefix_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
-    lu_material_interface_prefix_info* out, size_t* out_consumed, lu_error* error);
+LU_API lu_status lu_material_interface_prefix_decode(uint8_t swapped, const uint8_t* data,
+                                                     size_t size,
+                                                     uint8_t has_saved_cached_data_gate,
+                                                     lu_material_interface_prefix_info* out,
+                                                     size_t* out_consumed, lu_error* error);
 
 /** Decoded UStaticMesh native prefix through LightingGuid. */
 typedef struct lu_static_mesh_prefix_info {
@@ -333,8 +335,8 @@ typedef struct lu_static_mesh_prefix_info {
  */
 LU_API lu_status lu_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                               uint8_t has_nav_collision_ref,
-                                              lu_static_mesh_prefix_info* out,
-                                              size_t* out_consumed, lu_error* error);
+                                              lu_static_mesh_prefix_info* out, size_t* out_consumed,
+                                              lu_error* error);
 
 /** Decoded USoundCue structured prefix. */
 typedef struct lu_sound_cue_prefix_info {
@@ -486,9 +488,10 @@ typedef struct lu_material_instance_prefix_info {
  * order is unresolved); opaque_tail_offset marks their start. Parameters are
  * ordinary tagged properties reachable through the property APIs.
  */
-LU_API lu_status lu_material_instance_prefix_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
-    lu_material_instance_prefix_info* out, size_t* out_consumed, lu_error* error);
+LU_API lu_status lu_material_instance_prefix_decode(uint8_t swapped, const uint8_t* data,
+                                                    size_t size, uint8_t has_saved_cached_data_gate,
+                                                    lu_material_instance_prefix_info* out,
+                                                    size_t* out_consumed, lu_error* error);
 
 /** Decoded material cached-data tagged struct stream range. */
 typedef struct lu_material_cached_stream_info {
@@ -520,9 +523,8 @@ typedef struct lu_material_cached_stream_info {
  * unchanged on failure.
  */
 LU_API lu_status lu_package_decode_material_interface_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size,
-    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
-    size_t* out_consumed, lu_error* error);
+    const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error);
 
 /**
  * Decodes UMaterialInstance cached-data stream bounds.
@@ -533,9 +535,8 @@ LU_API lu_status lu_package_decode_material_interface_cached_stream(
  * stream and are left unexamined. Outputs are unchanged on failure.
  */
 LU_API lu_status lu_package_decode_material_instance_cached_stream(
-    const lu_package* package, const uint8_t* data, size_t size,
-    uint8_t has_saved_cached_data_gate, lu_material_cached_stream_info* out,
-    size_t* out_consumed, lu_error* error);
+    const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
+    lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error);
 
 /**
  * Finds a material's named EditorOnlyData subobject export.
@@ -546,9 +547,11 @@ LU_API lu_status lu_package_decode_material_instance_cached_stream(
  * matched export index is reported independently of the tagged Instanced
  * reference. Missing subobjects succeed with out_present == 0.
  */
-LU_API lu_status lu_package_find_material_editor_only_data_export(
-    const lu_package* package, uint32_t material_export_index, uint8_t* out_present,
-    uint32_t* out_export_index, lu_error* error);
+LU_API lu_status lu_package_find_material_editor_only_data_export(const lu_package* package,
+                                                                  uint32_t material_export_index,
+                                                                  uint8_t* out_present,
+                                                                  uint32_t* out_export_index,
+                                                                  lu_error* error);
 
 /**
  * Finds a named top-level reflected tagged property in an export.
@@ -562,10 +565,12 @@ LU_API lu_status lu_package_find_material_editor_only_data_export(
  * BlackboardAsset, BlackboardData Parent/Keys, InputAction Triggers/Modifiers,
  * InputMappingContext Mappings/DefaultKeyMappings).
  */
-LU_API lu_status lu_package_find_asset_tagged_property(
-    const lu_package* package, uint32_t export_index, const char* property_name,
-    uint8_t* out_present, uint32_t* out_ordinal, lu_tagged_property_info* out_info,
-    lu_error* error);
+LU_API lu_status lu_package_find_asset_tagged_property(const lu_package* package,
+                                                       uint32_t export_index,
+                                                       const char* property_name,
+                                                       uint8_t* out_present, uint32_t* out_ordinal,
+                                                       lu_tagged_property_info* out_info,
+                                                       lu_error* error);
 
 /** Opaque decoded UDataTable row framing. */
 typedef struct lu_data_table_rows lu_data_table_rows;
@@ -582,10 +587,8 @@ typedef struct lu_data_table_rows lu_data_table_rows;
  * range or match a supplied struct schema with lu_package_match_schema_properties.
  * Malformed counts, names or streams fail without returning a partial handle.
  */
-LU_API lu_status lu_package_decode_data_table_rows(const lu_package* package,
-                                                   uint32_t export_index,
-                                                   lu_data_table_rows** out_rows,
-                                                   lu_error* error);
+LU_API lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t export_index,
+                                                   lu_data_table_rows** out_rows, lu_error* error);
 
 /** Returns the number of decoded rows, or 0 for NULL. */
 LU_API uint32_t lu_data_table_rows_count(const lu_data_table_rows* rows);
@@ -643,8 +646,7 @@ LU_API lu_status lu_data_table_rows_get_row_struct(const lu_data_table_rows* row
  * guessed. Outputs are unchanged on failure.
  */
 LU_API lu_status lu_package_inspect_asset_export(const lu_package* package, uint32_t export_index,
-                                                 lu_asset_export_inspection* out,
-                                                 lu_error* error);
+                                                 lu_asset_export_inspection* out, lu_error* error);
 
 /**
  * Validates internal common export-region ordering and bounds of an inspection.

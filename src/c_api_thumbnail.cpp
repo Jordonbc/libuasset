@@ -15,29 +15,29 @@ extern "C" lu_status lu_package_get_thumbnail_payload(const lu_package* package,
                                                       lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
         error, GSection, "Unexpected thumbnail payload read failure", [&]() -> lu_status {
-    if (out_data != nullptr) {
-        *out_data = nullptr;
-    }
-    if (out_size != nullptr) {
-        *out_size = 0;
-    }
-    lu_error_clear(error);
-    const char* problem = nullptr;
-    if (package == nullptr || out_data == nullptr || out_size == nullptr) {
-        problem = "Package and thumbnail payload outputs must be non-NULL";
-    } else if (index >= package->package.thumbnails.entries.size()) {
-        problem = "Thumbnail index is out of range";
-    } else {
-        const libuasset::ObjectThumbnail& thumbnail =
-            package->package.thumbnails.entries[index].thumbnail;
-        if (!thumbnail.compressed_data.empty()) {
-            *out_data = thumbnail.compressed_data.data();
-            *out_size = thumbnail.compressed_data.size();
-        }
-        return LU_OK;
-    }
-    // Populate the fixed C diagnostic without allocating on an argument error.
-    return libuasset::c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, problem,
-                                                       GSection);
-    });
+            if (out_data != nullptr) {
+                *out_data = nullptr;
+            }
+            if (out_size != nullptr) {
+                *out_size = 0;
+            }
+            lu_error_clear(error);
+            const char* problem = nullptr;
+            if (package == nullptr || out_data == nullptr || out_size == nullptr) {
+                problem = "Package and thumbnail payload outputs must be non-NULL";
+            } else if (index >= package->package.thumbnails.entries.size()) {
+                problem = "Thumbnail index is out of range";
+            } else {
+                const libuasset::ObjectThumbnail& thumbnail =
+                    package->package.thumbnails.entries[index].thumbnail;
+                if (!thumbnail.compressed_data.empty()) {
+                    *out_data = thumbnail.compressed_data.data();
+                    *out_size = thumbnail.compressed_data.size();
+                }
+                return LU_OK;
+            }
+            // Populate the fixed C diagnostic without allocating on an argument error.
+            return libuasset::c_api_detail::set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                                              problem, GSection);
+        });
 }

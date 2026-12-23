@@ -58,14 +58,14 @@ void putName(Bytes& out, std::uint32_t index, bool swapped) {
 
 Bytes make_function_payload(bool swapped, bool net, bool truncated) {
     Bytes payload;
-    payload.push_back(0U); /* Root class-control byte. */
-    putName(payload, 0U, swapped); /* None terminator. */
-    put32(payload, 0U, swapped); /* Lazy marker without GUID. */
-    put32(payload, 0U, swapped); /* SuperStruct. */
-    put32(payload, 0U, swapped); /* Children count. */
-    put32(payload, 0U, swapped); /* PropertyCount. */
-    put32(payload, 0U, swapped); /* ScriptBytecodeSize. */
-    put32(payload, 0U, swapped); /* SerializedScriptSize. */
+    payload.push_back(0U);                                /* Root class-control byte. */
+    putName(payload, 0U, swapped);                        /* None terminator. */
+    put32(payload, 0U, swapped);                          /* Lazy marker without GUID. */
+    put32(payload, 0U, swapped);                          /* SuperStruct. */
+    put32(payload, 0U, swapped);                          /* Children count. */
+    put32(payload, 0U, swapped);                          /* PropertyCount. */
+    put32(payload, 0U, swapped);                          /* ScriptBytecodeSize. */
+    put32(payload, 0U, swapped);                          /* SerializedScriptSize. */
     put32(payload, net ? GFunctionFlagNet : 0U, swapped); /* FunctionFlags. */
     if (net) {
         put16(payload, static_cast<std::uint16_t>(GRepOffset), swapped);
@@ -83,8 +83,7 @@ Bytes make_function_payload(bool swapped, bool net, bool truncated) {
 }
 
 PackageOwner make_package(const Bytes& payload, std::int64_t script_end, bool swapped) {
-    const char* names[] = {"None",     "/Script/CoreUObject", "Package", "Class",
-                           "Function", "Asset"};
+    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Function", "Asset"};
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (package == nullptr) {
         return package;
@@ -205,32 +204,32 @@ void test_malformed_and_invalid_options() {
     lu_native_object* sentinel = reinterpret_cast<lu_native_object*>(0x1234U);
     lu_native_object* unchanged = sentinel;
     CHECK(lu_package_decode_native_object_with_options(package.get(), 0U, nullptr, &options,
-                                                       &unchanged, &error) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+                                                       &unchanged,
+                                                       &error) == LU_ERROR_MALFORMED_PROPERTY);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_MALFORMED_PROPERTY);
 
     lu_native_object_decode_options invalid = duplicate_options();
     invalid.duplicate_archive = 2U;
     unchanged = sentinel;
     CHECK(lu_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                       &unchanged,
+                                                       &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_INVALID_ARGUMENT);
 
     invalid = duplicate_options();
     invalid.struct_size = 1U;
     unchanged = sentinel;
     CHECK(lu_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                       &unchanged,
+                                                       &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_INVALID_ARGUMENT);
 
     invalid = duplicate_options();
     invalid.reserved[1] = 1U;
     unchanged = sentinel;
     CHECK(lu_package_decode_native_object_with_options(package.get(), 0U, nullptr, &invalid,
-                                                       &unchanged, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                       &unchanged,
+                                                       &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(unchanged == sentinel && error.code == LU_ERROR_INVALID_ARGUMENT);
 
     unchanged = sentinel;

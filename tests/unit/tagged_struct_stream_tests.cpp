@@ -42,11 +42,13 @@ enum NameIndex : std::uint32_t {
     N_TRANSFORM = 13
 };
 
-const char* const GNames[] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object",
-    "Asset", "StructProperty", "IntProperty", "MyStruct", "MyGame",
-    "InnerStruct", "A", "Inner", "Transform"
-};
+const char* const GNames[] = {"None",           "/Script/CoreUObject",
+                              "Package",        "Class",
+                              "Object",         "Asset",
+                              "StructProperty", "IntProperty",
+                              "MyStruct",       "MyGame",
+                              "InnerStruct",    "A",
+                              "Inner",          "Transform"};
 
 struct TypeNode {
     std::uint32_t name;
@@ -76,8 +78,8 @@ constexpr std::uint64_t GFieldNameLength = 1U;
 /** Writes an unsigned 32-bit word in the selected byte order. */
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t byte = 0U; byte < GWordBytes; ++byte) {
-        const std::uint32_t shift = 8U * (swapped ? static_cast<std::uint32_t>(GWordBytes) - 1U - byte
-                                                 : byte);
+        const std::uint32_t shift =
+            8U * (swapped ? static_cast<std::uint32_t>(GWordBytes) - 1U - byte : byte);
         out.push_back(static_cast<std::uint8_t>(value >> shift));
     }
 }
@@ -94,9 +96,8 @@ void put_type_nodes(Bytes& out, const std::vector<TypeNode>& nodes, bool swapped
     }
 }
 
-void append_modern_tag(Bytes& out, std::uint32_t property_name,
-                       const std::vector<TypeNode>& nodes, std::uint8_t flags,
-                       const Bytes& value, bool swapped) {
+void append_modern_tag(Bytes& out, std::uint32_t property_name, const std::vector<TypeNode>& nodes,
+                       std::uint8_t flags, const Bytes& value, bool swapped) {
     put_name(out, property_name, swapped);
     put_type_nodes(out, nodes, swapped);
     put_word(out, static_cast<std::uint32_t>(value.size()), swapped);
@@ -115,8 +116,8 @@ void append_legacy_leaf_tag(Bytes& out, std::uint32_t property_name, std::uint32
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void append_legacy_struct_tag(Bytes& out, std::uint32_t property_name,
-                              std::uint32_t struct_name, const Bytes& value, bool swapped) {
+void append_legacy_struct_tag(Bytes& out, std::uint32_t property_name, std::uint32_t struct_name,
+                              const Bytes& value, bool swapped) {
     put_name(out, property_name, swapped);
     put_name(out, N_STRUCT_TYPE, swapped);
     put_word(out, static_cast<std::uint32_t>(value.size()), swapped);
@@ -140,7 +141,9 @@ Bytes int_value(std::uint32_t value, bool swapped) {
     return bytes;
 }
 
-std::vector<TypeNode> int_type() { return {{N_INT_TYPE, 0U}}; }
+std::vector<TypeNode> int_type() {
+    return {{N_INT_TYPE, 0U}};
+}
 
 std::vector<TypeNode> struct_type(std::uint32_t name) {
     return {{N_STRUCT_TYPE, 1U}, {name, 1U}, {N_GAME, 0U}};
@@ -220,8 +223,7 @@ Fixture make_fixture(const Bytes& stream, bool swapped, std::int32_t ue5_version
 
 lu_status decode_property(const Fixture& fixture, lu_property_value** out) {
     *out = nullptr;
-    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out,
-                                            nullptr);
+    return lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, out, nullptr);
 }
 
 bool get_node(const lu_property_value* value, std::uint32_t index, lu_value_node_info& info) {
@@ -278,13 +280,11 @@ void test_modern_nested_struct_stream(bool swapped) {
         CHECK(get_node(value, root.first_child, field));
         CHECK(field.kind == LU_VALUE_INT32 && field.numeric.value.i32 == GIntOne &&
               field.role == LU_VALUE_ROLE_FIELD && field.modern_tag == 1U &&
-              field.value_offset == modern_tag_prefix_size(1U) &&
-              field.value_size == GWordBytes);
+              field.value_offset == modern_tag_prefix_size(1U) && field.value_size == GWordBytes);
         lu_string name{};
         CHECK(lu_property_value_get_property_name(value, root.first_child, &name, nullptr) ==
                   LU_OK &&
-              name.data != nullptr && name.length == GFieldNameLength &&
-              name.data[0] == 'A');
+              name.data != nullptr && name.length == GFieldNameLength && name.data[0] == 'A');
         lu_string_release(&name);
         lu_property_value_release(value);
     }
@@ -325,17 +325,14 @@ void test_recursive_modern_struct_stream(bool swapped) {
 
     lu_value_node_info first{};
     CHECK(get_node(value, root.first_child, first));
-    const std::size_t first_field_size =
-        modern_tag_prefix_size(1U) + outer_int.size();
+    const std::size_t first_field_size = modern_tag_prefix_size(1U) + outer_int.size();
     CHECK(first.kind == LU_VALUE_INT32 && first.numeric.value.i32 == GIntOne &&
           first.value_offset == modern_tag_prefix_size(1U) && first.value_size == GWordBytes);
 
     lu_value_node_info nested{};
     CHECK(get_node(value, first.next_sibling, nested));
-    const std::size_t nested_field_size =
-        modern_tag_prefix_size(3U) + inner_stream.size();
-    const std::size_t nested_value_offset =
-        first_field_size + modern_tag_prefix_size(3U);
+    const std::size_t nested_field_size = modern_tag_prefix_size(3U) + inner_stream.size();
+    const std::size_t nested_value_offset = first_field_size + modern_tag_prefix_size(3U);
     CHECK(nested.kind == LU_VALUE_STRUCT && nested.role == LU_VALUE_ROLE_FIELD &&
           nested.child_count == 1U);
     CHECK(nested.value_offset == nested_value_offset);
@@ -347,8 +344,8 @@ void test_recursive_modern_struct_stream(bool swapped) {
     lu_value_node_info deepest{};
     CHECK(get_node(value, nested.first_child, deepest));
     CHECK(deepest.kind == LU_VALUE_INT32 && deepest.numeric.value.i32 == GIntTwo &&
-          deepest.role == LU_VALUE_ROLE_FIELD && deepest.property_name.index ==
-              static_cast<std::int32_t>(N_A) &&
+          deepest.role == LU_VALUE_ROLE_FIELD &&
+          deepest.property_name.index == static_cast<std::int32_t>(N_A) &&
           deepest.value_size == GWordBytes);
     lu_property_value_release(value);
 }
@@ -418,8 +415,7 @@ void test_legacy_nested_struct_stream(bool swapped) {
           field.role == LU_VALUE_ROLE_FIELD && field.modern_tag == 0U &&
           (field.flags & LU_VALUE_FLAG_LEGACY_TAG) != 0U && field.has_array_index == 1U &&
           field.array_index == GArrayIndexZero &&
-          field.value_offset == legacy_leaf_tag_prefix_size() &&
-          field.value_size == GWordBytes);
+          field.value_offset == legacy_leaf_tag_prefix_size() && field.value_size == GWordBytes);
     lu_property_value_release(value);
 }
 
@@ -440,8 +436,7 @@ void test_rejected_nested_stream_framing(bool swapped) {
     with_root_control.push_back(GRootControlMask);
     with_root_control.insert(with_root_control.end(), valid_nested.begin(), valid_nested.end());
 
-    const Bytes malformed_values[] = {minimal_without_terminator, with_trailing,
-                                     with_root_control};
+    const Bytes malformed_values[] = {minimal_without_terminator, with_trailing, with_root_control};
     for (const Bytes& malformed_value : malformed_values) {
         Bytes stream;
         append_modern_tag(stream, N_INNER, known_tagged_type(), 0U, malformed_value, swapped);

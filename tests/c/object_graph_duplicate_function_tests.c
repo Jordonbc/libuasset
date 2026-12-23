@@ -16,7 +16,9 @@ static void put_u32(wire* w, uint32_t value) {
     }
 }
 
-static void put_i32(wire* w, int32_t value) { put_u32(w, (uint32_t)value); }
+static void put_i32(wire* w, int32_t value) {
+    put_u32(w, (uint32_t)value);
+}
 
 static void put_name(wire* w, uint32_t index) {
     put_u32(w, index);
@@ -39,8 +41,7 @@ static uint32_t count_native_field(const lu_object_graph* graph, uint32_t native
 }
 
 static int test_duplicate_function(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Function",
-                           "Asset"};
+    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Function", "Asset"};
     uint32_t ni[6];
     size_t i = 0U;
     lu_error error;
@@ -101,8 +102,8 @@ static int test_duplicate_function(void) {
         entry.first_export_dependency = -1;
         entry.script_serialization_start_offset = 0;
         entry.script_serialization_end_offset = (int64_t)script_end;
-        if (lu_package_add_export(package, &entry, payload.bytes, payload.pos, &index,
-                                  &error) != LU_OK ||
+        if (lu_package_add_export(package, &entry, payload.bytes, payload.pos, &index, &error) !=
+                LU_OK ||
             index != 0U) {
             goto fail;
         }

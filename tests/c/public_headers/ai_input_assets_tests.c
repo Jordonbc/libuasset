@@ -11,8 +11,7 @@ int main(void) {
     context.struct_size = (uint32_t)sizeof(context);
     lu_input_action_release(NULL);
     return tree.struct_size == sizeof(tree) && blackboard.struct_size == sizeof(blackboard) &&
-                   action.struct_size == sizeof(action) &&
-                   context.struct_size == sizeof(context)
+                   action.struct_size == sizeof(action) && context.struct_size == sizeof(context)
                ? 0
                : 1;
 }

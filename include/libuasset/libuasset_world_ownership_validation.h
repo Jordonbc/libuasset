@@ -113,16 +113,17 @@ typedef struct lu_world_ownership_report lu_world_ownership_report;
  * layouts are not guessed. Release success with
  * lu_world_ownership_report_release.
  */
-LU_API lu_status lu_package_validate_world_ownership(
-    const lu_package* package, lu_world_ownership_report** out_report, lu_error* error);
+LU_API lu_status lu_package_validate_world_ownership(const lu_package* package,
+                                                     lu_world_ownership_report** out_report,
+                                                     lu_error* error);
 
 /** Returns the number of findings, or 0 for NULL report. */
-LU_API uint32_t lu_world_ownership_report_finding_count(
-    const lu_world_ownership_report* report);
+LU_API uint32_t lu_world_ownership_report_finding_count(const lu_world_ownership_report* report);
 
 /** Copies the package-level validation summary. */
-LU_API lu_status lu_world_ownership_report_get_summary(
-    const lu_world_ownership_report* report, lu_world_ownership_summary* out, lu_error* error);
+LU_API lu_status lu_world_ownership_report_get_summary(const lu_world_ownership_report* report,
+                                                       lu_world_ownership_summary* out,
+                                                       lu_error* error);
 
 /**
  * Copies one finding and its owned technical detail text.
@@ -130,9 +131,10 @@ LU_API lu_status lu_world_ownership_report_get_summary(
  * out_info and out_detail are required. out_detail is released with
  * lu_string_release on success. Outputs are unchanged on error.
  */
-LU_API lu_status lu_world_ownership_report_get_finding(
-    const lu_world_ownership_report* report, uint32_t index,
-    lu_world_ownership_finding_info* out_info, lu_string* out_detail, lu_error* error);
+LU_API lu_status lu_world_ownership_report_get_finding(const lu_world_ownership_report* report,
+                                                       uint32_t index,
+                                                       lu_world_ownership_finding_info* out_info,
+                                                       lu_string* out_detail, lu_error* error);
 
 /** Releases a world ownership validation report. NULL is accepted. */
 LU_API void lu_world_ownership_report_release(lu_world_ownership_report* report);

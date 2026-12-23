@@ -1,7 +1,7 @@
 #pragma once
 
-#include <cstdint>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "error.h"
@@ -72,8 +72,8 @@ inline Error hook_error_from_status(lu_status status, const lu_error& public_err
     result.message = message.empty() ? std::string("External callback failed") : message;
     const std::string section =
         bounded_error_text(public_error.section, sizeof(public_error.section));
-    result.section = section.empty() ? std::string(default_section == nullptr ? "" : default_section)
-                                     : section;
+    result.section =
+        section.empty() ? std::string(default_section == nullptr ? "" : default_section) : section;
     result.path = bounded_error_text(public_error.path, sizeof(public_error.path));
     result.limit = bounded_error_text(public_error.limit, sizeof(public_error.limit));
     result.has_offset = public_error.has_offset != 0U || default_offset != 0U;

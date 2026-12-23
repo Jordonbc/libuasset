@@ -25,8 +25,8 @@ LU_API lu_status lu_package_get_name_view(const lu_package* package, uint32_t na
                                           lu_fstring_view* out, lu_error* error);
 
 /** Borrows the summary package name FString view. */
-LU_API lu_status lu_package_get_package_name_view(const lu_package* package,
-                                                  lu_fstring_view* out, lu_error* error);
+LU_API lu_status lu_package_get_package_name_view(const lu_package* package, lu_fstring_view* out,
+                                                  lu_error* error);
 
 /** Borrows the summary localization ID FString view. */
 LU_API lu_status lu_package_get_localization_id_view(const lu_package* package,
@@ -47,14 +47,18 @@ LU_API lu_status lu_package_get_asset_registry_object_views(
     lu_fstring_view* out_class_name, uint32_t* out_tag_count, lu_error* error);
 
 /** Borrows one asset registry tag key/value FString view pair. */
-LU_API lu_status lu_package_get_asset_registry_tag_views(
-    const lu_package* package, uint32_t object_index, uint32_t tag_index,
-    lu_fstring_view* out_key, lu_fstring_view* out_value, lu_error* error);
+LU_API lu_status lu_package_get_asset_registry_tag_views(const lu_package* package,
+                                                         uint32_t object_index, uint32_t tag_index,
+                                                         lu_fstring_view* out_key,
+                                                         lu_fstring_view* out_value,
+                                                         lu_error* error);
 
 /** Borrows one package metadata object tag key/value view pair. */
-LU_API lu_status lu_package_get_metadata_object_tag_views(
-    const lu_package* package, uint32_t object_index, uint32_t tag_index,
-    lu_fstring_view* out_key, lu_fstring_view* out_value, lu_error* error);
+LU_API lu_status lu_package_get_metadata_object_tag_views(const lu_package* package,
+                                                          uint32_t object_index, uint32_t tag_index,
+                                                          lu_fstring_view* out_key,
+                                                          lu_fstring_view* out_value,
+                                                          lu_error* error);
 
 /** Borrows one package metadata root key/value view pair. */
 LU_API lu_status lu_package_get_metadata_root_views(const lu_package* package, uint32_t index,
@@ -62,9 +66,11 @@ LU_API lu_status lu_package_get_metadata_root_views(const lu_package* package, u
                                                     lu_fstring_view* out_value, lu_error* error);
 
 /** Borrows gatherable text namespace and source string views. */
-LU_API lu_status lu_package_get_gatherable_text_entry_views(
-    const lu_package* package, uint32_t index, lu_fstring_view* out_namespace,
-    lu_fstring_view* out_source_string, lu_error* error);
+LU_API lu_status lu_package_get_gatherable_text_entry_views(const lu_package* package,
+                                                            uint32_t index,
+                                                            lu_fstring_view* out_namespace,
+                                                            lu_fstring_view* out_source_string,
+                                                            lu_error* error);
 
 /** Borrows gatherable text context key/site/dev-notes FString views. */
 LU_API lu_status lu_package_get_gatherable_text_context_views(
@@ -92,8 +98,7 @@ LU_API lu_status lu_package_get_world_tile_views(const lu_package* package,
 LU_API lu_status lu_package_get_import_type_resource_views(
     const lu_package* package, uint32_t entry_index, uint32_t resource_index,
     lu_fstring_view* out_type_name, lu_fstring_view* out_package_name,
-    lu_fstring_view* out_class_name, lu_fstring_view* out_class_package_name,
-    lu_error* error);
+    lu_fstring_view* out_class_name, lu_fstring_view* out_class_package_name, lu_error* error);
 
 /**
  * Borrows one asset registry extra package dependency name view and flags.
@@ -101,9 +106,11 @@ LU_API lu_status lu_package_get_import_type_resource_views(
  * Returns LU_ERROR_UNSUPPORTED_OPERATION when the stored NameRef has a nonzero
  * FName number. Outputs are unchanged on failure.
  */
-LU_API lu_status lu_package_get_asset_registry_extra_dependency_views(
-    const lu_package* package, uint32_t index, lu_fstring_view* out_name,
-    uint32_t* out_flags, lu_error* error);
+LU_API lu_status lu_package_get_asset_registry_extra_dependency_views(const lu_package* package,
+                                                                      uint32_t index,
+                                                                      lu_fstring_view* out_name,
+                                                                      uint32_t* out_flags,
+                                                                      lu_error* error);
 
 /**
  * Borrows localization metadata key/string views and node summary by path.
@@ -115,18 +122,19 @@ LU_API lu_status lu_package_get_asset_registry_extra_dependency_views(
 LU_API lu_status lu_package_get_gatherable_text_metadata_views(
     const lu_package* package, uint32_t text_index, uint32_t context_index,
     lu_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
-    lu_loc_metadata_value_info* out_info, lu_fstring_view* out_key,
-    lu_fstring_view* out_string, lu_error* error);
+    lu_loc_metadata_value_info* out_info, lu_fstring_view* out_key, lu_fstring_view* out_string,
+    lu_error* error);
 
 /**
  * Borrows custom version info, optional friendly-name view and registered-name
  * view. Registered names are process-lifetime registry strings. Outputs are
  * unchanged on failure.
  */
-LU_API lu_status lu_package_get_custom_version_views(
-    const lu_package* package, uint32_t index, lu_custom_version_info* out_info,
-    lu_fstring_view* out_friendly_name, lu_fstring_view* out_registered_name,
-    lu_error* error);
+LU_API lu_status lu_package_get_custom_version_views(const lu_package* package, uint32_t index,
+                                                     lu_custom_version_info* out_info,
+                                                     lu_fstring_view* out_friendly_name,
+                                                     lu_fstring_view* out_registered_name,
+                                                     lu_error* error);
 
 /**
  * Borrows the saved-by/compatible engine version branch FString view.
@@ -134,9 +142,9 @@ LU_API lu_status lu_package_get_custom_version_views(
  * Legacy-derived or absent versions report a canonical empty view. Outputs are
  * unchanged on failure.
  */
-LU_API lu_status lu_package_get_engine_version_branch_view(
-    const lu_package* package, lu_engine_version_kind kind, lu_fstring_view* out,
-    lu_error* error);
+LU_API lu_status lu_package_get_engine_version_branch_view(const lu_package* package,
+                                                           lu_engine_version_kind kind,
+                                                           lu_fstring_view* out, lu_error* error);
 
 #ifdef __cplusplus
 }

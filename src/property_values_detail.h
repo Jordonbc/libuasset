@@ -142,8 +142,9 @@ struct DecodeState {
  * Bounds depth, node count, child count and type-name length; invalid
  * descriptors return invalid_argument.
  */
-ValueResult<PropertyTypeSpec> parse_value_type_descriptor(
-    const ::lu_value_type_desc* descriptor, const ParseLimits& limits = ParseLimits{});
+ValueResult<PropertyTypeSpec>
+parse_value_type_descriptor(const ::lu_value_type_desc* descriptor,
+                            const ParseLimits& limits = ParseLimits{});
 
 /** Extracts the struct name from a StructProperty type descriptor. */
 bool struct_type_name(const PropertyTypeSpec& type, std::string& out);
@@ -197,32 +198,31 @@ ValueResult<std::uint32_t> decode_compact_string_value(DecodeState& state, Binar
 /** Decodes a SoftObjectProperty / SoftClassProperty path storage value. */
 ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryReader& reader,
                                                   std::uint64_t base_offset,
-                                                  std::uint32_t node_kind,
-                                                  std::uint32_t parent, std::uint32_t role);
+                                                  std::uint32_t node_kind, std::uint32_t parent,
+                                                  std::uint32_t role);
 
 /** Decodes DelegateProperty or multicast delegate values. */
 ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReader& reader,
                                                  std::uint64_t base_offset,
-                                                 const PropertyTypeSpec& type,
-                                                 std::uint32_t parent, std::uint32_t role,
-                                                 std::size_t depth);
+                                                 const PropertyTypeSpec& type, std::uint32_t parent,
+                                                 std::uint32_t role, std::size_t depth);
 
 /** Decodes FieldPathProperty value bytes. */
 ValueResult<std::uint32_t> decode_field_path_value(DecodeState& state, BinaryReader& reader,
-                                                   std::uint64_t base_offset,
-                                                   std::uint32_t parent, std::uint32_t role);
+                                                   std::uint64_t base_offset, std::uint32_t parent,
+                                                   std::uint32_t role);
 
 /** Decodes one plain or enum-backed ByteProperty value; defined in enum unit. */
 ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role);
+                                             const PropertyTypeSpec& type, std::uint32_t parent,
+                                             std::uint32_t role);
 
 /** Decodes one EnumProperty FName value; defined in enum unit. */
 ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role);
+                                             const PropertyTypeSpec& type, std::uint32_t parent,
+                                             std::uint32_t role);
 
 /** Validates an enum type-path type child; rejects empty and None names. */
 Status validate_enum_type_path(const PropertyTypeSpec& path, std::uint64_t offset);
@@ -249,9 +249,8 @@ enum_underlying_storage(const PropertyTypeSpec& type);
 /** Decodes one bare value of a type descriptor from the current reader position. */
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
                                               std::uint64_t base_offset,
-                                              const PropertyTypeSpec& type,
-                                              std::uint32_t parent, std::uint32_t role,
-                                              std::size_t depth, bool bare,
+                                              const PropertyTypeSpec& type, std::uint32_t parent,
+                                              std::uint32_t role, std::size_t depth, bool bare,
                                               const TaggedPropertyTag* source_tag);
 
 /**
@@ -270,40 +269,34 @@ void validate_decoded_value(DecodeState& state, std::uint32_t root_index);
  */
 ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedPropertyTag& tag,
                                                const PropertyTypeSpec& type,
-                                               std::uint64_t field_offset,
-                                               std::uint64_t field_size, std::uint32_t parent,
-                                               std::uint32_t role, bool is_root,
-                                               std::size_t depth);
+                                               std::uint64_t field_offset, std::uint64_t field_size,
+                                               std::uint32_t parent, std::uint32_t role,
+                                               bool is_root, std::size_t depth);
 
 /** Decodes an FText value directly from the reader; defined in the text unit. */
 ValueResult<std::uint32_t> decode_text_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role,
-                                             std::size_t depth);
+                                             const PropertyTypeSpec& type, std::uint32_t parent,
+                                             std::uint32_t role, std::size_t depth);
 
 /** Decodes StructProperty bytes; defined in the struct unit. */
 ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader& reader,
                                                std::uint64_t base_offset,
-                                               const PropertyTypeSpec& type,
-                                               std::uint32_t parent, std::uint32_t role,
-                                               std::size_t depth, bool bare,
+                                               const PropertyTypeSpec& type, std::uint32_t parent,
+                                               std::uint32_t role, std::size_t depth, bool bare,
                                                const TaggedPropertyTag* source_tag);
 
 /** Decodes OptionalProperty; defined in the optional unit. */
 ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReader& reader,
                                                  std::uint64_t base_offset,
-                                                 const PropertyTypeSpec& type,
-                                                 std::uint32_t parent, std::uint32_t role,
-                                                 std::size_t depth);
+                                                 const PropertyTypeSpec& type, std::uint32_t parent,
+                                                 std::uint32_t role, std::size_t depth);
 
 /** Decodes Array/Set/Map/Optional; defined in the container unit. */
-ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryReader& reader,
-                                                  std::uint64_t base_offset,
-                                                  const PropertyTypeSpec& type,
-                                                  std::uint32_t parent, std::uint32_t role,
-                                                  std::size_t depth,
-                                                  const TaggedPropertyTag* source_tag);
+ValueResult<std::uint32_t>
+decode_container_value(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
+                       const PropertyTypeSpec& type, std::uint32_t parent, std::uint32_t role,
+                       std::size_t depth, const TaggedPropertyTag* source_tag);
 
 /**
  * Converts an already decoded value tree from its stored type to a destination

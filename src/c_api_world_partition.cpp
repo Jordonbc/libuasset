@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_world_partition.h>
 #include <libuasset/libuasset_world_levels.h>
+#include <libuasset/libuasset_world_partition.h>
 
 #include <array>
 #include <cstring>
@@ -14,10 +14,10 @@
 #include "cityhash64.h"
 #include "package.h"
 #include "package_tables.h"
+#include "versioning.h"
 #include "world_partition_descriptor.h"
 #include "world_partition_metadata.h"
 #include "world_partition_naming.h"
-#include "versioning.h"
 
 namespace {
 
@@ -65,8 +65,8 @@ lu_status lu_ofpa_actor_key_base36(const char* actor_path, char* out_base36, lu_
         error,
         [&]() -> lu_status {
             if (out_base36 == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Output buffer is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output buffer is required",
+                                    GSection);
             }
             const lu_status checked = require_text(actor_path, "Actor path", error);
             if (checked != LU_OK) {
@@ -136,8 +136,8 @@ lu_status lu_ofpa_actor_package_path(const char* actor_path, const char* mount_p
         error,
         [&]() -> lu_status {
             if (out_package_path == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Output string is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output string is required",
+                                    GSection);
             }
             const lu_status actor_check = require_text(actor_path, "Actor path", error);
             if (actor_check != LU_OK) {
@@ -149,13 +149,12 @@ lu_status lu_ofpa_actor_package_path(const char* actor_path, const char* mount_p
                                     GSection);
             }
             if (scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Packaging scheme is invalid", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Packaging scheme is invalid",
+                                    GSection);
             }
             const libuasset::OfpaPackagingScheme parsed_scheme =
-                external_objects != 0U
-                    ? libuasset::OfpaPackagingScheme::reduced
-                    : static_cast<libuasset::OfpaPackagingScheme>(scheme);
+                external_objects != 0U ? libuasset::OfpaPackagingScheme::reduced
+                                       : static_cast<libuasset::OfpaPackagingScheme>(scheme);
             ValueResult<std::string> path = libuasset::ofpa_actor_package_path(
                 actor_path, mount_point, package_path, short_name, parsed_scheme,
                 external_objects != 0U);
@@ -176,8 +175,7 @@ lu_status lu_ofpa_infer_packaging_scheme(const char* base_filename, uint32_t* ou
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Filename and output are required", GSection);
             }
-            ValueResult<std::uint32_t> scheme =
-                libuasset::ofpa_infer_scheme(base_filename);
+            ValueResult<std::uint32_t> scheme = libuasset::ofpa_infer_scheme(base_filename);
             if (!scheme) {
                 return set_error(error, scheme.error());
             }
@@ -187,20 +185,20 @@ lu_status lu_ofpa_infer_packaging_scheme(const char* base_filename, uint32_t* ou
         GSection, "Unexpected OFPA scheme inference failure");
 }
 
-lu_status lu_ofpa_resolve_packaging_scheme(
-    uint8_t has_stored_scheme, uint32_t stored_scheme,
-    uint8_t has_release_stream_version, int32_t release_stream_version,
-    uint8_t converting_to_external, uint32_t* out_scheme, lu_error* error) {
+lu_status lu_ofpa_resolve_packaging_scheme(uint8_t has_stored_scheme, uint32_t stored_scheme,
+                                           uint8_t has_release_stream_version,
+                                           int32_t release_stream_version,
+                                           uint8_t converting_to_external, uint32_t* out_scheme,
+                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (out_scheme == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Scheme output is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Scheme output is required",
+                                    GSection);
             }
             if (has_stored_scheme != 0U &&
-                stored_scheme >
-                    static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
+                stored_scheme > static_cast<uint32_t>(libuasset::OfpaPackagingScheme::reduced)) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Stored packaging scheme value is invalid", GSection);
             }
@@ -223,9 +221,8 @@ lu_status lu_ofpa_resolve_packaging_scheme(
 }
 
 lu_status lu_ofpa_content_bundle_prefix(const char* external_actors_root,
-                                        const char* container_guid_text,
-                                        const char* relative_path, lu_string* out_prefix,
-                                        lu_error* error) {
+                                        const char* container_guid_text, const char* relative_path,
+                                        lu_string* out_prefix, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -250,8 +247,9 @@ lu_status lu_ofpa_edl_prefix(const char* external_actors_root, const char* edl_g
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (out_prefix == nullptr || external_actors_root == nullptr || edl_guid_text == nullptr ||
-                object_path_root == nullptr || relative_path == nullptr) {
+            if (out_prefix == nullptr || external_actors_root == nullptr ||
+                edl_guid_text == nullptr || object_path_root == nullptr ||
+                relative_path == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Prefix inputs and output are required", GSection);
             }
@@ -267,10 +265,12 @@ lu_status lu_ofpa_edl_prefix(const char* external_actors_root, const char* edl_g
         GSection, "Unexpected EDL prefix failure");
 }
 
-lu_status lu_world_partition_format_cell_name(
-    const char* world_short_name, const char* grid_name, int64_t x, int64_t y, int64_t z,
-    uint8_t has_data_layer_hash, uint32_t data_layer_hash, uint8_t has_content_bundle_hash,
-    uint32_t content_bundle_hash, lu_string* out_name, lu_error* error) {
+lu_status lu_world_partition_format_cell_name(const char* world_short_name, const char* grid_name,
+                                              int64_t x, int64_t y, int64_t z,
+                                              uint8_t has_data_layer_hash, uint32_t data_layer_hash,
+                                              uint8_t has_content_bundle_hash,
+                                              uint32_t content_bundle_hash, lu_string* out_name,
+                                              lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -279,16 +279,17 @@ lu_status lu_world_partition_format_cell_name(
                                     "Cell name inputs and output are required", GSection);
             }
             const std::string name = libuasset::format_spatial_cell_name(
-                world_short_name, grid_name, x, y, z, has_data_layer_hash != 0U,
-                data_layer_hash, has_content_bundle_hash != 0U, content_bundle_hash);
+                world_short_name, grid_name, x, y, z, has_data_layer_hash != 0U, data_layer_hash,
+                has_content_bundle_hash != 0U, content_bundle_hash);
             return make_lu_string(name, out_name, error);
         },
         GSection, "Unexpected cell name formatting failure");
 }
 
-lu_status lu_world_partition_spatial_cell_guid(
-    const char* grid_name, int64_t x, int64_t y, int64_t z, uint32_t data_layer_id,
-    uint32_t content_bundle_hash, int32_t cell_size, uint32_t* out_guid_words, lu_error* error) {
+lu_status lu_world_partition_spatial_cell_guid(const char* grid_name, int64_t x, int64_t y,
+                                               int64_t z, uint32_t data_layer_id,
+                                               uint32_t content_bundle_hash, int32_t cell_size,
+                                               uint32_t* out_guid_words, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -296,9 +297,8 @@ lu_status lu_world_partition_spatial_cell_guid(
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Grid name and output are required", GSection);
             }
-            ValueResult<std::array<std::uint32_t, 4>> words =
-                libuasset::spatial_cell_guid(grid_name, x, y, z, data_layer_id,
-                                             content_bundle_hash, cell_size);
+            ValueResult<std::array<std::uint32_t, 4>> words = libuasset::spatial_cell_guid(
+                grid_name, x, y, z, data_layer_id, content_bundle_hash, cell_size);
             if (!words) {
                 return set_error(error, words.error());
             }
@@ -361,9 +361,9 @@ lu_status lu_world_partition_cityhash64_with_seed(const uint8_t* data, size_t si
         GSection, "Unexpected seeded CityHash64 failure");
 }
 
-lu_status lu_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t size,
-                                                   uint64_t seed0, uint64_t seed1,
-                                                   uint64_t* out_hash, lu_error* error) {
+lu_status lu_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t size, uint64_t seed0,
+                                                   uint64_t seed1, uint64_t* out_hash,
+                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -380,10 +380,12 @@ lu_status lu_world_partition_cityhash64_with_seeds(const uint8_t* data, size_t s
         GSection, "Unexpected double-seeded CityHash64 failure");
 }
 
-lu_status lu_level_instance_id_hash_policy(
-    const uint8_t* container_id, size_t container_size, const uint8_t* actor_fname_bytes,
-    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
-    size_t package_short_name_size, uint8_t is_game_world, uint64_t* out_hash, lu_error* error) {
+lu_status lu_level_instance_id_hash_policy(const uint8_t* container_id, size_t container_size,
+                                           const uint8_t* actor_fname_bytes,
+                                           size_t actor_fname_size,
+                                           const uint8_t* package_short_name_bytes,
+                                           size_t package_short_name_size, uint8_t is_game_world,
+                                           uint64_t* out_hash, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -412,11 +414,12 @@ lu_status lu_level_instance_id_hash_policy(
         GSection, "Unexpected FLevelInstanceID hash policy failure");
 }
 
-lu_status lu_level_instance_id_build(
-    const uint32_t container_id_words[4], const uint8_t* actor_fname_bytes,
-    size_t actor_fname_size, const uint8_t* package_short_name_bytes,
-    size_t package_short_name_size, lu_name_ref actor_name, lu_name_ref package_short_name,
-    uint8_t is_game_world, lu_level_instance_id* out_id, lu_error* error) {
+lu_status lu_level_instance_id_build(const uint32_t container_id_words[4],
+                                     const uint8_t* actor_fname_bytes, size_t actor_fname_size,
+                                     const uint8_t* package_short_name_bytes,
+                                     size_t package_short_name_size, lu_name_ref actor_name,
+                                     lu_name_ref package_short_name, uint8_t is_game_world,
+                                     lu_level_instance_id* out_id, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -559,10 +562,12 @@ void lu_actor_metadata_release(lu_actor_metadata* metadata) {
     delete metadata;
 }
 
-lu_status lu_world_partition_descriptor_classify(
-    const uint8_t* descriptor_bytes, size_t descriptor_size,
-    const lu_actor_metadata_version* versions, uint32_t version_count,
-    uint8_t* out_opaque_required, lu_string* out_reason, lu_error* error) {
+lu_status lu_world_partition_descriptor_classify(const uint8_t* descriptor_bytes,
+                                                 size_t descriptor_size,
+                                                 const lu_actor_metadata_version* versions,
+                                                 uint32_t version_count,
+                                                 uint8_t* out_opaque_required,
+                                                 lu_string* out_reason, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -602,8 +607,8 @@ lu_status lu_world_partition_descriptor_classify(
 }
 
 lu_status lu_actor_metadata_classify_descriptor(const lu_actor_metadata* metadata,
-                                                uint8_t* out_opaque_required,
-                                                lu_string* out_reason, lu_error* error) {
+                                                uint8_t* out_opaque_required, lu_string* out_reason,
+                                                lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -676,8 +681,7 @@ lu_status lu_package_decode_world_partition_cell_streaming_data(
         GSection, "Unexpected cell streaming data failure");
 }
 
-lu_status lu_package_get_actor_registry_metadata(const lu_package* package,
-                                                 uint32_t object_index,
+lu_status lu_package_get_actor_registry_metadata(const lu_package* package, uint32_t object_index,
                                                  lu_string* out_class_path,
                                                  lu_actor_metadata** out_metadata,
                                                  lu_error* error) {
@@ -688,8 +692,7 @@ lu_status lu_package_get_actor_registry_metadata(const lu_package* package,
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package and outputs are required", GSection);
             }
-            const libuasset::AssetRegistrySection& registry =
-                package->package.asset_registry;
+            const libuasset::AssetRegistrySection& registry = package->package.asset_registry;
             if (object_index >= registry.objects.size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Registry object index is out of range", GSection);
@@ -729,9 +732,11 @@ lu_status lu_package_get_actor_registry_metadata(const lu_package* package,
         GSection, "Unexpected actor registry metadata failure");
 }
 
-lu_status lu_package_find_actor_registry_metadata(
-    const lu_package* package, uint8_t* out_found, uint32_t* out_object_index,
-    lu_string* out_class_path, lu_actor_metadata** out_metadata, lu_error* error) {
+lu_status lu_package_find_actor_registry_metadata(const lu_package* package, uint8_t* out_found,
+                                                  uint32_t* out_object_index,
+                                                  lu_string* out_class_path,
+                                                  lu_actor_metadata** out_metadata,
+                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -740,8 +745,7 @@ lu_status lu_package_find_actor_registry_metadata(
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package and outputs are required", GSection);
             }
-            const libuasset::AssetRegistrySection& registry =
-                package->package.asset_registry;
+            const libuasset::AssetRegistrySection& registry = package->package.asset_registry;
             for (std::uint32_t index = 0U; index < registry.objects.size(); ++index) {
                 if (!has_actor_registry_tags(registry.objects[index])) {
                     continue;

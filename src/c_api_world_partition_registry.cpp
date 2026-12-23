@@ -45,8 +45,8 @@ struct MatchRecord {
 /** Builds a structured per-match error without aborting the discovery pass. */
 lu_status record_error(MatchRecord& record, lu_status code, libuasset::ErrorCategory category,
                        const char* message) {
-    record.status = libuasset::c_api_detail::make_error_status(
-        &record.match_error, code, category, message, GSection);
+    record.status = libuasset::c_api_detail::make_error_status(&record.match_error, code, category,
+                                                               message, GSection);
     record.match_error.no_output = 1U;
     return record.status;
 }
@@ -135,8 +135,9 @@ struct lu_actor_registry_discovery {
     lu_actor_registry_discovery_info info{};
 };
 
-lu_status lu_package_discover_actor_registry_metadata(
-    const lu_package* package, lu_actor_registry_discovery** out_discovery, lu_error* error) {
+lu_status lu_package_discover_actor_registry_metadata(const lu_package* package,
+                                                      lu_actor_registry_discovery** out_discovery,
+                                                      lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -153,8 +154,7 @@ lu_status lu_package_discover_actor_registry_metadata(
             }
             std::unique_ptr<lu_actor_registry_discovery> discovery =
                 std::make_unique<lu_actor_registry_discovery>();
-            discovery->info.struct_size =
-                static_cast<std::uint32_t>(sizeof(discovery->info));
+            discovery->info.struct_size = static_cast<std::uint32_t>(sizeof(discovery->info));
             discovery->matches.reserve(objects.size());
             std::uint32_t valid_count = 0U;
             std::uint32_t error_count = 0U;
@@ -173,8 +173,7 @@ lu_status lu_package_discover_actor_registry_metadata(
                 discovery->matches.push_back(std::move(record));
             }
             discovery->info.registry_object_count = static_cast<std::uint32_t>(objects.size());
-            discovery->info.match_count =
-                static_cast<std::uint32_t>(discovery->matches.size());
+            discovery->info.match_count = static_cast<std::uint32_t>(discovery->matches.size());
             discovery->info.valid_match_count = valid_count;
             discovery->info.error_count = error_count;
             discovery->info.ignored_object_count =
@@ -185,9 +184,9 @@ lu_status lu_package_discover_actor_registry_metadata(
         GSection, "Unexpected actor registry discovery failure");
 }
 
-lu_status lu_actor_registry_discovery_get_info(
-    const lu_actor_registry_discovery* discovery, lu_actor_registry_discovery_info* out_info,
-    lu_error* error) {
+lu_status lu_actor_registry_discovery_get_info(const lu_actor_registry_discovery* discovery,
+                                               lu_actor_registry_discovery_info* out_info,
+                                               lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -202,15 +201,16 @@ lu_status lu_actor_registry_discovery_get_info(
         GSection, "Unexpected actor registry discovery info read failure");
 }
 
-uint32_t lu_actor_registry_discovery_match_count(
-    const lu_actor_registry_discovery* discovery) {
+uint32_t lu_actor_registry_discovery_match_count(const lu_actor_registry_discovery* discovery) {
     return discovery == nullptr ? 0U : discovery->info.match_count;
 }
 
-lu_status lu_actor_registry_discovery_get_match(
-    const lu_actor_registry_discovery* discovery, std::uint32_t match_index,
-    lu_actor_registry_match_info* out_info, lu_string* out_class_path,
-    lu_actor_metadata** out_metadata, lu_error* out_match_error, lu_error* error) {
+lu_status lu_actor_registry_discovery_get_match(const lu_actor_registry_discovery* discovery,
+                                                std::uint32_t match_index,
+                                                lu_actor_registry_match_info* out_info,
+                                                lu_string* out_class_path,
+                                                lu_actor_metadata** out_metadata,
+                                                lu_error* out_match_error, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

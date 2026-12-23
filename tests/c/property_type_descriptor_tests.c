@@ -49,27 +49,23 @@ static void test_name_classification(void) {
     check_name("Int16Property", LU_PROPERTY_TYPE_ENCODING_INT16, "Int16Property", 1, 0, 0, 1, 0);
     check_name("IntProperty", LU_PROPERTY_TYPE_ENCODING_INT32, "IntProperty", 1, 0, 0, 1, 0);
     check_name("Int64Property", LU_PROPERTY_TYPE_ENCODING_INT64, "Int64Property", 1, 0, 0, 1, 0);
-    check_name("UInt16Property", LU_PROPERTY_TYPE_ENCODING_UINT16, "UInt16Property", 1, 0, 0, 1,
-               0);
-    check_name("UInt32Property", LU_PROPERTY_TYPE_ENCODING_UINT32, "UInt32Property", 1, 0, 0, 1,
-               0);
-    check_name("UInt64Property", LU_PROPERTY_TYPE_ENCODING_UINT64, "UInt64Property", 1, 0, 0, 1,
-               0);
+    check_name("UInt16Property", LU_PROPERTY_TYPE_ENCODING_UINT16, "UInt16Property", 1, 0, 0, 1, 0);
+    check_name("UInt32Property", LU_PROPERTY_TYPE_ENCODING_UINT32, "UInt32Property", 1, 0, 0, 1, 0);
+    check_name("UInt64Property", LU_PROPERTY_TYPE_ENCODING_UINT64, "UInt64Property", 1, 0, 0, 1, 0);
     check_name("FloatProperty", LU_PROPERTY_TYPE_ENCODING_FLOAT, "FloatProperty", 1, 0, 0, 1, 0);
-    check_name("DoubleProperty", LU_PROPERTY_TYPE_ENCODING_DOUBLE, "DoubleProperty", 1, 0, 0, 1,
-               0);
+    check_name("DoubleProperty", LU_PROPERTY_TYPE_ENCODING_DOUBLE, "DoubleProperty", 1, 0, 0, 1, 0);
     check_name("BoolProperty", LU_PROPERTY_TYPE_ENCODING_BOOL, "BoolProperty", 1, 0, 0, 1, 0);
     check_name("ByteProperty", LU_PROPERTY_TYPE_ENCODING_BYTE, "ByteProperty", 1, 0, 0, 1, 0);
     check_name("EnumProperty", LU_PROPERTY_TYPE_ENCODING_ENUM, "EnumProperty", 1, 0, 0, 1, 0);
     check_name("NameProperty", LU_PROPERTY_TYPE_ENCODING_NAME, "NameProperty", 1, 0, 0, 1, 0);
     check_name("StrProperty", LU_PROPERTY_TYPE_ENCODING_STRING, "StrProperty", 1, 0, 0, 1, 0);
-    check_name("Utf8StrProperty", LU_PROPERTY_TYPE_ENCODING_UTF8_STRING, "Utf8StrProperty", 1, 0,
-               0, 1, 0);
-    check_name("AnsiStrProperty", LU_PROPERTY_TYPE_ENCODING_ANSI_STRING, "AnsiStrProperty", 1, 0,
-               0, 1, 0);
+    check_name("Utf8StrProperty", LU_PROPERTY_TYPE_ENCODING_UTF8_STRING, "Utf8StrProperty", 1, 0, 0,
+               1, 0);
+    check_name("AnsiStrProperty", LU_PROPERTY_TYPE_ENCODING_ANSI_STRING, "AnsiStrProperty", 1, 0, 0,
+               1, 0);
     check_name("TextProperty", LU_PROPERTY_TYPE_ENCODING_TEXT, "TextProperty", 1, 0, 0, 1, 0);
-    check_name("ObjectProperty", LU_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE, "ObjectProperty", 1,
-               0, 0, 1, 0);
+    check_name("ObjectProperty", LU_PROPERTY_TYPE_ENCODING_OBJECT_REFERENCE, "ObjectProperty", 1, 0,
+               0, 1, 0);
     check_name("WeakObjectProperty", LU_PROPERTY_TYPE_ENCODING_WEAK_OBJECT_REFERENCE,
                "WeakObjectProperty", 1, 0, 0, 1, 0);
     check_name("LazyObjectProperty", LU_PROPERTY_TYPE_ENCODING_LAZY_OBJECT_REFERENCE,
@@ -88,8 +84,7 @@ static void test_name_classification(void) {
                "MulticastSparseDelegateProperty", 1, 0, 0, 1, 0);
     check_name("FieldPathProperty", LU_PROPERTY_TYPE_ENCODING_FIELD_PATH, "FieldPathProperty", 1, 0,
                0, 1, 0);
-    check_name("StructProperty", LU_PROPERTY_TYPE_ENCODING_STRUCT, "StructProperty", 1, 0, 0, 1,
-               0);
+    check_name("StructProperty", LU_PROPERTY_TYPE_ENCODING_STRUCT, "StructProperty", 1, 0, 0, 1, 0);
     check_name("ArrayProperty", LU_PROPERTY_TYPE_ENCODING_ARRAY, "ArrayProperty", 1, 0, 0, 1, 0);
     check_name("SetProperty", LU_PROPERTY_TYPE_ENCODING_SET, "SetProperty", 1, 0, 0, 1, 0);
     check_name("MapProperty", LU_PROPERTY_TYPE_ENCODING_MAP, "MapProperty", 1, 0, 0, 1, 0);
@@ -101,8 +96,8 @@ static void test_name_classification(void) {
                "SoftObjectProperty", 0, 1, 0, 1, 0);
     check_name("AssetObjectProperty", LU_PROPERTY_TYPE_ENCODING_SOFT_OBJECT_REFERENCE,
                "SoftObjectProperty", 0, 0, 1, 1, 0);
-    check_name("OptionProperty", LU_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty", 0, 0, 1,
-               0, 1);
+    check_name("OptionProperty", LU_PROPERTY_TYPE_ENCODING_OPTIONAL, "OptionalProperty", 0, 0, 1, 0,
+               1);
     check_name("VerseClassProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, NULL, 0, 1, 0, 0, 1);
     check_name("VerseStringProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, NULL, 0, 1, 0, 0, 1);
     check_name("VValueProperty", LU_PROPERTY_TYPE_ENCODING_UNKNOWN, NULL, 0, 1, 0, 0, 1);
@@ -144,8 +139,7 @@ static void test_descriptor_validation(void) {
           info.max_depth == 1U && info.all_value_encodings_documented);
 
     const lu_value_type_desc enum_owner = leaf("MyGame");
-    const lu_value_type_desc enum_path_with_owner =
-        with_children("EState", &enum_owner, 1U);
+    const lu_value_type_desc enum_path_with_owner = with_children("EState", &enum_owner, 1U);
     const lu_value_type_desc enum_with_path[2] = {enum_path_with_owner, leaf("ByteProperty")};
     descriptor = with_children("EnumProperty", enum_with_path, 2U);
     CHECK(lu_property_type_validate_descriptor(&descriptor, &info, NULL) == LU_OK &&
@@ -160,21 +154,18 @@ static void test_descriptor_validation(void) {
 
     const lu_value_type_desc nested_enum_children[2] = {enum_path_with_owner,
                                                         leaf("UInt64Property")};
-    const lu_value_type_desc nested_enum =
-        with_children("EnumProperty", nested_enum_children, 2U);
+    const lu_value_type_desc nested_enum = with_children("EnumProperty", nested_enum_children, 2U);
     descriptor = with_children("ArrayProperty", &nested_enum, 1U);
     CHECK(lu_property_type_validate_descriptor(&descriptor, &info, NULL) == LU_OK &&
           info.encoding == LU_PROPERTY_TYPE_ENCODING_ARRAY && info.node_count == 5U &&
           info.max_depth == 3U && info.all_value_encodings_documented);
     const lu_value_type_desc none_path_desc = leaf("None");
-    const lu_value_type_desc bad_nested_byte =
-        with_children("ByteProperty", &none_path_desc, 1U);
+    const lu_value_type_desc bad_nested_byte = with_children("ByteProperty", &none_path_desc, 1U);
     descriptor = with_children("ArrayProperty", &bad_nested_byte, 1U);
     CHECK(lu_property_type_validate_descriptor(&descriptor, &sentinel, NULL) ==
               LU_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    const lu_value_type_desc bad_nested_enum_children[2] = {leaf("EState"),
-                                                            leaf("FloatProperty")};
+    const lu_value_type_desc bad_nested_enum_children[2] = {leaf("EState"), leaf("FloatProperty")};
     const lu_value_type_desc bad_nested_enum =
         with_children("EnumProperty", bad_nested_enum_children, 2U);
     descriptor = with_children("OptionalProperty", &bad_nested_enum, 1U);
@@ -220,8 +211,7 @@ static void test_descriptor_validation(void) {
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     const lu_value_type_desc bool_leaf = leaf("BoolProperty");
-    const lu_value_type_desc optional_child =
-        with_children("OptionalProperty", &bool_leaf, 1U);
+    const lu_value_type_desc optional_child = with_children("OptionalProperty", &bool_leaf, 1U);
     descriptor = with_children("ArrayProperty", &optional_child, 1U);
     CHECK(lu_property_type_validate_descriptor(&descriptor, &info, NULL) == LU_OK &&
           info.encoding == LU_PROPERTY_TYPE_ENCODING_ARRAY && info.node_count == 3U &&
@@ -295,12 +285,11 @@ static void test_descriptor_validation(void) {
     const lu_value_type_desc byte_children[2] = {leaf("EState"), leaf("IntProperty")};
     descriptor = with_children("ByteProperty", byte_children, 2U);
     CHECK(lu_property_type_validate_descriptor(&descriptor, &sentinel, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT);
+          LU_ERROR_INVALID_ARGUMENT);
     descriptor = leaf("StructProperty");
     CHECK(lu_property_type_validate_descriptor(&descriptor, &sentinel, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_property_type_validate_descriptor(NULL, &sentinel, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT);
+          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_property_type_validate_descriptor(NULL, &sentinel, NULL) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_property_type_validate_descriptor(&int_child, NULL, NULL) ==
           LU_ERROR_INVALID_ARGUMENT);
 }

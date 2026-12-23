@@ -6,8 +6,8 @@
 
 #include "blueprint_value_node.h"
 #include "package_object_class.h"
-#include "property_values_detail.h"
 #include "property_values.h"
+#include "property_values_detail.h"
 
 namespace libuasset::blueprint_reflected {
 namespace {
@@ -15,8 +15,7 @@ namespace {
 constexpr const char* GSection = "blueprint";
 constexpr std::string_view GBlueprintPath = "/Script/Engine.Blueprint";
 constexpr std::string_view GBlueprintCorePath = "/Script/Engine.BlueprintCore";
-constexpr std::string_view GBlueprintGeneratedClassPath =
-    "/Script/Engine.BlueprintGeneratedClass";
+constexpr std::string_view GBlueprintGeneratedClassPath = "/Script/Engine.BlueprintGeneratedClass";
 constexpr std::string_view GAnimBlueprintPath = "/Script/Engine.AnimBlueprint";
 constexpr std::string_view GAnimBlueprintGeneratedClassPath =
     "/Script/Engine.AnimBlueprintGeneratedClass";
@@ -63,7 +62,8 @@ const std::vector<FieldSpec>& field_specs() {
          ExpectedKind::object_ref},
         {"BlueprintType", LU_BLUEPRINT_FIELD_BLUEPRINT_TYPE, ExpectedKind::byte_enum},
         {"bRecompileOnLoad", LU_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD, ExpectedKind::boolean},
-        {"BlueprintSystemVersion", LU_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION, ExpectedKind::int32},
+        {"BlueprintSystemVersion", LU_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
+         ExpectedKind::int32},
         {"SimpleConstructionScript", LU_BLUEPRINT_FIELD_SIMPLE_CONSTRUCTION_SCRIPT,
          ExpectedKind::object_ref},
         {"UbergraphPages", LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES, ExpectedKind::array},
@@ -139,8 +139,8 @@ const std::vector<FieldSpec>& field_specs() {
         {"TargetSkeleton", LU_BLUEPRINT_FIELD_TARGET_SKELETON, ExpectedKind::object_ref},
         {"Groups", LU_BLUEPRINT_FIELD_GROUPS, ExpectedKind::array},
         {"bIsTemplate", LU_BLUEPRINT_FIELD_B_IS_TEMPLATE, ExpectedKind::boolean},
-        {"bUseMultiThreadedAnimationUpdate", LU_BLUEPRINT_FIELD_B_USE_MULTITHREADED_ANIMATION_UPDATE,
-         ExpectedKind::boolean},
+        {"bUseMultiThreadedAnimationUpdate",
+         LU_BLUEPRINT_FIELD_B_USE_MULTITHREADED_ANIMATION_UPDATE, ExpectedKind::boolean},
         {"bWarnAboutBlueprintUsage", LU_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
          ExpectedKind::boolean},
         {"bEnableLinkedAnimLayerInstanceSharing",
@@ -185,10 +185,10 @@ const std::vector<FieldSpec>& field_specs() {
 
 /** Returns true for object-reference root type names. */
 bool is_object_reference_type(std::string_view name) {
-    return name == "ObjectProperty" || name == "ClassProperty" ||
-           name == "WeakObjectProperty" || name == "LazyObjectProperty" ||
-           name == "InterfaceProperty" || name == "SoftObjectProperty" ||
-           name == "SoftClassProperty" || name == "AssetObjectProperty";
+    return name == "ObjectProperty" || name == "ClassProperty" || name == "WeakObjectProperty" ||
+           name == "LazyObjectProperty" || name == "InterfaceProperty" ||
+           name == "SoftObjectProperty" || name == "SoftClassProperty" ||
+           name == "AssetObjectProperty";
 }
 
 /** Checks a tag root type against an expected type family. */
@@ -202,8 +202,7 @@ bool type_matches(ExpectedKind kind, const TaggedPropertyTag& tag) {
     case ExpectedKind::boolean:
         return name == "BoolProperty";
     case ExpectedKind::string:
-        return name == "StrProperty" || name == "Utf8StrProperty" ||
-               name == "AnsiStrProperty";
+        return name == "StrProperty" || name == "Utf8StrProperty" || name == "AnsiStrProperty";
     case ExpectedKind::name:
         return name == "NameProperty";
     case ExpectedKind::text:
@@ -275,8 +274,7 @@ Status extract_map_entries(const DecodedPropertyValue& document,
     const DecodedValueNode* root = node_at(document, 0U);
     if (root == nullptr || root->kind != LU_VALUE_MAP) {
         return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                          "GUID map value is not a decoded MapProperty",
-                                          GSection));
+                                          "GUID map value is not a decoded MapProperty", GSection));
     }
     for (const std::uint32_t pair : child_nodes(document, 0U)) {
         const DecodedValueNode* pair_node = node_at(document, pair);
@@ -391,8 +389,8 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
         const std::uint64_t value_end = tag.value_offset + tag.value_size;
         if (value_end > result.stream_bytes.size() || tag.value_offset > value_end) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Reflected tag value exceeds the stream",
-                                              GSection, tag.value_offset));
+                                              "Reflected tag value exceeds the stream", GSection,
+                                              tag.value_offset));
         }
         const std::span<const std::uint8_t> value_bytes(
             result.stream_bytes.data() + static_cast<std::size_t>(tag.value_offset),
@@ -402,8 +400,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
         if (decoded) {
             record.document = std::move(*decoded);
             const bool root_unknown =
-                !record.document.nodes.empty() &&
-                record.document.nodes[0].kind == LU_VALUE_UNKNOWN;
+                !record.document.nodes.empty() && record.document.nodes[0].kind == LU_VALUE_UNKNOWN;
             record.decode_state =
                 root_unknown ? LU_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED : LU_BLUEPRINT_TAG_DECODED;
         } else if (decoded.error().category == ErrorCategory::malformed_property ||
@@ -417,17 +414,16 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
 
     for (std::size_t index = 0U; index < result.tags.size(); ++index) {
         const ReflectedTag& record = result.tags[index];
-        if (record.stored_name == "PropertyGuids" &&
-            (record.root_type_name == "MapProperty") && record.decode_state ==
-                LU_BLUEPRINT_TAG_DECODED) {
+        if (record.stored_name == "PropertyGuids" && (record.root_type_name == "MapProperty") &&
+            record.decode_state == LU_BLUEPRINT_TAG_DECODED) {
             const Status extracted = extract_map_entries(record.document, result.property_guids);
             if (!extracted) {
                 return std::unexpected(extracted.error());
             }
         }
         if (record.stored_name == "CookedPropertyGuids" &&
-            (record.root_type_name == "MapProperty") && record.decode_state ==
-                LU_BLUEPRINT_TAG_DECODED) {
+            (record.root_type_name == "MapProperty") &&
+            record.decode_state == LU_BLUEPRINT_TAG_DECODED) {
             const Status extracted =
                 extract_map_entries(record.document, result.cooked_property_guids);
             if (!extracted) {

@@ -58,39 +58,38 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "Object",
-    "Asset",
-    "StructProperty",
-    "Box2D",
-    "Box2f",
-    "BoxSphereBounds",
-    "BoxSphereBounds3f",
-    "Vector2D",
-    "Vector2f",
-    "Vector",
-    "Vector3f",
-    "Min",
-    "Max",
-    "Origin",
-    "BoxExtent",
-    "SphereRadius",
-    "FloatProperty",
-    "DoubleProperty",
-    "IntProperty",
-    "NameProperty",
-    "TopLevelAssetPath",
-    "Target",
-    "PackageName",
-    "AssetName",
-    "Future",
-    "/Game/Synthetic",
-    "Synthetic",
-    "/Script/OtherPackage"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "StructProperty",
+                                          "Box2D",
+                                          "Box2f",
+                                          "BoxSphereBounds",
+                                          "BoxSphereBounds3f",
+                                          "Vector2D",
+                                          "Vector2f",
+                                          "Vector",
+                                          "Vector3f",
+                                          "Min",
+                                          "Max",
+                                          "Origin",
+                                          "BoxExtent",
+                                          "SphereRadius",
+                                          "FloatProperty",
+                                          "DoubleProperty",
+                                          "IntProperty",
+                                          "NameProperty",
+                                          "TopLevelAssetPath",
+                                          "Target",
+                                          "PackageName",
+                                          "AssetName",
+                                          "Future",
+                                          "/Game/Synthetic",
+                                          "Synthetic",
+                                          "/Script/OtherPackage"};
 
 constexpr std::uint8_t GNativeFlag = 0x08U;
 constexpr std::uint8_t GSkippedFlag = 0x20U;
@@ -348,30 +347,27 @@ void test_box_sphere_bounds_variant(bool float_schema, const StreamOptions& opti
     put_name(nested, N_NONE, 0U, options.swapped);
 
     std::vector<std::uint8_t> stream;
-    append_outer_struct(stream, options,
-                        float_schema ? N_BOUNDS3F : N_BOUNDS, nested);
+    append_outer_struct(stream, options, float_schema ? N_BOUNDS3F : N_BOUNDS, nested);
     Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
     CHECK(fixture.owner != nullptr);
     if (fixture.owner == nullptr)
         return;
     lu_tagged_box_sphere_bounds_value value;
     std::memset(&value, 0x5A, sizeof(value));
-    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range,
-                                                           0U, &value, nullptr) == LU_OK);
-    CHECK(value.kind == (float_schema ? LU_TAGGED_BOX_SPHERE_BOUNDS3F
-                                      : LU_TAGGED_BOX_SPHERE_BOUNDS));
-    CHECK(value.present == (LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_BOX_EXTENT |
-                            LU_TAGGED_BOUNDS_SPHERE_RADIUS));
-    CHECK(value.origin.kind ==
-          (float_schema ? LU_FLOAT_STRUCT_VECTOR3F : LU_FLOAT_STRUCT_VECTOR));
+    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == LU_OK);
+    CHECK(value.kind ==
+          (float_schema ? LU_TAGGED_BOX_SPHERE_BOUNDS3F : LU_TAGGED_BOX_SPHERE_BOUNDS));
+    CHECK(value.present ==
+          (LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_BOX_EXTENT | LU_TAGGED_BOUNDS_SPHERE_RADIUS));
+    CHECK(value.origin.kind == (float_schema ? LU_FLOAT_STRUCT_VECTOR3F : LU_FLOAT_STRUCT_VECTOR));
     CHECK(value.origin.component_width == width && value.box_extent.component_width == width);
     for (std::size_t index = 0U; index < 3U; ++index) {
         CHECK(value.origin.component_bits[index] == origin_source[index]);
         CHECK(value.box_extent.component_bits[index] == extent_source[index]);
     }
     CHECK(value.origin.component_bits[3] == 0U);
-    CHECK(value.sphere_radius.width == (lwc ? 8U : 4U) &&
-          value.sphere_radius.bits == radius_bits);
+    CHECK(value.sphere_radius.width == (lwc ? 8U : 4U) && value.sphere_radius.bits == radius_bits);
 }
 
 void test_bounds_rejections(const StreamOptions& options) {
@@ -412,8 +408,8 @@ void test_bounds_rejections(const StreamOptions& options) {
             lu_tagged_box2d_value value;
             std::memset(&value, 0x5A, sizeof(value));
             CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &value, nullptr) ==
-                  LU_ERROR_UNSUPPORTED_OPERATION);
+                                                       &value,
+                                                       nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
         }
     }
     {
@@ -442,8 +438,7 @@ void test_skipped_member(bool swapped) {
     options.swapped = swapped;
     options.ue5 = GModernUe5;
     const std::uint64_t min_words[2] = {0x3ff0000000000000ULL, 0x4000000000000000ULL};
-    const std::vector<std::uint8_t> min_value =
-        vector_bytes(min_words, 2U, 8U, options.swapped);
+    const std::vector<std::uint8_t> min_value = vector_bytes(min_words, 2U, 8U, options.swapped);
     std::vector<std::uint8_t> nested;
     append_struct_member(nested, options, N_MIN, N_VECTOR2D, min_value, false);
     append_struct_member(nested, options, N_MAX, N_VECTOR2D, min_value, true);

@@ -92,8 +92,8 @@ inline ValueResult<StringPosition> read_string_position(BinaryReader& reader,
 inline lu_status own_field(bool swapped, std::span<const uint8_t> wire, StringPosition part,
                            const ParseLimits& limits, FStringOwner& out, lu_error* error) {
     lu_fstring_value* value = nullptr;
-    const lu_status status = decode_fstring_value_with_limits(
-        swapped, wire.data() + part.offset, part.size, limits, &value, error);
+    const lu_status status = decode_fstring_value_with_limits(swapped, wire.data() + part.offset,
+                                                              part.size, limits, &value, error);
     if (status == LU_OK)
         out.reset(value);
     return status;

@@ -70,36 +70,36 @@ Error contextual_reader_error(Error error, std::string_view section, std::string
 }
 
 /** Opens a header-bounded reader with structured bounds diagnostics. */
-Status open_registry_reader(BinaryReader& source, std::uint64_t offset,
-                            std::uint64_t header_limit, std::uint64_t minimum_size,
-                            std::string_view section, std::string path, BinaryReader& out) {
+Status open_registry_reader(BinaryReader& source, std::uint64_t offset, std::uint64_t header_limit,
+                            std::uint64_t minimum_size, std::string_view section, std::string path,
+                            BinaryReader& out) {
     if (header_limit > source.size()) {
-        return std::unexpected(registry_error(
-            std::string(section) + " header limit " + std::to_string(header_limit) +
-                " exceeds input size " + std::to_string(source.size()),
-            section, std::move(path),
-            "header_limit=" + std::to_string(header_limit) +
-                "|input_size=" + std::to_string(source.size()),
-            offset));
+        return std::unexpected(
+            registry_error(std::string(section) + " header limit " + std::to_string(header_limit) +
+                               " exceeds input size " + std::to_string(source.size()),
+                           section, std::move(path),
+                           "header_limit=" + std::to_string(header_limit) +
+                               "|input_size=" + std::to_string(source.size()),
+                           offset));
     }
     if (offset >= source.size() || offset >= header_limit) {
-        return std::unexpected(registry_error(
-            std::string(section) + " offset " + std::to_string(offset) +
-                " is outside the header/input",
-            section, std::move(path),
-            "minimum=1|maximum_exclusive=" + std::to_string(header_limit) +
-                "|input_size=" + std::to_string(source.size()),
-            offset));
+        return std::unexpected(
+            registry_error(std::string(section) + " offset " + std::to_string(offset) +
+                               " is outside the header/input",
+                           section, std::move(path),
+                           "minimum=1|maximum_exclusive=" + std::to_string(header_limit) +
+                               "|input_size=" + std::to_string(source.size()),
+                           offset));
     }
     const std::uint64_t remaining = header_limit - offset;
     if (minimum_size > remaining) {
-        return std::unexpected(registry_error(
-            std::string(section) + " minimum size " + std::to_string(minimum_size) +
-                " exceeds remaining header " + std::to_string(remaining),
-            section, std::move(path),
-            "minimum_size=" + std::to_string(minimum_size) +
-                "|remaining=" + std::to_string(remaining),
-            offset));
+        return std::unexpected(
+            registry_error(std::string(section) + " minimum size " + std::to_string(minimum_size) +
+                               " exceeds remaining header " + std::to_string(remaining),
+                           section, std::move(path),
+                           "minimum_size=" + std::to_string(minimum_size) +
+                               "|remaining=" + std::to_string(remaining),
+                           offset));
     }
     ValueResult<BinaryReader> reader = source.reader_at(offset, remaining);
     if (!reader) {
@@ -121,19 +121,18 @@ Status open_registry_reader(BinaryReader& source, std::uint64_t offset,
 /** Reads a bounded collection count with structured offset/path/limit errors. */
 Status read_registry_count(BinaryReader& reader, std::int32_t& count,
                            std::uint64_t min_element_bytes, std::size_t max_entries,
-                           std::string_view section, std::string path,
-                           std::uint64_t base_offset) {
+                           std::string_view section, std::string path, std::uint64_t base_offset) {
     const std::uint64_t relative_offset = reader.position();
-    const Status status = read_bounded_collection_count(reader, count, min_element_bytes,
-                                                        max_entries, section);
+    const Status status =
+        read_bounded_collection_count(reader, count, min_element_bytes, max_entries, section);
     if (!status) {
         const std::uint64_t remaining_after = reader.remaining();
         const std::string limit =
             "minimum=0|min_element_bytes=" + std::to_string(min_element_bytes) +
             "|max_entries=" + std::to_string(max_entries) +
             "|remaining=" + std::to_string(remaining_after);
-        return std::unexpected(contextual_reader_error(
-            status.error(), section, std::move(path), limit, base_offset, relative_offset));
+        return std::unexpected(contextual_reader_error(status.error(), section, std::move(path),
+                                                       limit, base_offset, relative_offset));
     }
     return {};
 }
@@ -149,8 +148,8 @@ ValueResult<FString> read_registry_fstring(BinaryReader& reader, const ParseLimi
         const std::string limit =
             "max_string_characters=" + std::to_string(limits.max_string_characters) +
             "|remaining=" + std::to_string(remaining_before);
-        return std::unexpected(contextual_reader_error(
-            value.error(), section, std::move(path), limit, base_offset, relative_offset));
+        return std::unexpected(contextual_reader_error(value.error(), section, std::move(path),
+                                                       limit, base_offset, relative_offset));
     }
     return value;
 }
@@ -165,8 +164,7 @@ Status read_registry_bit_array(BinaryReader& reader, BitArray& array, std::int32
     if (expected_bits < 0) {
         return std::unexpected(registry_error(
             std::string(parser_section) + " expected bit count is negative", section,
-            std::move(path),
-            "minimum=0|remaining=" + std::to_string(remaining_before),
+            std::move(path), "minimum=0|remaining=" + std::to_string(remaining_before),
             base_offset + relative_offset));
     }
     Diagnostics local_diagnostics;
@@ -177,8 +175,8 @@ Status read_registry_bit_array(BinaryReader& reader, BitArray& array, std::int32
             "minimum=0|expected=" + std::to_string(expected_bits) +
             "|max_container_elements=" + std::to_string(limits.max_container_elements) +
             "|remaining=" + std::to_string(remaining_before);
-        return std::unexpected(contextual_reader_error(
-            status.error(), section, std::move(path), limit, base_offset, relative_offset));
+        return std::unexpected(contextual_reader_error(status.error(), section, std::move(path),
+                                                       limit, base_offset, relative_offset));
     }
     for (Diagnostic diagnostic : local_diagnostics.items()) {
         if (diagnostic.path.empty()) {
@@ -210,8 +208,8 @@ std::string tag_path(const std::string& object, std::int32_t index) {
 
 /** Returns the extra dependency entry path for one dependency. */
 std::string extra_dependency_path(std::int32_t index) {
-    return std::string(kDependencySection) + ".ExtraPackageDependencies[" +
-           std::to_string(index) + "]";
+    return std::string(kDependencySection) + ".ExtraPackageDependencies[" + std::to_string(index) +
+           "]";
 }
 
 } // namespace
@@ -226,15 +224,14 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         return {};
     }
     if (section_offset < 0) {
-        return std::unexpected(registry_error(
-            "AssetRegistryDataOffset is negative", kRegistrySection, kRegistrySection,
-            "minimum=1|absent-sentinel=0", 0U));
+        return std::unexpected(registry_error("AssetRegistryDataOffset is negative",
+                                              kRegistrySection, kRegistrySection,
+                                              "minimum=1|absent-sentinel=0", 0U));
     }
     const std::uint64_t section_start = static_cast<std::uint64_t>(section_offset);
     BinaryReader section_reader;
-    Status status = open_registry_reader(reader, section_start, header_limit,
-                                         kObjectCountFieldSize, kRegistrySection,
-                                         kRegistrySection, section_reader);
+    Status status = open_registry_reader(reader, section_start, header_limit, kObjectCountFieldSize,
+                                         kRegistrySection, kRegistrySection, section_reader);
     if (!status) {
         return status;
     }
@@ -247,25 +244,24 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
         const std::uint64_t remaining_before = section_reader.remaining();
         status = section_reader.read_i64(read_dependency_offset);
         if (!status) {
-            return std::unexpected(contextual_reader_error(
-                status.error(), kRegistrySection, kDependencyOffsetPath,
-                "minimum=" + std::to_string(kDependencyOffsetFieldSize) +
-                    "|remaining=" + std::to_string(remaining_before),
-                section_start, field_relative));
+            return std::unexpected(
+                contextual_reader_error(status.error(), kRegistrySection, kDependencyOffsetPath,
+                                        "minimum=" + std::to_string(kDependencyOffsetFieldSize) +
+                                            "|remaining=" + std::to_string(remaining_before),
+                                        section_start, field_relative));
         }
         if (read_dependency_offset < kAbsentDependencyOffset) {
             return std::unexpected(registry_error(
-                "Asset registry DependencyDataOffset " +
-                    std::to_string(read_dependency_offset) +
+                "Asset registry DependencyDataOffset " + std::to_string(read_dependency_offset) +
                     " is below the -1 absent sentinel",
                 kRegistrySection, kDependencyOffsetPath, "minimum=-1|absent-sentinel=-1",
                 section_start + field_relative));
         }
         if (read_dependency_offset == 0) {
-            return std::unexpected(registry_error(
-                "Asset registry DependencyDataOffset 0 is outside the header/input",
-                kRegistrySection, kDependencyOffsetPath, "minimum=1|absent-sentinel=-1",
-                section_start + field_relative));
+            return std::unexpected(
+                registry_error("Asset registry DependencyDataOffset 0 is outside the header/input",
+                               kRegistrySection, kDependencyOffsetPath,
+                               "minimum=1|absent-sentinel=-1", section_start + field_relative));
         }
     }
 
@@ -281,8 +277,8 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     for (std::int32_t index = 0; index < object_count; ++index) {
         RegistryObjectEntry entry;
         const std::string object = object_path(index);
-        ValueResult<FString> path = read_registry_fstring(
-            section_reader, limits, kRegistrySection, object + ".ObjectPath", section_start);
+        ValueResult<FString> path = read_registry_fstring(section_reader, limits, kRegistrySection,
+                                                          object + ".ObjectPath", section_start);
         if (!path) {
             return std::unexpected(path.error());
         }
@@ -326,9 +322,9 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
     if (has_dependency_field && read_dependency_offset >= 0) {
         const std::uint64_t dependency_start = static_cast<std::uint64_t>(read_dependency_offset);
         BinaryReader dependency_reader;
-        status = open_registry_reader(reader, dependency_start, header_limit,
-                                      kBitArrayCountFieldSize, kDependencySection,
-                                      kDependencyOffsetPath, dependency_reader);
+        status =
+            open_registry_reader(reader, dependency_start, header_limit, kBitArrayCountFieldSize,
+                                 kDependencySection, kDependencyOffsetPath, dependency_reader);
         if (!status) {
             return status;
         }
@@ -367,26 +363,26 @@ Status AssetRegistrySection::read(BinaryReader& reader, std::int32_t section_off
                 const std::uint64_t name_remaining = dependency_reader.remaining();
                 status = dependency_reader.read_name_ref(extra.name);
                 if (!status) {
-                    return std::unexpected(contextual_reader_error(
-                        status.error(), kDependencySection, path + ".Name",
-                        "remaining=" + std::to_string(name_remaining), dependency_start,
-                        entry_relative));
+                    return std::unexpected(
+                        contextual_reader_error(status.error(), kDependencySection, path + ".Name",
+                                                "remaining=" + std::to_string(name_remaining),
+                                                dependency_start, entry_relative));
                 }
                 const std::uint64_t flags_relative = dependency_reader.position();
                 const std::uint64_t flags_remaining = dependency_reader.remaining();
                 status = dependency_reader.read_u32(extra.flags);
                 if (!status) {
-                    return std::unexpected(contextual_reader_error(
-                        status.error(), kDependencySection, path + ".Flags",
-                        "remaining=" + std::to_string(flags_remaining), dependency_start,
-                        flags_relative));
+                    return std::unexpected(
+                        contextual_reader_error(status.error(), kDependencySection, path + ".Flags",
+                                                "remaining=" + std::to_string(flags_remaining),
+                                                dependency_start, flags_relative));
                 }
                 status = names.validate_reference(extra.name, limits);
                 if (!status) {
-                    return std::unexpected(contextual_reader_error(
-                        status.error(), kDependencySection, path + ".Name",
-                        "name_count=" + std::to_string(names.size()), dependency_start,
-                        entry_relative));
+                    return std::unexpected(
+                        contextual_reader_error(status.error(), kDependencySection, path + ".Name",
+                                                "name_count=" + std::to_string(names.size()),
+                                                dependency_start, entry_relative));
                 }
                 parsed_dependency.extra_package_dependencies.push_back(extra);
             }

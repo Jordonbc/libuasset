@@ -74,11 +74,9 @@ void test_unknown_range_computation_and_public_api() {
     CHECK(info.struct_size == sizeof(lu_unknown_range_info));
     CHECK(info.region == LU_UNKNOWN_RANGE_DATA);
     CHECK(info.offset == 40U && info.size == 16U);
-    CHECK(lu_package_get_unknown_range(&handle, 4U, &info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_unknown_range(&handle, 4U, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_unknown_range_count(nullptr) == 0U);
-    CHECK(lu_package_get_unknown_range(nullptr, 0U, &info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_unknown_range(nullptr, 0U, &info, &error) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 void test_programmatic_package_has_no_unknown_ranges() {

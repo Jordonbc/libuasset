@@ -167,8 +167,9 @@ void verify(int32_t version, bool swapped, Form form) {
     } else {
         lu_stored_enum_value stored{};
         CHECK(lu_package_get_enum_property(loaded.get(), &range, 0, &stored, nullptr) == LU_OK &&
-              stored.kind == kind && stored.entry.index == 12 && stored.entry.number == 0x12345678 &&
-              stored.has_enum_path == 1U && stored.enum_path.index == 9 &&
+              stored.kind == kind && stored.entry.index == 12 &&
+              stored.entry.number == 0x12345678 && stored.has_enum_path == 1U &&
+              stored.enum_path.index == 9 &&
               stored.has_underlying_type == (expect_underlying ? 1U : 0U) &&
               (!expect_underlying || stored.underlying_type.index == 10));
     }

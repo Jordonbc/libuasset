@@ -273,16 +273,16 @@ void test_field_path_count_bounds() {
     package.limits.max_value_nodes = 1U;
 
     std::vector<std::uint8_t> null_owner_value;
-    property_value_semantics::append_i32(null_owner_value,
-                                         static_cast<std::int32_t>(kTwoEntries), false);
+    property_value_semantics::append_i32(null_owner_value, static_cast<std::int32_t>(kTwoEntries),
+                                         false);
     property_value_semantics::append_name_ref(null_owner_value, 1U, false);
     property_value_semantics::append_name_ref(null_owner_value, 2U, false);
     property_value_semantics::append_i32(null_owner_value, 0, false);
     libuasset::value_detail::DecodeState null_owner_state(package, package.limits);
     libuasset::BinaryReader null_owner_reader(null_owner_value, false);
     libuasset::ValueResult<std::uint32_t> null_owner =
-        libuasset::value_detail::decode_field_path_value(
-            null_owner_state, null_owner_reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+        libuasset::value_detail::decode_field_path_value(null_owner_state, null_owner_reader, 0U,
+                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
     CHECK(null_owner.has_value());
     if (null_owner) {
         CHECK(*null_owner == 0U);
@@ -300,8 +300,8 @@ void test_field_path_count_bounds() {
     libuasset::value_detail::DecodeState bounded_state(package, package.limits);
     libuasset::BinaryReader bounded_reader(bounded_value, false);
     libuasset::ValueResult<std::uint32_t> bounded =
-        libuasset::value_detail::decode_field_path_value(
-            bounded_state, bounded_reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+        libuasset::value_detail::decode_field_path_value(bounded_state, bounded_reader, 0U,
+                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
     CHECK(!bounded.has_value());
     if (!bounded) {
         CHECK(bounded.error().category == libuasset::ErrorCategory::unsupported_operation);
@@ -315,8 +315,8 @@ void test_field_path_count_bounds() {
     libuasset::value_detail::DecodeState truncated_state(package, package.limits);
     libuasset::BinaryReader truncated_reader(truncated_value, false);
     libuasset::ValueResult<std::uint32_t> truncated =
-        libuasset::value_detail::decode_field_path_value(
-            truncated_state, truncated_reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+        libuasset::value_detail::decode_field_path_value(truncated_state, truncated_reader, 0U,
+                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
     CHECK(!truncated.has_value());
     if (!truncated) {
         CHECK(truncated.error().category == libuasset::ErrorCategory::malformed_property);
@@ -327,8 +327,8 @@ void test_field_path_count_bounds() {
     libuasset::value_detail::DecodeState negative_state(package, package.limits);
     libuasset::BinaryReader negative_reader(negative_value, false);
     libuasset::ValueResult<std::uint32_t> negative =
-        libuasset::value_detail::decode_field_path_value(
-            negative_state, negative_reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
+        libuasset::value_detail::decode_field_path_value(negative_state, negative_reader, 0U,
+                                                         LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT);
     CHECK(!negative.has_value());
     if (!negative) {
         CHECK(negative.error().category == libuasset::ErrorCategory::malformed_property);

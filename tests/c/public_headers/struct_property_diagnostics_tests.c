@@ -5,8 +5,7 @@ int main(void) {
     info.struct_size = (uint32_t)sizeof(info);
     const uint8_t* raw = 0;
     size_t raw_size = 0U;
-    const lu_status status =
-        lu_struct_property_report_get_raw_value(0, &raw, &raw_size, 0);
+    const lu_status status = lu_struct_property_report_get_raw_value(0, &raw, &raw_size, 0);
     lu_struct_property_report_release(0);
     return info.struct_size == sizeof(info) && raw == 0 && raw_size == 0U &&
                    status == LU_ERROR_INVALID_ARGUMENT &&

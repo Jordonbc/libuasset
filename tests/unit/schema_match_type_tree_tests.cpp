@@ -65,13 +65,29 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-constexpr const char* GNames[N_COUNT] = {
-    "None",           "Field",            "/Script/CoreUObject", "Package",
-    "Class",          "Asset",            "IntProperty",         "UInt16Property",
-    "UInt32Property", "ByteProperty",     "StrProperty",         "EnumProperty",
-    "ArrayProperty",  "SetProperty",      "MapProperty",         "OptionalProperty",
-    "StructProperty", "EState",           "MyStruct",            "GameA",
-    "GameB",          "/Script/GameA",    "/Script/GameB"};
+constexpr const char* GNames[N_COUNT] = {"None",
+                                         "Field",
+                                         "/Script/CoreUObject",
+                                         "Package",
+                                         "Class",
+                                         "Asset",
+                                         "IntProperty",
+                                         "UInt16Property",
+                                         "UInt32Property",
+                                         "ByteProperty",
+                                         "StrProperty",
+                                         "EnumProperty",
+                                         "ArrayProperty",
+                                         "SetProperty",
+                                         "MapProperty",
+                                         "OptionalProperty",
+                                         "StructProperty",
+                                         "EState",
+                                         "MyStruct",
+                                         "GameA",
+                                         "GameB",
+                                         "/Script/GameA",
+                                         "/Script/GameB"};
 
 struct TypeTreeNode {
     std::uint32_t name = N_NONE;
@@ -128,10 +144,10 @@ void put_field_body(Bytes& out, bool swapped, std::uint32_t field_name,
     put_u32_order(out, 0U, swapped); // Metadata presence.
     put_i32_order(out, static_cast<std::int32_t>(GSchemaArrayDim), swapped);
     put_i32_order(out, static_cast<std::int32_t>(element_size), swapped);
-    put_u64_order(out, 0U, swapped); // PropertyFlags.
-    put_u16_order(out, 0U, swapped); // DefaultRepIndex.
+    put_u64_order(out, 0U, swapped);      // PropertyFlags.
+    put_u16_order(out, 0U, swapped);      // DefaultRepIndex.
     put_name_order(out, N_NONE, swapped); // RepNotifyFunc.
-    out.push_back(0U); // BlueprintReplicationCondition.
+    out.push_back(0U);                    // BlueprintReplicationCondition.
 }
 
 void append_scalar_field(Bytes& out, bool swapped, std::uint32_t type_name,
@@ -198,12 +214,11 @@ void put_type_tree(Bytes& out, bool swapped, const TypeTreeNode& node) {
     }
 }
 
-void append_tag(Bytes& out, bool swapped, std::uint32_t property_name,
-                const TypeTreeNode& tree) {
+void append_tag(Bytes& out, bool swapped, std::uint32_t property_name, const TypeTreeNode& tree) {
     put_name_order(out, property_name, swapped);
     put_type_tree(out, swapped, tree);
     put_i32_order(out, 0, swapped); // Size.
-    out.push_back(0U); // Flags.
+    out.push_back(0U);              // Flags.
 }
 
 void append_terminator(Bytes& out, bool swapped) {
@@ -363,14 +378,12 @@ void test_nested_containers(bool swapped) {
     run_case("nested-array-match", swapped, nested_schema,
              make_stream(swapped,
                          parent_node(N_ARRAY_PROPERTY,
-                                     {parent_node(N_ARRAY_PROPERTY,
-                                                  {leaf_node(N_INT_PROPERTY)})})),
+                                     {parent_node(N_ARRAY_PROPERTY, {leaf_node(N_INT_PROPERTY)})})),
              true);
     run_case("nested-array-inner-mismatch", swapped, nested_schema,
-             make_stream(swapped,
-                         parent_node(N_ARRAY_PROPERTY,
-                                     {parent_node(N_ARRAY_PROPERTY,
-                                                  {leaf_node(N_UINT16_PROPERTY)})})),
+             make_stream(swapped, parent_node(N_ARRAY_PROPERTY,
+                                              {parent_node(N_ARRAY_PROPERTY,
+                                                           {leaf_node(N_UINT16_PROPERTY)})})),
              false);
 
     const Bytes map_schema = make_schema_wire(swapped, SCHEMA_MAP);
@@ -378,15 +391,13 @@ void test_nested_containers(bool swapped) {
              make_stream(swapped,
                          parent_node(N_MAP_PROPERTY,
                                      {leaf_node(N_STR_PROPERTY),
-                                      parent_node(N_ARRAY_PROPERTY,
-                                                  {leaf_node(N_INT_PROPERTY)})})),
+                                      parent_node(N_ARRAY_PROPERTY, {leaf_node(N_INT_PROPERTY)})})),
              true);
     run_case("map-value-inner-mismatch", swapped, map_schema,
-             make_stream(swapped,
-                         parent_node(N_MAP_PROPERTY,
-                                     {leaf_node(N_STR_PROPERTY),
-                                      parent_node(N_ARRAY_PROPERTY,
-                                                  {leaf_node(N_UINT32_PROPERTY)})})),
+             make_stream(swapped, parent_node(N_MAP_PROPERTY,
+                                              {leaf_node(N_STR_PROPERTY),
+                                               parent_node(N_ARRAY_PROPERTY,
+                                                           {leaf_node(N_UINT32_PROPERTY)})})),
              false);
 
     const Bytes array_schema = make_schema_wire(swapped, SCHEMA_ARRAY);
@@ -398,23 +409,20 @@ void test_enum_identity(bool swapped) {
     const Bytes enum_schema = make_schema_wire(swapped, SCHEMA_ENUM_BYTE);
     run_case("enum-match", swapped, enum_schema,
              make_stream(swapped,
-                         parent_node(N_ENUM_PROPERTY,
-                                     {parent_node(N_ESTATE, {leaf_node(N_GAME_A)}),
-                                      leaf_node(N_BYTE_PROPERTY)})),
+                         parent_node(N_ENUM_PROPERTY, {parent_node(N_ESTATE, {leaf_node(N_GAME_A)}),
+                                                       leaf_node(N_BYTE_PROPERTY)})),
              true);
     run_case("enum-same-leaf-other-package", swapped, enum_schema,
              make_stream(swapped,
-                         parent_node(N_ENUM_PROPERTY,
-                                     {parent_node(N_ESTATE, {leaf_node(N_GAME_B)}),
-                                      leaf_node(N_BYTE_PROPERTY)})),
+                         parent_node(N_ENUM_PROPERTY, {parent_node(N_ESTATE, {leaf_node(N_GAME_B)}),
+                                                       leaf_node(N_BYTE_PROPERTY)})),
              false);
 
     const Bytes underlying_schema = make_schema_wire(swapped, SCHEMA_ENUM_INT);
     run_case("enum-underlying-width-mismatch", swapped, underlying_schema,
              make_stream(swapped,
-                         parent_node(N_ENUM_PROPERTY,
-                                     {parent_node(N_ESTATE, {leaf_node(N_GAME_A)}),
-                                      leaf_node(N_BYTE_PROPERTY)})),
+                         parent_node(N_ENUM_PROPERTY, {parent_node(N_ESTATE, {leaf_node(N_GAME_A)}),
+                                                       leaf_node(N_BYTE_PROPERTY)})),
              false);
 
     const Bytes byte_enum_schema = make_schema_wire(swapped, SCHEMA_BYTE_ENUM);
@@ -430,20 +438,20 @@ void test_enum_identity(bool swapped) {
 
 void test_nested_struct(bool swapped) {
     const Bytes schema_wire = make_schema_wire(swapped, SCHEMA_ARRAY_STRUCT);
-    run_case("nested-struct-match", swapped, schema_wire,
-             make_stream(swapped,
-                         parent_node(
-                             N_ARRAY_PROPERTY,
-                             {parent_node(N_STRUCT_PROPERTY,
-                                          {parent_node(N_MYSTRUCT, {leaf_node(N_GAME_A)})})})),
-             true);
-    run_case("nested-struct-other-package", swapped, schema_wire,
-             make_stream(swapped,
-                         parent_node(
-                             N_ARRAY_PROPERTY,
-                             {parent_node(N_STRUCT_PROPERTY,
-                                          {parent_node(N_MYSTRUCT, {leaf_node(N_GAME_B)})})})),
-             false);
+    run_case(
+        "nested-struct-match", swapped, schema_wire,
+        make_stream(swapped,
+                    parent_node(N_ARRAY_PROPERTY,
+                                {parent_node(N_STRUCT_PROPERTY,
+                                             {parent_node(N_MYSTRUCT, {leaf_node(N_GAME_A)})})})),
+        true);
+    run_case(
+        "nested-struct-other-package", swapped, schema_wire,
+        make_stream(swapped,
+                    parent_node(N_ARRAY_PROPERTY,
+                                {parent_node(N_STRUCT_PROPERTY,
+                                             {parent_node(N_MYSTRUCT, {leaf_node(N_GAME_B)})})})),
+        false);
 }
 
 } // namespace

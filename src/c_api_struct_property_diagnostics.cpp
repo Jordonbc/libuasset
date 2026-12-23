@@ -532,13 +532,13 @@ lu_status lu_struct_property_report_get_info(const lu_struct_property_report* re
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    if (report == nullptr || out == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Report and info output are required",
-                            GSection);
-    }
-    *out = report->info;
-    out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
-    return LU_OK;
+            if (report == nullptr || out == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Report and info output are required", GSection);
+            }
+            *out = report->info;
+            out->struct_size = static_cast<std::uint32_t>(sizeof(*out));
+            return LU_OK;
         },
         GSection, "Unexpected struct property info read failure");
 }
@@ -602,13 +602,13 @@ lu_status lu_struct_property_report_get_raw_value(const lu_struct_property_repor
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    if (report == nullptr || out_data == nullptr || out_size == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Report and raw value outputs are required", GSection);
-    }
-    *out_data = report->raw_value.empty() ? nullptr : report->raw_value.data();
-    *out_size = report->raw_value.size();
-    return LU_OK;
+            if (report == nullptr || out_data == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Report and raw value outputs are required", GSection);
+            }
+            *out_data = report->raw_value.empty() ? nullptr : report->raw_value.data();
+            *out_size = report->raw_value.size();
+            return LU_OK;
         },
         GSection, "Unexpected struct property raw value read failure");
 }

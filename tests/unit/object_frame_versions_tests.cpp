@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_numeric.h>
+#include <libuasset/libuasset_object_properties.h>
 
 #include <cstdio>
 #include <memory>
@@ -10,7 +10,8 @@
 namespace {
 using PackageHandle = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using BufferHandle = std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)>;
-using ListHandle = std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
+using ListHandle =
+    std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>;
 
 bool check_version(std::int32_t version, bool swapped) {
     PackageHandle source(lu_package_create(nullptr), lu_package_release);
@@ -22,8 +23,8 @@ bool check_version(std::int32_t version, bool swapped) {
     source->package.summary.versions.ue5 = version;
     source->package.summary.byte_swapped = swapped;
     source->package.byte_swapped = swapped;
-    const char* names[]{"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                        "Asset", "Health", "IntProperty"};
+    const char* names[]{"None",   "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+                        "Health", "IntProperty"};
     std::uint32_t id = 0;
     for (const char* name : names) {
         if (lu_package_add_name(source.get(), name, &id, nullptr) != LU_OK) {
@@ -54,15 +55,17 @@ bool check_version(std::int32_t version, bool swapped) {
         bytes.push_back(0); // Root control exists independently of modern tag layout.
     }
     const auto tag_offset = bytes.size();
-    word(6); word(0); // Health FName
-    word(7); word(0); // IntProperty FName
+    word(6);
+    word(0); // Health FName
+    word(7);
+    word(0); // IntProperty FName
     if (version >= 1012) {
-        word(0);     // No child types
-        word(4);     // Int32 payload size
+        word(0);            // No child types
+        word(4);            // Int32 payload size
         bytes.push_back(0); // No modern flags
     } else {
         word(4);
-        word(0);     // Legacy ArrayIndex
+        word(0);            // Legacy ArrayIndex
         bytes.push_back(0); // Legacy HasPropertyGuid
         if (version >= 1011) {
             bytes.push_back(0); // Legacy tag extension mask
@@ -70,10 +73,14 @@ bool check_version(std::int32_t version, bool swapped) {
     }
     const auto value_offset = bytes.size();
     word(0x12345678);
-    word(0); word(0); // None FName
+    word(0);
+    word(0); // None FName
     const std::size_t end = bytes.size();
-    word(1);         // Generic archive bool32, not a tagged Boolean.
-    word(0x01020304); word(0x11223344); word(0x55667788); word(0xaabbccdd);
+    word(1); // Generic archive bool32, not a tagged Boolean.
+    word(0x01020304);
+    word(0x11223344);
+    word(0x55667788);
+    word(0xaabbccdd);
     const std::size_t tail = bytes.size();
     bytes.push_back(0xfa);
     lu_export_info entry{};
@@ -84,7 +91,8 @@ bool check_version(std::int32_t version, bool swapped) {
         entry.script_serialization_start_offset = static_cast<std::int64_t>(start);
         entry.script_serialization_end_offset = static_cast<std::int64_t>(end);
     }
-    if (lu_package_add_export(source.get(), &entry, bytes.data(), bytes.size(), &id, nullptr) != LU_OK) {
+    if (lu_package_add_export(source.get(), &entry, bytes.data(), bytes.size(), &id, nullptr) !=
+        LU_OK) {
         return false;
     }
 
@@ -130,7 +138,8 @@ bool check_version(std::int32_t version, bool swapped) {
            frame.native_tail_offset == tail && !frame.is_class_default_object &&
            frame.has_lazy_guid_marker && frame.has_lazy_guid &&
            frame.lazy_guid_words[0] == 0x01020304 && frame.lazy_guid_words[3] == 0xaabbccdd &&
-           lu_package_get_numeric_property(loaded.get(), &frame.stream, 0, &value, nullptr) == LU_OK &&
+           lu_package_get_numeric_property(loaded.get(), &frame.stream, 0, &value, nullptr) ==
+               LU_OK &&
            value.kind == LU_NUMERIC_INT32 && value.value.i32 == 0x12345678;
 }
 } // namespace
@@ -139,7 +148,8 @@ int main() {
     for (const auto version : {1009, 1010, 1011, 1012, 1018}) {
         for (const bool swapped : {false, true}) {
             if (!check_version(version, swapped)) {
-                std::fprintf(stderr, "Object frame Version %d, swapped %d failed\n", version, swapped);
+                std::fprintf(stderr, "Object frame Version %d, swapped %d failed\n", version,
+                             swapped);
                 return 1;
             }
         }

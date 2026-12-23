@@ -26,17 +26,15 @@ Status read_limited_count(BinaryReader& reader, std::int32_t& count, std::string
         return std::unexpected(status.error());
     }
     if (decoded < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Negative count in " + std::string(section),
-                                          std::string(section),
-                                          reader.position() - kInt32SizeBytes));
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_structure, "Negative count in " + std::string(section),
+            std::string(section), reader.position() - kInt32SizeBytes));
     }
     if (static_cast<std::uint64_t>(decoded) > limits.max_section_entries) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Count exceeds configured limit in " +
-                                              std::string(section),
-                                          std::string(section),
-                                          reader.position() - kInt32SizeBytes));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Count exceeds configured limit in " + std::string(section),
+                       std::string(section), reader.position() - kInt32SizeBytes));
     }
     count = decoded;
     return {};
@@ -58,25 +56,24 @@ Status read_bounded_collection_count(BinaryReader& reader, std::int32_t& count,
     }
     const std::uint64_t unsigned_count = static_cast<std::uint64_t>(decoded);
     if (unsigned_count > static_cast<std::uint64_t>(max_entries)) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Collection count " + std::to_string(unsigned_count) + " exceeds limit " +
-                std::to_string(max_entries) + " in " + std::string(section),
-            std::string(section), reader.position() - kInt32SizeBytes));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Collection count " + std::to_string(unsigned_count) + " exceeds limit " +
+                           std::to_string(max_entries) + " in " + std::string(section),
+                       std::string(section), reader.position() - kInt32SizeBytes));
     }
     if (min_element_bytes != 0U && unsigned_count > reader.remaining() / min_element_bytes) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Collection count exceeds remaining input in " + std::string(section),
-            std::string(section), reader.position()));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Collection count exceeds remaining input in " + std::string(section),
+                       std::string(section), reader.position()));
     }
     count = decoded;
     return {};
 }
 
 std::uint64_t combine_40(std::uint8_t high, std::uint32_t low) noexcept {
-    return (static_cast<std::uint64_t>(high) << kBitsPerUint32) |
-           static_cast<std::uint64_t>(low);
+    return (static_cast<std::uint64_t>(high) << kBitsPerUint32) | static_cast<std::uint64_t>(low);
 }
 
 std::uint32_t read_big_u32(std::span<const std::uint8_t> bytes, std::size_t offset) noexcept {
@@ -108,11 +105,11 @@ Status read_bit_array(BinaryReader& reader, BitArray& array, std::int32_t expect
                                           reader.position() - kInt32SizeBytes));
     }
     if (expected_bits >= 0 && num_bits != expected_bits) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(section) + " TBitArray NumBits " + std::to_string(num_bits) +
-                " does not match expected " + std::to_string(expected_bits),
-            std::string(section), reader.position() - kInt32SizeBytes));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       std::string(section) + " TBitArray NumBits " + std::to_string(num_bits) +
+                           " does not match expected " + std::to_string(expected_bits),
+                       std::string(section), reader.position() - kInt32SizeBytes));
     }
     const std::uint64_t word_count =
         (static_cast<std::uint64_t>(num_bits) + kUint32BitMask) / kBitsPerUint32;
@@ -135,8 +132,7 @@ Status read_bit_array(BinaryReader& reader, BitArray& array, std::int32_t expect
         if ((words.back() & ~valid_mask) != 0U) {
             diagnostics.warning(ErrorCategory::none,
                                 std::string(section) + " TBitArray has nonzero slack bits",
-                                std::string(section), true,
-                                reader.position() - kInt32SizeBytes);
+                                std::string(section), true, reader.position() - kInt32SizeBytes);
         }
     }
     array.num_bits = num_bits;
@@ -153,8 +149,7 @@ Status write_bit_array(BinaryWriter& writer, const BitArray& array, std::string_
         (static_cast<std::size_t>(array.num_bits) + kUint32BitMask) / kBitsPerUint32;
     if (array.words.size() < required_words) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          std::string(section) +
-                                              " TBitArray has too few words"));
+                                          std::string(section) + " TBitArray has too few words"));
     }
     writer.write_i32(array.num_bits);
     for (std::size_t index = 0; index < required_words; ++index) {

@@ -114,19 +114,20 @@ typedef struct lu_blueprint_graph_validation lu_blueprint_graph_validation;
  * are never modified. On success release the report with
  * lu_blueprint_graph_validation_release.
  */
-LU_API lu_status lu_blueprint_validate_package_graphs(
-    lu_package* package, const lu_blueprint_format* format,
-    const lu_blueprint_object_context* context, lu_blueprint_graph_validation** out,
-    lu_error* error);
+LU_API lu_status lu_blueprint_validate_package_graphs(lu_package* package,
+                                                      const lu_blueprint_format* format,
+                                                      const lu_blueprint_object_context* context,
+                                                      lu_blueprint_graph_validation** out,
+                                                      lu_error* error);
 
 /** Copies validation summary counters. */
-LU_API lu_status lu_blueprint_graph_validation_get_summary(
-    const lu_blueprint_graph_validation* validation, lu_blueprint_validation_summary* out,
-    lu_error* error);
+LU_API lu_status
+lu_blueprint_graph_validation_get_summary(const lu_blueprint_graph_validation* validation,
+                                          lu_blueprint_validation_summary* out, lu_error* error);
 
 /** Number of diagnostics in the report. */
-LU_API uint32_t lu_blueprint_graph_validation_diagnostic_count(
-    const lu_blueprint_graph_validation* validation);
+LU_API uint32_t
+lu_blueprint_graph_validation_diagnostic_count(const lu_blueprint_graph_validation* validation);
 
 /** Copies one diagnostic by zero-based index. */
 LU_API lu_status lu_blueprint_graph_validation_get_diagnostic(

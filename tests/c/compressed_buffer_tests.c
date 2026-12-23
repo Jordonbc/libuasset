@@ -116,8 +116,8 @@ static void test_compressed_block_table(void) {
     memset(&info, 0, sizeof(info));
     size_t consumed = 0U;
     CHECK(lu_compressed_buffer_decode(buffer, size, &info, &consumed, NULL) == LU_OK);
-    CHECK(consumed == 75U && info.method == LU_COMPRESSED_METHOD_LZ4 &&
-          info.block_count == 2U && info.total_raw_size == 5U);
+    CHECK(consumed == 75U && info.method == LU_COMPRESSED_METHOD_LZ4 && info.block_count == 2U &&
+          info.total_raw_size == 5U);
 
     /* Block sum mismatch. */
     uint8_t bad[96] = {0};

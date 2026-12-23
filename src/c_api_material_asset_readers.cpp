@@ -44,17 +44,18 @@ lu_status decode_import_json(uint8_t swapped, const uint8_t* data, size_t size,
     }
     lu_string temporary;
     std::memset(&temporary, 0, sizeof(temporary));
-    const lu_status status = lu_asset_import_data_decode(
-        swapped, data, size, has_json_blob_gate, &temporary, out_consumed, error);
+    const lu_status status = lu_asset_import_data_decode(swapped, data, size, has_json_blob_gate,
+                                                         &temporary, out_consumed, error);
     lu_string_release(&temporary);
     return status;
 }
 
 } // namespace
 
-lu_status lu_material_force_nanite_usage_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_nanite_force_usage_gate,
-    lu_material_force_nanite_usage_info* out, size_t* out_consumed, lu_error* error) {
+lu_status lu_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                uint8_t has_nanite_force_usage_gate,
+                                                lu_material_force_nanite_usage_info* out,
+                                                size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -88,9 +89,10 @@ lu_status lu_material_force_nanite_usage_decode(
         kMaterialSection, "Unexpected bForceNaniteUsage decode failure");
 }
 
-lu_status lu_material_expression_legacy_color_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_legacy_color_input,
-    lu_material_expression_legacy_color_info* out, size_t* out_consumed, lu_error* error) {
+lu_status lu_material_expression_legacy_color_decode(uint8_t swapped, const uint8_t* data,
+                                                     size_t size, uint8_t has_legacy_color_input,
+                                                     lu_material_expression_legacy_color_info* out,
+                                                     size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -188,8 +190,7 @@ lu_status lu_package_decode_material_shader_maps(const lu_package* package, uint
                 return decode_status;
             }
             if (out_blocks != nullptr) {
-                const std::uint32_t written =
-                    block_count < capacity ? block_count : capacity;
+                const std::uint32_t written = block_count < capacity ? block_count : capacity;
                 for (std::uint32_t index = 0U; index < written; ++index) {
                     out_blocks[index].offset += frame.native_tail_offset;
                 }
@@ -210,9 +211,10 @@ lu_status lu_package_decode_material_shader_maps(const lu_package* package, uint
         kMaterialSection, "Unexpected material shader-map inspection failure");
 }
 
-lu_status lu_asset_import_data_record_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_json_blob_gate,
-    lu_asset_import_data_record_info* out, lu_string* out_json, lu_error* error) {
+lu_status lu_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                             uint8_t has_json_blob_gate,
+                                             lu_asset_import_data_record_info* out,
+                                             lu_string* out_json, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -241,9 +243,11 @@ lu_status lu_asset_import_data_record_decode(
         kMaterialSection, "Unexpected asset import-data record decode failure");
 }
 
-lu_status lu_package_decode_asset_import_data_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_json_blob_gate,
-    lu_package_asset_import_data_info* out, lu_string* out_json, lu_error* error) {
+lu_status lu_package_decode_asset_import_data_export(const lu_package* package,
+                                                     uint32_t export_index,
+                                                     uint8_t has_json_blob_gate,
+                                                     lu_package_asset_import_data_info* out,
+                                                     lu_string* out_json, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

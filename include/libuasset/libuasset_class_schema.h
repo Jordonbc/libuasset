@@ -198,9 +198,10 @@ LU_API lu_class_schema_registry* lu_class_schema_registry_create(lu_error* error
  * layout; boundary markers are only valid in top-level use. Errors return
  * LU_ERROR_INVALID_ARGUMENT without modifying existing registrations.
  */
-LU_API lu_status lu_class_schema_registry_register_layout(
-    lu_class_schema_registry* registry, const char* layout_name,
-    const lu_class_layout_field* fields, uint32_t field_count, lu_error* error);
+LU_API lu_status lu_class_schema_registry_register_layout(lu_class_schema_registry* registry,
+                                                          const char* layout_name,
+                                                          const lu_class_layout_field* fields,
+                                                          uint32_t field_count, lu_error* error);
 
 /**
  * Registers a class-path/version range dispatch entry using a registered layout.

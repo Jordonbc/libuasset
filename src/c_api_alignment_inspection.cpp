@@ -76,8 +76,7 @@ uint32_t lu_package_alignment_span_count(const lu_package* package) try {
     if (package == nullptr) {
         return 0U;
     }
-    const std::vector<AlignmentSpan> spans =
-        libuasset::collect_alignment_spans(package->package);
+    const std::vector<AlignmentSpan> spans = libuasset::collect_alignment_spans(package->package);
     return public_count(spans.size());
 } catch (...) {
     return 0U;
@@ -89,15 +88,12 @@ lu_status lu_package_get_alignment_span(const lu_package* package, uint32_t inde
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and span output info must be non-NULL");
     }
-    const std::vector<AlignmentSpan> spans =
-        libuasset::collect_alignment_spans(package->package);
+    const std::vector<AlignmentSpan> spans = libuasset::collect_alignment_spans(package->package);
     if (index >= spans.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Alignment span index is out of range");
     }
     fill_span_info(spans[index], *out_info);
@@ -114,14 +110,12 @@ lu_status lu_package_get_alignment_span(const lu_package* package, uint32_t inde
 }
 
 lu_status lu_package_get_alignment_report(const lu_package* package,
-                                          lu_alignment_report_info* out_info,
-                                          lu_error* error) try {
+                                          lu_alignment_report_info* out_info, lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and report output info must be non-NULL");
     }
     const AlignmentReport report = libuasset::inspect_package_alignment(package->package);
@@ -134,8 +128,8 @@ lu_status lu_package_get_alignment_report(const lu_package* package,
     return set_bounded_error(error, LU_ERROR_INTERNAL, "Operation exceeded supported bounds",
                              GSection);
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading alignment report",
-                             GSection);
+    return set_bounded_error(error, LU_ERROR_INTERNAL,
+                             "Unexpected failure reading alignment report", GSection);
 }
 
 lu_status lu_package_validate_alignment(const lu_package* package, lu_error* error) try {
@@ -143,12 +137,10 @@ lu_status lu_package_validate_alignment(const lu_package* package, lu_error* err
         lu_error_clear(error);
     }
     if (package == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package must be non-NULL");
     }
-    const libuasset::Status status =
-        libuasset::validate_package_alignment(package->package);
+    const libuasset::Status status = libuasset::validate_package_alignment(package->package);
     if (!status) {
         return libuasset::c_api_detail::set_error(error, status.error());
     }

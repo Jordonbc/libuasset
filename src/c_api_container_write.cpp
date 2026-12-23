@@ -29,8 +29,8 @@ bool is_unary_container(std::uint32_t kind) noexcept {
 }
 
 /** Validate the complete schema, including the inner type of empty values. */
-lu_status validate_schema(std::span<const lu_container_write_schema_step> schema,
-                          bool swapped, const Package* name_package, lu_error* error) {
+lu_status validate_schema(std::span<const lu_container_write_schema_step> schema, bool swapped,
+                          const Package* name_package, lu_error* error) {
     for (const auto& step : schema.first(schema.size() - 1U)) {
         if (!is_unary_container(step.kind) || step.numeric_kind != 0U) {
             return report(error, LU_ERROR_INVALID_ARGUMENT,
@@ -61,7 +61,7 @@ lu_status validate_schema(std::span<const lu_container_write_schema_step> schema
 }
 
 class ContainerValueWriter {
-public:
+  public:
     ContainerValueWriter(std::span<const lu_container_write_schema_step> schema,
                          std::span<const lu_container_write_node> nodes, std::uint8_t swapped,
                          const Package* name_package, lu_error* error)
@@ -86,7 +86,7 @@ public:
         return LU_OK;
     }
 
-private:
+  private:
     lu_status invalid(const char* message) const noexcept {
         return report(error_, LU_ERROR_INVALID_ARGUMENT, message);
     }
@@ -189,7 +189,7 @@ private:
         std::size_t size = 0U;
         const auto status = lu_fstring_encode(value, swapped_, &encoded, &size, error_);
         std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> bytes(encoded,
-                                                                        lu_buffer_release);
+                                                                          lu_buffer_release);
         if (status != LU_OK)
             return status;
         if (size > GContainerMaxStringWire - string_wire_bytes_)
@@ -212,34 +212,39 @@ private:
 
 } // namespace
 
-lu_status lu_encode_container_value(
-    const lu_container_write_schema_step* schema, std::size_t schema_count,
-    const lu_container_write_node* nodes, std::size_t node_count,
-    std::uint8_t swapped, const lu_package* name_package, std::uint8_t** out_data,
-    std::size_t* out_size, lu_error* error) {
-    return guard_tagged_operation(error, [&] {
-        if (schema == nullptr || schema_count < 2U || nodes == nullptr || node_count == 0U ||
-            swapped > 1U || out_data == nullptr || out_size == nullptr) {
-            return report(error, LU_ERROR_INVALID_ARGUMENT,
-                          "Missing container schema, nodes or output, or invalid byte order");
-        }
-        const Package* names = name_package != nullptr ? &name_package->package : nullptr;
-        const ParseLimits limits = names != nullptr ? names->limits : ParseLimits{};
-        const std::size_t configured_depth = effective_max_nesting_depth(limits);
-        const std::size_t max_depth =
-            configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
-        const std::size_t configured_nodes = effective_max_value_nodes(limits);
-        const std::size_t max_nodes =
-            configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
-        if (schema_count > max_depth + 1U || node_count > max_nodes) {
-            return report(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                          "Container exceeds the schema depth or value node budget");
-        }
+lu_status lu_encode_container_value(const lu_container_write_schema_step* schema,
+                                    std::size_t schema_count, const lu_container_write_node* nodes,
+                                    std::size_t node_count, std::uint8_t swapped,
+                                    const lu_package* name_package, std::uint8_t** out_data,
+                                    std::size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&] {
+            if (schema == nullptr || schema_count < 2U || nodes == nullptr || node_count == 0U ||
+                swapped > 1U || out_data == nullptr || out_size == nullptr) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing container schema, nodes or output, or invalid byte order");
+            }
+            const Package* names = name_package != nullptr ? &name_package->package : nullptr;
+            const ParseLimits limits = names != nullptr ? names->limits : ParseLimits{};
+            const std::size_t configured_depth = effective_max_nesting_depth(limits);
+            const std::size_t max_depth =
+                configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
+            const std::size_t configured_nodes = effective_max_value_nodes(limits);
+            const std::size_t max_nodes =
+                configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
+            if (schema_count > max_depth + 1U || node_count > max_nodes) {
+                return report(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                              "Container exceeds the schema depth or value node budget");
+            }
 
-        const auto status = validate_schema({schema, schema_count}, swapped != 0U, names, error);
-        if (status != LU_OK)
-            return status;
-        return ContainerValueWriter({schema, schema_count}, {nodes, node_count}, swapped, names,
-                                    error).encode(out_data, out_size);
-    }, GSection);
+            const auto status =
+                validate_schema({schema, schema_count}, swapped != 0U, names, error);
+            if (status != LU_OK)
+                return status;
+            return ContainerValueWriter({schema, schema_count}, {nodes, node_count}, swapped, names,
+                                        error)
+                .encode(out_data, out_size);
+        },
+        GSection);
 }

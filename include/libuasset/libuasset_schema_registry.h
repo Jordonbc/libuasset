@@ -136,17 +136,16 @@ LU_API void lu_schema_registry_release(lu_schema_registry* registry);
  * and lu_schema_list_get_node_extra. registry may be NULL for built-in only.
  */
 LU_API lu_status lu_package_decode_schema_list_with_registry(
-    const lu_package* package, const lu_schema_registry* registry, const uint8_t* data,
-    size_t size, uint8_t editor_metadata, lu_schema_list** out_list, size_t* out_consumed,
-    lu_error* error);
+    const lu_package* package, const lu_schema_registry* registry, const uint8_t* data, size_t size,
+    uint8_t editor_metadata, lu_schema_list** out_list, size_t* out_consumed, lu_error* error);
 
 /** Returns the number of external extras decoded for one schema node. */
 LU_API uint32_t lu_schema_list_node_extra_count(const lu_schema_list* list, uint32_t node_index);
 
 /** Copies one decoded external extra. Out is unchanged on error. */
 LU_API lu_status lu_schema_list_get_node_extra(const lu_schema_list* list, uint32_t node_index,
-                                               uint32_t extra_index,
-                                               lu_schema_extra_info* out, lu_error* error);
+                                               uint32_t extra_index, lu_schema_extra_info* out,
+                                               lu_error* error);
 
 #ifdef __cplusplus
 }

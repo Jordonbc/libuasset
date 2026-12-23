@@ -163,8 +163,8 @@ lu_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t
             if (data == nullptr || out == nullptr)
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, input or output");
-            const auto parsed = read_string(std::span<const uint8_t>(data, size), byte_swapped,
-                                            limits);
+            const auto parsed =
+                read_string(std::span<const uint8_t>(data, size), byte_swapped, limits);
             if (!parsed)
                 return set_error(error, parsed.error());
             *out = own(*parsed).release();
@@ -228,8 +228,8 @@ lu_status lu_package_get_fstring_property(lu_package* package, const lu_tagged_s
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = read_string(field->wire(), package->package.byte_swapped,
-                                           package->package.limits);
+            const auto value =
+                read_string(field->wire(), package->package.byte_swapped, package->package.limits);
             if (!value)
                 return set_error(error, value.error());
             *out = own(*value).release();
@@ -249,8 +249,8 @@ lu_status lu_package_set_fstring_property(lu_package* package, const lu_tagged_s
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto existing = read_string(field->wire(), package->package.byte_swapped,
-                                              package->package.limits);
+            const auto existing =
+                read_string(field->wire(), package->package.byte_swapped, package->package.limits);
             if (!existing)
                 return set_error(error, existing.error());
             const auto bytes = encode(*value, package->package.byte_swapped);
@@ -276,15 +276,18 @@ lu_status lu_package_set_fstring_property(lu_package* package, const lu_tagged_s
 lu_status lu_package_resize_fstring_property(lu_package* package, std::uint32_t export_index,
                                              std::uint32_t ordinal, const lu_fstring_value* value,
                                              lu_error* error) {
-    return guard_tagged_operation(error, [&]() -> lu_status {
-        if (package == nullptr || value == nullptr) {
-            return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package or FString value");
-        }
-        const ValueResult<std::vector<std::uint8_t>> encoded =
-            encode(*value, package->package.byte_swapped);
-        if (!encoded) {
-            return set_error(error, encoded.error());
-        }
-        return resize_fstring_wire(*package, export_index, ordinal, *encoded, error);
-    }, kSection);
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || value == nullptr) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package or FString value");
+            }
+            const ValueResult<std::vector<std::uint8_t>> encoded =
+                encode(*value, package->package.byte_swapped);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return resize_fstring_wire(*package, export_index, ordinal, *encoded, error);
+        },
+        kSection);
 }

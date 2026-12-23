@@ -50,11 +50,28 @@ enum NameIndex : std::uint32_t {
     N_COUNT = 22
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "ByteProperty", "EnumProperty", "ArrayProperty", "IntProperty", "EState", "EFlags",
-    "Running", "Unknown", "A", "B", "A|B", "Value", "MyGame", "OtherGame", "High",
-    "UInt64Property"};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Package",
+                                     "Class",
+                                     "Object",
+                                     "Asset",
+                                     "ByteProperty",
+                                     "EnumProperty",
+                                     "ArrayProperty",
+                                     "IntProperty",
+                                     "EState",
+                                     "EFlags",
+                                     "Running",
+                                     "Unknown",
+                                     "A",
+                                     "B",
+                                     "A|B",
+                                     "Value",
+                                     "MyGame",
+                                     "OtherGame",
+                                     "High",
+                                     "UInt64Property"};
 
 const lu_enum_member GStateMembers[] = {{"Running", 5}, {"Max", 9}};
 const lu_enum_member GFlagMembers[] = {{"A", 1}, {"B", 2}, {"C", 4}};
@@ -65,8 +82,7 @@ const lu_enum_member GNegativeMembers[] = {{"Running", -3}};
 const lu_enum_member GTooLargeMembers[] = {{"Running", 300}};
 const lu_enum_member GHighFitMembers[] = {
     {"High", static_cast<std::int64_t>(0x4000000000000000ULL)}};
-const lu_enum_member GHighBitMembers[] = {
-    {"High", std::numeric_limits<std::int64_t>::min()}};
+const lu_enum_member GHighBitMembers[] = {{"High", std::numeric_limits<std::int64_t>::min()}};
 constexpr std::int64_t GHighFitValue = 0x4000000000000000LL;
 
 struct ResolverContext {
@@ -302,8 +318,7 @@ void check_resolved_enum(const Owner& package, const lu_tagged_stream_range& ran
     }
     lu_value_node_info info;
     CHECK(node_at(value, 0U, info));
-    CHECK(info.kind == LU_VALUE_ENUM &&
-          (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+    CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
           info.numeric.kind == LU_NUMERIC_INT64 && info.numeric.value.i64 == expected);
     lu_property_value_release(value);
 }
@@ -313,8 +328,7 @@ bool diagnostic_contains(const lu_property_value* value, const char* fragment) {
     for (std::uint32_t index = 0U; index < count; ++index) {
         lu_severity severity = LU_SEVERITY_INFO;
         lu_string message{};
-        if (lu_property_value_get_diagnostic(value, index, &severity, &message, nullptr) !=
-            LU_OK) {
+        if (lu_property_value_get_diagnostic(value, index, &severity, &message, nullptr) != LU_OK) {
             continue;
         }
         const bool match =
@@ -355,11 +369,9 @@ void test_decode_resolution(bool swapped) {
                name_value(N_RUNNING, swapped));
     append_tag(payload, swapped, N_PROP, enum_type_qualified(N_OTHERGAME),
                name_value(N_RUNNING, swapped));
-    append_tag(payload, swapped, N_PROP,
-               with_children(N_ENUM, {leaf(N_STATE), leaf(N_INT)}),
+    append_tag(payload, swapped, N_PROP, with_children(N_ENUM, {leaf(N_STATE), leaf(N_INT)}),
                name_value(N_RUNNING, swapped));
-    append_tag(payload, swapped, N_PROP,
-               with_children(N_ENUM, {leaf(N_FLAGS), leaf(N_UINT64)}),
+    append_tag(payload, swapped, N_PROP, with_children(N_ENUM, {leaf(N_FLAGS), leaf(N_UINT64)}),
                name_value(N_HIGH, swapped));
     append_terminator(payload, swapped);
     lu_tagged_stream_range range{};
@@ -378,8 +390,8 @@ void test_decode_resolution(bool swapped) {
     lu_value_decode_options options = make_options(context);
 
     lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -398,39 +410,37 @@ void test_decode_resolution(bool swapped) {
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.numeric.value.i64 == 5);
         lu_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 2U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 2U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.numeric.value.i64 == 9);
         CHECK(diagnostic_contains(value, "fallback"));
         lu_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 3U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 3U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
         CHECK(info.kind == LU_VALUE_ENUM && info.name_ref.index == 0 &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 9 && diagnostic_contains(value, "fallback"));
+              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 9 &&
+              diagnostic_contains(value, "fallback"));
         lu_property_value_release(value);
         value = nullptr;
     }
@@ -439,38 +449,34 @@ void test_decode_resolution(bool swapped) {
     check_resolved_enum(package, range, 5U, &options, 0);
 
     value = nullptr;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 6U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 6U, &options, &value,
+                                                        nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           value == nullptr);
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 7U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 7U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.numeric.value.i64 == 0 && diagnostic_contains(value, "fallback"));
         lu_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 8U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 8U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info root;
         CHECK(node_at(value, 0U, root));
         CHECK(root.kind == LU_VALUE_ARRAY && root.child_count == 2U);
         lu_value_node_info first;
         CHECK(node_at(value, root.first_child, first));
-        CHECK(first.kind == LU_VALUE_ENUM &&
-              (first.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(first.kind == LU_VALUE_ENUM && (first.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               first.numeric.value.i64 == 5);
         lu_value_node_info second;
         CHECK(node_at(value, first.next_sibling, second));
-        CHECK(second.kind == LU_VALUE_ENUM &&
-              (second.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(second.kind == LU_VALUE_ENUM && (second.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               second.numeric.value.i64 == 9);
         lu_property_value_release(value);
         value = nullptr;
@@ -481,8 +487,8 @@ void test_decode_resolution(bool swapped) {
 
     value = nullptr;
     CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 13U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                        &value,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state_int;
     check_resolved_enum(package, range, 13U, &options, 5);
@@ -492,32 +498,29 @@ void test_decode_resolution(bool swapped) {
     check_resolved_enum(package, range, 14U, &options, GHighFitValue);
     value = nullptr;
     context.flags = &high_bit;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 14U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_package_decode_property_value_with_options(
+              package.get(), &range, 14U, &options, &value, nullptr) == LU_ERROR_INVALID_ARGUMENT &&
           value == nullptr);
     context.flags = &flags;
 
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, nullptr,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, nullptr, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
               info.numeric.kind == 0U && diagnostic_contains(value, "not numerically resolved"));
         lu_property_value_release(value);
         value = nullptr;
     }
 
     context.return_null = true;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) == 0U &&
               diagnostic_contains(value, "no schema matched"));
         lu_property_value_release(value);
         value = nullptr;
@@ -527,25 +530,22 @@ void test_decode_resolution(bool swapped) {
     const lu_enum_schema wide = make_schema(GStateMembers, 2U, 0U, 4U, 0U);
     context.state = &wide;
     value = nullptr;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state;
 
     context.failure_status = LU_ERROR_SCHEMA_UNRESOLVED;
     value = nullptr;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 1U, &options, &value,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.failure_status = LU_OK;
 
     std::vector<std::uint8_t> duplicate_payload{0xbb};
     TypeNode duplicate_type = enum_type(N_STATE);
     duplicate_type.children[0].name = N_STATE;
-    append_tag(duplicate_payload, swapped, N_PROP, duplicate_type,
-               name_value(N_RUNNING, swapped));
+    append_tag(duplicate_payload, swapped, N_PROP, duplicate_type, name_value(N_RUNNING, swapped));
     append_terminator(duplicate_payload, swapped);
     lu_tagged_stream_range duplicate_range{};
     duplicate_payload.push_back(0xcc);
@@ -559,9 +559,8 @@ void test_decode_resolution(bool swapped) {
         bad_context.state = &bad;
         lu_value_decode_options bad_options = make_options(bad_context);
         value = nullptr;
-        CHECK(lu_package_decode_property_value_with_options(duplicate_package.get(),
-                                                            &duplicate_range, 0U, &bad_options,
-                                                            &value, nullptr) ==
+        CHECK(lu_package_decode_property_value_with_options(
+                  duplicate_package.get(), &duplicate_range, 0U, &bad_options, &value, nullptr) ==
                   LU_ERROR_INVALID_ARGUMENT &&
               value == nullptr);
     }
@@ -595,23 +594,20 @@ void test_conversion(bool swapped) {
     const lu_value_type_desc enum_destination = with_desc("EnumProperty", enum_children, 2U);
 
     lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 0U,
-                                                           &int_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 0U, &int_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
         CHECK(info.kind == LU_VALUE_INT32 && info.numeric.kind == LU_NUMERIC_INT32 &&
-              info.numeric.value.i32 == 5 &&
-              (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
+              info.numeric.value.i32 == 5 && (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
               (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) == 0U);
         lu_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 1U,
-                                                           &int_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 1U, &int_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -625,14 +621,12 @@ void test_conversion(bool swapped) {
                                               nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
 
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 2U,
-                                                           &enum_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 2U, &enum_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
               (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.numeric.kind == LU_NUMERIC_INT64 && info.numeric.value.i64 == 5 &&
               info.has_name_ref == 0U && lu_property_value_diagnostic_count(value) == 0U);
@@ -644,16 +638,14 @@ void test_conversion(bool swapped) {
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 3U,
-                                                           &enum_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 3U, &enum_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 9 && diagnostic_contains(value, "fallback"));
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_CONVERTED) != 0U &&
+              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 9 &&
+              diagnostic_contains(value, "fallback"));
         lu_property_value_release(value);
         value = nullptr;
     }
@@ -667,8 +659,7 @@ void test_conversion(bool swapped) {
     value = nullptr;
     CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 2U,
                                                            &enum_destination, &options, &value,
-                                                           nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                           nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.state = &state;
 
@@ -676,8 +667,7 @@ void test_conversion(bool swapped) {
     value = nullptr;
     CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 0U,
                                                            &int_destination, &options, &value,
-                                                           nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                           nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.failure_status = LU_OK;
 
@@ -686,35 +676,29 @@ void test_conversion(bool swapped) {
     value = nullptr;
     CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 0U,
                                                            &flags_destination, &options, &value,
-                                                           nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                           nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     const lu_value_type_desc int_children[2] = {leaf_desc("EState"), leaf_desc("IntProperty")};
-    const lu_value_type_desc int_enum_destination =
-        with_desc("EnumProperty", int_children, 2U);
+    const lu_value_type_desc int_enum_destination = with_desc("EnumProperty", int_children, 2U);
     value = nullptr;
-    CHECK(lu_package_decode_property_value_as_with_options(
-              package.get(), &range, 0U, &int_enum_destination, &options, &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 0U,
+                                                           &int_enum_destination, &options, &value,
+                                                           nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
 
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 0U,
-                                                           &enum_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 0U, &enum_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_CONVERTED) == 0U &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
-              info.numeric.value.i64 == 5);
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_CONVERTED) == 0U &&
+              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U && info.numeric.value.i64 == 5);
         lu_property_value_release(value);
         value = nullptr;
     }
 
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 4U,
-                                                           &int_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 4U, &int_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -725,11 +709,9 @@ void test_conversion(bool swapped) {
     const lu_value_type_desc mygame_outer = leaf_desc("MyGame");
     const lu_value_type_desc mygame_path = with_desc("EState", &mygame_outer, 1U);
     const lu_value_type_desc mygame_children[2] = {mygame_path, leaf_desc("ByteProperty")};
-    const lu_value_type_desc mygame_destination =
-        with_desc("EnumProperty", mygame_children, 2U);
-    CHECK(lu_package_decode_property_value_as_with_options(package.get(), &range, 2U,
-                                                           &mygame_destination, &options, &value,
-                                                           nullptr) == LU_OK);
+    const lu_value_type_desc mygame_destination = with_desc("EnumProperty", mygame_children, 2U);
+    CHECK(lu_package_decode_property_value_as_with_options(
+              package.get(), &range, 2U, &mygame_destination, &options, &value, nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
@@ -755,32 +737,28 @@ void test_legacy_enum_resolution(bool swapped) {
     context.state = &signed_wide;
     lu_value_decode_options options = make_options(context);
     lu_property_value* value = nullptr;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, nullptr,
-                                                        &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, nullptr, &value,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.return_null = true;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
+                                                        nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           value == nullptr);
     context.return_null = false;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
-                                                        &value, nullptr) == LU_OK);
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
+                                                        nullptr) == LU_OK);
     if (value != nullptr) {
         lu_value_node_info info;
         CHECK(node_at(value, 0U, info));
-        CHECK(info.kind == LU_VALUE_ENUM &&
-              (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
+        CHECK(info.kind == LU_VALUE_ENUM && (info.flags & LU_VALUE_FLAG_ENUM_RESOLVED) != 0U &&
               info.name_ref.index == static_cast<std::int32_t>(N_RUNNING) &&
               info.numeric.kind == LU_NUMERIC_INT64 && info.numeric.value.i64 == -3);
         lu_property_value_release(value);
         value = nullptr;
     }
     context.state = &too_large;
-    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options,
-                                                        &value, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_package_decode_property_value_with_options(package.get(), &range, 0U, &options, &value,
+                                                        nullptr) == LU_ERROR_INVALID_ARGUMENT &&
           value == nullptr);
 }
 

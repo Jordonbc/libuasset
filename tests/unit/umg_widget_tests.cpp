@@ -102,8 +102,7 @@ void put_modern_object_property(std::vector<std::uint8_t>& out, std::uint32_t fi
 }
 
 void put_modern_object_array_property(std::vector<std::uint8_t>& out, std::uint32_t field,
-                                      const std::int32_t* refs, std::size_t count,
-                                      bool swapped) {
+                                      const std::int32_t* refs, std::size_t count, bool swapped) {
     put_name(out, field, swapped);
     put_type_node(out, N_ARRAY_PROPERTY, 1U, swapped);
     put_type_node(out, N_OBJECT_PROPERTY, 0U, swapped);
@@ -162,8 +161,8 @@ Fixture make_fixture(std::uint32_t primary_class_name, std::vector<std::uint8_t>
     entry.has_script_offsets = 1U;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
-    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(),
-                              &index, nullptr) != LU_OK)
+    if (lu_package_add_export(fixture.package.get(), &entry, stream.data(), stream.size(), &index,
+                              nullptr) != LU_OK)
         return Fixture{};
 
     std::vector<std::uint8_t> target_payload(1U, 0U);
@@ -216,8 +215,8 @@ void test_widget_tree_ref_missing_and_skipped(bool skipped, bool swapped) {
     CHECK(lu_package_decode_umg_widget_tree_ref(fixture.package.get(), 0U, &info, nullptr) ==
           LU_OK);
     CHECK(info.struct_size == sizeof(info) &&
-          info.holder_kind == LU_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT &&
-          info.has_widget_tree == 0U && info.widget_tree_ref == 0);
+          info.holder_kind == LU_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT && info.has_widget_tree == 0U &&
+          info.widget_tree_ref == 0);
 }
 
 void test_widget_tree_ref_errors(bool swapped) {
@@ -236,8 +235,8 @@ void test_widget_tree_ref_errors(bool swapped) {
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(lu_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 9U, &info,
                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 0U, NULL,
-                                                    nullptr) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_decode_umg_widget_tree_ref(wrong_class.package.get(), 0U, NULL, nullptr) ==
+              LU_ERROR_INVALID_ARGUMENT);
     }
 
     std::vector<std::uint8_t> duplicate;
@@ -328,8 +327,7 @@ void test_widget_tree_decode(bool swapped) {
     CHECK(empty.package != nullptr);
     if (empty.package != nullptr) {
         tree = nullptr;
-        CHECK(lu_package_decode_umg_widget_tree(empty.package.get(), 0U, &tree, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_umg_widget_tree(empty.package.get(), 0U, &tree, nullptr) == LU_OK);
         CHECK(tree != nullptr);
         if (tree != nullptr) {
             lu_umg_widget_tree_info info;
@@ -346,9 +344,9 @@ void test_widget_tree_errors(bool swapped) {
     if (holder.package != nullptr) {
         lu_umg_widget_tree* tree = nullptr;
         CHECK(lu_package_decode_umg_widget_tree(holder.package.get(), 0U, &tree, nullptr) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+                  LU_ERROR_UNSUPPORTED_OPERATION &&
               tree == nullptr);
-        
+
         CHECK(lu_package_decode_umg_widget_tree(NULL, 0U, &tree, nullptr) ==
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(lu_package_decode_umg_widget_tree(holder.package.get(), 9U, &tree, nullptr) ==
@@ -403,11 +401,9 @@ int main() {
         const bool is_swapped = swapped != 0U;
         test_widget_tree_ref_for_class(N_WIDGET_BP, LU_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT,
                                        is_swapped);
-        test_widget_tree_ref_for_class(N_WIDGET_BGC,
-                                       LU_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT_GENERATED_CLASS,
-                                       is_swapped);
-        test_widget_tree_ref_for_class(N_USER_WIDGET, LU_UMG_WIDGET_HOLDER_USER_WIDGET,
-                                       is_swapped);
+        test_widget_tree_ref_for_class(
+            N_WIDGET_BGC, LU_UMG_WIDGET_HOLDER_WIDGET_BLUEPRINT_GENERATED_CLASS, is_swapped);
+        test_widget_tree_ref_for_class(N_USER_WIDGET, LU_UMG_WIDGET_HOLDER_USER_WIDGET, is_swapped);
         test_widget_tree_ref_missing_and_skipped(false, is_swapped);
         test_widget_tree_ref_missing_and_skipped(true, is_swapped);
         test_widget_tree_ref_errors(is_swapped);

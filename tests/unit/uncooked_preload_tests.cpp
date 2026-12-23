@@ -23,10 +23,9 @@ bool check_new_package(std::int32_t ue4) {
     std::uint32_t class_name = 0;
     std::uint32_t object_name = 0;
     std::uint32_t index = 0;
-    if (!package->add_name("TestClass", name) ||
-        !package->add_name("/Script/CoreUObject", core) ||
-        !package->add_name("Package", package_name) ||
-        !package->add_name("Class", class_name) || !package->add_name("Object", object_name)) {
+    if (!package->add_name("TestClass", name) || !package->add_name("/Script/CoreUObject", core) ||
+        !package->add_name("Package", package_name) || !package->add_name("Class", class_name) ||
+        !package->add_name("Object", object_name)) {
         return false;
     }
     libuasset::ImportEntry package_import;

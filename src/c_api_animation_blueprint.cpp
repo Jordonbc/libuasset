@@ -43,8 +43,7 @@ lu_status read_animation_bool(const lu_blueprint_object* object, std::uint32_t f
 } // namespace
 
 lu_status lu_animation_blueprint_get_info(const lu_blueprint_object* object,
-                                          lu_animation_blueprint_info* out_info,
-                                          lu_error* error) {
+                                          lu_animation_blueprint_info* out_info, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -69,9 +68,8 @@ lu_status lu_animation_blueprint_get_info(const lu_blueprint_object* object,
                 result.target_skeleton_ref = base.target_skeleton_ref;
                 result.has_target_skeleton = base.has_target_skeleton;
                 result.group_count = lu_blueprint_object_anim_group_count(object);
-                status = read_animation_bool(
-                    object, LU_BLUEPRINT_FIELD_B_IS_TEMPLATE, &result.has_is_template,
-                    &result.is_template, error);
+                status = read_animation_bool(object, LU_BLUEPRINT_FIELD_B_IS_TEMPLATE,
+                                             &result.has_is_template, &result.is_template, error);
                 if (status != LU_OK) {
                     return status;
                 }
@@ -114,8 +112,7 @@ lu_status lu_animation_blueprint_read(lu_package* package, uint32_t export_index
             }
             lu_blueprint_object* object = nullptr;
             const lu_status decode_status =
-                lu_blueprint_decode_object(package, export_index, format, context, &object,
-                                           error);
+                lu_blueprint_decode_object(package, export_index, format, context, &object, error);
             if (decode_status != LU_OK) {
                 return decode_status;
             }
@@ -126,9 +123,10 @@ lu_status lu_animation_blueprint_read(lu_package* package, uint32_t export_index
         GSection, "Unexpected animation Blueprint read failure");
 }
 
-lu_status lu_animation_blueprint_get_target_skeleton(
-    const lu_package* package, const lu_blueprint_object* object, uint8_t* out_present,
-    int32_t* out_ref, lu_string* out_path, lu_error* error) {
+lu_status lu_animation_blueprint_get_target_skeleton(const lu_package* package,
+                                                     const lu_blueprint_object* object,
+                                                     uint8_t* out_present, int32_t* out_ref,
+                                                     lu_string* out_path, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

@@ -22,8 +22,7 @@ constexpr std::string_view GClassPath = "/Script/CoreUObject.Class";
 constexpr std::string_view GFieldPath = "/Script/CoreUObject.Field";
 constexpr std::string_view GStructPath = "/Script/CoreUObject.ScriptStruct";
 constexpr std::string_view GFunctionPath = "/Script/CoreUObject.Function";
-constexpr std::string_view GBlueprintGeneratedClassPath =
-    "/Script/Engine.BlueprintGeneratedClass";
+constexpr std::string_view GBlueprintGeneratedClassPath = "/Script/Engine.BlueprintGeneratedClass";
 constexpr std::string_view GEnginePackagePath = "/Script/Engine";
 constexpr std::string_view GClassObjectName = "Class";
 constexpr std::string_view GFieldObjectName = "Field";
@@ -53,8 +52,8 @@ ValueResult<std::int32_t> read_count(BinaryReader& reader, const ParseLimits& li
     }
     if (minimum_bytes != 0U && unsigned_count > reader.remaining() / minimum_bytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " exceeds remaining bytes",
-                                          GSection, offset));
+                                          std::string(field) + " exceeds remaining bytes", GSection,
+                                          offset));
     }
     return count;
 }
@@ -68,10 +67,8 @@ Status read_package_ref(const Package& package, BinaryReader& reader, const char
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " is truncated", GSection, offset));
     }
-    const std::int32_t export_count =
-        static_cast<std::int32_t>(package.exports.entries().size());
-    const std::int32_t import_count =
-        static_cast<std::int32_t>(package.imports.entries().size());
+    const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
+    const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     const PackageIndexClassification classified =
         classify_package_index(out, export_count, import_count);
     if (!classified.valid) {
@@ -225,8 +222,8 @@ Status read_children(const Package& package, BinaryReader& reader, const ParseLi
     out.children.reserve(static_cast<std::size_t>(*count));
     for (std::int32_t index = 0; index < *count; ++index) {
         std::int32_t reference = 0;
-        const Status status = read_package_ref(package, reader, "UStruct Children reference",
-                                               reference);
+        const Status status =
+            read_package_ref(package, reader, "UStruct Children reference", reference);
         if (!status) {
             return status;
         }
@@ -246,8 +243,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
             "Pre-UE5 UStruct native layout requires an unspecified FFrameworkObjectVersion gate",
             GSection));
     }
-    Status status = read_package_ref(package, reader, "UStruct SuperStruct",
-                                     out.info.super_struct);
+    Status status = read_package_ref(package, reader, "UStruct SuperStruct", out.info.super_struct);
     if (!status) {
         return status;
     }
@@ -257,12 +253,11 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
     }
     out.info.child_count = static_cast<std::uint32_t>(out.children.size());
 
-    const std::optional<std::int32_t> core_version =
-        versions.custom_version(kCoreObjectVersionKey);
+    const std::optional<std::int32_t> core_version = versions.custom_version(kCoreObjectVersionKey);
     if (core_version.has_value() && *core_version < custom_version::kCoreFProperties) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
     }
     if (reader.position() > payload.size()) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
@@ -270,19 +265,17 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
     }
     const std::span<const std::uint8_t> remaining =
         payload.subspan(static_cast<std::size_t>(reader.position()));
-    ValueResult<ParsedSchemaList> schema =
-        decode_schema_list(package, remaining, true, registry);
+    ValueResult<ParsedSchemaList> schema = decode_schema_list(package, remaining, true, registry);
     if (!schema) {
         return std::unexpected(schema.error());
     }
     out.info.has_schema_list = 1U;
-    out.info.property_count = static_cast<std::uint32_t>(schema->nodes.size() > 0U
-                                                             ? schema->nodes[0].info.property_count
-                                                             : 0U);
+    out.info.property_count = static_cast<std::uint32_t>(
+        schema->nodes.size() > 0U ? schema->nodes[0].info.property_count : 0U);
     const Status skip = reader.skip(schema->consumed);
     if (!skip) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Schema list exceeds payload", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_property, "Schema list exceeds payload", GSection));
     }
     out.schema = std::move(*schema);
 
@@ -305,8 +298,7 @@ Status read_uobject_struct_base(const Package& package, BinaryReader& reader,
                                           "UStruct script bytecode exceeds payload", GSection,
                                           reader.position()));
     }
-    const ValueResult<std::span<const std::uint8_t>> bytes =
-        reader.read_span(unsigned_serialized);
+    const ValueResult<std::span<const std::uint8_t>> bytes = reader.read_span(unsigned_serialized);
     if (!bytes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Truncated UStruct script bytecode", GSection,
@@ -344,11 +336,10 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
         out.info.has_rep_offset = 1U;
         out.info.rep_offset = rep_offset;
     }
-    if (versions.ue4_at_least(
-            ue4_version::kSerializeBlueprintEventGraphFastCallsInUFunction)) {
+    if (versions.ue4_at_least(ue4_version::kSerializeBlueprintEventGraphFastCallsInUFunction)) {
         std::int32_t event_function = 0;
-        Status status = read_package_ref(package, reader, "UFunction EventGraphFunction",
-                                         event_function);
+        Status status =
+            read_package_ref(package, reader, "UFunction EventGraphFunction", event_function);
         if (!status) {
             return status;
         }
@@ -367,10 +358,10 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
         const std::uint64_t duplicate_offset = reader.position();
         if (!reader.read_i32(out.info.num_parms) || !reader.read_i32(out.info.parms_size) ||
             !reader.read_i32(out.info.return_value_offset)) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_property,
-                "UFunction duplication-only integer fields are truncated", GSection,
-                duplicate_offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "UFunction duplication-only integer fields are truncated", GSection,
+                           duplicate_offset));
         }
         Status status = read_package_ref(package, reader, "UFunction FirstPropertyToInit",
                                          out.info.first_property_to_init);
@@ -383,9 +374,8 @@ Status read_function_fields(const Package& package, BinaryReader& reader,
 }
 
 /** Reads UClass-specific fields after the UStruct base. */
-Status read_class_fields(const Package& package, BinaryReader& reader,
-                         const ParseLimits& limits, const VersionView& versions,
-                         NativeObjectSnapshot& out) {
+Status read_class_fields(const Package& package, BinaryReader& reader, const ParseLimits& limits,
+                         const VersionView& versions, NativeObjectSnapshot& out) {
     const ValueResult<std::int32_t> func_count =
         read_count(reader, limits, GNameBytes + 4U, "UClass FuncMap count");
     if (!func_count) {
@@ -399,8 +389,8 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
             return status;
         }
         std::int32_t function_ref = 0;
-        status = read_package_ref(package, reader, "UClass FuncMap function reference",
-                                  function_ref);
+        status =
+            read_package_ref(package, reader, "UClass FuncMap function reference", function_ref);
         if (!status) {
             return status;
         }
@@ -414,8 +404,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
                                           "UClass ClassFlags is truncated", GSection,
                                           class_flags_offset));
     }
-    Status status = read_package_ref(package, reader, "UClass ClassWithin",
-                                     out.info.class_within);
+    Status status = read_package_ref(package, reader, "UClass ClassWithin", out.info.class_within);
     if (!status) {
         return status;
     }
@@ -457,8 +446,8 @@ Status read_class_fields(const Package& package, BinaryReader& reader,
     }
     out.info.interface_count = static_cast<std::uint32_t>(out.interfaces.size());
 
-    status = read_package_ref(package, reader, "UClass ClassGeneratedBy",
-                              out.info.class_generated_by);
+    status =
+        read_package_ref(package, reader, "UClass ClassGeneratedBy", out.info.class_generated_by);
     if (!status) {
         return status;
     }
@@ -503,14 +492,14 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                                        bool duplicate_archive) {
     const std::vector<ExportEntry>& exports = package.exports.entries();
     if (export_index >= exports.size()) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Export index is out of range", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, "Export index is out of range", GSection));
     }
     const ExportEntry& entry = exports[export_index];
     if ((entry.object_flags & GClassDefaultObjectFlag) != 0U) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "CDO bodies do not use the UStruct-family native object layout", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "CDO bodies do not use the UStruct-family native object layout", GSection));
     }
     std::span<const std::uint8_t> payload;
     if (!package.get_export_payload(export_index, payload)) {
@@ -559,15 +548,14 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         const std::int64_t end = entry.script_serialization_end_offset;
         if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Export script offsets are out of range",
-                                              GSection));
+                                              "Export script offsets are out of range", GSection));
         }
-        const std::span<const std::uint8_t> script_bytes = payload.subspan(
-            static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+        const std::span<const std::uint8_t> script_bytes =
+            payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
         Diagnostics diagnostics;
-        const ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-            script_bytes, true, versions, package.names, package.limits, diagnostics,
-            package.byte_swapped, false);
+        const ValueResult<TaggedPropertyStream> parsed =
+            parse_tagged_property_stream(script_bytes, true, versions, package.names,
+                                         package.limits, diagnostics, package.byte_swapped, false);
         if (!parsed) {
             return std::unexpected(parsed.error());
         }

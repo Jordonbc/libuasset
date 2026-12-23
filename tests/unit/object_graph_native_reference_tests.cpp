@@ -45,8 +45,7 @@ constexpr std::int32_t kSelfExportRef = 1;
 constexpr std::int32_t kCdoExportRef = 2;
 constexpr std::uint32_t kNativePropertyOrdinal = UINT32_MAX;
 
-const lu_custom_version_key kCoreKey{
-    0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
+const lu_custom_version_key kCoreKey{0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
 
 enum NameIndex : std::uint32_t {
     N_NONE = 0,
@@ -69,9 +68,10 @@ enum NameIndex : std::uint32_t {
 };
 
 const char* const GNames[N_NAME_COUNT] = {
-    "None",          "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "ScriptStruct",  "Function",            "Field",   "RepNotify", "FuncName",
-    "ConfigName",    "ObjectProperty",      "ClassProperty", "FieldA", "CDO"};
+    "None",     "/Script/CoreUObject", "Package",        "Class",         "Object",
+    "Asset",    "ScriptStruct",        "Function",       "Field",         "RepNotify",
+    "FuncName", "ConfigName",          "ObjectProperty", "ClassProperty", "FieldA",
+    "CDO"};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < kWordCount; ++index) {
@@ -122,15 +122,15 @@ void put_script_section(std::vector<std::uint8_t>& out, bool swapped, std::uint3
 void put_schema_class_field(std::vector<std::uint8_t>& out, bool swapped) {
     put_word(out, kOneWord, swapped); /* PropertyCount */
     put_name(out, N_CLASS_PROPERTY, swapped);
-    put_name(out, N_FIELD_A, swapped);      /* NamePrivate */
-    put_word(out, kZeroWord, swapped);      /* FlagsPrivateDummy */
-    put_word(out, kZeroWord, swapped);      /* metadata presence */
-    put_word(out, kOneWord, swapped);       /* ArrayDim */
-    put_word(out, 4U, swapped);             /* ElementSize */
-    put_u64(out, 0U, swapped);              /* PropertyFlags */
-    put_u16(out, 0U, swapped);              /* DefaultRepIndex */
-    put_name(out, N_REP_NOTIFY, swapped);   /* RepNotifyFunc */
-    out.push_back(0U);                      /* BlueprintReplicationCondition */
+    put_name(out, N_FIELD_A, swapped);       /* NamePrivate */
+    put_word(out, kZeroWord, swapped);       /* FlagsPrivateDummy */
+    put_word(out, kZeroWord, swapped);       /* metadata presence */
+    put_word(out, kOneWord, swapped);        /* ArrayDim */
+    put_word(out, 4U, swapped);              /* ElementSize */
+    put_u64(out, 0U, swapped);               /* PropertyFlags */
+    put_u16(out, 0U, swapped);               /* DefaultRepIndex */
+    put_name(out, N_REP_NOTIFY, swapped);    /* RepNotifyFunc */
+    out.push_back(0U);                       /* BlueprintReplicationCondition */
     put_i32(out, kImportObjectRef, swapped); /* PropertyClass */
     put_i32(out, kSelfExportRef, swapped);   /* MetaClass */
 }
@@ -168,8 +168,8 @@ PackageOwner make_package(const std::vector<std::uint8_t>& payload, std::uint32_
 
     lu_export_info entry{};
     entry.class_index = exact_uclass ? 0 : kImportObjectRef;
-    entry.object_name.index = exact_uclass ? static_cast<std::int32_t>(N_CLASS)
-                                           : static_cast<std::int32_t>(N_ASSET);
+    entry.object_name.index =
+        exact_uclass ? static_cast<std::int32_t>(N_CLASS) : static_cast<std::int32_t>(N_ASSET);
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = exact_uclass ? 0 : script_end;
@@ -235,7 +235,7 @@ void test_native_struct(bool swapped) {
     std::vector<std::uint8_t> payload;
     put_script_none(payload, swapped);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
-    put_word(payload, kZeroWord, swapped); /* lazy marker absent */
+    put_word(payload, kZeroWord, swapped);       /* lazy marker absent */
     put_i32(payload, kImportObjectRef, swapped); /* SuperStruct */
     put_word(payload, kTwoWord, swapped);        /* Children count */
     put_i32(payload, kImportObjectRef, swapped);
@@ -243,8 +243,7 @@ void test_native_struct(bool swapped) {
     put_schema_class_field(payload, swapped);
     put_script_section(payload, swapped, 0U, 0U);
     put_word(payload, kStructFlagsValue, swapped);
-    PackageOwner package =
-        make_package(payload, N_SCRIPT_STRUCT, script_end, false, swapped);
+    PackageOwner package = make_package(payload, N_SCRIPT_STRUCT, script_end, false, swapped);
     if (!package) {
         return;
     }
@@ -261,8 +260,8 @@ void test_native_struct(bool swapped) {
     }
     CHECK(lu_object_graph_edge_count(graph) == 5U);
     CHECK(lu_object_graph_export_edge_count(graph, 0U) == 5U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT,
-                             kImportObjectRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, kImportObjectRef,
+                             0U) == 1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kImportObjectRef, 0U) ==
           1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 1U) == 1U);
@@ -274,7 +273,8 @@ void test_native_struct(bool swapped) {
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
     CHECK(lu_package_get_export_payload(package.get(), 0U, &after_data, &after_size, nullptr) ==
-          LU_OK && after_size == before.size());
+              LU_OK &&
+          after_size == before.size());
     if (after_data != nullptr && after_size == before.size()) {
         CHECK(std::memcmp(after_data, before.data(), before.size()) == 0);
     }
@@ -283,7 +283,7 @@ void test_native_struct(bool swapped) {
 
 void test_native_class(bool swapped) {
     std::vector<std::uint8_t> payload;
-    put_word(payload, kZeroWord, swapped); /* lazy marker absent */
+    put_word(payload, kZeroWord, swapped);       /* lazy marker absent */
     put_i32(payload, kImportObjectRef, swapped); /* SuperStruct */
     put_word(payload, kOneWord, swapped);        /* Children count */
     put_i32(payload, kSelfExportRef, swapped);
@@ -323,17 +323,17 @@ void test_native_class(bool swapped) {
     CHECK(lu_object_graph_edge_count(graph) == 7U);
     CHECK(lu_object_graph_export_edge_count(graph, 0U) == 7U);
     CHECK(lu_object_graph_export_edge_count(graph, 1U) == 0U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT,
-                             kImportObjectRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, kImportObjectRef,
+                             0U) == 1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CHILD, kSelfExportRef, 0U) == 1U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION,
-                             kSelfExportRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION, kSelfExportRef,
+                             0U) == 1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, kImportObjectRef,
                              0U) == 1U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS,
-                             kImportObjectRef, 0U) == 1U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY,
-                             kSelfExportRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS, kImportObjectRef,
+                             0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY, kSelfExportRef,
+                             0U) == 1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_DEFAULT_OBJECT,
                              kCdoExportRef, 0U) == 1U);
     check_native_edge_fields(graph);
@@ -350,7 +350,8 @@ void test_native_class(bool swapped) {
     const std::uint8_t* after_data = nullptr;
     std::size_t after_size = 0U;
     CHECK(lu_package_get_export_payload(package.get(), 0U, &after_data, &after_size, nullptr) ==
-          LU_OK && after_size == before.size());
+              LU_OK &&
+          after_size == before.size());
     if (after_data != nullptr && after_size == before.size()) {
         CHECK(std::memcmp(after_data, before.data(), before.size()) == 0);
     }
@@ -361,12 +362,12 @@ void test_native_function(bool swapped) {
     std::vector<std::uint8_t> payload;
     put_script_none(payload, swapped);
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
-    put_word(payload, kZeroWord, swapped); /* lazy marker absent */
+    put_word(payload, kZeroWord, swapped);       /* lazy marker absent */
     put_i32(payload, kImportObjectRef, swapped); /* SuperStruct */
     put_word(payload, kZeroWord, swapped);       /* Children count */
     put_word(payload, kZeroWord, swapped);       /* schema PropertyCount 0 */
     put_script_section(payload, swapped, 0U, 0U);
-    put_word(payload, kZeroWord, swapped); /* FunctionFlags */
+    put_word(payload, kZeroWord, swapped);       /* FunctionFlags */
     put_i32(payload, kImportObjectRef, swapped); /* EventGraphFunction */
     put_i32(payload, static_cast<std::int32_t>(kEventGraphCallOffset), swapped);
     PackageOwner package = make_package(payload, N_FUNCTION, script_end, false, swapped);
@@ -381,8 +382,8 @@ void test_native_function(bool swapped) {
     }
     CHECK(lu_object_graph_edge_count(graph) == 2U);
     CHECK(lu_object_graph_export_edge_count(graph, 0U) == 2U);
-    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT,
-                             kImportObjectRef, 0U) == 1U);
+    CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, kImportObjectRef,
+                             0U) == 1U);
     CHECK(count_native_edges(graph, LU_OBJECT_GRAPH_NATIVE_FIELD_EVENT_GRAPH_FUNCTION,
                              kImportObjectRef, 0U) == 1U);
     check_native_edge_fields(graph);

@@ -33,8 +33,8 @@ void putName_order(Bytes& out, std::uint32_t index, bool swapped) {
 }
 
 bool test_blueprint_generated_class_native_payload(bool swapped) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "/Script/Engine",
-                           "BlueprintGeneratedClass", "Object", "Asset"};
+    const char* names[] = {"None",           "/Script/CoreUObject",     "Package", "Class",
+                           "/Script/Engine", "BlueprintGeneratedClass", "Object",  "Asset"};
     Package package(lu_package_create(nullptr), lu_package_release);
     CHECK(package != nullptr);
     std::uint32_t index = 0U;
@@ -52,26 +52,26 @@ bool test_blueprint_generated_class_native_payload(bool swapped) {
     CHECK(lu_package_add_import(package.get(), &import, &index, nullptr) == LU_OK && index == 1U);
 
     Bytes payload;
-    payload.push_back(0U); /* root class control */
+    payload.push_back(0U);               /* root class control */
     putName_order(payload, 0U, swapped); /* None script terminator */
     const std::int64_t script_end = static_cast<std::int64_t>(payload.size());
-    put32_order(payload, 0U, swapped); /* lazy marker without GUID */
-    put32_order(payload, 0U, swapped); /* UStruct SuperStruct */
-    put32_order(payload, 0U, swapped); /* UStruct Children count */
-    put32_order(payload, 0U, swapped); /* PropertyCount */
-    put32_order(payload, 0U, swapped); /* ScriptBytecodeSize */
-    put32_order(payload, 0U, swapped); /* SerializedScriptSize */
-    put32_order(payload, 0U, swapped); /* FuncMap count */
+    put32_order(payload, 0U, swapped);          /* lazy marker without GUID */
+    put32_order(payload, 0U, swapped);          /* UStruct SuperStruct */
+    put32_order(payload, 0U, swapped);          /* UStruct Children count */
+    put32_order(payload, 0U, swapped);          /* PropertyCount */
+    put32_order(payload, 0U, swapped);          /* ScriptBytecodeSize */
+    put32_order(payload, 0U, swapped);          /* SerializedScriptSize */
+    put32_order(payload, 0U, swapped);          /* FuncMap count */
     put32_order(payload, 0x00000001U, swapped); /* ClassFlags */
-    put32_order(payload, 0U, swapped);         /* ClassWithin */
-    putName_order(payload, 0U, swapped);       /* ClassConfigName None */
-    put32_order(payload, 0U, swapped);         /* Interfaces count */
-    put32_order(payload, 0U, swapped);         /* ClassGeneratedBy */
-    put32_order(payload, 0U, swapped);         /* bDeprecatedForceScriptOrder */
-    putName_order(payload, 0U, swapped);       /* dummy FName */
-    put32_order(payload, 0U, swapped);         /* bCooked */
-    put32_order(payload, 1U, swapped);         /* ClassDefaultObject reference */
-    payload.push_back(0x5AU); /* opaque trailing editor-tag/CDO-body bytes */
+    put32_order(payload, 0U, swapped);          /* ClassWithin */
+    putName_order(payload, 0U, swapped);        /* ClassConfigName None */
+    put32_order(payload, 0U, swapped);          /* Interfaces count */
+    put32_order(payload, 0U, swapped);          /* ClassGeneratedBy */
+    put32_order(payload, 0U, swapped);          /* bDeprecatedForceScriptOrder */
+    putName_order(payload, 0U, swapped);        /* dummy FName */
+    put32_order(payload, 0U, swapped);          /* bCooked */
+    put32_order(payload, 1U, swapped);          /* ClassDefaultObject reference */
+    payload.push_back(0x5AU);                   /* opaque trailing editor-tag/CDO-body bytes */
     payload.push_back(0xA5U);
 
     lu_export_info entry{};

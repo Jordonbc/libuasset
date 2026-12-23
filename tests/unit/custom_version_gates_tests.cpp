@@ -150,21 +150,21 @@ void test_explicit_version_gate_helper() {
     namespace cv = libuasset::custom_version;
     CHECK(!custom_version_gate_at_least(true, 0, cv::kFortniteSeasonAddedWorldDataLayersActorDesc));
     CHECK(custom_version_gate_at_least(true, 1, cv::kFortniteSeasonAddedWorldDataLayersActorDesc));
-    CHECK(custom_version_gate_at_least(true, 11,
-                                       cv::kFortniteSeasonWorldPartitionActorDescActorTransformSerialization));
-    CHECK(!custom_version_gate_at_least(true, 10,
-                                        cv::kFortniteSeasonWorldPartitionActorDescActorTransformSerialization));
+    CHECK(custom_version_gate_at_least(
+        true, 11, cv::kFortniteSeasonWorldPartitionActorDescActorTransformSerialization));
+    CHECK(!custom_version_gate_at_least(
+        true, 10, cv::kFortniteSeasonWorldPartitionActorDescActorTransformSerialization));
     CHECK(custom_version_gate_at_least(true, 2, cv::kEnterpriseBookmarkExtensibilityUpgrade));
-    CHECK(custom_version_gate_at_least(true, 36,
-                                       cv::kUe5ReleaseSerializeFloatPinDefaultValuesAsSinglePrecision));
+    CHECK(custom_version_gate_at_least(
+        true, 36, cv::kUe5ReleaseSerializeFloatPinDefaultValuesAsSinglePrecision));
     CHECK(custom_version_gate_at_least(true, 88,
                                        cv::kUe5MainWorldPartitionActorDescActorAndClassPaths));
     CHECK(custom_version_gate_at_least(true, 35,
                                        cv::kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative));
-    CHECK(!custom_version_gate_at_least(true, 34,
-                                        cv::kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative));
-    CHECK(custom_version_gate_at_least(true, 5,
-                                       cv::kUe5SpecialProjectConvertWorldPartitionHlodsCellsToName));
+    CHECK(!custom_version_gate_at_least(
+        true, 34, cv::kFrameworkBlueprintGeneratedClassIsAlwaysAuthoritative));
+    CHECK(custom_version_gate_at_least(
+        true, 5, cv::kUe5SpecialProjectConvertWorldPartitionHlodsCellsToName));
 }
 
 void test_version_view_known_key_gates() {
@@ -205,8 +205,7 @@ void test_version_view_known_key_gates() {
     custom.set(libuasset::kReleaseObjectVersionKey,
                cv::kReleasePinTypeIncludesUObjectWrapperFlag - 1);
     CHECK(!view.release_at_least(cv::kReleasePinTypeIncludesUObjectWrapperFlag));
-    custom.set(libuasset::kReleaseObjectVersionKey,
-               cv::kReleasePinTypeIncludesUObjectWrapperFlag);
+    custom.set(libuasset::kReleaseObjectVersionKey, cv::kReleasePinTypeIncludesUObjectWrapperFlag);
     CHECK(view.release_at_least(cv::kReleasePinTypeIncludesUObjectWrapperFlag));
 
     custom.set(libuasset::kFortniteMainBranchObjectVersionKey,
@@ -313,8 +312,7 @@ void test_registered_version_ranges() {
                 libuasset::CustomVersionContainer unbounded;
                 unbounded.set(expectation.key, value);
                 libuasset::Diagnostics unbounded_diagnostics;
-                CHECK(libuasset::validate_custom_version_container(unbounded,
-                                                                   unbounded_diagnostics)
+                CHECK(libuasset::validate_custom_version_container(unbounded, unbounded_diagnostics)
                           .has_value());
                 CHECK(!unbounded_diagnostics.has_warnings());
             }

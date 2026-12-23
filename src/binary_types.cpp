@@ -58,21 +58,21 @@ void append_utf8_code_point(std::string& out, std::uint32_t code_point) {
     if (code_point <= kMaxOneByteCodePoint) {
         out.push_back(static_cast<char>(code_point));
     } else if (code_point <= kMaxTwoByteCodePoint) {
-        out.push_back(static_cast<char>(kUtf8TwoBytePrefix |
-                                        (code_point >> kUtf8ContinuationBits)));
+        out.push_back(
+            static_cast<char>(kUtf8TwoBytePrefix | (code_point >> kUtf8ContinuationBits)));
         out.push_back(static_cast<char>(kUtf8ContinuationPrefix |
                                         (code_point & kUtf8ContinuationPayloadMask)));
     } else if (code_point <= kMaxThreeByteCodePoint) {
-        out.push_back(static_cast<char>(kUtf8ThreeBytePrefix |
-                                        (code_point >> (2U * kUtf8ContinuationBits))));
+        out.push_back(
+            static_cast<char>(kUtf8ThreeBytePrefix | (code_point >> (2U * kUtf8ContinuationBits))));
         out.push_back(static_cast<char>(
             kUtf8ContinuationPrefix |
             ((code_point >> kUtf8ContinuationBits) & kUtf8ContinuationPayloadMask)));
         out.push_back(static_cast<char>(kUtf8ContinuationPrefix |
                                         (code_point & kUtf8ContinuationPayloadMask)));
     } else {
-        out.push_back(static_cast<char>(kUtf8FourBytePrefix |
-                                        (code_point >> (3U * kUtf8ContinuationBits))));
+        out.push_back(
+            static_cast<char>(kUtf8FourBytePrefix | (code_point >> (3U * kUtf8ContinuationBits))));
         out.push_back(static_cast<char>(
             kUtf8ContinuationPrefix |
             ((code_point >> (2U * kUtf8ContinuationBits)) & kUtf8ContinuationPayloadMask)));
@@ -177,22 +177,21 @@ ValueResult<std::u16string> utf8_to_utf16(std::string_view bytes) {
                 make_error(ErrorCategory::malformed_structure, "Truncated UTF-8 sequence"));
         }
         for (std::size_t offset = 1; offset <= extra_bytes; ++offset) {
-            const unsigned char continuation =
-                static_cast<unsigned char>(bytes[index + offset]);
+            const unsigned char continuation = static_cast<unsigned char>(bytes[index + offset]);
             if ((continuation & kUtf8ContinuationMask) != kUtf8ContinuationPrefix) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure, "Invalid UTF-8 continuation byte"));
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Invalid UTF-8 continuation byte"));
             }
             code_point = (code_point << kUtf8ContinuationBits) |
                          (continuation & kUtf8ContinuationPayloadMask);
         }
         const std::uint32_t minimum_code_point =
-            extra_bytes == 0 ? 0U
-                             : (extra_bytes == kUtf8TwoByteExtraBytes
-                                    ? kMinTwoByteCodePoint
-                                    : (extra_bytes == kUtf8ThreeByteExtraBytes
-                                           ? kMinThreeByteCodePoint
-                                           : kAstralPlaneBase));
+            extra_bytes == 0
+                ? 0U
+                : (extra_bytes == kUtf8TwoByteExtraBytes
+                       ? kMinTwoByteCodePoint
+                       : (extra_bytes == kUtf8ThreeByteExtraBytes ? kMinThreeByteCodePoint
+                                                                  : kAstralPlaneBase));
         if (code_point < minimum_code_point || code_point > kMaxUnicodeCodePoint ||
             (code_point >= kHighSurrogateMin && code_point <= kLowSurrogateMax)) {
             return std::unexpected(
@@ -202,8 +201,7 @@ ValueResult<std::u16string> utf8_to_utf16(std::string_view bytes) {
             out.push_back(static_cast<char16_t>(code_point));
         } else {
             const std::uint32_t adjusted = code_point - kAstralPlaneBase;
-            out.push_back(
-                static_cast<char16_t>(kHighSurrogateMin + (adjusted >> kSurrogateShift)));
+            out.push_back(static_cast<char16_t>(kHighSurrogateMin + (adjusted >> kSurrogateShift)));
             out.push_back(
                 static_cast<char16_t>(kLowSurrogateMin + (adjusted & kSurrogatePayloadMask)));
         }
@@ -304,7 +302,8 @@ int compare_guid(const Guid& left, const Guid& right) noexcept {
 }
 
 bool EngineVersion::is_empty() const noexcept {
-    return major == 0 && minor == 0 && patch == 0 && changelist == 0 && branch.is_semantically_empty();
+    return major == 0 && minor == 0 && patch == 0 && changelist == 0 &&
+           branch.is_semantically_empty();
 }
 
 } // namespace libuasset

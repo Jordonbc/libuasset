@@ -52,8 +52,7 @@ ValueResult<NoneLayout> none_layout(const Package& package, std::span<const uint
                                               "FText invariant string marker must be 0 or 1",
                                               GSection));
         if (marker == GPresentString) {
-            const ValueResult<StringPosition> part =
-                read_string_position(reader, package.limits);
+            const ValueResult<StringPosition> part = read_string_position(reader, package.limits);
             if (!part)
                 return std::unexpected(part.error());
             result.invariant_string = *part;

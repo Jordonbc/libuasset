@@ -87,19 +87,16 @@ typedef struct lu_umg_widget_tree lu_umg_widget_tree;
  * lu_umg_widget_tree_release. No instanced widget graph traversal, slot
  * layout, class-template duplication or legacy fixup is inferred.
  */
-LU_API lu_status lu_package_decode_umg_widget_tree(const lu_package* package,
-                                                   uint32_t export_index,
-                                                   lu_umg_widget_tree** out,
-                                                   lu_error* error);
+LU_API lu_status lu_package_decode_umg_widget_tree(const lu_package* package, uint32_t export_index,
+                                                   lu_umg_widget_tree** out, lu_error* error);
 
 /** Copies fixed widget-tree metadata and counts. */
 LU_API lu_status lu_umg_widget_tree_get_info(const lu_umg_widget_tree* tree,
                                              lu_umg_widget_tree_info* out, lu_error* error);
 
 /** Copies one AllWidgets package index. Out unchanged on error. */
-LU_API lu_status lu_umg_widget_tree_get_all_widget(const lu_umg_widget_tree* tree,
-                                                   uint32_t index, int32_t* out_ref,
-                                                   lu_error* error);
+LU_API lu_status lu_umg_widget_tree_get_all_widget(const lu_umg_widget_tree* tree, uint32_t index,
+                                                   int32_t* out_ref, lu_error* error);
 
 /** Releases a decoded widget-tree handle. NULL is accepted. */
 LU_API void lu_umg_widget_tree_release(lu_umg_widget_tree* tree);

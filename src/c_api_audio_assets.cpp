@@ -64,9 +64,8 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
             result.is_cooked = (flags & kSoundWaveFlagCooked) != 0U ? 1U : 0U;
             result.has_owner_loading_behavior =
                 (flags & kSoundWaveFlagOwnerLoading) != 0U ? 1U : 0U;
-            result.loading_behavior =
-                static_cast<std::uint8_t>((flags >> kSoundWaveLoadingShift) &
-                                          kSoundWaveLoadingMask);
+            result.loading_behavior = static_cast<std::uint8_t>((flags >> kSoundWaveLoadingShift) &
+                                                                kSoundWaveLoadingMask);
             result.unknown_flags = flags & ~kSoundWaveKnownFlagsMask;
             result.has_unknown_flags = result.unknown_flags != 0U ? 1U : 0U;
             if (has_legacy_compression_name != 0U) {
@@ -83,11 +82,10 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
             }
             const std::uint64_t cue_points_offset = reader.position();
             const std::uint64_t input_size = static_cast<std::uint64_t>(size);
-            if (input_size < cue_points_offset ||
-                input_size - cue_points_offset < kGuidSize) {
-                return tagged_error(
-                    error, LU_ERROR_MALFORMED_STRUCTURE,
-                    "USoundWave native tail is shorter than CompressedDataGuid", kAudioSection);
+            if (input_size < cue_points_offset || input_size - cue_points_offset < kGuidSize) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "USoundWave native tail is shorter than CompressedDataGuid",
+                                    kAudioSection);
             }
             const std::uint64_t guid_offset = input_size - kGuidSize;
             status = reader.seek(guid_offset);
@@ -115,14 +113,13 @@ lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size
         kAudioSection, "Unexpected USoundWave native decode failure");
 }
 
-lu_status lu_sound_wave_validate_uncooked(const lu_sound_wave_native_info* info,
-                                          lu_error* error) {
+lu_status lu_sound_wave_validate_uncooked(const lu_sound_wave_native_info* info, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "SoundWave info is required", kAudioSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "SoundWave info is required",
+                                    kAudioSection);
             }
             if (info->is_cooked != 0U) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
@@ -148,9 +145,8 @@ lu_status lu_sound_cue_native_decode(uint8_t swapped, const uint8_t* data, size_
             lu_sound_cue_prefix_info prefix;
             std::memset(&prefix, 0, sizeof(prefix));
             size_t consumed = 0U;
-            const lu_status status =
-                lu_sound_cue_prefix_decode(swapped, data, size, has_strip_and_graph_gate, &prefix,
-                                           &consumed, error);
+            const lu_status status = lu_sound_cue_prefix_decode(
+                swapped, data, size, has_strip_and_graph_gate, &prefix, &consumed, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -294,8 +290,7 @@ lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t ex
                     return decode_status;
                 }
                 result.has_sound_cue_native = 1U;
-            } else if (composition.family == LU_ASSET_FAMILY_SOUND_BASE &&
-                       !tail.empty()) {
+            } else if (composition.family == LU_ASSET_FAMILY_SOUND_BASE && !tail.empty()) {
                 result.has_unexpected_native_tail = 1U;
             }
             *out = result;

@@ -25,8 +25,7 @@ typedef enum lu_data_layer_runtime_state {
  * classification and preserves no runtime state itself. On failure out_state
  * is unchanged.
  */
-LU_API lu_status lu_data_layer_runtime_state_from_cvar(int32_t cvar_value,
-                                                       uint32_t* out_state,
+LU_API lu_status lu_data_layer_runtime_state_from_cvar(int32_t cvar_value, uint32_t* out_state,
                                                        lu_error* error);
 
 /** Non-fatal consistency findings for AWorldDataLayers stored membership. */
@@ -90,8 +89,8 @@ typedef struct lu_world_data_layers_validation {
  * are unchanged on failure; error may be NULL.
  */
 LU_API lu_status lu_package_validate_world_data_layers_membership(
-    const lu_package* package, uint32_t export_index,
-    lu_world_data_layers_validation* out, lu_error* error);
+    const lu_package* package, uint32_t export_index, lu_world_data_layers_validation* out,
+    lu_error* error);
 
 #ifdef __cplusplus
 }

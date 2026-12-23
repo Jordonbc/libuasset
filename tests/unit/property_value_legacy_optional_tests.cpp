@@ -34,10 +34,8 @@ enum legacy_name {
     N_RUNNING
 };
 
-const char* const GNames[] = {
-    "Field", "OptionalProperty", "ByteProperty", "BoolProperty", "EnumProperty",
-    "OptionProperty", "EValue", "Running"
-};
+const char* const GNames[] = {"Field",        "OptionalProperty", "ByteProperty", "BoolProperty",
+                              "EnumProperty", "OptionProperty",   "EValue",       "Running"};
 
 constexpr std::uint32_t kLegacyUe5WithExtensions = 1011U;
 constexpr std::uint32_t kOptionalPresent = 1U;
@@ -60,9 +58,9 @@ void append_name(std::vector<std::uint8_t>& out, std::uint32_t index) {
     append_word(out, 0U);
 }
 
-void append_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name,
-                       std::uint32_t type, std::uint32_t size, bool has_extra,
-                       std::uint32_t extra, bool has_extension) {
+void append_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t type,
+                       std::uint32_t size, bool has_extra, std::uint32_t extra,
+                       bool has_extension) {
     append_name(out, name);
     append_name(out, type);
     append_word(out, size);
@@ -99,8 +97,8 @@ std::vector<std::uint8_t> build_optional_stream(std::uint32_t declared_inner_typ
                                                 const std::vector<std::uint8_t>& inner_tag,
                                                 const std::vector<std::uint8_t>& inner_value) {
     std::vector<std::uint8_t> stream;
-    const std::uint32_t value_size = static_cast<std::uint32_t>(
-        sizeof(std::uint32_t) + inner_tag.size() + inner_value.size());
+    const std::uint32_t value_size =
+        static_cast<std::uint32_t>(sizeof(std::uint32_t) + inner_tag.size() + inner_value.size());
     append_legacy_tag(stream, N_FIELD, N_OPTIONAL, value_size, true, declared_inner_type, true);
     append_word(stream, kOptionalPresent);
     stream.insert(stream.end(), inner_tag.begin(), inner_tag.end());
@@ -112,13 +110,13 @@ std::vector<std::uint8_t> build_optional_stream(std::uint32_t declared_inner_typ
 pv_package make_fixture(const std::vector<std::uint8_t>& stream, bool enum_gate_closed) {
     std::vector<std::uint8_t> payload = stream;
     payload.push_back(0xE5U);
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]),
-                                         payload.data(), payload.size(), stream.size());
+    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload.data(),
+                                         payload.size(), stream.size());
     if (fixture.package != nullptr) {
         fixture.package->package.summary.versions.ue5 = kLegacyUe5WithExtensions;
         if (enum_gate_closed) {
-            fixture.package->package.summary.custom_versions.set(
-                libuasset::kCoreObjectVersionKey, kCoreEnumGateClosed);
+            fixture.package->package.summary.custom_versions.set(libuasset::kCoreObjectVersionKey,
+                                                                 kCoreEnumGateClosed);
         }
     }
     return fixture;
@@ -133,8 +131,7 @@ std::vector<std::uint8_t> encoded_name(std::uint32_t index) {
 void test_legacy_optional_plain_byte() {
     const std::vector<std::uint8_t> inner_tag = build_inner_tag(N_BYTE, true, PV_NONE, 1U);
     const std::vector<std::uint8_t> inner_value = {kPlainByteValue};
-    const std::vector<std::uint8_t> stream =
-        build_optional_stream(N_BYTE, inner_tag, inner_value);
+    const std::vector<std::uint8_t> stream = build_optional_stream(N_BYTE, inner_tag, inner_value);
     pv_package fixture = make_fixture(stream, false);
     CHECK(fixture.package != nullptr);
     if (fixture.package == nullptr) {
@@ -145,8 +142,8 @@ void test_legacy_optional_plain_byte() {
     CHECK(pv_child(&fixture, 0U, &value) == LU_OK && value != nullptr);
     lu_value_node_info info{};
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL &&
-          (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U);
+    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
+          info.child_count == 1U);
     CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
     CHECK(info.kind == LU_VALUE_UINT8 && info.byte_value == kPlainByteValue &&
           info.role == LU_VALUE_ROLE_OPTIONAL_VALUE && info.value_size == 1U);
@@ -170,12 +167,10 @@ void expect_preserved_unset(const std::vector<std::uint8_t>& stream, bool enum_g
     }
     lu_value_node_info info{};
     CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_OPTIONAL &&
-          (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
+    CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
           (info.flags & LU_VALUE_FLAG_NORMALIZED_EMPTY) != 0U && info.child_count == 1U);
     CHECK(lu_property_value_get_node(value, 1U, &info, nullptr) == LU_OK);
-    CHECK(info.kind == LU_VALUE_UNKNOWN &&
-          info.role == LU_VALUE_ROLE_OPTIONAL_VALUE &&
+    CHECK(info.kind == LU_VALUE_UNKNOWN && info.role == LU_VALUE_ROLE_OPTIONAL_VALUE &&
           info.value_size == expected_inner_bytes);
     CHECK(lu_property_value_diagnostic_count(value) >= 1U);
     lu_property_value_release(value);
@@ -218,8 +213,7 @@ void test_legacy_optional_enums_and_byte_backed_enum() {
 
     const std::vector<std::uint8_t> enum_tag =
         build_inner_tag(N_ENUM, true, N_EVALUE, static_cast<std::uint32_t>(running.size()));
-    expect_preserved_unset(build_optional_stream(N_ENUM, enum_tag, running), true,
-                           running.size());
+    expect_preserved_unset(build_optional_stream(N_ENUM, enum_tag, running), true, running.size());
 
     const std::vector<std::uint8_t> option_payload = {0xAAU, 0xBBU, 0xCCU};
     const std::vector<std::uint8_t> option_tag = build_inner_tag(
@@ -231,8 +225,7 @@ void test_legacy_optional_enums_and_byte_backed_enum() {
 void test_legacy_optional_node_budget_propagates() {
     const std::vector<std::uint8_t> inner_tag = build_inner_tag(N_BYTE, true, PV_NONE, 1U);
     const std::vector<std::uint8_t> inner_value = {kPlainByteValue};
-    const std::vector<std::uint8_t> stream =
-        build_optional_stream(N_BYTE, inner_tag, inner_value);
+    const std::vector<std::uint8_t> stream = build_optional_stream(N_BYTE, inner_tag, inner_value);
     pv_package fixture = make_fixture(stream, false);
     CHECK(fixture.package != nullptr);
     if (fixture.package == nullptr) {
@@ -242,13 +235,13 @@ void test_legacy_optional_node_budget_propagates() {
     fixture.package->package.limits.max_value_nodes = 1U;
     lu_property_value* value = nullptr;
     lu_error error{};
-    const lu_status status = lu_package_decode_property_value(
-        fixture.package, &fixture.range, 0U, &value, &error);
+    const lu_status status =
+        lu_package_decode_property_value(fixture.package, &fixture.range, 0U, &value, &error);
     CHECK(status == LU_ERROR_UNSUPPORTED_OPERATION && value == nullptr);
     CHECK(std::string(error.limit) == "max_value_nodes");
     fixture.package->package.limits.max_value_nodes = 2U;
-    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 0U, &value,
-                                           nullptr) == LU_OK &&
+    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 0U, &value, nullptr) ==
+              LU_OK &&
           value != nullptr);
     lu_property_value_release(value);
     pv_release(&fixture);

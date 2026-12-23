@@ -8,9 +8,9 @@
 #include <vector>
 
 #include "error.h"
-#include "package.h"
 #include "libuasset/libuasset_schema.h"
 #include "libuasset/libuasset_schema_registry.h"
+#include "package.h"
 
 namespace libuasset {
 

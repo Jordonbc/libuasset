@@ -93,9 +93,8 @@ static lu_package* open_fixture(const uint8_t* payload_a, size_t size_a, int64_t
                                 int64_t end_a, const uint8_t* payload_b, size_t size_b,
                                 int64_t start_b, int64_t end_b, int include_a) {
     static const char* const names[N_COUNT] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-        "Health", "Label", "IntProperty", "StrProperty", "ExportA", "ExportB"
-    };
+        "None",  "/Script/CoreUObject", "Package",     "Class",   "Object", "Asset", "Health",
+        "Label", "IntProperty",         "StrProperty", "ExportA", "ExportB"};
     uint32_t name_indices[N_COUNT];
     uint32_t index = 0U;
     uint32_t export_index = 0U;
@@ -239,8 +238,7 @@ static void test_single_export_semantic_access(void) {
     append_marker(payload_b, &pos_b);
     payload_b[pos_b++] = 0x5AU;
 
-    package = open_fixture(payload_a, pos_a, start_a, end_a, payload_b, pos_b, start_b,
-                           end_b, 1);
+    package = open_fixture(payload_a, pos_a, start_a, end_a, payload_b, pos_b, start_b, end_b, 1);
     CHECK(package != NULL);
     if (package == NULL) {
         return;
@@ -252,10 +250,9 @@ static void test_single_export_semantic_access(void) {
     if (object != NULL) {
         memset(&object_info, 0, sizeof(object_info));
         CHECK(lu_object_payload_get_info(object, &object_info, NULL) == LU_OK);
-        CHECK(object_info.family == LU_OBJECT_PAYLOAD_OBJECT &&
-              object_info.payload_size == pos_b && object_info.prefix_size == PREFIX_B &&
-              object_info.script_offset == (uint64_t)start_b &&
-              object_info.script_size == in_b &&
+        CHECK(object_info.family == LU_OBJECT_PAYLOAD_OBJECT && object_info.payload_size == pos_b &&
+              object_info.prefix_size == PREFIX_B &&
+              object_info.script_offset == (uint64_t)start_b && object_info.script_size == in_b &&
               object_info.marker_offset == (uint64_t)end_b &&
               object_info.marker_size == MARKER_BYTES &&
               object_info.native_tail_offset == (uint64_t)(end_b + MARKER_BYTES) &&
@@ -275,23 +272,19 @@ static void test_single_export_semantic_access(void) {
           frame_b.native_tail_offset == object_info.native_tail_offset &&
           frame_b.has_lazy_guid_marker == 1U && frame_b.has_lazy_guid == 0U);
     CHECK(lu_tagged_property_list_count(list_b) == 2U);
-    CHECK(lu_package_decode_property_value(package, &frame_b.stream, 0U, &value, &error) ==
-              LU_OK &&
+    CHECK(lu_package_decode_property_value(package, &frame_b.stream, 0U, &value, &error) == LU_OK &&
           value != NULL && value_is_int(value, 7));
     lu_property_value_release(value);
     value = NULL;
-    CHECK(lu_package_decode_property_value(package, &frame_b.stream, 1U, &value, &error) ==
-              LU_OK &&
+    CHECK(lu_package_decode_property_value(package, &frame_b.stream, 1U, &value, &error) == LU_OK &&
           value != NULL && value_is_string(value, "Beta"));
     lu_property_value_release(value);
     value = NULL;
-    CHECK(lu_package_decode_export_property_value(package, 1U, 0U, &auto_value, &error) ==
-              LU_OK &&
+    CHECK(lu_package_decode_export_property_value(package, 1U, 0U, &auto_value, &error) == LU_OK &&
           auto_value != NULL && value_is_int(auto_value, 7));
     lu_property_value_release(auto_value);
     auto_value = NULL;
-    CHECK(lu_package_decode_export_property_value(package, 1U, 1U, &auto_value, &error) ==
-              LU_OK &&
+    CHECK(lu_package_decode_export_property_value(package, 1U, 1U, &auto_value, &error) == LU_OK &&
           auto_value != NULL && value_is_string(auto_value, "Beta"));
     lu_property_value_release(auto_value);
     auto_value = NULL;
@@ -300,8 +293,8 @@ static void test_single_export_semantic_access(void) {
     CHECK(lu_package_read_export_properties(package, 0U, &frame_a, &list_a, &error) == LU_OK &&
           list_a != NULL && lu_tagged_property_list_count(list_a) == 2U);
     CHECK(frame_a.stream.export_index == 0U && frame_a.stream.offset == (uint64_t)start_a &&
-          frame_a.stream.length == in_a && frame_a.native_tail_offset ==
-              (uint64_t)(end_a + MARKER_BYTES));
+          frame_a.stream.length == in_a &&
+          frame_a.native_tail_offset == (uint64_t)(end_a + MARKER_BYTES));
     CHECK(lu_package_decode_export_property_value(package, 0U, 0U, &value, &error) == LU_OK &&
           value != NULL && value_is_int(value, 42));
     lu_property_value_release(value);
@@ -369,8 +362,8 @@ static void test_malformed_sibling_selective_access(void) {
     payload_b[pos_b++] = 0x5AU;
 
     /* Export 0 is malformed on disk; opening must not parse it eagerly. */
-    package = open_fixture(bad_payload, sizeof(bad_payload), 0, 4, payload_b, pos_b, start_b,
-                           end_b, 1);
+    package =
+        open_fixture(bad_payload, sizeof(bad_payload), 0, 4, payload_b, pos_b, start_b, end_b, 1);
     CHECK(package != NULL);
     if (package == NULL) {
         return;

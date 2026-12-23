@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_static_mesh_reader.h>
 #include <libuasset/libuasset_asset_types.h>
+#include <libuasset/libuasset_static_mesh_reader.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -55,8 +55,7 @@ void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped)
 }
 
 std::vector<std::uint8_t> build_payload(bool swapped, bool has_nav, bool cooked,
-                                        std::size_t& script_end,
-                                        std::size_t& native_tail_offset) {
+                                        std::size_t& script_end, std::size_t& native_tail_offset) {
     std::vector<std::uint8_t> payload;
     payload.push_back(0U);
     put_name(payload, kNameCountIndex, swapped);
@@ -94,8 +93,7 @@ void test_package_static_mesh_inspection_both_endian() {
                 std::size_t script_end = 0U;
                 std::size_t native_tail_offset = 0U;
                 const std::vector<std::uint8_t> payload =
-                    build_payload(swap, has_nav != 0, cooked != 0, script_end,
-                                  native_tail_offset);
+                    build_payload(swap, has_nav != 0, cooked != 0, script_end, native_tail_offset);
                 PackageOwner package = world_asset_fixture::make_class_package(
                     "/Script/Engine", "StaticMesh", payload, static_cast<int64_t>(script_end),
                     {"Count", "IntProperty"});
@@ -108,16 +106,16 @@ void test_package_static_mesh_inspection_both_endian() {
                 std::vector<std::uint8_t> before;
                 const std::uint8_t* raw = nullptr;
                 std::size_t raw_size = 0U;
-                CHECK(lu_package_get_export_payload(package.get(), 0U, &raw, &raw_size,
-                                                    nullptr) == LU_OK);
+                CHECK(lu_package_get_export_payload(package.get(), 0U, &raw, &raw_size, nullptr) ==
+                      LU_OK);
                 if (raw != nullptr && raw_size != 0U) {
                     before.assign(raw, raw + raw_size);
                 }
                 lu_static_mesh_export_inspection info;
                 std::memset(&info, 0, sizeof(info));
                 CHECK(lu_package_inspect_static_mesh_export(package.get(), 0U,
-                                                            static_cast<uint8_t>(has_nav),
-                                                            &info, nullptr) == LU_OK);
+                                                            static_cast<uint8_t>(has_nav), &info,
+                                                            nullptr) == LU_OK);
                 CHECK(info.struct_size == sizeof(info) &&
                       info.family == LU_ASSET_FAMILY_STATIC_MESH);
                 CHECK(info.has_property_frame == 1U && info.has_static_mesh_prefix == 1U);
@@ -128,8 +126,7 @@ void test_package_static_mesh_inspection_both_endian() {
                       info.unknown_global_bits == kUnknownBits &&
                       info.has_unknown_global_bits == 1U);
                 CHECK(info.b_cooked == (uint8_t)(cooked != 0 ? 1U : 0U));
-                CHECK(info.has_nav_collision_ref ==
-                      (uint8_t)(has_nav != 0 ? 1U : 0U));
+                CHECK(info.has_nav_collision_ref == (uint8_t)(has_nav != 0 ? 1U : 0U));
                 CHECK(info.body_setup_ref == kBodySetupRef);
                 CHECK(info.nav_collision_ref == (has_nav != 0 ? kNavCollisionRef : 0));
                 CHECK(info.lighting_guid_words[0] == kGuidA &&
@@ -140,8 +137,7 @@ void test_package_static_mesh_inspection_both_endian() {
                 CHECK(info.payload_size == payload.size());
                 CHECK(info.native_tail_offset == native_tail_offset);
                 CHECK(info.native_tail_size == payload.size() - native_tail_offset);
-                CHECK(info.opaque_tail_offset ==
-                      native_tail_offset + info.prefix_consumed_size);
+                CHECK(info.opaque_tail_offset == native_tail_offset + info.prefix_consumed_size);
                 CHECK(info.opaque_tail_size == kTailOpaqueBytes);
                 CHECK(info.has_opaque_native_tail == 1U);
                 const std::uint8_t* after = nullptr;
@@ -149,14 +145,13 @@ void test_package_static_mesh_inspection_both_endian() {
                 CHECK(lu_package_get_export_payload(package.get(), 0U, &after, &after_size,
                                                     nullptr) == LU_OK);
                 CHECK(after_size == before.size() &&
-                      (after_size == 0U ||
-                       std::memcmp(after, before.data(), after_size) == 0));
+                      (after_size == 0U || std::memcmp(after, before.data(), after_size) == 0));
                 lu_static_mesh_native_info native;
                 std::memset(&native, 0, sizeof(native));
                 CHECK(lu_static_mesh_native_decode(
                           static_cast<uint8_t>(swapped), payload.data() + native_tail_offset,
-                          payload.size() - native_tail_offset,
-                          static_cast<uint8_t>(has_nav), &native, nullptr) == LU_OK);
+                          payload.size() - native_tail_offset, static_cast<uint8_t>(has_nav),
+                          &native, nullptr) == LU_OK);
                 CHECK(native.editor_only_strip_flag == 1U &&
                       native.unknown_global_bits == kUnknownBits &&
                       native.has_unknown_global_bits == 1U);

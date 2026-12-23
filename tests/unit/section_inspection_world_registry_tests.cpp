@@ -87,8 +87,7 @@ constexpr std::uint32_t kRegistryEntryLimit = 24U;
 
 void patch_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
     for (std::uint32_t shift = 0U; shift < kWordBits; shift += kByteBits) {
-        bytes[offset + shift / kByteBits] =
-            static_cast<std::uint8_t>((value >> shift) & kByteMask);
+        bytes[offset + shift / kByteBits] = static_cast<std::uint8_t>((value >> shift) & kByteMask);
     }
 }
 
@@ -145,8 +144,7 @@ void check_selected_thumbnail(lu_package_inspection* inspection, lu_error& error
 }
 
 void check_selected_world_tile(lu_package_inspection* inspection, lu_error& error) {
-    CHECK(lu_package_inspection_world_tile_lod_count(inspection) ==
-          kExpectedWorldTileLodCount);
+    CHECK(lu_package_inspection_world_tile_lod_count(inspection) == kExpectedWorldTileLodCount);
     lu_world_tile_info info{};
     lu_string layer_name{};
     lu_string parent_name{};
@@ -187,19 +185,19 @@ void check_selected_asset_registry(lu_package_inspection* inspection, lu_error& 
     lu_string object_path{};
     lu_string class_name{};
     std::uint32_t tag_count = 0U;
-    CHECK(lu_package_inspection_get_asset_registry_object(
-              inspection, 0U, &object_path, &class_name, &tag_count, &error) == LU_OK);
+    CHECK(lu_package_inspection_get_asset_registry_object(inspection, 0U, &object_path, &class_name,
+                                                          &tag_count, &error) == LU_OK);
     CHECK(take_string(object_path) == kRegistryObjectPath);
     CHECK(take_string(class_name) == kRegistryClassName);
     CHECK(tag_count == kExpectedRegistryTagCount);
     lu_string key{};
     lu_string value{};
-    CHECK(lu_package_inspection_get_asset_registry_tag(inspection, 0U, 0U, &key, &value,
-                                                       &error) == LU_OK);
+    CHECK(lu_package_inspection_get_asset_registry_tag(inspection, 0U, 0U, &key, &value, &error) ==
+          LU_OK);
     CHECK(take_string(key) == kRegistryTag0Key);
     CHECK(take_string(value) == kRegistryTag0Value);
-    CHECK(lu_package_inspection_get_asset_registry_tag(inspection, 0U, 1U, &key, &value,
-                                                       &error) == LU_OK);
+    CHECK(lu_package_inspection_get_asset_registry_tag(inspection, 0U, 1U, &key, &value, &error) ==
+          LU_OK);
     CHECK(take_string(key) == kRegistryTag1Key);
     CHECK(take_string(value) == kRegistryTag1Value);
     CHECK(lu_package_inspection_asset_registry_bitset_word_count(
@@ -214,8 +212,8 @@ void check_selected_asset_registry(lu_package_inspection* inspection, lu_error& 
           LU_OK);
     CHECK(word == kExpectedImportUsedWord);
     CHECK(lu_package_inspection_get_asset_registry_bitset_word(
-              inspection, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word,
-              &error) == LU_OK);
+              inspection, LU_ASSET_REGISTRY_BITSET_SOFT_PACKAGE_USED_IN_GAME, 0U, &word, &error) ==
+          LU_OK);
     CHECK(word == kExpectedSoftPackageUsedWord);
     CHECK(lu_package_inspection_asset_registry_extra_dependency_count(inspection) ==
           kExpectedExtraDependencyCount);
@@ -239,10 +237,8 @@ void test_selected_values() {
     if (thumbnails != nullptr) {
         lu_package_inspection_summary summary{};
         CHECK(lu_package_inspection_get_summary(thumbnails, &summary, &error) == LU_OK);
-        CHECK(summary.requested_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS));
-        CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS));
+        CHECK(summary.requested_sections == static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS));
+        CHECK(summary.loaded_sections == static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS));
         CHECK(summary.has_thumbnail_table == 1U);
         CHECK(lu_package_inspection_name_count(thumbnails) == 0U);
         check_selected_thumbnail(thumbnails, error);
@@ -250,16 +246,15 @@ void test_selected_values() {
     }
 
     lu_package_inspection* world_tile = lu_package_inspection_open_memory(
-        package.data(), package.size(),
-        static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO), nullptr, &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO),
+        nullptr, &error);
     CHECK(world_tile != nullptr);
     if (world_tile != nullptr) {
         lu_package_inspection_summary summary{};
         CHECK(lu_package_inspection_get_summary(world_tile, &summary, &error) == LU_OK);
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO));
-        CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO));
+        CHECK(summary.loaded_sections == static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO));
         CHECK(summary.has_world_tile_info == 1U);
         CHECK(lu_package_inspection_name_count(world_tile) == 0U);
         check_selected_world_tile(world_tile, error);
@@ -267,8 +262,8 @@ void test_selected_values() {
     }
 
     lu_package_inspection* registry = lu_package_inspection_open_memory(
-        package.data(), package.size(),
-        static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY), nullptr, &error);
+        package.data(), package.size(), static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY),
+        nullptr, &error);
     CHECK(registry != nullptr);
     if (registry != nullptr) {
         lu_package_inspection_summary summary{};
@@ -276,8 +271,7 @@ void test_selected_values() {
         CHECK(summary.requested_sections ==
               static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY));
         CHECK(summary.loaded_sections ==
-              static_cast<std::uint32_t>(LU_INSPECTION_NAMES |
-                                         LU_INSPECTION_ASSET_REGISTRY));
+              static_cast<std::uint32_t>(LU_INSPECTION_NAMES | LU_INSPECTION_ASSET_REGISTRY));
         CHECK(summary.has_asset_registry_data == 1U);
         CHECK(lu_package_inspection_name_count(registry) == kExpectedNameCount);
         check_selected_asset_registry(registry, error);
@@ -333,9 +327,9 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(world_tile_with_bad_thumbnails);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_thumbnails.data(), bad_thumbnails.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS), nullptr, &error) == nullptr);
+    CHECK(lu_package_inspection_open_memory(bad_thumbnails.data(), bad_thumbnails.size(),
+                                            static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS),
+                                            nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -353,10 +347,10 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(thumbnails_with_bad_world_tile);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_world_tile.data(), bad_world_tile.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO), nullptr,
-              &error) == nullptr);
+    CHECK(
+        lu_package_inspection_open_memory(bad_world_tile.data(), bad_world_tile.size(),
+                                          static_cast<std::uint32_t>(LU_INSPECTION_WORLD_TILE_INFO),
+                                          nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -374,10 +368,10 @@ void test_selected_unselected_failures() {
         lu_package_inspection_release(thumbnails_with_bad_registry);
     }
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              bad_registry.data(), bad_registry.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY), nullptr,
-              &error) == nullptr);
+    CHECK(
+        lu_package_inspection_open_memory(bad_registry.data(), bad_registry.size(),
+                                          static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY),
+                                          nullptr, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(std::string(error.category) == "malformed-structure");
     CHECK(error.no_output == 1U);
@@ -390,8 +384,7 @@ void test_selected_unselected_failures() {
     error = {};
     CHECK(lu_package_inspection_open_memory(
               over_limit_thumbnails.data(), over_limit_thumbnails.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS), &limits,
-              &error) == nullptr);
+              static_cast<std::uint32_t>(LU_INSPECTION_THUMBNAILS), &limits, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
     lu_package_inspection* world_tile_with_limit = lu_package_inspection_open_memory(
@@ -404,16 +397,15 @@ void test_selected_unselected_failures() {
     }
 
     std::vector<std::uint8_t> over_limit_registry = base;
-    patch_i32(over_limit_registry,
-              registry_section.offset + kRegistryDependencyOffsetSize,
+    patch_i32(over_limit_registry, registry_section.offset + kRegistryDependencyOffsetSize,
               kOverLimitRegistryObjectCount);
     lu_parse_limits_init(&limits);
     limits.max_section_entries = kRegistryEntryLimit;
     error = {};
-    CHECK(lu_package_inspection_open_memory(
-              over_limit_registry.data(), over_limit_registry.size(),
-              static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY), &limits,
-              &error) == nullptr);
+    CHECK(
+        lu_package_inspection_open_memory(over_limit_registry.data(), over_limit_registry.size(),
+                                          static_cast<std::uint32_t>(LU_INSPECTION_ASSET_REGISTRY),
+                                          &limits, &error) == nullptr);
     CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(error.no_output == 1U);
     lu_package_inspection* thumbnails_with_limit = lu_package_inspection_open_memory(
@@ -446,8 +438,8 @@ void test_invalid_arguments() {
         lu_string class_name{};
         lu_string object_path{};
         CHECK(lu_package_inspection_get_thumbnail(names_only, 0U, &thumbnail_info, &class_name,
-                                                  &object_path, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                  &object_path,
+                                                  &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(thumbnail_info.struct_size == kSentinelStructSize);
         CHECK(class_name.data == nullptr && object_path.data == nullptr);
         CHECK(std::string(error.message).find("was not loaded") != std::string::npos);
@@ -457,8 +449,8 @@ void test_invalid_arguments() {
         lu_string layer_name{};
         lu_string parent_name{};
         CHECK(lu_package_inspection_world_tile_info(names_only, &tile_info, &layer_name,
-                                                    &parent_name, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                    &parent_name,
+                                                    &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(tile_info.struct_size == kSentinelStructSize);
         CHECK(layer_name.data == nullptr && parent_name.data == nullptr);
 
@@ -471,32 +463,29 @@ void test_invalid_arguments() {
         std::uint32_t tag_count = static_cast<std::uint32_t>(kSentinelWord);
         lu_string registry_path{};
         lu_string registry_class{};
-        CHECK(lu_package_inspection_get_asset_registry_object(
-                  names_only, 0U, &registry_path, &registry_class, &tag_count, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_asset_registry_object(names_only, 0U, &registry_path,
+                                                              &registry_class, &tag_count,
+                                                              &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(registry_path.data == nullptr && registry_class.data == nullptr);
         CHECK(tag_count == static_cast<std::uint32_t>(kSentinelWord));
 
         lu_string key{};
         lu_string value{};
         CHECK(lu_package_inspection_get_asset_registry_tag(names_only, 0U, 0U, &key, &value,
-                                                           &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                           &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(key.data == nullptr && value.data == nullptr);
 
         std::uint32_t word = static_cast<std::uint32_t>(kSentinelWord);
         CHECK(lu_package_inspection_get_asset_registry_bitset_word(
-                  names_only, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word,
-                  &error) == LU_ERROR_INVALID_ARGUMENT);
+                  names_only, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, 0U, &word, &error) ==
+              LU_ERROR_INVALID_ARGUMENT);
         CHECK(word == static_cast<std::uint32_t>(kSentinelWord));
 
         lu_name_ref dependency_name{kSentinelIndex, kSentinelIndex};
         std::uint32_t flags = kSentinelFlags;
         CHECK(lu_package_inspection_get_asset_registry_extra_dependency(
-                  names_only, 0U, &dependency_name, &flags, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
-        CHECK(dependency_name.index == kSentinelIndex &&
-              dependency_name.number == kSentinelIndex);
+                  names_only, 0U, &dependency_name, &flags, &error) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(dependency_name.index == kSentinelIndex && dependency_name.number == kSentinelIndex);
         CHECK(flags == kSentinelFlags);
         lu_package_inspection_release(names_only);
     }
@@ -510,9 +499,9 @@ void test_invalid_arguments() {
         std::memset(&thumbnail_info, 0xAA, sizeof(thumbnail_info));
         lu_string class_name{};
         lu_string object_path{};
-        CHECK(lu_package_inspection_get_thumbnail(
-                  all, kOutOfRangeObjectIndex, &thumbnail_info, &class_name, &object_path,
-                  &error) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_thumbnail(all, kOutOfRangeObjectIndex, &thumbnail_info,
+                                                  &class_name, &object_path,
+                                                  &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(thumbnail_info.struct_size == kSentinelStructSize);
         CHECK(class_name.data == nullptr && object_path.data == nullptr);
 
@@ -533,9 +522,9 @@ void test_invalid_arguments() {
 
         lu_string key{};
         lu_string value{};
-        CHECK(lu_package_inspection_get_asset_registry_tag(
-                  all, 0U, kExpectedRegistryTagCount, &key, &value, &error) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_inspection_get_asset_registry_tag(all, 0U, kExpectedRegistryTagCount, &key,
+                                                           &value,
+                                                           &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(key.data == nullptr && value.data == nullptr);
 
         std::uint32_t word = static_cast<std::uint32_t>(kSentinelWord);
@@ -555,8 +544,7 @@ void test_invalid_arguments() {
         CHECK(lu_package_inspection_get_asset_registry_extra_dependency(
                   all, kOutOfRangeObjectIndex, &dependency_name, &flags, &error) ==
               LU_ERROR_INVALID_ARGUMENT);
-        CHECK(dependency_name.index == kSentinelIndex &&
-              dependency_name.number == kSentinelIndex);
+        CHECK(dependency_name.index == kSentinelIndex && dependency_name.number == kSentinelIndex);
         CHECK(flags == kSentinelFlags);
         lu_package_inspection_release(all);
     }

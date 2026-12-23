@@ -6,8 +6,8 @@
 
 #include "binary_io.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_sections.h"
+#include "parse_limits.h"
 
 namespace libuasset {
 

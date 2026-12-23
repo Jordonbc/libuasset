@@ -111,9 +111,8 @@ bool soft_path_tag(const TaggedPropertyTag& tag, bool allow_historical_alias) no
     const TypeNameNode& root = tag.type_tree.front();
     if (root.name.number == 0 && root.children.empty()) {
         const bool canonical = root.name_text == GSoftObjectProperty;
-        const bool historical =
-            allow_historical_alias &&
-            (root.name_text == GSoftClassProperty || root.name_text == GAssetObjectProperty);
+        const bool historical = allow_historical_alias && (root.name_text == GSoftClassProperty ||
+                                                           root.name_text == GAssetObjectProperty);
         if (canonical || historical)
             return !tag.has_binary_or_native_serialize;
     }

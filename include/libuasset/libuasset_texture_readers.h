@@ -120,9 +120,10 @@ typedef struct lu_texture2d_native_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed error.
  */
-LU_API lu_status lu_texture2d_native_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t exposed_to_cooked_path,
-    lu_texture2d_native_info* out, size_t* out_consumed, lu_error* error);
+LU_API lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                            uint8_t exposed_to_cooked_path,
+                                            lu_texture2d_native_info* out, size_t* out_consumed,
+                                            lu_error* error);
 
 /**
  * Rejects any cooked UTexture2D branch for uncooked-scope processing.
@@ -269,9 +270,10 @@ typedef struct lu_texture_export_inspection {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_texture_export(
-    const lu_package* package, uint32_t export_index, uint8_t exposed_to_cooked_path,
-    lu_texture_export_inspection* out, lu_error* error);
+LU_API lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t export_index,
+                                                   uint8_t exposed_to_cooked_path,
+                                                   lu_texture_export_inspection* out,
+                                                   lu_error* error);
 
 #ifdef __cplusplus
 }

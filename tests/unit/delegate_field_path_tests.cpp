@@ -100,8 +100,8 @@ Owner make_package(int32_t ue5 = 1018, bool with_exports = false) {
         entry.class_index = -2;
         entry.object_name.index = N_HOLDER;
         entry.first_export_dependency = -1;
-        CHECK(lu_package_add_export(p.get(), &entry, holder_payload, sizeof(holder_payload),
-                                    &index, nullptr) == LU_OK);
+        CHECK(lu_package_add_export(p.get(), &entry, holder_payload, sizeof(holder_payload), &index,
+                                    nullptr) == LU_OK);
     }
     return p;
 }
@@ -180,8 +180,8 @@ StreamFixture make_stream(std::vector<uint8_t> stream, int32_t ue5 = 1018) {
     entry.script_serialization_start_offset = static_cast<int64_t>(begin);
     entry.script_serialization_end_offset = static_cast<int64_t>(end);
     uint32_t index = 0;
-    CHECK(lu_package_add_export(result.owner.get(), &entry, payload.data(), payload.size(),
-                                &index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(result.owner.get(), &entry, payload.data(), payload.size(), &index,
+                                nullptr) == LU_OK);
     result.bytes = std::move(payload);
     result.export_index = index;
     result.range = {begin, end - begin, index, 1};
@@ -202,9 +202,8 @@ void test_delegate_single_versions() {
 
     /* Before v262: 12 bytes, no marker. */
     CHECK(decode(base, nullptr) == LU_OK);
-    CHECK(out.is_unbound == 1 && out.reference_kind == LU_REFERENCE_NULL &&
-          out.table_index == -1 && out.has_payload_marker == 0 &&
-          out.compact_payload_suffix == 0);
+    CHECK(out.is_unbound == 1 && out.reference_kind == LU_REFERENCE_NULL && out.table_index == -1 &&
+          out.has_payload_marker == 0 && out.compact_payload_suffix == 0);
     lu_script_delegate_value_release(&out);
     std::vector<uint8_t> trailing = base;
     trailing.push_back(0);
@@ -279,8 +278,7 @@ void test_delegate_multicast_validation() {
     CHECK(decode_list(extra) == LU_ERROR_MALFORMED_PROPERTY);
     std::vector<uint8_t> zero;
     word(zero, 0);
-    CHECK(decode_list(zero) == LU_OK && list != nullptr &&
-          lu_delegate_list_count(list) == 0U);
+    CHECK(decode_list(zero) == LU_OK && list != nullptr && lu_delegate_list_count(list) == 0U);
     lu_delegate_list_release(list);
     list = nullptr;
 
@@ -315,13 +313,13 @@ void test_delegate_tagged_properties() {
     fixture.owner->package.summary.custom_versions.set(GFortnite, 263);
 
     lu_script_delegate_value single{};
-    CHECK(lu_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr,
-                                           &single, nullptr) == LU_OK);
+    CHECK(lu_package_get_delegate_property(fixture.owner.get(), &fixture.range, 0, nullptr, &single,
+                                           nullptr) == LU_OK);
     CHECK(single.is_unbound == 1);
     lu_script_delegate_value_release(&single);
     /* Asking for a multicast property through the single getter is unsupported. */
-    CHECK(lu_package_get_delegate_property(fixture.owner.get(), &fixture.range, 1, nullptr,
-                                           &single, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_get_delegate_property(fixture.owner.get(), &fixture.range, 1, nullptr, &single,
+                                           nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
     lu_delegate_list_value* list = nullptr;
     CHECK(lu_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 1,
                                                      nullptr, &list, nullptr) == LU_OK &&
@@ -339,8 +337,8 @@ void test_delegate_tagged_properties() {
     lu_delegate_list_release(list);
     list = nullptr;
     CHECK(lu_package_get_multicast_delegate_property(fixture.owner.get(), &fixture.range, 0,
-                                                     nullptr, &list, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+                                                     nullptr, &list,
+                                                     nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
 }
 
 void test_field_path_values() {
@@ -399,32 +397,32 @@ void test_field_path_values() {
 
     lu_field_path_value* path = nullptr;
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 0, &path,
-                                              nullptr) == LU_OK && path != nullptr);
+                                             nullptr) == LU_OK &&
+          path != nullptr);
     lu_field_path_view view{};
     CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK);
     CHECK(view.segment_count == 1U && view.segments != nullptr &&
           view.segments[0].index == N_SEG_A &&
           (view.flags & LU_FIELD_PATH_FLAG_OWNER_SERIALIZED) != 0U &&
           (view.flags & LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY) == 0U &&
-          view.owner_package_index == 1 &&
-          view.owner_reference_kind == LU_REFERENCE_EXPORT && view.owner_table_index == 0 &&
-          view.path_length > 0U && view.path[0] != '\0');
+          view.owner_package_index == 1 && view.owner_reference_kind == LU_REFERENCE_EXPORT &&
+          view.owner_table_index == 0 && view.path_length > 0U && view.path[0] != '\0');
     lu_field_path_release(path);
     path = nullptr;
 
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 1, &path,
-                                              nullptr) == LU_OK && path != nullptr);
-    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK &&
-          view.segment_count == 0U && view.segments == nullptr &&
-          (view.flags & LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
+                                             nullptr) == LU_OK &&
+          path != nullptr);
+    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK && view.segment_count == 0U &&
+          view.segments == nullptr && (view.flags & LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
           view.owner_package_index == 0 && view.path_length == 0U);
     lu_field_path_release(path);
     path = nullptr;
 
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 2, &path,
-                                              nullptr) == LU_OK && path != nullptr);
-    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK &&
-          view.segment_count == 0U &&
+                                             nullptr) == LU_OK &&
+          path != nullptr);
+    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK && view.segment_count == 0U &&
           (view.flags & LU_FIELD_PATH_FLAG_NORMALIZED_EMPTY) != 0U &&
           view.owner_package_index == 1 && view.path != nullptr && view.path_length == 0U &&
           view.path[0] == '\0');
@@ -432,23 +430,24 @@ void test_field_path_values() {
     path = nullptr;
 
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 3, &path,
-                                              nullptr) == LU_OK && path != nullptr);
-    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK &&
-          view.segment_count == 0U && view.owner_package_index == 0);
+                                             nullptr) == LU_OK &&
+          path != nullptr);
+    CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK && view.segment_count == 0U &&
+          view.owner_package_index == 0);
     lu_field_path_release(path);
     path = nullptr;
 
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 4, &path,
-                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 5, &path,
-                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 6, &path,
-                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
     CHECK(lu_package_get_field_path_property(fixture.owner.get(), &fixture.range, 7, &path,
-                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           path == nullptr);
 
     /* Pre-owner-gate versions (FMB < 33 and Release < 30) omit owner. */
@@ -466,22 +465,24 @@ void test_field_path_values() {
     pre_fixture.owner->package.summary.custom_versions.set(GRelease, 29);
     uint8_t gate = 0xff;
     CHECK(lu_package_field_path_owner_serialized(pre_fixture.owner.get(), &gate, nullptr) ==
-          LU_OK && gate == 0);
-    CHECK(lu_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0,
-                                              &path, nullptr) == LU_OK && path != nullptr);
+              LU_OK &&
+          gate == 0);
+    CHECK(lu_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0, &path,
+                                             nullptr) == LU_OK &&
+          path != nullptr);
     CHECK(lu_field_path_get_view(path, &view, nullptr) == LU_OK && view.segment_count == 2U &&
-          (view.flags & LU_FIELD_PATH_FLAG_OWNER_SERIALIZED) == 0U &&
-          view.path_length == 9U && std::string(view.path, view.path_length) == "SegA.SegB");
+          (view.flags & LU_FIELD_PATH_FLAG_OWNER_SERIALIZED) == 0U && view.path_length == 9U &&
+          std::string(view.path, view.path_length) == "SegA.SegB");
     lu_field_path_release(path);
     path = nullptr;
 
     pre_fixture.owner->package.summary.custom_versions.set(GRelease, 30);
     CHECK(lu_package_field_path_owner_serialized(pre_fixture.owner.get(), &gate, nullptr) ==
-          LU_OK && gate == 1);
+              LU_OK &&
+          gate == 1);
     /* A pre-gate stream now has four trailing bytes where owner is required. */
-    CHECK(lu_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0,
-                                              &path, nullptr) ==
-          LU_ERROR_MALFORMED_PROPERTY);
+    CHECK(lu_package_get_field_path_property(pre_fixture.owner.get(), &pre_fixture.range, 0, &path,
+                                             nullptr) == LU_ERROR_MALFORMED_PROPERTY);
 }
 
 void test_delegate_legacy_tag() {
@@ -514,7 +515,7 @@ void test_delegate_zero_consumed_payload() {
     lu_script_delegate_value out{};
     size_t consumed = 0;
     CHECK(lu_package_decode_script_delegate(p.get(), record.data(), record.size(), &hook, &out,
-                                             &consumed, nullptr) == LU_OK &&
+                                            &consumed, nullptr) == LU_OK &&
           consumed == record.size());
     CHECK(out.has_payload == 1U && out.reserved0 == 1U && out.compact_payload_suffix == 1U &&
           out.payload_schema_kind == 3U && out.payload_scalar == 11U);
@@ -527,7 +528,7 @@ void test_delegate_zero_consumed_payload() {
     out = lu_script_delegate_value{};
     consumed = 0;
     CHECK(lu_package_decode_script_delegate(p.get(), with_byte.data(), with_byte.size(), &hook,
-                                             &out, &consumed, nullptr) == LU_OK &&
+                                            &out, &consumed, nullptr) == LU_OK &&
           consumed == with_byte.size());
     CHECK(out.has_payload == 1U && out.reserved0 == 0U && out.payload_schema_kind == 4U &&
           out.payload_scalar == 12U);

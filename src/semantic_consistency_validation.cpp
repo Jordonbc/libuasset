@@ -566,8 +566,7 @@ std::array<std::uint8_t, 16U> serialized_guid_bytes(const Guid& guid) noexcept {
     const std::uint32_t words[4] = {guid.a, guid.b, guid.c, guid.d};
     for (std::size_t word = 0; word < 4U; ++word) {
         for (std::size_t byte = 0; byte < 4U; ++byte) {
-            out[word * 4U + byte] =
-                static_cast<std::uint8_t>((words[word] >> (byte * 8U)) & 0xFFU);
+            out[word * 4U + byte] = static_cast<std::uint8_t>((words[word] >> (byte * 8U)) & 0xFFU);
         }
     }
     return out;
@@ -608,13 +607,12 @@ Status collect_property_schema_map(Package& package, ValidationMode mode,
         const std::array<std::uint8_t, 16U> guid_key = serialized_guid_bytes(entry.guid);
         const std::map<std::string, std::array<std::uint8_t, 16U>>::const_iterator name_match =
             out_schema.name_to_guid.find(field_key);
-        if (name_match != out_schema.name_to_guid.end() &&
-            !(name_match->second == guid_key)) {
-            const Status status = record_guid_anomaly(
-                package, mode,
-                "Authoritative PropertyGuids map maps property '" + entry.name_text +
-                    "' to conflicting GUIDs",
-                tag_offset, tag_path, "schema-name-guid-conflict");
+        if (name_match != out_schema.name_to_guid.end() && !(name_match->second == guid_key)) {
+            const Status status =
+                record_guid_anomaly(package, mode,
+                                    "Authoritative PropertyGuids map maps property '" +
+                                        entry.name_text + "' to conflicting GUIDs",
+                                    tag_offset, tag_path, "schema-name-guid-conflict");
             if (!status) {
                 return status;
             }
@@ -623,8 +621,7 @@ Status collect_property_schema_map(Package& package, ValidationMode mode,
         }
         const std::map<std::array<std::uint8_t, 16U>, std::string>::const_iterator guid_match =
             out_schema.guid_to_name.find(guid_key);
-        if (guid_match != out_schema.guid_to_name.end() &&
-            guid_match->second != field_key) {
+        if (guid_match != out_schema.guid_to_name.end() && guid_match->second != field_key) {
             const Status status = record_guid_anomaly(
                 package, mode,
                 "Authoritative PropertyGuids map maps one GUID to conflicting property names '" +
@@ -648,10 +645,10 @@ struct ResolvedGuidObservation {
     std::string path;
 };
 
-Status validate_property_guid_observations(
-    Package& package, ValidationMode mode,
-    const std::map<std::size_t, PropertySchemaEvidence>& schemas,
-    const std::vector<PropertyGuidObservation>& observations) {
+Status
+validate_property_guid_observations(Package& package, ValidationMode mode,
+                                    const std::map<std::size_t, PropertySchemaEvidence>& schemas,
+                                    const std::vector<PropertyGuidObservation>& observations) {
     std::map<std::size_t, std::map<std::array<std::uint8_t, 16U>, ResolvedGuidObservation>>
         resolved_by_owner;
     for (const PropertyGuidObservation& observation : observations) {

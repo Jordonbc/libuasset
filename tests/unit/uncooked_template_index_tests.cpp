@@ -42,8 +42,8 @@ Package make_authored_package() {
         info.class_index = class_index;
         info.object_name.index = static_cast<std::int32_t>(name);
         info.first_export_dependency = -1;
-        if (lu_package_add_export(fresh.get(), &info, kPayload, sizeof(kPayload), &index, nullptr) !=
-            LU_OK) {
+        if (lu_package_add_export(fresh.get(), &info, kPayload, sizeof(kPayload), &index,
+                                  nullptr) != LU_OK) {
             return Package(nullptr, lu_package_release);
         }
     }
@@ -52,7 +52,8 @@ Package make_authored_package() {
 
 bool diagnostic_is_template(const lu_error& error) {
     return std::string_view(error.section) == "export-table" &&
-           std::string_view(error.message).find("TemplateIndex must be 0") != std::string_view::npos;
+           std::string_view(error.message).find("TemplateIndex must be 0") !=
+               std::string_view::npos;
 }
 
 bool refuses_authoring(std::int32_t ue4, const std::filesystem::path& output_dir) {
@@ -120,8 +121,8 @@ bool refuses_authoring(std::int32_t ue4, const std::filesystem::path& output_dir
         }
     }
     const auto utf8 = output.u8string();
-    if (lu_package_write_file(package.get(), reinterpret_cast<const char*>(utf8.c_str()),
-                              &write, &error) != LU_ERROR_MALFORMED_STRUCTURE ||
+    if (lu_package_write_file(package.get(), reinterpret_cast<const char*>(utf8.c_str()), &write,
+                              &error) != LU_ERROR_MALFORMED_STRUCTURE ||
         !diagnostic_is_template(error)) {
         return false;
     }
@@ -141,7 +142,8 @@ bool preserves_loaded_value() {
     }
     const OwnedBytes source(bytes, lu_buffer_release);
     const Package seed(lu_package_open_memory(bytes, size, nullptr, nullptr), lu_package_release);
-    if (!seed || !seed->package.summary.has_saved_hash || seed->package.summary.payload_toc_offset > 0) {
+    if (!seed || !seed->package.summary.has_saved_hash ||
+        seed->package.summary.payload_toc_offset > 0) {
         return false;
     }
     const auto table_start = static_cast<std::size_t>(seed->package.export_range.offset);
@@ -193,7 +195,8 @@ int main(int argc, char** argv) {
     }
     for (const std::int32_t version : {507, 508, 522}) {
         if (!refuses_authoring(version, output)) {
-            std::fprintf(stderr, "Fresh uncooked TemplateIndex was not rejected at UE4 %d\n", version);
+            std::fprintf(stderr, "Fresh uncooked TemplateIndex was not rejected at UE4 %d\n",
+                         version);
             ok = false;
         }
     }

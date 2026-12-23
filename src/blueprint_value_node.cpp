@@ -31,9 +31,9 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
     const std::uint8_t* data =
         document.value_bytes.data() + static_cast<std::size_t>(node.value_offset);
     lu_fstring_value* decoded = nullptr;
-    const lu_status status = lu_fstring_decode(document.byte_swapped ? 1U : 0U, data,
-                                               static_cast<std::size_t>(node.value_size),
-                                               &decoded, nullptr);
+    const lu_status status =
+        lu_fstring_decode(document.byte_swapped ? 1U : 0U, data,
+                          static_cast<std::size_t>(node.value_size), &decoded, nullptr);
     if (status != LU_OK || decoded == nullptr) {
         return std::unexpected(malformed("Decoded FString node bytes are malformed"));
     }
@@ -49,8 +49,8 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
         }
     } else if (view.form == LU_FSTRING_UTF16) {
         if (view.utf16 != nullptr && view.units != 0U) {
-            text = utf16_to_utf8(std::u16string_view(
-                reinterpret_cast<const char16_t*>(view.utf16), view.units));
+            text = utf16_to_utf8(
+                std::u16string_view(reinterpret_cast<const char16_t*>(view.utf16), view.units));
         }
     }
     lu_fstring_release(decoded);
@@ -58,9 +58,8 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
 }
 
 /** Decodes an FText document from raw record bytes. */
-ValueResult<DecodedPropertyValue> decode_ftext_impl(const Package& package,
-                                                    std::span<const std::uint8_t> bytes,
-                                                    bool swapped) {
+ValueResult<DecodedPropertyValue>
+decode_ftext_impl(const Package& package, std::span<const std::uint8_t> bytes, bool swapped) {
     value_detail::DecodeState state(package, package.limits);
     state.byte_swapped = swapped;
     state.doc.byte_swapped = swapped;
@@ -68,9 +67,8 @@ ValueResult<DecodedPropertyValue> decode_ftext_impl(const Package& package,
     PropertyTypeSpec type;
     type.name = "TextProperty";
     BinaryReader reader(bytes, swapped);
-    const ValueResult<std::uint32_t> root =
-        value_detail::decode_text_value(state, reader, 0U, type, LU_VALUE_NO_INDEX,
-                                        LU_VALUE_ROLE_ROOT, 0U);
+    const ValueResult<std::uint32_t> root = value_detail::decode_text_value(
+        state, reader, 0U, type, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U);
     if (!root) {
         return std::unexpected(root.error());
     }
@@ -106,8 +104,7 @@ std::vector<std::uint32_t> child_nodes(const DecodedPropertyValue& document,
     }
     std::uint32_t child = parent->first_child;
     std::size_t guard = 0U;
-    while (child != UINT32_MAX && child < document.nodes.size() &&
-           guard <= document.nodes.size()) {
+    while (child != UINT32_MAX && child < document.nodes.size() && guard <= document.nodes.size()) {
         children.push_back(child);
         child = document.nodes[child].next_sibling;
         ++guard;
@@ -276,8 +273,7 @@ ValueResult<std::int32_t> node_to_package_index(const DecodedPropertyValue& docu
     const DecodedValueNode* node = node_at(document, node_index);
     if (node == nullptr || !node->has_package_index) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Value node is not a package reference",
-                                          GValueSection));
+                                          "Value node is not a package reference", GValueSection));
     }
     return node->package_index;
 }
@@ -286,11 +282,9 @@ ValueResult<Guid> node_to_guid(const DecodedPropertyValue& document, std::uint32
     const DecodedValueNode* node = node_at(document, node_index);
     if (node == nullptr || node->kind != LU_VALUE_STRUCT) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Value node is not a native GUID struct",
-                                          GValueSection));
+                                          "Value node is not a native GUID struct", GValueSection));
     }
-    if (node->value_size != 16U ||
-        node->value_offset > document.value_bytes.size() ||
+    if (node->value_size != 16U || node->value_offset > document.value_bytes.size() ||
         node->value_size > document.value_bytes.size() - node->value_offset) {
         return std::unexpected(malformed("GUID struct value is not sixteen wire bytes"));
     }
@@ -341,15 +335,13 @@ ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& docum
         "FText history requires formatting or table data outside the record bytes", GValueSection));
 }
 
-ValueResult<DecodedPropertyValue> decode_ftext_document(const Package& package,
-                                                        std::span<const std::uint8_t> bytes,
-                                                        bool swapped) {
+ValueResult<DecodedPropertyValue>
+decode_ftext_document(const Package& package, std::span<const std::uint8_t> bytes, bool swapped) {
     return decode_ftext_impl(package, bytes, swapped);
 }
 
-ValueResult<std::string> materialize_ftext_bytes(const Package& package,
-                                                 std::span<const std::uint8_t> bytes,
-                                                 bool swapped) {
+ValueResult<std::string>
+materialize_ftext_bytes(const Package& package, std::span<const std::uint8_t> bytes, bool swapped) {
     ValueResult<DecodedPropertyValue> decoded = decode_ftext_impl(package, bytes, swapped);
     if (!decoded) {
         return std::unexpected(decoded.error());

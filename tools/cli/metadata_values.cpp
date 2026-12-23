@@ -165,7 +165,9 @@ std::string asset_summary_text(const PackageSnapshot& snapshot) {
     return "not marked";
 }
 
-std::string yes_no(bool value) { return value ? "yes" : "no"; }
+std::string yes_no(bool value) {
+    return value ? "yes" : "no";
+}
 
 std::string severity_name(lu_severity severity) {
     switch (severity) {

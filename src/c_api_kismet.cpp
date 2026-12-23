@@ -76,12 +76,14 @@ bool derive_offsets(const libuasset::Package& package, uint32_t export_index,
             tail += kInt32Bytes + kInt32Bytes;
         }
     } else if (info.kind == LU_NATIVE_OBJECT_CLASS) {
-        tail = kInt32Bytes + static_cast<uint64_t>(info.func_map_count) * (kNameBytes + kInt32Bytes) +
+        tail = kInt32Bytes +
+               static_cast<uint64_t>(info.func_map_count) * (kNameBytes + kInt32Bytes) +
                kInt32Bytes + /* ClassFlags */
                kInt32Bytes + /* ClassWithin */
                kNameBytes +  /* ClassConfigName */
                kInt32Bytes +
-               static_cast<uint64_t>(info.interface_count) * (kInt32Bytes + kInt32Bytes + kInt32Bytes) +
+               static_cast<uint64_t>(info.interface_count) *
+                   (kInt32Bytes + kInt32Bytes + kInt32Bytes) +
                kInt32Bytes + /* ClassGeneratedBy */
                kInt32Bytes + /* bDeprecatedForceScriptOrder bool32 */
                kNameBytes +  /* dummy FName */
@@ -171,7 +173,8 @@ lu_status lu_kismet_decode_bytecode(lu_package* package, uint32_t export_index,
                 *out = snapshot.release();
                 return LU_OK;
             } catch (const std::bad_alloc&) {
-                return fail(error, LU_ERROR_INTERNAL, "Failed to allocate Kismet bytecode snapshot");
+                return fail(error, LU_ERROR_INTERNAL,
+                            "Failed to allocate Kismet bytecode snapshot");
             }
         },
         GSection, "Unexpected Kismet bytecode decode failure");
@@ -201,8 +204,7 @@ lu_status lu_kismet_bytecode_get_info(const lu_kismet_bytecode* bytecode,
             }
             info.has_script_bytecode = bytecode->has_script_bytecode;
             info.serialized_size_matches_blob =
-                (bytecode->bytes.size() ==
-                 static_cast<size_t>(bytecode->serialized_script_size))
+                (bytecode->bytes.size() == static_cast<size_t>(bytecode->serialized_script_size))
                     ? 1U
                     : 0U;
             info.size_fields_equal =
@@ -219,9 +221,8 @@ lu_status lu_kismet_bytecode_get_info(const lu_kismet_bytecode* bytecode,
         GSection, "Unexpected Kismet bytecode info failure");
 }
 
-lu_status lu_kismet_bytecode_get_bytes(const lu_kismet_bytecode* bytecode,
-                                       const uint8_t** out_data, size_t* out_size,
-                                       lu_error* error) {
+lu_status lu_kismet_bytecode_get_bytes(const lu_kismet_bytecode* bytecode, const uint8_t** out_data,
+                                       size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -239,8 +240,7 @@ lu_status lu_kismet_bytecode_get_bytes(const lu_kismet_bytecode* bytecode,
 lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
                                               uint32_t script_bytecode_size,
                                               uint32_t serialized_script_size,
-                                              lu_kismet_framing_validation* out,
-                                              lu_error* error) {
+                                              lu_kismet_framing_validation* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -257,11 +257,10 @@ lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
                 (static_cast<uint64_t>(serialized_script_size) == static_cast<uint64_t>(size)) ? 1U
                                                                                                : 0U;
             result.size_fields_equal = (script_bytecode_size == serialized_script_size) ? 1U : 0U;
-            result.size_fields_consistent =
-                (script_bytecode_size >= serialized_script_size &&
-                 result.serialized_size_matches_blob != 0U)
-                    ? 1U
-                    : 0U;
+            result.size_fields_consistent = (script_bytecode_size >= serialized_script_size &&
+                                             result.serialized_size_matches_blob != 0U)
+                                                ? 1U
+                                                : 0U;
             *out = result;
             if (result.size_fields_consistent == 0U) {
                 return fail(error, LU_ERROR_MALFORMED_PROPERTY,
@@ -272,4 +271,6 @@ lu_status lu_kismet_validate_bytecode_framing(const uint8_t* data, size_t size,
         GSection, "Unexpected Kismet framing validation failure");
 }
 
-void lu_kismet_bytecode_release(lu_kismet_bytecode* bytecode) { delete bytecode; }
+void lu_kismet_bytecode_release(lu_kismet_bytecode* bytecode) {
+    delete bytecode;
+}

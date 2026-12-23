@@ -6,16 +6,37 @@
 #include <string.h>
 
 enum recon_name {
-    RE_NONE, RE_CORE, RE_PACKAGE, RE_CLASS, RE_OBJECT, RE_ASSET, RE_TEXTS,
-    RE_ARRAY, RE_OPTIONAL, RE_STRING, RE_SIBLING, RE_INT, RE_LATER, RE_UNKNOWN, RE_NAME
+    RE_NONE,
+    RE_CORE,
+    RE_PACKAGE,
+    RE_CLASS,
+    RE_OBJECT,
+    RE_ASSET,
+    RE_TEXTS,
+    RE_ARRAY,
+    RE_OPTIONAL,
+    RE_STRING,
+    RE_SIBLING,
+    RE_INT,
+    RE_LATER,
+    RE_UNKNOWN,
+    RE_NAME
 };
 
 enum {
-    RE_CAPACITY = 768, RE_WORD_BYTES = 4, RE_NAME_BYTES = 8,
-    RE_ARITY_ONE = 1, RE_NO_CHILDREN = 0, RE_ROOT_CONTROL = 0,
-    RE_FLAG_STANDARD = 0, RE_FLAG_EXTENSION = 0x04,
-    RE_ARRAY_ITEMS = 2, RE_PRESENT = 1, RE_UNSET = 0,
-    RE_SIBLING_BITS = 0x01234567, RE_GUID_WORDS = 4
+    RE_CAPACITY = 768,
+    RE_WORD_BYTES = 4,
+    RE_NAME_BYTES = 8,
+    RE_ARITY_ONE = 1,
+    RE_NO_CHILDREN = 0,
+    RE_ROOT_CONTROL = 0,
+    RE_FLAG_STANDARD = 0,
+    RE_FLAG_EXTENSION = 0x04,
+    RE_ARRAY_ITEMS = 2,
+    RE_PRESENT = 1,
+    RE_UNSET = 0,
+    RE_SIBLING_BITS = 0x01234567,
+    RE_GUID_WORDS = 4
 };
 
 typedef struct recon_bytes {
@@ -69,9 +90,8 @@ static inline recon_bytes re_name_value(uint32_t index, int swapped) {
 /** Independent whole export: one target, one sibling, None and a nonzero lazy GUID. */
 static inline recon_bytes re_export(const recon_bytes* value, int swapped, int names,
                                     uint32_t sibling_type, uint8_t flags, int opaque_tail) {
-    static const uint32_t guid[RE_GUID_WORDS] = {
-        0x01234567U, 0x12345678U, 0x23456789U, 0x34567890U
-    };
+    static const uint32_t guid[RE_GUID_WORDS] = {0x01234567U, 0x12345678U, 0x23456789U,
+                                                 0x34567890U};
     recon_bytes wire = {{0}, 0, 0};
     wire.data[wire.size++] = RE_ROOT_CONTROL;
     re_name(&wire, RE_TEXTS, swapped);
@@ -109,12 +129,11 @@ static inline recon_bytes re_export(const recon_bytes* value, int swapped, int n
 
 /** Add stable public names, import chain and one or two exports to a fresh package. */
 static inline lu_status re_add_exports(lu_package* package, const recon_bytes* first,
-                                      const uint8_t* later, size_t later_size) {
+                                       const uint8_t* later, size_t later_size) {
     static const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Texts",
-        "ArrayProperty", "OptionalProperty", "StrProperty", "Sibling", "IntProperty",
-        "Later", "UnknownProperty", "NameProperty"
-    };
+        "None",  "/Script/CoreUObject", "Package",          "Class",       "Object",  "Asset",
+        "Texts", "ArrayProperty",       "OptionalProperty", "StrProperty", "Sibling", "IntProperty",
+        "Later", "UnknownProperty",     "NameProperty"};
     uint32_t index = 0;
     for (uint32_t item = RE_CORE; item <= RE_NAME; ++item) {
         const lu_status status = lu_package_add_name(package, names[item], &index, NULL);

@@ -9,11 +9,11 @@
 
 #include "binary_io.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package.h"
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_validation.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace {
@@ -227,7 +227,8 @@ void test_terminal_offset_table_and_extended_entry_size() {
 
     // Specifications/02-Package-Layout.md section 5.2 requires entry size >= 16;
     // wider entries keep the documented 16-byte prefix and add trailing bytes.
-    std::vector<std::uint8_t> extended(kOffsetTableHeaderSize + 2U * kOffsetTableExtendedEntrySize, 0U);
+    std::vector<std::uint8_t> extended(kOffsetTableHeaderSize + 2U * kOffsetTableExtendedEntrySize,
+                                       0U);
     write_table_header(extended, table_offset, kOffsetTableExtendedEntrySize,
                        static_cast<std::uint32_t>(2U * kOffsetTableExtendedEntrySize));
     write_table_row(extended, table_offset + kOffsetTableExtendedEntrySize, "nmap", 0x08U, 0x10U);
@@ -247,7 +248,8 @@ void test_terminal_offset_table_and_extended_entry_size() {
         }
     }
     // Extended entries whose table span is not a multiple of the entry size are rejected.
-    std::vector<std::uint8_t> bad_extended(kOffsetTableHeaderSize + kOffsetTableExtendedEntrySize, 0U);
+    std::vector<std::uint8_t> bad_extended(kOffsetTableHeaderSize + kOffsetTableExtendedEntrySize,
+                                           0U);
     write_table_header(bad_extended, table_offset, kOffsetTableExtendedEntrySize,
                        static_cast<std::uint32_t>(kOffsetTableHeaderSize + 4U));
     libuasset::BinaryReader bad_extended_reader(bad_extended);
@@ -267,13 +269,11 @@ void test_offset_table_primary_and_overflow_bounds() {
         write_table_row(data, table_offset + kOffsetTableHeaderSize, "nmap", 0x20U, 0x08U);
         write_table_row(data, table_offset + kOffsetTableHeaderSize + kOffsetTableRowSize, "imap",
                         0x30U, 0x08U);
-        write_table_row(data,
-                        table_offset + kOffsetTableHeaderSize + 2U * kOffsetTableRowSize, "emap",
-                        0x40U, 0x08U);
+        write_table_row(data, table_offset + kOffsetTableHeaderSize + 2U * kOffsetTableRowSize,
+                        "emap", 0x40U, 0x08U);
         libuasset::BinaryReader reader(data);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, table_offset, 48U, limits, diagnostics);
+        const libuasset::Status status = table.read(reader, table_offset, 48U, limits, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -287,8 +287,7 @@ void test_offset_table_primary_and_overflow_bounds() {
         std::vector<std::uint8_t> data(kEndTagOffset + 4U, 0U);
         write_table_header(data, kPrimaryOffset, kOffsetTableSupportedEntrySize,
                            kOffsetTableHeaderSize, kOverflowOffset);
-        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize,
-                           kOverflowSize);
+        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize, kOverflowSize);
         write_table_row(data, kOverflowOffset + kOffsetTableHeaderSize, "nmap", 0x20U, 0x08U);
         write_u32(data, kEndTagOffset, static_cast<std::uint32_t>(kPackageTag));
         libuasset::BinaryReader reader(data);
@@ -309,8 +308,7 @@ void test_offset_table_primary_and_overflow_bounds() {
         std::vector<std::uint8_t> data(kOverflowOffset + kOverflowSize, 0U);
         write_table_header(data, kPrimaryOffset, kOffsetTableSupportedEntrySize,
                            kOffsetTableHeaderSize, kOverflowOffset);
-        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize,
-                           kOverflowSize);
+        write_table_header(data, kOverflowOffset, kOffsetTableSupportedEntrySize, kOverflowSize);
         libuasset::BinaryReader reader(data);
         libuasset::OffsetTable table;
         const libuasset::Status status =

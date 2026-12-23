@@ -82,8 +82,7 @@ constexpr std::int64_t GPopulatedPayloadTocOffset = 16300;
 constexpr std::int32_t GStoredZeroDataResourceOffset = 0;
 constexpr std::uint64_t GExpectedSavedHashOffset = 24U;
 constexpr std::int32_t GHighUe4WithLocalization = libuasset::kCurrentUE4Version;
-constexpr std::int32_t GLowUe4WithoutLocalization =
-    libuasset::ue4_version::kLocalizationId - 1;
+constexpr std::int32_t GLowUe4WithoutLocalization = libuasset::ue4_version::kLocalizationId - 1;
 
 /** Writes a 16-bit word in the selected byte order. */
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value, bool swapped) {
@@ -121,8 +120,7 @@ void append_i64(std::vector<std::uint8_t>& out, std::int64_t value, bool swapped
     const std::uint64_t word = static_cast<std::uint64_t>(value);
     for (std::uint32_t index = 0U; index < GInt64ByteCount; ++index) {
         const std::uint32_t byte = swapped ? GInt64ByteCount - 1U - index : index;
-        out.push_back(static_cast<std::uint8_t>(
-            (word >> (GBitsPerByte * byte)) & GByteMask));
+        out.push_back(static_cast<std::uint8_t>((word >> (GBitsPerByte * byte)) & GByteMask));
     }
 }
 
@@ -205,7 +203,7 @@ std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue4, bool has
     append_engine_version(out, swapped);
     append_engine_version(out, swapped);
     append_u32(out, 0U, swapped); // CompressionFlags
-    append_i32(out, 0, swapped); // CompressedChunks count
+    append_i32(out, 0, swapped);  // CompressedChunks count
     append_u32(out, GStoredPackageSource, swapped);
     append_i32(out, 0, swapped); // AdditionalPackagesToCook count
     append_i32(out, GAssetRegistryDataOffset, swapped);
@@ -231,9 +229,8 @@ parse_summary(const std::vector<std::uint8_t>& bytes) {
 /** Builds a summary header with non-default raw counts, offsets and gates. */
 void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localization,
                          std::int64_t payload_toc_offset, std::int32_t data_resource_offset) {
-    const std::vector<std::uint8_t> bytes =
-        build_summary(swapped, ue4, expected_localization, payload_toc_offset,
-                      data_resource_offset);
+    const std::vector<std::uint8_t> bytes = build_summary(swapped, ue4, expected_localization,
+                                                          payload_toc_offset, data_resource_offset);
     const libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
     CHECK(parsed.has_value());
     if (!parsed) {
@@ -311,8 +308,7 @@ void check_getter_errors() {
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
     lu_package handle{};
-    CHECK(lu_package_get_summary_metadata(&handle, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_summary_metadata(&handle, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 } // namespace

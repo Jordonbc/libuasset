@@ -4,20 +4,42 @@
 #include <string.h>
 
 enum {
-    N_NONE, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_ASSET,
-    N_CAT, N_SUBCAT, N_TERMCAT, N_TERMSUB, N_MEMBER, N_EXTRA, N_COUNT
+    N_NONE,
+    N_CORE,
+    N_PACKAGE,
+    N_CLASS,
+    N_OBJECT,
+    N_ASSET,
+    N_CAT,
+    N_SUBCAT,
+    N_TERMCAT,
+    N_TERMSUB,
+    N_MEMBER,
+    N_EXTRA,
+    N_COUNT
 };
 
-static const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "PinCategory", "PinSubCategory", "TerminalCategory", "TerminalSubCategory",
-    "MemberName", "Extra"
-};
+static const char* const GNames[N_COUNT] = {"None",
+                                            "/Script/CoreUObject",
+                                            "Package",
+                                            "Class",
+                                            "Object",
+                                            "Asset",
+                                            "PinCategory",
+                                            "PinSubCategory",
+                                            "TerminalCategory",
+                                            "TerminalSubCategory",
+                                            "MemberName",
+                                            "Extra"};
 
 static int GFailures;
-#define CHECK(e) do { \
-    if (!(e)) { fprintf(stderr, "%d: %s\n", __LINE__, #e); ++GFailures; } \
-} while (0)
+#define CHECK(e)                                                                                   \
+    do {                                                                                           \
+        if (!(e)) {                                                                                \
+            fprintf(stderr, "%d: %s\n", __LINE__, #e);                                             \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
 
 typedef struct test_wire {
     uint8_t data[512];
@@ -40,19 +62,24 @@ static void put_word(test_wire* w, uint32_t word) {
     }
 }
 
-static void put_i32(test_wire* w, int32_t value) { put_word(w, (uint32_t)value); }
+static void put_i32(test_wire* w, int32_t value) {
+    put_word(w, (uint32_t)value);
+}
 
 static void put_name(test_wire* w, uint32_t index, int32_t number) {
     put_i32(w, (int32_t)index);
     put_i32(w, number);
 }
 
-static void put_bool(test_wire* w, uint32_t value) { put_word(w, value); }
+static void put_bool(test_wire* w, uint32_t value) {
+    put_word(w, value);
+}
 
 static void put_fstring(test_wire* w, const char* text) {
     const size_t length = strlen(text);
     put_i32(w, (int32_t)(length + 1U));
-    for (size_t i = 0; i < length; ++i) put_byte(w, (uint8_t)text[i]);
+    for (size_t i = 0; i < length; ++i)
+        put_byte(w, (uint8_t)text[i]);
     put_byte(w, 0U);
 }
 
@@ -74,7 +101,8 @@ static lu_package* make_package(void) {
     lu_error error = {0};
     lu_package* package = lu_package_create(&error);
     CHECK(package != NULL);
-    if (package == NULL) return NULL;
+    if (package == NULL)
+        return NULL;
     uint32_t index = 0U;
     for (uint32_t i = 0U; i < N_COUNT; ++i) {
         CHECK(lu_package_add_name(package, GNames[i], &index, &error) == LU_OK && index == i);
@@ -94,7 +122,8 @@ static lu_package* make_package(void) {
     export_info.object_name.index = N_ASSET;
     export_info.first_export_dependency = -1;
     CHECK(lu_package_add_export(package, &export_info, payload, sizeof payload, &index, &error) ==
-          LU_OK && index == 0U);
+              LU_OK &&
+          index == 0U);
     return package;
 }
 
@@ -199,8 +228,7 @@ static void verify_full_pin_type(const lu_blueprint_pin_type* out, size_t consum
     CHECK(out->container_type == 3U && out->has_terminal_type == 1U);
     check_string(&out->terminal_category, "TerminalCategory");
     check_string(&out->terminal_sub_category, "TerminalSubCategory_1");
-    CHECK(out->terminal_sub_category_object == 1 &&
-          out->has_terminal_sub_category_object == 1U);
+    CHECK(out->terminal_sub_category_object == 1 && out->has_terminal_sub_category_object == 1U);
     CHECK(out->terminal_is_const == 1U && out->terminal_is_weak_pointer == 0U &&
           out->terminal_is_uobject_wrapper == 1U);
     CHECK(out->pin_is_reference == 1U && out->pin_is_weak_pointer == 0U);
@@ -221,8 +249,8 @@ static void test_full_pin_type(void) {
         lu_blueprint_pin_type out = {0};
         size_t consumed = 0U;
         lu_error error = {0};
-        CHECK(lu_blueprint_decode_pin_type(package, wire.data, wire.size, &format, &out,
-                                           &consumed, &error) == LU_OK);
+        CHECK(lu_blueprint_decode_pin_type(package, wire.data, wire.size, &format, &out, &consumed,
+                                           &error) == LU_OK);
         verify_full_pin_type(&out, consumed, wire.size - 1U);
         lu_blueprint_pin_type_release(&out);
     }
@@ -248,9 +276,8 @@ static void test_pre_324_and_minimal(void) {
     size_t consumed = 0U;
     CHECK(lu_blueprint_decode_pin_type(package, wire.data, wire.size, &format, &out, &consumed,
                                        NULL) == LU_OK);
-    CHECK(consumed == wire.size - 1U && out.has_member_reference == 0U &&
-          out.pin_is_const == 0U && out.pin_is_uobject_wrapper == 0U &&
-          out.pin_is_single_precision == 0U);
+    CHECK(consumed == wire.size - 1U && out.has_member_reference == 0U && out.pin_is_const == 0U &&
+          out.pin_is_uobject_wrapper == 0U && out.pin_is_single_precision == 0U);
     check_string(&out.pin_category, "PinCategory");
     check_string(&out.pin_sub_category, "PinSubCategory");
     lu_blueprint_pin_type_release(&out);
@@ -399,9 +426,9 @@ static void test_field_gates(void) {
     size_t consumed = 0U;
     CHECK(lu_blueprint_decode_pin_type(package, member.data, member.size, &member_only, &out,
                                        &consumed, NULL) == LU_OK);
-    CHECK(consumed == member.size && out.has_member_reference == 1U &&
-          out.member_parent_ref == 0 && out.member_name.index == N_MEMBER &&
-          out.member_name.number == 1 && out.pin_is_const == 0U);
+    CHECK(consumed == member.size && out.has_member_reference == 1U && out.member_parent_ref == 0 &&
+          out.member_name.index == N_MEMBER && out.member_name.number == 1 &&
+          out.pin_is_const == 0U);
     check_guid(out.member_guid, 10U, 11U, 12U, 13U);
     lu_blueprint_pin_type_release(&out);
 
@@ -496,8 +523,7 @@ static void test_pin_refs(void) {
         consumed = 0U;
         CHECK(lu_blueprint_decode_pin_ref(package, record.data, record.size, &format, &out,
                                           &consumed, NULL) == LU_OK);
-        CHECK(consumed == 24U && out.kind == LU_BLUEPRINT_PIN_REF_RECORD &&
-              out.owning_node == -1);
+        CHECK(consumed == 24U && out.kind == LU_BLUEPRINT_PIN_REF_RECORD && out.owning_node == -1);
         check_guid(out.pin_id, 0xA1B2C3D4U, 0x10203040U, 0x50607080U, 0x90A0B0C0U);
     }
 
@@ -574,8 +600,8 @@ static void test_pin_ref_arrays(void) {
     format.swapped = 1U;
     list = NULL;
     consumed = 0U;
-    CHECK(lu_blueprint_decode_pin_ref_array(package, swapped_wire.data, swapped_wire.size,
-                                            &format, &list, &consumed, NULL) == LU_OK);
+    CHECK(lu_blueprint_decode_pin_ref_array(package, swapped_wire.data, swapped_wire.size, &format,
+                                            &list, &consumed, NULL) == LU_OK);
     CHECK(list != NULL && lu_blueprint_pin_ref_list_count(list) == 2U &&
           consumed == swapped_wire.size);
     CHECK(lu_blueprint_pin_ref_list_get(list, 1U, &entry, NULL) == LU_OK);
@@ -591,8 +617,7 @@ static void test_pin_ref_arrays(void) {
     test_wire too_many_entries = {0};
     put_i32(&too_many_entries, 2);
     put_bool(&too_many_entries, 1);
-    expect_pin_ref_array_fail(package, &too_many_entries, &format,
-                              LU_ERROR_MALFORMED_PROPERTY);
+    expect_pin_ref_array_fail(package, &too_many_entries, &format, LU_ERROR_MALFORMED_PROPERTY);
 
     test_wire over_cap = {0};
     put_i32(&over_cap, 65537);
@@ -665,8 +690,7 @@ static void test_pin_type_rejections(void) {
     put_i32(&bad_terminal_name, 0);
     put_byte(&bad_terminal_name, 3U);
     put_name(&bad_terminal_name, 999, 0);
-    expect_pin_type_fail(package, &bad_terminal_name, &framework26,
-                         LU_ERROR_MALFORMED_PROPERTY);
+    expect_pin_type_fail(package, &bad_terminal_name, &framework26, LU_ERROR_MALFORMED_PROPERTY);
 
     test_wire full = {0};
     build_full_pin_type(&full);
@@ -725,12 +749,12 @@ static void test_args_and_release(void) {
     test_wire null_ref = {0};
     put_bool(&null_ref, 1);
     lu_blueprint_pin_ref ref = {0};
-    CHECK(lu_blueprint_decode_pin_ref(NULL, null_ref.data, null_ref.size, &format, &ref,
-                                      &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_blueprint_decode_pin_ref(NULL, null_ref.data, null_ref.size, &format, &ref, &consumed,
+                                      &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref(package, NULL, 0U, &format, &ref, &consumed, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_blueprint_decode_pin_ref(package, null_ref.data, null_ref.size, NULL, &ref,
-                                      &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_blueprint_decode_pin_ref(package, null_ref.data, null_ref.size, NULL, &ref, &consumed,
+                                      &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref(package, null_ref.data, null_ref.size, &format, NULL,
                                       &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref(package, null_ref.data, null_ref.size, &format, &ref, NULL,
@@ -740,19 +764,15 @@ static void test_args_and_release(void) {
     put_i32(&empty_array, 0);
     lu_blueprint_pin_ref_list* list = NULL;
     CHECK(lu_blueprint_decode_pin_ref_array(NULL, empty_array.data, empty_array.size, &format,
-                                            &list, &consumed, &error) ==
+                                            &list, &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_blueprint_decode_pin_ref_array(package, NULL, 0U, &format, &list, &consumed, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_blueprint_decode_pin_ref_array(package, NULL, 0U, &format, &list, &consumed,
-                                            &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref_array(package, empty_array.data, empty_array.size, NULL,
-                                            &list, &consumed, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                            &list, &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref_array(package, empty_array.data, empty_array.size, &format,
-                                            NULL, &consumed, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                            NULL, &consumed, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_decode_pin_ref_array(package, empty_array.data, empty_array.size, &format,
-                                            &list, NULL, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                            &list, NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_pin_ref_list_count(NULL) == 0U);
     CHECK(lu_blueprint_pin_ref_list_get(NULL, 0U, &ref, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_blueprint_pin_ref_list_get(NULL, 0U, NULL, &error) == LU_ERROR_INVALID_ARGUMENT);

@@ -82,13 +82,13 @@ LU_API lu_status lu_package_discover_actor_registry_metadata(
     const lu_package* package, lu_actor_registry_discovery** out_discovery, lu_error* error);
 
 /** Copies discovery summary counts. Out is unchanged on error. */
-LU_API lu_status lu_actor_registry_discovery_get_info(
-    const lu_actor_registry_discovery* discovery, lu_actor_registry_discovery_info* out_info,
-    lu_error* error);
+LU_API lu_status lu_actor_registry_discovery_get_info(const lu_actor_registry_discovery* discovery,
+                                                      lu_actor_registry_discovery_info* out_info,
+                                                      lu_error* error);
 
 /** Returns the number of exposed matches (valid plus error entries), or 0 for NULL. */
-LU_API uint32_t lu_actor_registry_discovery_match_count(
-    const lu_actor_registry_discovery* discovery);
+LU_API uint32_t
+lu_actor_registry_discovery_match_count(const lu_actor_registry_discovery* discovery);
 
 /**
  * Copies one match's info and optional structured outputs.
@@ -106,10 +106,12 @@ LU_API uint32_t lu_actor_registry_discovery_match_count(
  * metadata error; only invalid arguments/allocation fail with unchanged
  * outputs. error may be NULL.
  */
-LU_API lu_status lu_actor_registry_discovery_get_match(
-    const lu_actor_registry_discovery* discovery, uint32_t match_index,
-    lu_actor_registry_match_info* out_info, lu_string* out_class_path,
-    lu_actor_metadata** out_metadata, lu_error* out_match_error, lu_error* error);
+LU_API lu_status lu_actor_registry_discovery_get_match(const lu_actor_registry_discovery* discovery,
+                                                       uint32_t match_index,
+                                                       lu_actor_registry_match_info* out_info,
+                                                       lu_string* out_class_path,
+                                                       lu_actor_metadata** out_metadata,
+                                                       lu_error* out_match_error, lu_error* error);
 
 /** Releases a discovery snapshot. NULL is accepted. */
 LU_API void lu_actor_registry_discovery_release(lu_actor_registry_discovery* discovery);

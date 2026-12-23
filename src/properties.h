@@ -8,8 +8,8 @@
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace libuasset {
@@ -167,10 +167,11 @@ struct TaggedPropertyStream {
  * @param retain_raw Keep an owned copy of the consumed bytes for raw replacement.
  * @return Parsed stream or malformed_property/malformed_structure Error.
  */
-ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
-    std::span<const std::uint8_t> bytes, bool class_stream, const VersionView& versions,
-    const NameTable& names, const ParseLimits& limits, Diagnostics& diagnostics,
-    bool byte_swapped = false, bool retain_raw = true);
+ValueResult<TaggedPropertyStream>
+parse_tagged_property_stream(std::span<const std::uint8_t> bytes, bool class_stream,
+                             const VersionView& versions, const NameTable& names,
+                             const ParseLimits& limits, Diagnostics& diagnostics,
+                             bool byte_swapped = false, bool retain_raw = true);
 
 /**
  * Parses one legacy property tag header (including type extras, GUID and
@@ -187,9 +188,11 @@ ValueResult<TaggedPropertyStream> parse_tagged_property_stream(
  * @param diagnostics Receives non-fatal warnings.
  * @return Parsed non-terminator tag or malformed_property Error.
  */
-ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
-    BinaryReader& reader, const VersionView& versions, const NameTable& names,
-    const ParseLimits& limits, Diagnostics& diagnostics);
+ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(BinaryReader& reader,
+                                                                const VersionView& versions,
+                                                                const NameTable& names,
+                                                                const ParseLimits& limits,
+                                                                Diagnostics& diagnostics);
 
 /**
  * Replaces a property value region in a parsed tagged property stream.
@@ -203,8 +206,8 @@ ValueResult<TaggedPropertyTag> parse_single_legacy_property_tag(
  * @param new_value Replacement value bytes.
  * @return Reconstructed stream bytes, or invalid_argument/internal_error Error.
  */
-ValueResult<std::vector<std::uint8_t>> replace_tagged_property_value(
-    const TaggedPropertyStream& stream, std::size_t property_index,
-    std::span<const std::uint8_t> new_value);
+ValueResult<std::vector<std::uint8_t>>
+replace_tagged_property_value(const TaggedPropertyStream& stream, std::size_t property_index,
+                              std::span<const std::uint8_t> new_value);
 
 } // namespace libuasset

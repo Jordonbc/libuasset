@@ -74,9 +74,8 @@ ValueResult<lu_value_node_info> node_info(const lu_property_value* value, std::u
 }
 
 /** Finds a direct child node by decoded property name. */
-ValueResult<std::optional<std::uint32_t>> child_named(const lu_property_value* value,
-                                                      const lu_value_node_info& parent,
-                                                      const char* name) {
+ValueResult<std::optional<std::uint32_t>>
+child_named(const lu_property_value* value, const lu_value_node_info& parent, const char* name) {
     std::uint32_t child = parent.first_child;
     const std::uint32_t sentinel = LU_VALUE_NO_INDEX;
     std::size_t guard = 0U;
@@ -92,9 +91,8 @@ ValueResult<std::optional<std::uint32_t>> child_named(const lu_property_value* v
         if (named != LU_OK) {
             return std::unexpected(public_error(named, error));
         }
-        const bool matches =
-            property_name.data != nullptr && property_name.length > 0U &&
-            std::string_view(property_name.data, property_name.length) == name;
+        const bool matches = property_name.data != nullptr && property_name.length > 0U &&
+                             std::string_view(property_name.data, property_name.length) == name;
         lu_string_release(&property_name);
         if (matches) {
             return std::optional<std::uint32_t>(child);
@@ -125,8 +123,8 @@ ValueResult<std::string> node_fstring_text(const lu_property_value* value, std::
         }
     } else if (view.form == LU_FSTRING_UTF16) {
         if (view.utf16 != nullptr && view.units != 0U) {
-            text = libuasset::utf16_to_utf8(std::u16string_view(
-                reinterpret_cast<const char16_t*>(view.utf16), view.units));
+            text = libuasset::utf16_to_utf8(
+                std::u16string_view(reinterpret_cast<const char16_t*>(view.utf16), view.units));
         }
     }
     lu_fstring_release(decoded);
@@ -207,9 +205,9 @@ ValueResult<std::string> materialize_node(const lu_property_value* value, std::u
             return std::unexpected(source_text.error());
         }
         if (!source_text->has_value()) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::malformed_property, "Transform FText SourceText is missing",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                         "Transform FText SourceText is missing",
+                                                         GSection));
         }
         ValueResult<std::string> source = materialize_node(value, **source_text);
         if (!source) {
@@ -221,23 +219,22 @@ ValueResult<std::string> materialize_node(const lu_property_value* value, std::u
             return std::unexpected(transform_type.error());
         }
         if (!transform_type->has_value()) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::malformed_property, "Transform FText TransformType is missing",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                         "Transform FText TransformType is missing",
+                                                         GSection));
         }
         const ValueResult<lu_value_node_info> type_info = node_info(value, **transform_type);
         if (!type_info) {
             return std::unexpected(type_info.error());
         }
         if (type_info->kind != LU_VALUE_UINT8 || type_info->byte_value > kTransformToUpper) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::malformed_property, "Transform FText TransformType is invalid",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                         "Transform FText TransformType is invalid",
+                                                         GSection));
         }
         return transform_ascii(std::move(*source), type_info->byte_value == kTransformToUpper);
     }
-    if (root->text_history == kHistoryNamedFormat ||
-        root->text_history == kHistoryOrderedFormat ||
+    if (root->text_history == kHistoryNamedFormat || root->text_history == kHistoryOrderedFormat ||
         root->text_history == kHistoryArgumentFormat) {
         const ValueResult<std::optional<std::uint32_t>> format =
             child_named(value, *root, "FormatText");
@@ -311,9 +308,10 @@ lu_status lu_blueprint_pin_text_materialize(const lu_package* package, const uin
             lu_property_value* decoded = nullptr;
             size_t consumed = 0U;
             lu_error text_error{};
-            const lu_status decode_status = libuasset::ftext_detail::decode_ftext_buffer_for_blueprint(
-                package->package, parsed_format.swapped, data, size, gates, nullptr, &decoded,
-                &consumed, &text_error);
+            const lu_status decode_status =
+                libuasset::ftext_detail::decode_ftext_buffer_for_blueprint(
+                    package->package, parsed_format.swapped, data, size, gates, nullptr, &decoded,
+                    &consumed, &text_error);
             if (decode_status != LU_OK) {
                 const Error converted = public_error(decode_status, text_error);
                 return set_error(error, converted);

@@ -55,8 +55,8 @@ int main(void) {
     }
 
     lu_float_struct_value rotator = {0};
-    CHECK(lu_package_get_native_float_struct_property(fixture.package, &fixture.range, 0U,
-                                                       &rotator, NULL) == LU_OK);
+    CHECK(lu_package_get_native_float_struct_property(fixture.package, &fixture.range, 0U, &rotator,
+                                                      NULL) == LU_OK);
     CHECK(rotator.kind == LU_FLOAT_STRUCT_ROTATOR &&
           rotator.component_width == LU_FLOAT_STRUCT_BINARY64 &&
           rotator.component_bits[0] == UINT64_C(0x3ff0000000000000) &&
@@ -65,7 +65,7 @@ int main(void) {
 
     lu_float_struct_value rotator3f = {0};
     CHECK(lu_package_get_native_float_struct_property(fixture.package, &fixture.range, 1U,
-                                                       &rotator3f, NULL) == LU_OK);
+                                                      &rotator3f, NULL) == LU_OK);
     CHECK(rotator3f.kind == LU_FLOAT_STRUCT_ROTATOR3F &&
           rotator3f.component_width == LU_FLOAT_STRUCT_BINARY32 &&
           rotator3f.component_bits[0] == UINT64_C(0x3f800000) &&
@@ -74,7 +74,7 @@ int main(void) {
 
     lu_float_struct_value frotator = {0};
     CHECK(lu_package_get_native_float_struct_property(fixture.package, &fixture.range, 2U,
-                                                       &frotator, NULL) == LU_OK);
+                                                      &frotator, NULL) == LU_OK);
     CHECK(frotator.kind == LU_FLOAT_STRUCT_ROTATOR &&
           frotator.component_width == LU_FLOAT_STRUCT_BINARY64 &&
           frotator.component_bits[0] == UINT64_C(0xc010000000000000) &&

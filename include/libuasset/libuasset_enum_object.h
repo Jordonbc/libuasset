@@ -130,17 +130,18 @@ LU_API uint32_t lu_enum_object_property_count(const lu_enum_object* object);
 
 /** Copies one reflected property descriptor by ordinal. */
 LU_API lu_status lu_enum_object_get_property(const lu_enum_object* object, uint32_t ordinal,
-                                             lu_enum_object_property_info* out,
-                                             lu_error* error);
+                                             lu_enum_object_property_info* out, lu_error* error);
 
 /**
  * Looks up a reflected tagged property by identity (name/PropertyGuid/type
  * root/ArrayIndex) using the generic lookup helper. The lookup result can be
  * decoded with lu_property_lookup_result_decode_value.
  */
-LU_API lu_status lu_enum_object_lookup_properties(
-    const lu_package* package, const lu_enum_object* object,
-    const lu_property_lookup_key* key, lu_property_lookup_result** out_result, lu_error* error);
+LU_API lu_status lu_enum_object_lookup_properties(const lu_package* package,
+                                                  const lu_enum_object* object,
+                                                  const lu_property_lookup_key* key,
+                                                  lu_property_lookup_result** out_result,
+                                                  lu_error* error);
 
 /** Decodes one reflected property's semantic value by property ordinal. */
 LU_API lu_status lu_enum_object_decode_property_value(const lu_package* package,

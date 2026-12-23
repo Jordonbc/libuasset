@@ -48,9 +48,9 @@ Status configure_limit(std::uint64_t max_payload_units, ParseLimits& limits) {
         return {};
     }
     if (max_payload_units > std::numeric_limits<std::size_t>::max()) {
-        return std::unexpected(libuasset::make_error(
-            libuasset::ErrorCategory::invalid_argument,
-            "String payload limit exceeds host size_t range", GSection));
+        return std::unexpected(
+            libuasset::make_error(libuasset::ErrorCategory::invalid_argument,
+                                  "String payload limit exceeds host size_t range", GSection));
     }
     limits.max_string_characters = static_cast<std::size_t>(max_payload_units);
     return {};
@@ -73,8 +73,7 @@ void scan_utf16_units(const std::u16string& units, lu_string_wire_validation_inf
         if (static_cast<std::uint16_t>(units[index]) == GUtf16StopUnit) {
             info.has_utf16_stop_unit = 1U;
             info.utf16_stop_unit_index = static_cast<std::uint64_t>(index);
-            info.utf16_units_after_stop =
-                static_cast<std::uint64_t>(units.size() - index - 1U);
+            info.utf16_units_after_stop = static_cast<std::uint64_t>(units.size() - index - 1U);
             break;
         }
         decoded_units = index + 1U;
@@ -96,7 +95,7 @@ void scan_utf16_units(const std::u16string& units, lu_string_wire_validation_inf
     info.utf16_decoded_unit_count = static_cast<std::uint64_t>(decoded_units);
     info.has_unpaired_surrogates =
         (info.unpaired_high_surrogate_count != 0U || info.unpaired_low_surrogate_count != 0U) ? 1U
-                                                                                             : 0U;
+                                                                                              : 0U;
 }
 
 /** Fills validation metadata from an already validated standard FString. */
@@ -114,9 +113,8 @@ void fill_fstring_info(const FString& value, size_t consumed,
         info.kind = LU_STRING_WIRE_FSTRING_UTF16;
         info.is_utf16 = 1U;
         info.declared_count = -static_cast<std::int32_t>(value.utf16.size() + 1U);
-        info.payload_size =
-            static_cast<std::uint64_t>(value.utf16.size() * GUtf16TerminatorBytes +
-                                       GUtf16TerminatorBytes);
+        info.payload_size = static_cast<std::uint64_t>(value.utf16.size() * GUtf16TerminatorBytes +
+                                                       GUtf16TerminatorBytes);
         info.raw_unit_count = static_cast<std::uint64_t>(value.utf16.size());
         info.has_terminator = 1U;
         info.terminator_offset = info.wire_size - GUtf16TerminatorBytes;
@@ -124,8 +122,7 @@ void fill_fstring_info(const FString& value, size_t consumed,
     } else {
         info.kind = LU_STRING_WIRE_FSTRING_ANSI;
         info.declared_count = static_cast<std::int32_t>(value.ansi.size() + 1U);
-        info.payload_size =
-            static_cast<std::uint64_t>(value.ansi.size() + GAnsiTerminatorBytes);
+        info.payload_size = static_cast<std::uint64_t>(value.ansi.size() + GAnsiTerminatorBytes);
         info.raw_unit_count = static_cast<std::uint64_t>(value.ansi.size());
         info.has_terminator = 1U;
         info.terminator_offset = info.wire_size - GAnsiTerminatorBytes;
@@ -154,8 +151,7 @@ void scan_utf8_code_points(const std::u16string& units,
 /** Fills validation metadata from an already validated FUtf8String. */
 Status fill_utf8_info(const FUtf8String& value, size_t consumed,
                       lu_string_wire_validation_info& info) {
-    const ValueResult<std::u16string> validated =
-        libuasset::utf8_to_utf16(value.bytes);
+    const ValueResult<std::u16string> validated = libuasset::utf8_to_utf16(value.bytes);
     if (!validated) {
         return std::unexpected(validated.error());
     }
@@ -174,8 +170,7 @@ Status fill_utf8_info(const FUtf8String& value, size_t consumed,
 } // namespace
 
 lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
-                                   uint64_t max_payload_units,
-                                   lu_string_wire_validation_info* out,
+                                   uint64_t max_payload_units, lu_string_wire_validation_info* out,
                                    size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
@@ -207,8 +202,8 @@ lu_status lu_fstring_validate_wire(uint8_t swapped, const uint8_t* data, size_t 
 
 lu_status lu_utf8_string_validate_wire(uint8_t swapped, const uint8_t* data, size_t size,
                                        uint64_t max_payload_units,
-                                       lu_string_wire_validation_info* out,
-                                       size_t* out_consumed, lu_error* error) {
+                                       lu_string_wire_validation_info* out, size_t* out_consumed,
+                                       lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

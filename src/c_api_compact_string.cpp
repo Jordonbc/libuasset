@@ -45,8 +45,7 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
                                           "Invalid compact string property ordinal", GSection));
     const TaggedPropertyTag& tag = parsed->stream.properties[ordinal];
     const bool shape_ok = tag.modern
-                              ? (!tag.type_tree.empty() &&
-                                 tag.type_tree.front().children.empty() &&
+                              ? (!tag.type_tree.empty() && tag.type_tree.front().children.empty() &&
                                  tag.type_tree.front().name.number == 0)
                               : (tag.legacy_type.number == 0 && !tag.has_legacy_inner_type &&
                                  !tag.has_legacy_value_type && !tag.has_legacy_struct_name &&
@@ -55,9 +54,9 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
         tag.has_binary_or_native_serialize || tag.bool_true ||
         (tag.has_overridable_information && tag.experimental_overridable_logic) ||
         (tag.has_external_objects && tag.experimental_external_objects))
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Expected a plain Utf8StrProperty or AnsiStrProperty tag", GSection));
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Expected a plain Utf8StrProperty or AnsiStrProperty tag",
+                                          GSection));
 
     uint32_t encoding = 0;
     if (tag.root_type_name == "Utf8StrProperty")

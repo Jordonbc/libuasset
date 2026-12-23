@@ -100,9 +100,7 @@ class SchemaParser {
      */
     SchemaParser(const Package& package, std::span<const std::uint8_t> data,
                  const SchemaRegistry* registry)
-        : reader_(data, package.byte_swapped),
-          package_(package),
-          limits_(package.limits),
+        : reader_(data, package.byte_swapped), package_(package), limits_(package.limits),
           registry_(registry) {}
 
     /**
@@ -282,9 +280,9 @@ class SchemaParser {
     Status parse_field(std::uint32_t parent, std::uint32_t role, std::size_t depth, bool allow_none,
                        std::uint32_t& out_index) {
         const std::uint64_t entry_start = reader_.position();
-        const std::size_t max_depth =
-            limits_.max_nesting_depth < kMaxNestingDepth ? limits_.max_nesting_depth
-                                                         : kMaxNestingDepth;
+        const std::size_t max_depth = limits_.max_nesting_depth < kMaxNestingDepth
+                                          ? limits_.max_nesting_depth
+                                          : kMaxNestingDepth;
         if (depth > max_depth) {
             return std::unexpected(
                 malformed_error("Schema nesting depth exceeds configured limit", entry_start));
@@ -782,9 +780,9 @@ ValueResult<ParsedSchemaList> decode_schema_list(const Package& package,
     const std::optional<std::int32_t> core_version =
         package.summary.custom_versions.version(kCoreObjectVersionKey);
     if (core_version.has_value() && *core_version < custom_version::kCoreFProperties) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Legacy pre-FProperties UStruct schema layout is unsupported", GSection));
     }
     SchemaParser parser(package, data, registry);
     return parser.parse();

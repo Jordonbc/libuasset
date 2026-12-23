@@ -139,9 +139,9 @@ bool node_equal_bounded(const DecodedPropertyValue& document, std::uint32_t left
     if (left.kind != right.kind || left.child_count != right.child_count) {
         return false;
     }
-    if (left.kind != LU_VALUE_STRUCT && left.kind != LU_VALUE_ARRAY &&
-        left.kind != LU_VALUE_SET && left.kind != LU_VALUE_MAP &&
-        left.kind != LU_VALUE_MAP_PAIR && left.kind != LU_VALUE_OPTIONAL) {
+    if (left.kind != LU_VALUE_STRUCT && left.kind != LU_VALUE_ARRAY && left.kind != LU_VALUE_SET &&
+        left.kind != LU_VALUE_MAP && left.kind != LU_VALUE_MAP_PAIR &&
+        left.kind != LU_VALUE_OPTIONAL) {
         switch (left.kind) {
         case LU_VALUE_BOOL:
             return left.boolean == right.boolean;
@@ -187,7 +187,7 @@ bool node_equal_bounded(const DecodedPropertyValue& document, std::uint32_t left
         }
         if (!node_equal_bounded(document, left_child, right_child,
                                 synthetic_depth_node(document.nodes[left_child]) ? depth
-                                                                                  : depth + 1U,
+                                                                                 : depth + 1U,
                                 max_depth, physical_depth + 1U, remaining_nodes)) {
             return false;
         }
@@ -272,9 +272,9 @@ std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint3
                       static_cast<std::size_t>(node.value_size));
         }
     }
-    if (node.kind != LU_VALUE_STRUCT && node.kind != LU_VALUE_ARRAY &&
-        node.kind != LU_VALUE_SET && node.kind != LU_VALUE_MAP &&
-        node.kind != LU_VALUE_MAP_PAIR && node.kind != LU_VALUE_OPTIONAL) {
+    if (node.kind != LU_VALUE_STRUCT && node.kind != LU_VALUE_ARRAY && node.kind != LU_VALUE_SET &&
+        node.kind != LU_VALUE_MAP && node.kind != LU_VALUE_MAP_PAIR &&
+        node.kind != LU_VALUE_OPTIONAL) {
         return hash;
     }
     std::uint32_t child = node.first_child;
@@ -363,8 +363,7 @@ void validate_set(DecodeState& state, std::uint32_t set_index) {
                 }
             }
             if (duplicate) {
-                warn(state, "Duplicate set element detected in container value",
-                     node.value_offset);
+                warn(state, "Duplicate set element detected in container value", node.value_offset);
             }
             bucket.push_back(child);
         }
@@ -383,7 +382,8 @@ void validate_struct_fields(DecodeState& state, std::uint32_t struct_index) {
             std::uint64_t hash = GFnvOffset;
             hash_word(hash, static_cast<std::uint64_t>(node.property_name.index));
             hash_word(hash, static_cast<std::uint64_t>(node.property_name.number));
-            hash_word(hash, static_cast<std::uint64_t>(node.has_array_index ? node.array_index : 0));
+            hash_word(hash,
+                      static_cast<std::uint64_t>(node.has_array_index ? node.array_index : 0));
             std::vector<std::uint32_t>& bucket = buckets[hash];
             bool duplicate = false;
             for (const std::uint32_t previous : bucket) {
@@ -427,8 +427,7 @@ void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t 
     while (child != LU_VALUE_NO_INDEX) {
         const DecodedValueNode& child_node = state.doc.nodes[child];
         const std::uint32_t next = child_node.next_sibling;
-        validate_subtree(state, child,
-                         synthetic_depth_node(child_node) ? depth : depth + 1U,
+        validate_subtree(state, child, synthetic_depth_node(child_node) ? depth : depth + 1U,
                          physical_depth + 1U, remaining_nodes);
         child = next;
     }

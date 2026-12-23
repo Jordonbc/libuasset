@@ -5,30 +5,87 @@
 #include <string.h>
 
 enum name_id {
-    NONE, CORE, PACKAGE, CLASS, OBJECT, ASSET, INT_TYPE, BOOL_TYPE, NAME_TYPE, FLOAT_TYPE,
-    MYSTERY_TYPE, OLD_NAME, NEW_NAME, HEALTH, ALIVE, LABEL, SPEED, UNKNOWN, SKIPPED,
-    NATIVE, MALFORMED, PARAMETERIZED, NUMBERED, BAD_NAME,
+    NONE,
+    CORE,
+    PACKAGE,
+    CLASS,
+    OBJECT,
+    ASSET,
+    INT_TYPE,
+    BOOL_TYPE,
+    NAME_TYPE,
+    FLOAT_TYPE,
+    MYSTERY_TYPE,
+    OLD_NAME,
+    NEW_NAME,
+    HEALTH,
+    ALIVE,
+    LABEL,
+    SPEED,
+    UNKNOWN,
+    SKIPPED,
+    NATIVE,
+    MALFORMED,
+    PARAMETERIZED,
+    NUMBERED,
+    BAD_NAME,
 };
 enum ordinal {
-    HEALTH_TAG, ALIVE_TAG, LABEL_TAG, SPEED_TAG, UNKNOWN_TAG, SKIPPED_TAG, NATIVE_TAG,
-    MALFORMED_TAG, PARAMETERIZED_TAG, NUMBERED_TAG, BAD_NAME_TAG,
+    HEALTH_TAG,
+    ALIVE_TAG,
+    LABEL_TAG,
+    SPEED_TAG,
+    UNKNOWN_TAG,
+    SKIPPED_TAG,
+    NATIVE_TAG,
+    MALFORMED_TAG,
+    PARAMETERIZED_TAG,
+    NUMBERED_TAG,
+    BAD_NAME_TAG,
 };
 enum {
-    HAS_ARRAY_INDEX = 1, HAS_PROPERTY_GUID = 2, HAS_NATIVE_VALUE = 8,
-    TRUE_BOOL = 16, IS_SKIPPED = 32,
+    HAS_ARRAY_INDEX = 1,
+    HAS_PROPERTY_GUID = 2,
+    HAS_NATIVE_VALUE = 8,
+    TRUE_BOOL = 16,
+    IS_SKIPPED = 32,
 };
 
 static const char* const GNames[] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "IntProperty",
-    "BoolProperty", "NameProperty", "FloatProperty", "UnresolvedProperty", "Before", "After",
-    "Health", "Alive", "Label", "Speed", "Unknown", "Skipped", "Native", "Malformed",
-    "Parameterized", "Numbered", "BadName",
+    "None",
+    "/Script/CoreUObject",
+    "Package",
+    "Class",
+    "Object",
+    "Asset",
+    "IntProperty",
+    "BoolProperty",
+    "NameProperty",
+    "FloatProperty",
+    "UnresolvedProperty",
+    "Before",
+    "After",
+    "Health",
+    "Alive",
+    "Label",
+    "Speed",
+    "Unknown",
+    "Skipped",
+    "Native",
+    "Malformed",
+    "Parameterized",
+    "Numbered",
+    "BadName",
 };
 
 static unsigned GFailures;
-#define CHECK(expr) do { if (!(expr)) { \
-    fprintf(stderr, "line %d failed: %s\n", __LINE__, #expr); ++GFailures; \
-} } while (0)
+#define CHECK(expr)                                                                                \
+    do {                                                                                           \
+        if (!(expr)) {                                                                             \
+            fprintf(stderr, "line %d failed: %s\n", __LINE__, #expr);                              \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
 
 struct fixture {
     uint8_t wire[512];
@@ -51,10 +108,15 @@ static void push32(struct fixture* f, uint32_t n) {
 // declared Size, and flags. Returns the position of the exact flag byte.
 static size_t tag(struct fixture* f, uint32_t name, uint32_t type, uint32_t type_number,
                   uint32_t width, uint8_t flags, int parameter) {
-    push32(f, name); push32(f, 0);
-    push32(f, type); push32(f, type_number); push32(f, parameter ? 1U : 0U);
+    push32(f, name);
+    push32(f, 0);
+    push32(f, type);
+    push32(f, type_number);
+    push32(f, parameter ? 1U : 0U);
     if (parameter) {
-        push32(f, NAME_TYPE); push32(f, 0); push32(f, 0);
+        push32(f, NAME_TYPE);
+        push32(f, 0);
+        push32(f, 0);
     }
     push32(f, width);
     const size_t flag = f->used;
@@ -72,14 +134,17 @@ static void make_wire(struct fixture* f) {
     f->wire[f->used++] = 0; // Modern root class control.
     const size_t health_flags = tag(f, HEALTH, INT_TYPE, 0, 4, HAS_PROPERTY_GUID, 0);
     f->health_guid = health_flags + 1;
-    push32(f, 0x01020304U); push32(f, 0x11121314U);
-    push32(f, 0x21222324U); push32(f, 0x31323334U);
+    push32(f, 0x01020304U);
+    push32(f, 0x11121314U);
+    push32(f, 0x21222324U);
+    push32(f, 0x31323334U);
     f->health_value = f->used;
     push32(f, 0x12345678U);
     f->alive_flags = tag(f, ALIVE, BOOL_TYPE, 0, 0, HAS_ARRAY_INDEX | TRUE_BOOL, 0);
     tag(f, LABEL, NAME_TYPE, 0, 8, 0, 0);
     f->label_value = f->used;
-    push32(f, OLD_NAME); push32(f, (uint32_t)-7);
+    push32(f, OLD_NAME);
+    push32(f, (uint32_t)-7);
     tag(f, SPEED, FLOAT_TYPE, 0, 4, 0, 0);
     f->speed_value = f->used;
     push32(f, 0x80000000U); // IEEE negative zero, not an absent value.
@@ -89,16 +154,20 @@ static void make_wire(struct fixture* f) {
     tag(f, NATIVE, INT_TYPE, 0, 4, HAS_NATIVE_VALUE, 0);
     push32(f, 0x88776655U);
     tag(f, MALFORMED, INT_TYPE, 0, 3, 0, 0);
-    f->wire[f->used++] = 0x11; f->wire[f->used++] = 0x22; f->wire[f->used++] = 0x33;
+    f->wire[f->used++] = 0x11;
+    f->wire[f->used++] = 0x22;
+    f->wire[f->used++] = 0x33;
     tag(f, PARAMETERIZED, INT_TYPE, 0, 4, 0, 1);
     push32(f, 13);
     tag(f, NUMBERED, INT_TYPE, 1, 4, 0, 0);
     push32(f, 17);
     tag(f, BAD_NAME, NAME_TYPE, 0, 8, 0, 0);
-    push32(f, 99); push32(f, 0);
-    push32(f, NONE); push32(f, 0); // Exact None terminator.
+    push32(f, 99);
+    push32(f, 0);
+    push32(f, NONE);
+    push32(f, 0); // Exact None terminator.
     f->end = f->used;
-    push32(f, 0); // UObject lazy annotation marker (separate from the stream).
+    push32(f, 0);              // UObject lazy annotation marker (separate from the stream).
     f->wire[f->used++] = 0xdb; // Opaque tail.
 }
 
@@ -153,7 +222,8 @@ static lu_package* open_fixture(const struct fixture* f) {
     info.first_export_dependency = -1;
     info.script_serialization_start_offset = (int64_t)f->begin;
     info.script_serialization_end_offset = (int64_t)f->end;
-    if (lu_package_add_export(source, &info, f->wire, f->used, &index, NULL) == LU_OK && index == 0) {
+    if (lu_package_add_export(source, &info, f->wire, f->used, &index, NULL) == LU_OK &&
+        index == 0) {
         loaded = save_reopen(source);
     }
 done:
@@ -164,8 +234,8 @@ done:
 static int payload_is(lu_package* p, const struct fixture* f) {
     const uint8_t* wire = NULL;
     size_t size = 0;
-    return lu_package_get_export_payload(p, 0, &wire, &size, NULL) == LU_OK &&
-           wire && size == f->used && memcmp(wire, f->wire, size) == 0;
+    return lu_package_get_export_payload(p, 0, &wire, &size, NULL) == LU_OK && wire &&
+           size == f->used && memcmp(wire, f->wire, size) == 0;
 }
 
 static int read_info(lu_package* p, uint32_t ordinal, lu_scalar_property_info* info,
@@ -176,7 +246,10 @@ static int read_info(lu_package* p, uint32_t ordinal, lu_scalar_property_info* i
 
 static void unsupported_stays_unmodified(lu_package* p, const struct fixture* f,
                                          lu_scalar_property_snapshot* fallback) {
-    const struct { uint32_t exp, ord; lu_status expected; } cases[] = {
+    const struct {
+        uint32_t exp, ord;
+        lu_status expected;
+    } cases[] = {
         {0, UNKNOWN_TAG, LU_ERROR_UNSUPPORTED_OPERATION},
         {0, SKIPPED_TAG, LU_ERROR_UNSUPPORTED_OPERATION},
         {0, NATIVE_TAG, LU_ERROR_UNSUPPORTED_OPERATION},
@@ -190,11 +263,11 @@ static void unsupported_stays_unmodified(lu_package* p, const struct fixture* f,
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         lu_scalar_property_snapshot* out = fallback;
         lu_error error = {0};
-        const lu_status got = lu_package_read_export_scalar(p, cases[i].exp, cases[i].ord,
-                                                           &out, &error);
+        const lu_status got =
+            lu_package_read_export_scalar(p, cases[i].exp, cases[i].ord, &out, &error);
         if (got != cases[i].expected) {
-            fprintf(stderr, "ordinal %u got %d (%s), expected %d\n",
-                    cases[i].ord, (int)got, error.message, (int)cases[i].expected);
+            fprintf(stderr, "ordinal %u got %d (%s), expected %d\n", cases[i].ord, (int)got,
+                    error.message, (int)cases[i].expected);
         }
         CHECK(got == cases[i].expected && error.code == got && out == fallback && payload_is(p, f));
         if (out != fallback) {
@@ -205,7 +278,8 @@ static void unsupported_stays_unmodified(lu_package* p, const struct fixture* f,
     uint8_t before[sizeof(untouched)];
     memset(&untouched, 0x7f, sizeof(untouched));
     memcpy(before, &untouched, sizeof(before));
-    CHECK(lu_scalar_property_snapshot_get_info(NULL, &untouched, NULL) == LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_scalar_property_snapshot_get_info(NULL, &untouched, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT &&
           memcmp(before, &untouched, sizeof(before)) == 0);
 }
 
@@ -226,11 +300,12 @@ static void stale_tag_identity(lu_package* p, const struct fixture* f, int guid_
                                             (int64_t)changed.begin, (int64_t)changed.end,
                                             NULL) == LU_OK);
         info.value.value.numeric.value.i32 = 99;
-        CHECK(lu_package_set_export_scalar(p, snapshot, &info.value, NULL) == LU_ERROR_PRESERVATION &&
+        CHECK(lu_package_set_export_scalar(p, snapshot, &info.value, NULL) ==
+                  LU_ERROR_PRESERVATION &&
               payload_is(p, &changed));
-        CHECK(lu_package_set_export_payload(p, 0, f->wire, f->used,
-                                            (int64_t)f->begin, (int64_t)f->end,
-                                            NULL) == LU_OK && payload_is(p, f));
+        CHECK(lu_package_set_export_payload(p, 0, f->wire, f->used, (int64_t)f->begin,
+                                            (int64_t)f->end, NULL) == LU_OK &&
+              payload_is(p, f));
     }
     lu_scalar_property_snapshot_release(snapshot);
 }
@@ -251,7 +326,8 @@ int main(void) {
     CHECK(read_info(p, HEALTH_TAG, &health, &health_snapshot) &&
           health.struct_size == sizeof(health) && health.export_index == 0 &&
           health.ordinal == HEALTH_TAG && health.tag.name.index == HEALTH &&
-          health.tag.root_type.index == INT_TYPE && health.value.kind == LU_SCALAR_PROPERTY_NUMERIC &&
+          health.tag.root_type.index == INT_TYPE &&
+          health.value.kind == LU_SCALAR_PROPERTY_NUMERIC &&
           health.value.value.numeric.kind == LU_NUMERIC_INT32 &&
           health.value.value.numeric.value.i32 == 0x12345678);
     CHECK(read_info(p, ALIVE_TAG, &alive, &alive_snapshot) &&
@@ -270,20 +346,23 @@ int main(void) {
 
     health.value.value.numeric.value.i32 = 99;
     CHECK(lu_package_set_export_scalar(other, health_snapshot, &health.value, NULL) ==
-              LU_ERROR_PRESERVATION && payload_is(other, &expected));
+              LU_ERROR_PRESERVATION &&
+          payload_is(other, &expected));
     stale_tag_identity(other, &expected, 0);
     stale_tag_identity(other, &expected, 1);
     lu_package_release(other);
     lu_scalar_property_value wrong = health.value;
     wrong.value.numeric.kind = LU_NUMERIC_FLOAT;
     CHECK(lu_package_set_export_scalar(p, health_snapshot, &wrong, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT && payload_is(p, &expected));
+              LU_ERROR_INVALID_ARGUMENT &&
+          payload_is(p, &expected));
     CHECK(lu_package_set_export_scalar(p, health_snapshot, &health.value, NULL) == LU_OK);
     put32(expected.wire + expected.health_value, 99);
     CHECK(payload_is(p, &expected));
     health.value.value.numeric.value.i32 = 100;
     CHECK(lu_package_set_export_scalar(p, health_snapshot, &health.value, NULL) ==
-              LU_ERROR_PRESERVATION && payload_is(p, &expected));
+              LU_ERROR_PRESERVATION &&
+          payload_is(p, &expected));
 
     alive.value.value.boolean = 0;
     CHECK(lu_package_set_export_scalar(p, alive_snapshot, &alive.value, NULL) == LU_OK);
@@ -293,7 +372,8 @@ int main(void) {
     CHECK(lu_package_set_export_scalar(p, label_snapshot, &label.value, NULL) == LU_OK);
     put32(expected.wire + expected.label_value + 4, (uint32_t)-19);
     CHECK(lu_package_set_export_scalar(p, label_snapshot, &before_label, NULL) ==
-              LU_ERROR_PRESERVATION && payload_is(p, &expected));
+              LU_ERROR_PRESERVATION &&
+          payload_is(p, &expected));
     lu_scalar_property_snapshot_release(label_snapshot);
     label_snapshot = NULL;
     CHECK(read_info(p, LABEL_TAG, &label, &label_snapshot));
@@ -307,7 +387,8 @@ int main(void) {
     CHECK(lu_package_set_export_scalar(p, speed_snapshot, &speed.value, NULL) == LU_OK);
     put32(expected.wire + expected.speed_value, 0);
     CHECK(lu_package_set_export_scalar(p, speed_snapshot, &stale_speed, NULL) ==
-              LU_ERROR_PRESERVATION && payload_is(p, &expected)); // -0 vs +0.
+              LU_ERROR_PRESERVATION &&
+          payload_is(p, &expected)); // -0 vs +0.
     lu_scalar_property_snapshot_release(speed_snapshot);
     speed_snapshot = NULL;
     CHECK(read_info(p, SPEED_TAG, &speed, &speed_snapshot));
@@ -328,7 +409,8 @@ int main(void) {
         lu_scalar_property_info captured = {0};
         CHECK(lu_scalar_property_snapshot_get_info(speed_snapshot, &captured, NULL) == LU_OK);
         CHECK(lu_package_set_export_scalar(rewritten, speed_snapshot, &captured.value, NULL) ==
-                  LU_ERROR_PRESERVATION && payload_is(rewritten, &expected));
+                  LU_ERROR_PRESERVATION &&
+              payload_is(rewritten, &expected));
         uint32_t actual = 0;
         memcpy(&actual, &captured.value.value.numeric.value.f32, sizeof(actual));
         CHECK(actual == nan_bits);

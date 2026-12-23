@@ -51,8 +51,7 @@ void append_uint32_le(Bytes& bytes, std::uint32_t value) {
 
 /** Encodes one ActorMetaData Base64 wrapper with little-endian version entries. */
 std::string encode_metadata(const std::vector<libuasset::Guid>& keys,
-                            const std::vector<std::int32_t>& versions,
-                            const Bytes& descriptor) {
+                            const std::vector<std::int32_t>& versions, const Bytes& descriptor) {
     Bytes raw;
     append_uint32_le(raw, static_cast<std::uint32_t>(keys.size()));
     for (std::size_t index = 0U; index < keys.size(); ++index) {
@@ -118,8 +117,10 @@ void test_discovery(bool swapped) {
 
     add_object(package, {{"OtherTag", "Value"}});
     add_object(package, {{"ActorMetaDataClass", "/Script/Engine.PartialClass"}});
-    add_object(package, {{"ActorMetaDataClass", GClassActor}, {"ActorMetaData", metadata_one.c_str()}});
-    add_object(package, {{"ActorMetaDataClass", GClassOther}, {"ActorMetaData", metadata_two.c_str()}});
+    add_object(package,
+               {{"ActorMetaDataClass", GClassActor}, {"ActorMetaData", metadata_one.c_str()}});
+    add_object(package,
+               {{"ActorMetaDataClass", GClassOther}, {"ActorMetaData", metadata_two.c_str()}});
     add_object(package, {{"ActorMetaDataClass", GClassActor}, {"ActorMetaData", "not-base64!"}});
     add_object(package, {{"ActorMetaDataClass", GClassActor},
                          {"ActorMetaData", metadata_one.c_str()},
@@ -167,35 +168,32 @@ void test_discovery(bool swapped) {
         lu_actor_metadata* metadata = nullptr;
         lu_error match_error{};
         std::memset(&match_error, GCanary, sizeof(match_error));
-        CHECK(lu_actor_registry_discovery_get_match(discovery, index, &info, &class_path,
-                                                    &metadata, &match_error, nullptr) == LU_OK);
+        CHECK(lu_actor_registry_discovery_get_match(discovery, index, &info, &class_path, &metadata,
+                                                    &match_error, nullptr) == LU_OK);
         const Expected& row = expected[index];
         CHECK(info.struct_size == sizeof(info) && info.object_index == row.object_index &&
               info.status == row.status && info.has_class_tag == row.has_class_tag &&
               info.has_metadata_tag == row.has_metadata_tag &&
-              info.has_class_path == row.has_class_path &&
-              info.has_metadata == row.has_metadata &&
+              info.has_class_path == row.has_class_path && info.has_metadata == row.has_metadata &&
               info.has_error == (row.status != LU_OK ? 1U : 0U));
         CHECK(take_string(class_path) == row.class_path);
         if (row.has_metadata != 0U) {
             CHECK(metadata != nullptr && info.has_error == 0U);
-            CHECK(match_error.struct_size == sizeof(match_error) &&
-                  match_error.code == LU_OK && match_error.severity == LU_SEVERITY_INFO);
+            CHECK(match_error.struct_size == sizeof(match_error) && match_error.code == LU_OK &&
+                  match_error.severity == LU_SEVERITY_INFO);
             if (metadata != nullptr) {
                 CHECK(lu_actor_metadata_version_count(metadata) == info.version_count);
                 if (row.object_index == 2U) {
                     CHECK(info.version_count == 1U && info.descriptor_size == 3U);
                     lu_actor_metadata_version version{};
-                    CHECK(lu_actor_metadata_get_version(metadata, 0U, &version, nullptr) ==
-                          LU_OK);
+                    CHECK(lu_actor_metadata_get_version(metadata, 0U, &version, nullptr) == LU_OK);
                     CHECK(version.struct_size == sizeof(version) &&
                           version.key_words[0] == known_key.a &&
-                          version.key_words[3] == known_key.d &&
-                          version.version == GKnownVersion);
+                          version.key_words[3] == known_key.d && version.version == GKnownVersion);
                     const uint8_t* descriptor = nullptr;
                     std::size_t descriptor_size = 0U;
                     CHECK(lu_actor_metadata_get_descriptor(metadata, &descriptor, &descriptor_size,
-                                                            nullptr) == LU_OK);
+                                                           nullptr) == LU_OK);
                     CHECK(descriptor != nullptr && descriptor_size == 3U &&
                           descriptor[0] == 0xAAU && descriptor[2] == 0xCCU);
                 } else {
@@ -214,8 +212,7 @@ void test_discovery(bool swapped) {
                 check_error_fields(match_error, LU_ERROR_MALFORMED_STRUCTURE,
                                    "world-partition-registry", "duplicated");
             } else {
-                check_error_fields(match_error, LU_ERROR_MALFORMED_STRUCTURE, "base64",
-                                   "Base64");
+                check_error_fields(match_error, LU_ERROR_MALFORMED_STRUCTURE, "base64", "Base64");
             }
         }
         lu_string_release(&class_path);
@@ -252,8 +249,8 @@ void test_find_first_preserved_on_error_entry() {
     lu_string class_path{};
     lu_actor_metadata* metadata = nullptr;
     CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index, &class_path,
-                                                  &metadata, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                                  &metadata,
+                                                  nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(found == 9U && object_index == 77U && class_path.data == nullptr && metadata == nullptr);
     lu_actor_registry_discovery* discovery = nullptr;
     CHECK(lu_package_discover_actor_registry_metadata(&package, &discovery, nullptr) == LU_OK);
@@ -266,8 +263,7 @@ void test_find_first_preserved_on_error_entry() {
         CHECK(lu_actor_registry_discovery_get_match(discovery, 1U, &second, nullptr, nullptr,
                                                     nullptr, nullptr) == LU_OK);
         CHECK(first.object_index == 0U && first.status == LU_ERROR_MALFORMED_STRUCTURE &&
-              second.object_index == 1U && second.status == LU_OK &&
-              second.has_metadata == 1U);
+              second.object_index == 1U && second.status == LU_OK && second.has_metadata == 1U);
         lu_actor_registry_discovery_release(discovery);
     }
 }
@@ -286,16 +282,15 @@ void test_empty_and_errors() {
         lu_actor_registry_match_info match{};
         std::memset(&match, GCanary, sizeof(match));
         CHECK(lu_actor_registry_discovery_get_match(discovery, 0U, &match, nullptr, nullptr,
-                                                    nullptr, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+                                                    nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         lu_actor_registry_discovery_release(discovery);
     }
     lu_actor_registry_discovery* sentinel =
         reinterpret_cast<lu_actor_registry_discovery*>(static_cast<std::uintptr_t>(1U));
     CHECK(lu_package_discover_actor_registry_metadata(nullptr, &sentinel, nullptr) ==
               LU_ERROR_INVALID_ARGUMENT &&
-          sentinel == reinterpret_cast<lu_actor_registry_discovery*>(
-                          static_cast<std::uintptr_t>(1U)));
+          sentinel ==
+              reinterpret_cast<lu_actor_registry_discovery*>(static_cast<std::uintptr_t>(1U)));
     CHECK(lu_package_discover_actor_registry_metadata(&package, nullptr, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_actor_registry_discovery_get_info(nullptr, nullptr, nullptr) ==

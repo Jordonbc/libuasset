@@ -25,7 +25,9 @@ void add_name(libuasset::Package& package, const char* text) {
     package.names.entries().push_back(std::move(entry));
 }
 
-libuasset::NameRef ref(std::int32_t index) { return libuasset::NameRef{index, 0}; }
+libuasset::NameRef ref(std::int32_t index) {
+    return libuasset::NameRef{index, 0};
+}
 
 bool contains(const std::vector<std::string>& values, const std::string& expected) {
     for (const std::string& value : values) {
@@ -41,18 +43,18 @@ libuasset::Package build_package() {
     package.programmatic = true;
     package.summary.package_name = libuasset::FString::from_ascii("/Game/Self");
     const char* names[] = {
-        "None",                 // 0
-        "/Script/CoreUObject",  // 1
-        "Package",              // 2
-        "/Game/External",       // 3
-        "Asset",                // 4
-        "/Game/SoftDecl",       // 5
-        "/Game/SoftPath",       // 6
-        "/Game/UsedImport",     // 7
-        "/Game/UsedSoft",       // 8
-        "/Game/Extra",          // 9
-        "/Game/Legacy",         // 10
-        "/Game/Self",           // 11
+        "None",                // 0
+        "/Script/CoreUObject", // 1
+        "Package",             // 2
+        "/Game/External",      // 3
+        "Asset",               // 4
+        "/Game/SoftDecl",      // 5
+        "/Game/SoftPath",      // 6
+        "/Game/UsedImport",    // 7
+        "/Game/UsedSoft",      // 8
+        "/Game/Extra",         // 9
+        "/Game/Legacy",        // 10
+        "/Game/Self",          // 11
     };
     for (const char* text : names) {
         add_name(package, text);
@@ -241,8 +243,13 @@ void test_preload_category_blocks() {
     export2.class_index = -1;
     package.exports.entries().push_back(export2);
 
-    package.preload_dependencies = {0, kImportTarget, kLocalExport1Target, kLocalExport2Target,
-                                    kImportTarget, kLocalExport1Target, kImportTarget};
+    package.preload_dependencies = {0,
+                                    kImportTarget,
+                                    kLocalExport1Target,
+                                    kLocalExport2Target,
+                                    kImportTarget,
+                                    kLocalExport1Target,
+                                    kImportTarget};
 
     libuasset::ValueResult<libuasset::PackageDependencySet> set =
         libuasset::collect_package_dependencies(package);
@@ -259,8 +266,7 @@ void test_preload_category_blocks() {
         CHECK(edge.source_export_index == kSourceExportIndex);
         CHECK(edge.category == kExpectedCategories[index]);
         CHECK(edge.target_package_index == kExpectedTargets[index]);
-        const char* expected_name =
-            edge.target_package_index < 0 ? "/Game/External" : "";
+        const char* expected_name = edge.target_package_index < 0 ? "/Game/External" : "";
         CHECK(edge.target_package_name == expected_name);
     }
 }

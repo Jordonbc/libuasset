@@ -15,8 +15,8 @@ static int GFailures;
         }                                                                                          \
     } while (0)
 
-static void build_function_payload(blueprint_fixture_buf* payload, uint32_t script_size, const char* code,
-                                   size_t code_size, int64_t* script_end) {
+static void build_function_payload(blueprint_fixture_buf* payload, uint32_t script_size,
+                                   const char* code, size_t code_size, int64_t* script_end) {
     blueprint_fixture_put_u8(payload, 0U);
     blueprint_fixture_put_terminator(payload);
     *script_end = (int64_t)payload->size;
@@ -36,20 +36,22 @@ static void test_kismet_bytecode_framing(void) {
     blueprint_fixture_pkg pkg;
     CHECK(blueprint_fixture_setup_package(&pkg));
     const uint32_t n_function = blueprint_fixture_tag_name(&pkg, "Function");
-    const int32_t function_ref =
-        blueprint_fixture_add_import(pkg.package, pkg.n_core, pkg.n_class, n_function, pkg.core_top_ref);
+    const int32_t function_ref = blueprint_fixture_add_import(pkg.package, pkg.n_core, pkg.n_class,
+                                                              n_function, pkg.core_top_ref);
     CHECK(function_ref != 0);
 
     blueprint_fixture_buf payload = {0};
     int64_t script_end = 0;
     build_function_payload(&payload, 5U, "ABC", 3U, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, function_ref, blueprint_fixture_tag_name(&pkg, "FuncA"), payload.data,
-                        payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, function_ref,
+                                       blueprint_fixture_tag_name(&pkg, "FuncA"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
 
     payload.size = 0U;
     build_function_payload(&payload, 1U, "WXYZ", 4U, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, function_ref, blueprint_fixture_tag_name(&pkg, "FuncB"), payload.data,
-                        payload.size, script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(&pkg, function_ref,
+                                       blueprint_fixture_tag_name(&pkg, "FuncB"), payload.data,
+                                       payload.size, script_end, 0U) == 1);
 
     lu_error error = {0};
     lu_kismet_bytecode* bytecode = NULL;
@@ -97,8 +99,8 @@ static void test_kismet_bytecode_framing(void) {
     const uint8_t abc[3] = {'A', 'B', 'C'};
     CHECK(lu_kismet_validate_bytecode_framing(abc, 3U, 5U, 3U, &validation, &error) == LU_OK);
     CHECK(validation.struct_size == (uint32_t)sizeof(validation));
-    CHECK(validation.serialized_size_matches_blob == 1U &&
-          validation.size_fields_equal == 0U && validation.size_fields_consistent == 1U);
+    CHECK(validation.serialized_size_matches_blob == 1U && validation.size_fields_equal == 0U &&
+          validation.size_fields_consistent == 1U);
 
     memset(&validation, 0, sizeof(validation));
     CHECK(lu_kismet_validate_bytecode_framing(abc, 3U, 3U, 3U, &validation, &error) == LU_OK);
@@ -112,8 +114,7 @@ static void test_kismet_bytecode_framing(void) {
     memset(&validation, 0, sizeof(validation));
     CHECK(lu_kismet_validate_bytecode_framing(abc, 3U, 5U, 4U, &validation, &error) ==
           LU_ERROR_MALFORMED_PROPERTY);
-    CHECK(validation.serialized_size_matches_blob == 0U &&
-          validation.size_fields_consistent == 0U);
+    CHECK(validation.serialized_size_matches_blob == 0U && validation.size_fields_consistent == 0U);
 
     blueprint_fixture_release_package(&pkg);
 }

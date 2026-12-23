@@ -104,9 +104,11 @@ LU_API lu_status lu_package_get_frame_rate_property(lu_package* package,
  * children are ignored. Omitted or skipped members have no presence bit and
  * nested members retain their own presence bits; no defaults are inferred.
  * Out is unchanged on failure. error may be NULL. */
-LU_API lu_status lu_package_get_qualified_frame_time_property(
-    lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
-    lu_qualified_frame_time_value* out, lu_error* error);
+LU_API lu_status lu_package_get_qualified_frame_time_property(lu_package* package,
+                                                              const lu_tagged_stream_range* outer,
+                                                              uint32_t ordinal,
+                                                              lu_qualified_frame_time_value* out,
+                                                              lu_error* error);
 
 /** Read one exact stock CoreUObject Timecode property by zero-based ordinal
  * from a verified tagged stream. Modern and legacy tagged streams are accepted.

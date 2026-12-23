@@ -84,9 +84,9 @@ void test_skeletal_asset_opaque_preservation_both_endian() {
             std::string class_path = std::string("/Script/Engine.") + class_name;
             CHECK(lu_asset_classify_class_path(class_path.c_str(), &classification, nullptr) ==
                   LU_OK);
-            const std::uint32_t expected_family =
-                std::strcmp(class_name, "Skeleton") == 0 ? LU_ASSET_FAMILY_SKELETON
-                                                         : LU_ASSET_FAMILY_SKELETAL_MESH;
+            const std::uint32_t expected_family = std::strcmp(class_name, "Skeleton") == 0
+                                                      ? LU_ASSET_FAMILY_SKELETON
+                                                      : LU_ASSET_FAMILY_SKELETAL_MESH;
             CHECK(classification.family == expected_family &&
                   classification.has_native_prefix == 1U &&
                   classification.has_opaque_native_block == 1U);

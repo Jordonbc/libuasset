@@ -110,8 +110,7 @@ OneExportPackage make_package(const std::string& package_path, const std::string
 
 std::vector<std::uint8_t> build_bulk_fixture() {
     const std::vector<std::uint8_t> base = test_fixtures::build_f6_base_package();
-    const std::vector<std::uint8_t> bulk = {0x10U, 0x20U, 0x30U, 0x40U,
-                                            0x50U, 0x60U, 0x70U, 0x80U};
+    const std::vector<std::uint8_t> bulk = {0x10U, 0x20U, 0x30U, 0x40U, 0x50U, 0x60U, 0x70U, 0x80U};
     std::vector<std::uint8_t> bytes;
     bytes.reserve(base.size() + bulk.size());
     bytes.insert(bytes.end(), base.begin(),
@@ -171,8 +170,8 @@ void test_bulk_record_validation() {
     append_le32(inline_payload, 4U);
     append_le64(inline_payload, 20U);
     inline_payload.insert(inline_payload.end(), {0xAAU, 0xBBU, 0xCCU, 0xDDU});
-    OneExportPackage created = make_package("/Script/Engine", "Object", "BulkAsset", inline_payload,
-                                            0, 0);
+    OneExportPackage created =
+        make_package("/Script/Engine", "Object", "BulkAsset", inline_payload, 0, 0);
     CHECK(created.package != nullptr);
     if (created.package != nullptr) {
         lu_bulk_record_info inline_record;
@@ -187,8 +186,8 @@ void test_bulk_record_validation() {
         CHECK(offset == 20U && size == 4U);
         inline_record.size_on_disk = 5;
         CHECK(lu_package_validate_bulk_record(created.package, created.export_index, &inline_record,
-                                              0U, &offset, &size, nullptr) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+                                              0U, &offset, &size,
+                                              nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
         lu_package_release(created.package);
     }
 }
@@ -236,9 +235,9 @@ void test_world_native() {
     const std::int64_t native_end = static_cast<std::int64_t>(non_loading.size());
     non_loading.push_back(0U); /* script stream byte */
     non_loading.push_back(0U);
-    OneExportPackage world = make_package("/Script/Engine", "World", "World", non_loading,
-                                          native_end,
-                                          static_cast<std::int64_t>(non_loading.size()));
+    OneExportPackage world =
+        make_package("/Script/Engine", "World", "World", non_loading, native_end,
+                     static_cast<std::int64_t>(non_loading.size()));
     CHECK(world.package != nullptr);
     if (world.package != nullptr) {
         lu_world_native* native = nullptr;
@@ -255,7 +254,8 @@ void test_world_native() {
             CHECK(decoded_url.data != nullptr &&
                   std::string(decoded_url.data, decoded_url.length) == url);
             lu_string_release(&decoded_url);
-            CHECK(lu_world_native_native_end_offset(native) == static_cast<std::uint64_t>(native_end));
+            CHECK(lu_world_native_native_end_offset(native) ==
+                  static_cast<std::uint64_t>(native_end));
             lu_world_native_release(native);
         }
         lu_package_release(world.package);
@@ -272,8 +272,7 @@ void test_world_settings_version_and_data_table() {
     CHECK(lu_package_declare_custom_version(package, key, 1, nullptr) == LU_OK);
     std::uint8_t found = 0U;
     std::int32_t version = -1;
-    CHECK(lu_package_get_world_setting_custom_version(package, &found, &version, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_world_setting_custom_version(package, &found, &version, nullptr) == LU_OK);
     CHECK(found == 1U && version == 1);
     lu_package_release(package);
 
@@ -286,8 +285,7 @@ void test_world_settings_version_and_data_table() {
     }
     append_le32(payload, 0U); /* lazy GUID marker absent */
     append_le32(payload, 2U); /* NumRows */
-    OneExportPackage table = make_package("/Script/Engine", "DataTable", "Table", payload, 0,
-                                         9);
+    OneExportPackage table = make_package("/Script/Engine", "DataTable", "Table", payload, 0, 9);
     CHECK(table.package != nullptr);
     if (table.package != nullptr) {
         std::int32_t rows = 0;
@@ -303,12 +301,12 @@ void test_world_settings_version_and_data_table() {
 }
 
 void test_trailer_validation() {
-    using test_fixtures::trailer::TrailerEntry;
     using test_fixtures::trailer::attach_trailer;
     using test_fixtures::trailer::build_trailer;
     using test_fixtures::trailer::build_uncompressed_buffer;
     using test_fixtures::trailer::make_identifier;
     using test_fixtures::trailer::make_local_entry;
+    using test_fixtures::trailer::TrailerEntry;
 
     const std::vector<std::uint8_t> raw = {'H', 'i'};
     const std::vector<std::uint8_t> buffer = build_uncompressed_buffer(raw);

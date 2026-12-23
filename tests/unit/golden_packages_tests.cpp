@@ -36,7 +36,8 @@ std::vector<std::uint8_t> zero_hash_field(const std::vector<std::uint8_t>& bytes
 
 std::vector<std::uint8_t> truncated_package(const std::vector<std::uint8_t>& bytes) {
     const std::size_t limit = bytes.size() < 16U ? bytes.size() : 16U;
-    return std::vector<std::uint8_t>(bytes.begin(), bytes.begin() + static_cast<std::ptrdiff_t>(limit));
+    return std::vector<std::uint8_t>(bytes.begin(),
+                                     bytes.begin() + static_cast<std::ptrdiff_t>(limit));
 }
 
 std::vector<std::uint8_t> unsupported_version_package(const std::vector<std::uint8_t>& bytes) {
@@ -156,8 +157,7 @@ void test_f6_base() {
     std::span<const std::uint8_t> payload;
     CHECK(package.get_export_payload(0, payload));
     CHECK(payload.size() == 45);
-    const std::vector<std::uint8_t> expected_payload =
-        test_fixtures::build_f6_payload_hi();
+    const std::vector<std::uint8_t> expected_payload = test_fixtures::build_f6_payload_hi();
     CHECK(payload.size() == expected_payload.size());
     CHECK(std::equal(payload.begin(), payload.end(), expected_payload.begin()));
     libuasset::ValueResult<libuasset::WriteResult> written =
@@ -180,8 +180,7 @@ void test_f6_mod_a() {
         libuasset::serialize_package(package, verified_write_options());
     CHECK(written.has_value());
     if (written) {
-        const std::vector<std::uint8_t> expected =
-            test_fixtures::build_f6_mod_a_package(base);
+        const std::vector<std::uint8_t> expected = test_fixtures::build_f6_mod_a_package(base);
         CHECK(written->bytes.size() == expected.size());
         CHECK(zero_hash_field(written->bytes) == expected);
     }
@@ -198,8 +197,7 @@ void test_f6_mod_b() {
         libuasset::serialize_package(package, verified_write_options());
     CHECK(written.has_value());
     if (written) {
-        const std::vector<std::uint8_t> expected =
-            test_fixtures::build_f6_mod_b_package(base);
+        const std::vector<std::uint8_t> expected = test_fixtures::build_f6_mod_b_package(base);
         CHECK(written->bytes.size() == 732);
         CHECK(written->bytes.size() == expected.size());
         CHECK(zero_hash_field(written->bytes) == expected);
@@ -223,8 +221,7 @@ void test_f6_mod_b() {
 
 } // namespace
 
-bool write_fixture_file(const std::filesystem::path& path,
-                        const std::vector<std::uint8_t>& bytes) {
+bool write_fixture_file(const std::filesystem::path& path, const std::vector<std::uint8_t>& bytes) {
     std::ofstream stream(path, std::ios::binary | std::ios::trunc);
     if (!stream) {
         return false;
@@ -249,8 +246,7 @@ int main(int argc, char** argv) {
         const std::vector<std::uint8_t> f1 = test_fixtures::build_f1_package();
         const std::vector<std::uint8_t> f5 = test_fixtures::build_f5_package();
         const std::vector<std::uint8_t> f6 = test_fixtures::build_f6_base_package();
-        const std::vector<std::uint8_t> f6b =
-            test_fixtures::build_f6_mod_b_package(f6);
+        const std::vector<std::uint8_t> f6b = test_fixtures::build_f6_mod_b_package(f6);
         const std::vector<std::uint8_t> metadata_rich =
             test_fixtures::build_metadata_rich_package();
         if (!write_fixture_file(directory / "f1.uasset", f1) ||

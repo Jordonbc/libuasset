@@ -10,8 +10,7 @@ namespace libuasset {
 bool package_ascii_name_equal(std::string_view found, std::string_view expected) noexcept;
 
 /** Test an exact unsuffixed FName against an ASCII case-insensitive class/package name. */
-bool package_name_is_ascii(const Package& package, const NameRef& name,
-                           std::string_view expected);
+bool package_name_is_ascii(const Package& package, const NameRef& name, std::string_view expected);
 
 /** Resolve a negative serialized import reference without flattening its class or outer. */
 const ImportEntry* package_import_at(const Package& package, std::int32_t reference) noexcept;

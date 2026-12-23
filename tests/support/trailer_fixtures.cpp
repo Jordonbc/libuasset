@@ -59,36 +59,31 @@ void append_be_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
     append_u8(out, static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
 }
-void append_u16_order(std::vector<std::uint8_t>& out, std::uint16_t value,
-                      bool byte_swapped) {
+void append_u16_order(std::vector<std::uint8_t>& out, std::uint16_t value, bool byte_swapped) {
     if (byte_swapped) {
         append_be_u16(out, value);
     } else {
         append_u16(out, value);
     }
 }
-void append_u32_order(std::vector<std::uint8_t>& out, std::uint32_t value,
-                      bool byte_swapped) {
+void append_u32_order(std::vector<std::uint8_t>& out, std::uint32_t value, bool byte_swapped) {
     if (byte_swapped) {
         append_be_u32(out, value);
     } else {
         append_u32(out, value);
     }
 }
-void append_i32_order(std::vector<std::uint8_t>& out, std::int32_t value,
-                      bool byte_swapped) {
+void append_i32_order(std::vector<std::uint8_t>& out, std::int32_t value, bool byte_swapped) {
     append_u32_order(out, static_cast<std::uint32_t>(value), byte_swapped);
 }
-void append_u64_order(std::vector<std::uint8_t>& out, std::uint64_t value,
-                      bool byte_swapped) {
+void append_u64_order(std::vector<std::uint8_t>& out, std::uint64_t value, bool byte_swapped) {
     if (byte_swapped) {
         append_be_u64(out, value);
     } else {
         append_u64(out, value);
     }
 }
-void append_i64_order(std::vector<std::uint8_t>& out, std::int64_t value,
-                      bool byte_swapped) {
+void append_i64_order(std::vector<std::uint8_t>& out, std::int64_t value, bool byte_swapped) {
     append_u64_order(out, static_cast<std::uint64_t>(value), byte_swapped);
 }
 
@@ -96,8 +91,8 @@ void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
     for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
         bytes[index] = 0;
     }
-    const std::array<std::uint8_t, kSavedHashSize> digest = libuasset::blake3_20(
-        std::span<const std::uint8_t>(bytes.data(), hash_end));
+    const std::array<std::uint8_t, kSavedHashSize> digest =
+        libuasset::blake3_20(std::span<const std::uint8_t>(bytes.data(), hash_end));
     for (std::size_t index = 0; index < kSavedHashSize; ++index) {
         bytes[kSavedHashOffset + index] = digest[index];
     }
@@ -124,13 +119,11 @@ void patch_u64(std::vector<std::uint8_t>& data, std::size_t offset, std::uint64_
         return;
     }
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
-        data[offset + (shift / 8U)] =
-            static_cast<std::uint8_t>((value >> shift) & 0xFFU);
+        data[offset + (shift / 8U)] = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
     }
 }
 
-std::vector<std::uint8_t> build_uncompressed_buffer(
-    const std::vector<std::uint8_t>& raw) {
+std::vector<std::uint8_t> build_uncompressed_buffer(const std::vector<std::uint8_t>& raw) {
     std::vector<std::uint8_t> buffer;
     buffer.reserve(kPayloadHeaderSize + raw.size());
     append_be_u32(buffer, kCompressedBufferMagic);
@@ -142,30 +135,28 @@ std::vector<std::uint8_t> build_uncompressed_buffer(
     append_be_u32(buffer, 1U); // BlockCount
     append_be_u64(buffer, static_cast<std::uint64_t>(raw.size()));
     append_be_u64(buffer, static_cast<std::uint64_t>(kPayloadHeaderSize + raw.size()));
-    const std::array<std::uint8_t, 32> raw_hash = libuasset::blake3_32(
-        std::span<const std::uint8_t>(raw.data(), raw.size()));
+    const std::array<std::uint8_t, 32> raw_hash =
+        libuasset::blake3_32(std::span<const std::uint8_t>(raw.data(), raw.size()));
     for (std::uint8_t byte : raw_hash) {
         buffer.push_back(byte);
     }
-    const std::uint32_t crc = crc32_mpeg(
-        std::span<const std::uint8_t>(buffer.data() + kPayloadCrcCoveredOffset,
-                                      kPayloadCrcCoveredSize));
+    const std::uint32_t crc = crc32_mpeg(std::span<const std::uint8_t>(
+        buffer.data() + kPayloadCrcCoveredOffset, kPayloadCrcCoveredSize));
     buffer[kPayloadCrcFieldOffset] = static_cast<std::uint8_t>((crc >> 24U) & kByteMask);
-    buffer[kPayloadCrcFieldOffset + 1U] =
-        static_cast<std::uint8_t>((crc >> 16U) & kByteMask);
+    buffer[kPayloadCrcFieldOffset + 1U] = static_cast<std::uint8_t>((crc >> 16U) & kByteMask);
     buffer[kPayloadCrcFieldOffset + 2U] = static_cast<std::uint8_t>((crc >> 8U) & kByteMask);
     buffer[kPayloadCrcFieldOffset + 3U] = static_cast<std::uint8_t>(crc & kByteMask);
     buffer.insert(buffer.end(), raw.begin(), raw.end());
     return buffer;
 }
 
-std::vector<std::uint8_t> build_trailer(
-    std::int32_t version, const std::vector<TrailerEntry>& entries,
-    const std::vector<std::uint8_t>& payload_data, bool byte_swapped) {
-    const std::uint64_t entry_width =
-        version == 1 ? kTrailerEntryV1Size : kTrailerEntryV2Size;
-    const std::uint32_t header_length = static_cast<std::uint32_t>(
-        kTrailerHeaderFixedSize + entry_width * entries.size());
+std::vector<std::uint8_t> build_trailer(std::int32_t version,
+                                        const std::vector<TrailerEntry>& entries,
+                                        const std::vector<std::uint8_t>& payload_data,
+                                        bool byte_swapped) {
+    const std::uint64_t entry_width = version == 1 ? kTrailerEntryV1Size : kTrailerEntryV2Size;
+    const std::uint32_t header_length =
+        static_cast<std::uint32_t>(kTrailerHeaderFixedSize + entry_width * entries.size());
     std::vector<std::uint8_t> trailer;
     append_u64_order(trailer, kTrailerHeaderMagic, byte_swapped);
     append_i32_order(trailer, version, byte_swapped);
@@ -189,8 +180,7 @@ std::vector<std::uint8_t> build_trailer(
     append_u64_order(trailer, kTrailerFooterMagic, byte_swapped);
     append_u64_order(trailer,
                      static_cast<std::uint64_t>(header_length) +
-                         static_cast<std::uint64_t>(payload_data.size()) +
-                         kTrailerFooterSize,
+                         static_cast<std::uint64_t>(payload_data.size()) + kTrailerFooterSize,
                      byte_swapped);
     append_u32_order(trailer, kPackageTag, byte_swapped);
     return trailer;

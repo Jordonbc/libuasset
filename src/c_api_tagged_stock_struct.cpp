@@ -17,9 +17,9 @@ using libuasset::Package;
 using libuasset::TaggedPropertyTag;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
-using libuasset::c_api_detail::tagged_error;
 using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::stock_struct_named;
+using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "tagged-stock-struct";
 
@@ -55,8 +55,7 @@ constexpr StockNameEntry GStockNames[] = {
     {LU_TAGGED_STOCK_STRUCT_RANDOM_STREAM, "RandomStream", 0U},
     {LU_TAGGED_STOCK_STRUCT_RANDOM_STREAM, "FRandomStream", 0U},
     {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, "OrientedBox", 0U},
-    {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, "FOrientedBox", 0U}
-};
+    {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, "FOrientedBox", 0U}};
 
 /** Returns the matched stock entry, or NULL. */
 const StockNameEntry* find_stock(const Package& package, const TaggedPropertyTag& tag) {
@@ -84,9 +83,11 @@ lu_name_ref stored_identity(const TaggedPropertyTag& tag) noexcept {
 
 } // namespace
 
-lu_status lu_package_classify_tagged_stock_struct(
-    const lu_package* package, const lu_tagged_stream_range* stream,
-    std::uint32_t property_ordinal, lu_tagged_stock_struct_info* out, lu_error* error) {
+lu_status lu_package_classify_tagged_stock_struct(const lu_package* package,
+                                                  const lu_tagged_stream_range* stream,
+                                                  std::uint32_t property_ordinal,
+                                                  lu_tagged_stock_struct_info* out,
+                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

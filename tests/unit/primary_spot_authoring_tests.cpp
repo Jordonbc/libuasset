@@ -68,8 +68,8 @@ std::uint32_t word(std::span<const std::uint8_t> bytes, bool swapped) {
     constexpr std::size_t bits = 8;
     std::uint32_t result = 0;
     for (std::size_t index = 0; index < width; ++index) {
-        result |= static_cast<std::uint32_t>(bytes[swapped ? width - 1U - index : index]) <<
-                  (index * bits);
+        result |= static_cast<std::uint32_t>(bytes[swapped ? width - 1U - index : index])
+                  << (index * bits);
     }
     return result;
 }
@@ -100,11 +100,11 @@ PackageHandle create(bool swapped, bool all_optional = false) {
     object.object_name.index = kAsset;
     object.first_export_dependency = -1;
     CHECK(lu_package_add_export(package.get(), &object, kPayload.data(), kPayload.size(), &index,
-                                 nullptr) == LU_OK);
+                                nullptr) == LU_OK);
     if (all_optional) {
         object.object_name.index = kObject;
         CHECK(lu_package_add_export(package.get(), &object, kSecondPayload.data(),
-                                     kSecondPayload.size(), &index, nullptr) == LU_OK);
+                                    kSecondPayload.size(), &index, nullptr) == LU_OK);
         libuasset::SoftObjectPath path;
         path.package_name.index = kCore;
         path.asset_name.index = kAsset;
@@ -199,7 +199,8 @@ void compare(bool swapped, bool all_optional) {
     const lu_section_info table = section(loaded.get(), "offset table");
     const std::uint64_t aligned = (summary.end_offset + kAlignmentMask) & ~kAlignmentMask;
     const std::uint32_t packed = word(raw.subspan(kPackedPosition), swapped);
-    CHECK(table.present != 0U && packed == (kPackedMarker | (aligned << kPackedShift) | kLegacyByte));
+    CHECK(table.present != 0U &&
+          packed == (kPackedMarker | (aligned << kPackedShift) | kLegacyByte));
     CHECK((packed >> kPackedShift & kPackedOffsetMask) == aligned);
     CHECK(table.offset == aligned && table.size == kPrimaryBytes);
     if (table.offset > raw.size() || kPrimaryBytes > raw.size() - table.offset) {
@@ -207,7 +208,7 @@ void compare(bool swapped, bool all_optional) {
         return;
     }
     CHECK(std::ranges::all_of(raw.subspan(summary.end_offset, aligned - summary.end_offset),
-                               [](std::uint8_t byte) { return byte == 0; }));
+                              [](std::uint8_t byte) { return byte == 0; }));
     const std::span<const std::uint8_t> spot = raw.subspan(table.offset, kPrimaryBytes);
     constexpr std::array<std::uint8_t, 12> header{'S', 'P', 'O', 'T', 1, kEntry, 0, 0, 0, 0, 0, 0};
     CHECK(std::ranges::equal(spot.first(header.size()), header));
@@ -249,11 +250,12 @@ void compare(bool swapped, bool all_optional) {
             offset = span.offset;
             size = span.size;
         }
-        const std::span<const std::uint8_t> row = spot.subspan((static_cast<std::size_t>(actual) + 1U) * kEntry, kEntry);
+        const std::span<const std::uint8_t> row =
+            spot.subspan((static_cast<std::size_t>(actual) + 1U) * kEntry, kEntry);
         CHECK(std::ranges::equal(row.first(expected.tag.size()), expected.tag));
         constexpr std::size_t kReservedAndHigh = 4U;
         CHECK(std::ranges::all_of(row.subspan(expected.tag.size(), kReservedAndHigh),
-                                   [](std::uint8_t byte) { return byte == 0; }));
+                                  [](std::uint8_t byte) { return byte == 0; }));
         CHECK(word(row.subspan(kOffsetLow), swapped) == offset &&
               word(row.subspan(kSizeLow), swapped) == size);
         lu_offset_table_row_info info{};
@@ -265,7 +267,7 @@ void compare(bool swapped, bool all_optional) {
     CHECK(lu_package_offset_table_row_count(loaded.get()) == actual);
     CHECK(lu_package_offset_table_nested_offset_count(loaded.get()) == 1);
     CHECK(std::ranges::all_of(spot.subspan((static_cast<std::size_t>(actual) + 1U) * kEntry),
-                               [](std::uint8_t byte) { return byte == 0; }));
+                              [](std::uint8_t byte) { return byte == 0; }));
     CHECK(lu_package_set_primary_offset_table(loaded.get(), 1, nullptr) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(lu_package_set_primary_offset_table(loaded.get(), 0, nullptr) ==
@@ -294,7 +296,8 @@ void check_refusals(const char* path) {
           LU_ERROR_UNSUPPORTED_VERSION);
     summary.versions.ue5 = libuasset::kCurrentUE5Version;
     summary.package_flags = libuasset::package_flags::kCooked;
-    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) == LU_ERROR_UNSUPPORTED_COOKED);
+    CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
+          LU_ERROR_UNSUPPORTED_COOKED);
     summary.package_flags = libuasset::package_flags::kUnversionedProperties;
     CHECK(lu_package_set_primary_offset_table(fresh.get(), 1, nullptr) ==
           LU_ERROR_UNSUPPORTED_UNVERSIONED);
@@ -315,7 +318,8 @@ void check_refusals(const char* path) {
         std::ofstream output(path, std::ios::binary);
         output.write(reinterpret_cast<const char*>(kDestination.data()), kDestination.size());
     }
-    CHECK(lu_package_write_file(fresh.get(), path, &options, &error) == LU_ERROR_UNSUPPORTED_VERSION);
+    CHECK(lu_package_write_file(fresh.get(), path, &options, &error) ==
+          LU_ERROR_UNSUPPORTED_VERSION);
     CHECK(std::ranges::equal(read(path), kDestination));
 }
 
@@ -346,8 +350,8 @@ void check_widths() {
     offsets.total_header_size = header_size;
     const libuasset::HeaderBlobs blobs;
     std::array<std::uint8_t, header_size> binary{};
-    CHECK(libuasset::emit_primary_spot(summary, offsets, blobs, header_size + kHighest40,
-                                       false, binary));
+    CHECK(libuasset::emit_primary_spot(summary, offsets, blobs, header_size + kHighest40, false,
+                                       binary));
     const std::uint8_t size_high = binary[table_at + kEntry + kSizeHigh];
     CHECK(size_high == 0xffU &&
           word(std::span(binary).subspan(table_at + kEntry + kSizeLow), false) == 0xffffffffU);

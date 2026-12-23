@@ -117,10 +117,9 @@ void verify(uint32_t encoding, bool swapped, bool modern) {
     CHECK(lu_package_get_export_payload(loaded.get(), 0, &actual, &count, nullptr) == LU_OK &&
           actual && count == wire.size() && std::equal(wire.begin(), wire.end(), actual));
     bytes = nullptr;
-    CHECK(lu_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes,
-                                                 &count, nullptr) == LU_OK &&
-          found == encoding && bytes && count == GLength &&
-          std::equal(to, to + GLength, bytes));
+    CHECK(lu_package_get_compact_string_property(loaded.get(), &range, 0, &found, &bytes, &count,
+                                                 nullptr) == LU_OK &&
+          found == encoding && bytes && count == GLength && std::equal(to, to + GLength, bytes));
     lu_buffer_release(bytes);
 }
 } // namespace

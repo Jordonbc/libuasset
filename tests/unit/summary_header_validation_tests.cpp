@@ -53,15 +53,13 @@ constexpr std::int64_t kEarlyTrailerOffset = 308;
 
 void patch_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
     for (std::size_t index = 0U; index < sizeof(std::uint32_t); ++index) {
-        bytes[offset + index] =
-            static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
+        bytes[offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
 
 void patch_u64(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint64_t value) {
     for (std::size_t index = 0U; index < sizeof(std::uint64_t); ++index) {
-        bytes[offset + index] =
-            static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
+        bytes[offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
 
@@ -108,8 +106,8 @@ void test_data_resource_sentinel() {
 void test_generation_negative_count() {
     std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
     patch_u32(bytes, kGenerationExportCountField, static_cast<std::uint32_t>(kNegativeCount));
-    expect_malformed(bytes, "summary.Generations", "minimum=0",
-                     "negative export or name count", kExpectedGenerationOffset);
+    expect_malformed(bytes, "summary.Generations", "minimum=0", "negative export or name count",
+                     kExpectedGenerationOffset);
 }
 
 void test_positive_count_requires_offset() {
@@ -128,8 +126,7 @@ void test_positive_count_requires_offset() {
          "SoftPackageReferencesOffset"},
         {kImportTypeHierarchiesCountField, kImportTypeHierarchiesOffsetField,
          "ImportTypeHierarchiesOffset"},
-        {kPreloadDependencyCountField, kPreloadDependencyOffsetField,
-         "PreloadDependencyOffset"},
+        {kPreloadDependencyCountField, kPreloadDependencyOffsetField, "PreloadDependencyOffset"},
     };
     const std::vector<std::uint8_t> golden = test_fixtures::build_f1_package();
     for (const CountOffsetCase& test_case : cases) {
@@ -150,8 +147,7 @@ void test_header_relative_offset_bounds() {
     }
     {
         std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
-        patch_u64(bytes, kPayloadTocOffsetField,
-                  static_cast<std::uint64_t>(kEarlyTrailerOffset));
+        patch_u64(bytes, kPayloadTocOffsetField, static_cast<std::uint64_t>(kEarlyTrailerOffset));
         expect_malformed(bytes, "summary.PayloadTocOffset", "minimum=TotalHeaderSize+4",
                          "overlaps the header or leaves no room");
     }

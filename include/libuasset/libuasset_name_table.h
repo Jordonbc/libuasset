@@ -91,8 +91,9 @@ typedef struct lu_name_table_entry_diagnostics_info {
  * Does not mutate the package, deduplicate names or load standalone name maps.
  * Outputs remain unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_package_get_name_table_diagnostics(
-    const lu_package* package, lu_name_table_diagnostics_info* out_info, lu_error* error);
+LU_API lu_status lu_package_get_name_table_diagnostics(const lu_package* package,
+                                                       lu_name_table_diagnostics_info* out_info,
+                                                       lu_error* error);
 
 /**
  * Computes diagnostics for one name-table entry including duplicate-group
@@ -101,8 +102,8 @@ LU_API lu_status lu_package_get_name_table_diagnostics(
  * Outputs remain unchanged on error. error may be NULL.
  */
 LU_API lu_status lu_package_get_name_table_entry_diagnostics(
-    const lu_package* package, uint32_t index,
-    lu_name_table_entry_diagnostics_info* out_info, lu_error* error);
+    const lu_package* package, uint32_t index, lu_name_table_entry_diagnostics_info* out_info,
+    lu_error* error);
 
 #ifdef __cplusplus
 }

@@ -39,7 +39,9 @@ struct FString {
     std::u16string utf16;
 
     /** Returns true when encoding is utf16. */
-    bool is_wide() const noexcept { return encoding == Encoding::utf16; }
+    bool is_wide() const noexcept {
+        return encoding == Encoding::utf16;
+    }
     /** Returns true when the payload contains no characters. */
     bool is_semantically_empty() const noexcept;
     /** Returns true for the legacy encoded as a single NUL terminator. */
@@ -102,7 +104,9 @@ struct NameRef {
     std::int32_t number = 0;
 
     /** Returns true when the reference is (index 0, number 0). */
-    bool is_none_index() const noexcept { return index == 0 && number == 0; }
+    bool is_none_index() const noexcept {
+        return index == 0 && number == 0;
+    }
 
     friend bool operator==(const NameRef& left, const NameRef& right) = default;
 };
@@ -121,7 +125,9 @@ struct Guid {
     std::uint32_t d = 0;
 
     /** Returns true when all four words are zero. */
-    bool is_zero() const noexcept { return a == 0 && b == 0 && c == 0 && d == 0; }
+    bool is_zero() const noexcept {
+        return a == 0 && b == 0 && c == 0 && d == 0;
+    }
     /** Formats the GUID as AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE. */
     std::string to_string() const;
 

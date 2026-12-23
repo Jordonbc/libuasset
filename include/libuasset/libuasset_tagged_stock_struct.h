@@ -80,9 +80,11 @@ typedef struct lu_tagged_stock_struct_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/parse/unsupported error.
  */
-LU_API lu_status lu_package_classify_tagged_stock_struct(
-    const lu_package* package, const lu_tagged_stream_range* stream, uint32_t property_ordinal,
-    lu_tagged_stock_struct_info* out, lu_error* error);
+LU_API lu_status lu_package_classify_tagged_stock_struct(const lu_package* package,
+                                                         const lu_tagged_stream_range* stream,
+                                                         uint32_t property_ordinal,
+                                                         lu_tagged_stock_struct_info* out,
+                                                         lu_error* error);
 
 #ifdef __cplusplus
 }

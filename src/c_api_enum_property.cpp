@@ -67,7 +67,8 @@ ValueResult<Descriptor> classify(const Package& package, const TaggedPropertyTag
         const std::optional<std::int32_t> core_version =
             package.summary.custom_versions.version(kCoreObjectVersionKey);
         if (core_version.has_value() && *core_version < custom_version::kCoreEnumProperties)
-            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+            return std::unexpected(make_error(
+                ErrorCategory::unsupported_operation,
                 "EnumProperty requires FCoreObjectVersion EnumProperties >= 2", kSection));
     }
     Descriptor descriptor{};
@@ -280,37 +281,34 @@ ValueResult<NumericEnumField> locate_numeric_enum_field(const Package& package,
     }
     const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Property index is outside the tagged stream", kSection));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Property index is outside the tagged stream", kSection));
     }
     const TaggedPropertyTag& tag = tags[ordinal];
-    if (!tag.has_value_bytes || tag.has_binary_or_native_serialize ||
-        tag.has_unknown_flags ||
+    if (!tag.has_value_bytes || tag.has_binary_or_native_serialize || tag.has_unknown_flags ||
         (tag.has_overridable_information && tag.experimental_overridable_logic) ||
         (tag.has_external_objects && tag.experimental_external_objects)) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Tag is not a supported plain numeric enum conversion source", kSection));
+        return std::unexpected(
+            make_error(ErrorCategory::unsupported_operation,
+                       "Tag is not a supported plain numeric enum conversion source", kSection));
     }
     if (tag.modern ? (tag.type_tree.empty() || tag.type_tree.front().name.number != 0 ||
                       !tag.type_tree.front().children.empty())
                    : tag.legacy_type.number != 0) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Tag numeric type tree is not a supported plain scalar", kSection));
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Tag numeric type tree is not a supported plain scalar",
+                                          kSection));
     }
     NumericEnumField field{};
     field.stored_type = tag_root_type_ref(tag);
     if (tag.root_type_name == "ByteProperty") {
         const bool enum_attached =
             tag.modern ? !tag.type_tree.front().children.empty()
-                       : (tag.has_legacy_enum_name &&
-                          !package.names.is_none(tag.legacy_enum_name));
+                       : (tag.has_legacy_enum_name && !package.names.is_none(tag.legacy_enum_name));
         if (enum_attached) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Stored ByteProperty already carries an enum descriptor", kSection));
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "Stored ByteProperty already carries an enum descriptor", kSection));
         }
         field.width = 1U;
         field.numeric_kind = 0U;
@@ -319,29 +317,28 @@ ValueResult<NumericEnumField> locate_numeric_enum_field(const Package& package,
         const NumericType* numeric = numeric_type(tag.root_type_name);
         if (numeric == nullptr || numeric->kind == LU_NUMERIC_FLOAT ||
             numeric->kind == LU_NUMERIC_DOUBLE) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "Stored tag is not an integer numeric property", kSection));
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Stored tag is not an integer numeric property",
+                                              kSection));
         }
         field.width = static_cast<uint32_t>(numeric->width);
         field.numeric_kind = numeric->kind;
-        field.stored_unsigned =
-            numeric->kind == LU_NUMERIC_UINT16 || numeric->kind == LU_NUMERIC_UINT32 ||
-            numeric->kind == LU_NUMERIC_UINT64;
+        field.stored_unsigned = numeric->kind == LU_NUMERIC_UINT16 ||
+                                numeric->kind == LU_NUMERIC_UINT32 ||
+                                numeric->kind == LU_NUMERIC_UINT64;
     }
     if (tag.value_size != field.width) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Stored numeric width does not match its numeric type", kSection, tag.value_offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Stored numeric width does not match its numeric type",
+                                          kSection, tag.value_offset));
     }
     field.payload = parsed->payload;
     field.value_offset = static_cast<std::size_t>(range.offset + tag.value_offset);
     if (field.value_offset > parsed->payload.size() ||
         field.width > parsed->payload.size() - field.value_offset) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_property,
-            "Stored numeric value region exceeds the export payload", kSection,
-            tag.value_offset));
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Stored numeric value region exceeds the export payload",
+                                          kSection, tag.value_offset));
     }
     return field;
 }
@@ -356,9 +353,8 @@ lu_status decode_stored_numeric(const Package& package, const NumericEnumField& 
         return LU_OK;
     }
     lu_numeric_value value{};
-    const lu_status decoded = lu_numeric_decode(field.numeric_kind,
-                                                package.byte_swapped ? 1U : 0U, raw,
-                                                field.width, &value, error);
+    const lu_status decoded = lu_numeric_decode(field.numeric_kind, package.byte_swapped ? 1U : 0U,
+                                                raw, field.width, &value, error);
     if (decoded != LU_OK) {
         return decoded;
     }
@@ -425,15 +421,17 @@ lu_status lu_enum_resolve_name(const char* entry_name, const lu_enum_schema* sch
         kSection, "Unexpected enum name resolution error");
 }
 
-lu_status lu_package_get_enum_property_resolved(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    const lu_enum_schema* schema, lu_stored_enum_value* out_raw,
-    lu_enum_resolved_value* out_resolved, lu_error* error) {
+lu_status lu_package_get_enum_property_resolved(lu_package* package,
+                                                const lu_tagged_stream_range* range,
+                                                uint32_t ordinal, const lu_enum_schema* schema,
+                                                lu_stored_enum_value* out_raw,
+                                                lu_enum_resolved_value* out_resolved,
+                                                lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || range == nullptr || schema == nullptr ||
-                out_raw == nullptr || out_resolved == nullptr)
+            if (package == nullptr || range == nullptr || schema == nullptr || out_raw == nullptr ||
+                out_resolved == nullptr)
                 return invalid_argument(
                     error, "Package, range, schema and resolution outputs are required");
             const ParseLimits limits = package->package.limits;
@@ -476,8 +474,8 @@ lu_status lu_package_get_numeric_enum_property_converted(
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || range == nullptr || schema == nullptr ||
-                out_raw == nullptr || out_result == nullptr) {
+            if (package == nullptr || range == nullptr || schema == nullptr || out_raw == nullptr ||
+                out_result == nullptr) {
                 return invalid_argument(
                     error, "Package, range, schema and conversion outputs are required");
             }
@@ -498,15 +496,14 @@ lu_status lu_package_get_numeric_enum_property_converted(
             }
             uint64_t raw_bits = 0U;
             int64_t stored_value = 0;
-            const lu_status decoded = decode_stored_numeric(
-                package->package, *field, raw_bits, stored_value, error);
+            const lu_status decoded =
+                decode_stored_numeric(package->package, *field, raw_bits, stored_value, error);
             if (decoded != LU_OK) {
                 return decoded;
             }
             const bool stored_negative = !field->stored_unsigned && stored_value < 0;
-            const lu_enum_numeric_conversion_result result =
-                convert_numeric_value(index, raw_bits, stored_value, field->stored_unsigned,
-                                      stored_negative);
+            const lu_enum_numeric_conversion_result result = convert_numeric_value(
+                index, raw_bits, stored_value, field->stored_unsigned, stored_negative);
             lu_numeric_enum_raw_value raw{};
             raw.struct_size = static_cast<uint32_t>(sizeof(raw));
             raw.stored_type = public_name(field->stored_type);
@@ -514,8 +511,7 @@ lu_status lu_package_get_numeric_enum_property_converted(
             raw.stored_width = field->width;
             raw.raw_bits = raw_bits;
             raw.stored_value = stored_value;
-            std::memcpy(raw.raw_bytes, field->payload.data() + field->value_offset,
-                        field->width);
+            std::memcpy(raw.raw_bytes, field->payload.data() + field->value_offset, field->width);
             *out_raw = raw;
             *out_result = result;
             return LU_OK;

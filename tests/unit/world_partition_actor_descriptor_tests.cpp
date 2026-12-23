@@ -22,15 +22,20 @@ int GFailures = 0;
     } while (false)
 
 void put_rel_bounds(std::vector<uint8_t>& out, double base, bool valid) {
-    for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + i);
-    for (unsigned i = 0U; i < 4U; ++i) putf64(out, base + 10.0 + i);
-    for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + 20.0 + i);
+    for (unsigned i = 0U; i < 3U; ++i)
+        putf64(out, base + i);
+    for (unsigned i = 0U; i < 4U; ++i)
+        putf64(out, base + 10.0 + i);
+    for (unsigned i = 0U; i < 3U; ++i)
+        putf64(out, base + 20.0 + i);
     put_bool32(out, valid);
 }
 
 void put_box(std::vector<uint8_t>& out, double base) {
-    for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + i);
-    for (unsigned i = 0U; i < 3U; ++i) putf64(out, base + 10.0 + i);
+    for (unsigned i = 0U; i < 3U; ++i)
+        putf64(out, base + i);
+    for (unsigned i = 0U; i < 3U; ++i)
+        putf64(out, base + 10.0 + i);
     out.push_back(1U);
 }
 
@@ -40,7 +45,9 @@ struct OrderedWriter {
     std::vector<uint8_t> data;
     bool swapped = false;
 
-    void u8(uint8_t value) { data.push_back(value); }
+    void u8(uint8_t value) {
+        data.push_back(value);
+    }
 
     void u32(uint32_t value) {
         if (swapped) {
@@ -54,7 +61,9 @@ struct OrderedWriter {
         }
     }
 
-    void i32(int32_t value) { u32(static_cast<uint32_t>(value)); }
+    void i32(int32_t value) {
+        u32(static_cast<uint32_t>(value));
+    }
 
     void u64(uint64_t value) {
         if (swapped) {
@@ -74,7 +83,9 @@ struct OrderedWriter {
         u64(bits);
     }
 
-    void bool32(bool value) { u32(value ? 1U : 0U); }
+    void bool32(bool value) {
+        u32(value ? 1U : 0U);
+    }
 
     void name(int32_t index, int32_t number = 0) {
         i32(index);
@@ -94,9 +105,12 @@ struct OrderedWriter {
     }
 
     void relative_bounds(double base, bool valid) {
-        for (unsigned i = 0U; i < 3U; ++i) f64(base + i);
-        for (unsigned i = 0U; i < 4U; ++i) f64(base + 10.0 + i);
-        for (unsigned i = 0U; i < 3U; ++i) f64(base + 20.0 + i);
+        for (unsigned i = 0U; i < 3U; ++i)
+            f64(base + i);
+        for (unsigned i = 0U; i < 4U; ++i)
+            f64(base + 10.0 + i);
+        for (unsigned i = 0U; i < 3U; ++i)
+            f64(base + 20.0 + i);
         bool32(valid);
     }
 };
@@ -104,39 +118,61 @@ struct OrderedWriter {
 std::vector<uint8_t> build_gate_probe_payload(bool swapped) {
     OrderedWriter w;
     w.swapped = swapped;
-    w.bool32(false);             // bIsDefaultActorDesc (FMB 88)
-    w.name(1);                   // BaseClass FName (UE5Main 88 inactive)
-    w.name(3);                   // NativeClass FName
+    w.bool32(false); // bIsDefaultActorDesc (FMB 88)
+    w.name(1);       // BaseClass FName (UE5Main 88 inactive)
+    w.name(3);       // NativeClass FName
     w.guid(0x11U, 0x22U, 0x33U, 0x44U);
     w.relative_bounds(100.0, true);
     w.relative_bounds(200.0, false);
-    w.u8(1U); w.bool32(true);    // spatially loaded delta
-    w.u8(1U); w.name(5);         // runtime grid delta
-    w.u8(1U); w.bool32(true);    // editor-only delta
-    w.u8(1U); w.bool32(false);   // runtime-only delta
-    w.bool32(true);              // discarded bLevelBoundsRelevant (UE5Main 75 inactive)
-    w.i32(1); w.name(9);         // deprecated layers (UE5Main 8 inactive)
-    w.i32(1); w.guid(1U, 2U, 3U, 4U); // references
-    w.i32(1); w.guid(5U, 6U, 7U, 8U); // editor-only references
+    w.u8(1U);
+    w.bool32(true); // spatially loaded delta
+    w.u8(1U);
+    w.name(5); // runtime grid delta
+    w.u8(1U);
+    w.bool32(true); // editor-only delta
+    w.u8(1U);
+    w.bool32(false); // runtime-only delta
+    w.bool32(true);  // discarded bLevelBoundsRelevant (UE5Main 75 inactive)
+    w.i32(1);
+    w.name(9); // deprecated layers (UE5Main 8 inactive)
+    w.i32(1);
+    w.guid(1U, 2U, 3U, 4U); // references
+    w.i32(1);
+    w.guid(5U, 6U, 7U, 8U); // editor-only references
     // Tags are absent because season 5 < 6.
-    w.name(11);                  // ActorPackage (UE5Main 23 inactive)
-    w.name(12);                  // ActorPath FName (UE5Main 88 inactive)
+    w.name(11); // ActorPackage (UE5Main 23 inactive)
+    w.name(12); // ActorPath FName (UE5Main 88 inactive)
     // DataLayers are absent because UE5Main 7 < 8.
-    w.u8(1U); w.bool32(true);    // bIsUsingDataLayerAsset delta (season 3 active)
+    w.u8(1U);
+    w.bool32(true); // bIsUsingDataLayerAsset delta (season 3 active)
     // ActorLabel is absent because UE5Main 7 < 22.
-    w.u8(1U); w.bool32(true);    // HLOD relevant delta (release 2 active)
-    w.u8(1U); w.name(15); w.name(16); w.utf8_string("hlodsub");
-    w.name(10);                  // FolderPath (release 6)
+    w.u8(1U);
+    w.bool32(true); // HLOD relevant delta (release 2 active)
+    w.u8(1U);
+    w.name(15);
+    w.name(16);
+    w.utf8_string("hlodsub");
+    w.name(10);                         // FolderPath (release 6)
     w.guid(0xAAU, 0xBBU, 0xCCU, 0xDDU); // ParentActor (release 17)
-    w.bool32(true); w.bool32(false); w.bool32(true); // absolute flags (FMB 271)
+    w.bool32(true);
+    w.bool32(false);
+    w.bool32(true);                     // absolute flags (FMB 271)
     w.guid(0x10U, 0x20U, 0x30U, 0x40U); // FolderGuid (release 21)
     // Properties are absent because season 5 < 7.
-    w.u8(1U); w.guid(0x55U, 0x66U, 0x77U, 0x88U); // ContentBundleGuid delta
-    w.u8(1U); w.bool32(true);    // MainWorldOnly delta
-    w.u8(1U); w.bool32(false);   // ListedInSceneOutliner delta
-    w.u8(1U); w.name(13); w.name(14); w.utf8_string("edlsub"); // EDL delta
-    w.i32(1);                    // one component descriptor init entry
-    w.name(1); w.name(2); w.name(3);
+    w.u8(1U);
+    w.guid(0x55U, 0x66U, 0x77U, 0x88U); // ContentBundleGuid delta
+    w.u8(1U);
+    w.bool32(true); // MainWorldOnly delta
+    w.u8(1U);
+    w.bool32(false); // ListedInSceneOutliner delta
+    w.u8(1U);
+    w.name(13);
+    w.name(14);
+    w.utf8_string("edlsub"); // EDL delta
+    w.i32(1);                // one component descriptor init entry
+    w.name(1);
+    w.name(2);
+    w.name(3);
     w.data.insert(w.data.end(), {'C', 'P', 'A', 'Y'});
     return w.data;
 }
@@ -145,7 +181,8 @@ void test_gate_probe_both_endian() {
     uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     lu_world_partition_versions versions;
     std::memset(&versions, 0, sizeof(versions));
     versions.struct_size = sizeof(versions);
@@ -166,12 +203,13 @@ void test_gate_probe_both_endian() {
         lu_error err;
         std::memset(&err, 0, sizeof(err));
         const lu_status status = lu_package_decode_world_partition_actor_descriptor(
-            package.get(), payload.data(), payload.size(), &versions, &descriptor, &consumed,
-            &err);
-        if (status != LU_OK) std::fprintf(stderr, "gate probe err: %s\n", err.message);
+            package.get(), payload.data(), payload.size(), &versions, &descriptor, &consumed, &err);
+        if (status != LU_OK)
+            std::fprintf(stderr, "gate probe err: %s\n", err.message);
         CHECK(status == LU_OK);
         CHECK(descriptor != nullptr && consumed == payload.size());
-        if (descriptor == nullptr) continue;
+        if (descriptor == nullptr)
+            continue;
         lu_wp_actor_descriptor_info info;
         std::memset(&info, 0, sizeof(info));
         CHECK(lu_wp_actor_descriptor_get_info(descriptor, &info, nullptr) == LU_OK);
@@ -179,10 +217,9 @@ void test_gate_probe_both_endian() {
         CHECK(info.has_base_class == 1U && info.base_class_is_top_level_asset_path == 0U &&
               info.base_class.asset_name.index == 1);
         CHECK(info.has_native_class == 1U && info.native_class.asset_name.index == 3);
-        CHECK(info.has_discarded_guid == 0U && info.has_guid == 1U &&
-              info.guid_words[0] == 0x11U && info.guid_words[3] == 0x44U);
-        CHECK(info.has_transform == 0U &&
-              info.bounds_form == LU_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
+        CHECK(info.has_discarded_guid == 0U && info.has_guid == 1U && info.guid_words[0] == 0x11U &&
+              info.guid_words[3] == 0x44U);
+        CHECK(info.has_transform == 0U && info.bounds_form == LU_WP_BOUNDS_RELATIVE_RUNTIME_EDITOR);
         CHECK(info.bounds_runtime_relative.center[0] == 100.0 &&
               info.bounds_runtime_relative.is_valid == 1U &&
               info.bounds_editor_relative.center[0] == 200.0 &&
@@ -229,8 +266,8 @@ void test_gate_probe_both_endian() {
               info.stopped_at == LU_WP_STOP_COMPONENT_PAYLOADS && info.opaque_tail_size == 4U);
         lu_name_ref type_package;
         lu_name_ref type_asset;
-        CHECK(lu_wp_actor_descriptor_get_component_init(descriptor, 0U, &type_package,
-                                                        &type_asset, &name, nullptr) == LU_OK &&
+        CHECK(lu_wp_actor_descriptor_get_component_init(descriptor, 0U, &type_package, &type_asset,
+                                                        &name, nullptr) == LU_OK &&
               type_package.index == 1 && type_asset.index == 2 && name.index == 3);
         lu_string subpath = {0};
         CHECK(lu_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &subpath, nullptr) ==
@@ -272,10 +309,10 @@ lu_world_partition_versions modern_versions() {
 
 PackageOwner make_names_package(uint32_t& count) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
-    const char* names[] = {"None",      "BasePkg",   "BaseAsset", "NativePkg", "NativeAsset",
-                           "RuntimeGrid", "TagA",    "DataLayerA", "ActorLabel", "HlodaName",
-                           "FolderPath", "ActorPkg", "ActorPath",  "EdlPkg",    "EdlAsset",
-                           "HlodPkg",   "HlodAsset"};
+    const char* names[] = {"None",        "BasePkg",  "BaseAsset",  "NativePkg",  "NativeAsset",
+                           "RuntimeGrid", "TagA",     "DataLayerA", "ActorLabel", "HlodaName",
+                           "FolderPath",  "ActorPkg", "ActorPath",  "EdlPkg",     "EdlAsset",
+                           "HlodPkg",     "HlodAsset"};
     for (const char* name : names) {
         if (add_name(package.get(), name) == 0xFFFFFFFFU) {
             return PackageOwner(nullptr, lu_package_release);
@@ -294,38 +331,59 @@ std::vector<uint8_t> build_modern_payload(bool include_transform, bool include_l
     put_name(data, 4); // NativeClass
     put_guid(data, 0x11111111U, 0x22222222U, 0x33333333U, 0x44444444U);
     if (include_transform) {
-        for (unsigned i = 0U; i < 10U; ++i) putf64(data, static_cast<double>(i + 1U));
+        for (unsigned i = 0U; i < 10U; ++i)
+            putf64(data, static_cast<double>(i + 1U));
     }
     put_rel_bounds(data, 100.0, true);
     put_rel_bounds(data, 200.0, false);
-    data.push_back(1U); put_bool32(data, true); // spatially loaded delta
-    data.push_back(1U); put_name(data, 5);      // runtime grid delta
-    data.push_back(1U); put_bool32(data, true); // editor only
-    data.push_back(1U); put_bool32(data, false); // runtime only
-    put32(data, 2U);                            // references
+    data.push_back(1U);
+    put_bool32(data, true); // spatially loaded delta
+    data.push_back(1U);
+    put_name(data, 5); // runtime grid delta
+    data.push_back(1U);
+    put_bool32(data, true); // editor only
+    data.push_back(1U);
+    put_bool32(data, false); // runtime only
+    put32(data, 2U);         // references
     put_guid(data, 1U, 2U, 3U, 4U);
     put_guid(data, 5U, 6U, 7U, 8U);
     put32(data, 1U); // editor only references
     put_guid(data, 9U, 10U, 11U, 12U);
-    data.push_back(1U); put32(data, 1U); put_name(data, 6); // tags delta
-    data.push_back(1U); put32(data, 1U); put_name(data, 7); // data layers delta
-    data.push_back(1U); put_bool32(data, true); // uses data layer asset delta
-    data.push_back(1U); put_name(data, 8);      // actor label delta
-    data.push_back(1U); put_bool32(data, true); // hlod relevant delta
-    data.push_back(1U);                         // hlod layer soft path delta
-    put_name(data, 15); put_name(data, 16); put_utf8_string(data, "hlodsub");
-    put_name(data, 10); // folder path
+    data.push_back(1U);
+    put32(data, 1U);
+    put_name(data, 6); // tags delta
+    data.push_back(1U);
+    put32(data, 1U);
+    put_name(data, 7); // data layers delta
+    data.push_back(1U);
+    put_bool32(data, true); // uses data layer asset delta
+    data.push_back(1U);
+    put_name(data, 8); // actor label delta
+    data.push_back(1U);
+    put_bool32(data, true); // hlod relevant delta
+    data.push_back(1U);     // hlod layer soft path delta
+    put_name(data, 15);
+    put_name(data, 16);
+    put_utf8_string(data, "hlodsub");
+    put_name(data, 10);                         // folder path
     put_guid(data, 0xAAU, 0xBBU, 0xCCU, 0xDDU); // parent actor
-    put_bool32(data, true); put_bool32(data, false); put_bool32(data, true);
+    put_bool32(data, true);
+    put_bool32(data, false);
+    put_bool32(data, true);
     put_guid(data, 0x10U, 0x20U, 0x30U, 0x40U); // folder guid
     if (!include_late_fields) {
         data.insert(data.end(), {'M', 'A', 'P', '!'});
         return data;
     }
-    data.push_back(1U); put_guid(data, 0x55U, 0x66U, 0x77U, 0x88U);
-    data.push_back(1U); put_bool32(data, true);  // main world only
-    data.push_back(1U); put_bool32(data, false); // scene outliner
-    data.push_back(1U); put_name(data, 13); put_name(data, 14);
+    data.push_back(1U);
+    put_guid(data, 0x55U, 0x66U, 0x77U, 0x88U);
+    data.push_back(1U);
+    put_bool32(data, true); // main world only
+    data.push_back(1U);
+    put_bool32(data, false); // scene outliner
+    data.push_back(1U);
+    put_name(data, 13);
+    put_name(data, 14);
     put_utf8_string(data, "edlsub");
     put32(data, 0U); // component descriptors count
     data.insert(data.end(), {'X', 'Y', 'Z'});
@@ -336,7 +394,8 @@ void test_modern_descriptor() {
     uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     // Current-with-transform variant stops at the unspecified FPropertyPairsMap.
     const std::vector<uint8_t> data = build_modern_payload(true, false);
     lu_world_partition_versions versions = modern_versions();
@@ -347,7 +406,8 @@ void test_modern_descriptor() {
     std::memset(&err, 0, sizeof(err));
     const lu_status status = lu_package_decode_world_partition_actor_descriptor(
         package.get(), data.data(), data.size(), &versions, &descriptor, &consumed, &err);
-    if (status != LU_OK) std::fprintf(stderr, "descriptor modern err: %s\n", err.message);
+    if (status != LU_OK)
+        std::fprintf(stderr, "descriptor modern err: %s\n", err.message);
     CHECK(status == LU_OK);
     CHECK(descriptor != nullptr && consumed == data.size());
     if (descriptor != nullptr) {
@@ -422,7 +482,8 @@ void test_modern_descriptor() {
     const lu_status late_status = lu_package_decode_world_partition_actor_descriptor(
         package.get(), late_payload.data(), late_payload.size(), &late_versions, &descriptor,
         &consumed, &err);
-    if (late_status != LU_OK) std::fprintf(stderr, "descriptor late err: %s\n", err.message);
+    if (late_status != LU_OK)
+        std::fprintf(stderr, "descriptor late err: %s\n", err.message);
     CHECK(late_status == LU_OK);
     CHECK(descriptor != nullptr && consumed == late_payload.size());
     if (descriptor != nullptr) {
@@ -447,10 +508,12 @@ void test_modern_descriptor() {
     }
 }
 
-void test_property_map_stop_and_historical() {    uint32_t name_count = 0U;
+void test_property_map_stop_and_historical() {
+    uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     lu_world_partition_versions versions = modern_versions();
     versions.fortnite_season = 7;
     const std::vector<uint8_t> map_payload = build_modern_payload(false, false);
@@ -461,7 +524,8 @@ void test_property_map_stop_and_historical() {    uint32_t name_count = 0U;
     const lu_status status = lu_package_decode_world_partition_actor_descriptor(
         package.get(), map_payload.data(), map_payload.size(), &versions, &descriptor, &consumed,
         &err);
-    if (status != LU_OK) std::fprintf(stderr, "descriptor map err: %s\n", err.message);
+    if (status != LU_OK)
+        std::fprintf(stderr, "descriptor map err: %s\n", err.message);
     CHECK(status == LU_OK);
     CHECK(descriptor != nullptr);
     if (descriptor != nullptr) {
@@ -484,28 +548,30 @@ void test_property_map_stop_and_historical() {    uint32_t name_count = 0U;
 
     // Historical branch: FName classes, pre-transient discarded Guid, FBox pair, pre-99 FName HLOD.
     std::vector<uint8_t> old;
-    put_name(old, 1); // BaseClass FName
-    put_name(old, 3); // NativeClass FName
+    put_name(old, 1);                        // BaseClass FName
+    put_name(old, 3);                        // NativeClass FName
     put_guid(old, 0xDEADU, 0xBEEFU, 1U, 2U); // discarded
     put_guid(old, 0xCAFEU, 0xBABEU, 3U, 4U);
     put_box(old, 0.0);
     put_box(old, 20.0);
-    put_bool32(old, true); // spatial direct bool
-    put_name(old, 5);      // RuntimeGrid direct
-    put_bool32(old, false); // editor only direct
-    put_bool32(old, true);  // discarded level bounds relevant
-    put32(old, 0U);         // deprecated layers array (empty)
-    put32(old, 0U);         // references
-    put_name(old, 11);      // actor package
-    put_name(old, 12);      // actor path FName
-    put_bool32(old, true);  // uses data layer asset direct
-    put_bool32(old, false); // HLOD relevant direct
-    put_name(old, 9);       // HLOD layer FName
-    put_name(old, 10);      // folder path
+    put_bool32(old, true);                     // spatial direct bool
+    put_name(old, 5);                          // RuntimeGrid direct
+    put_bool32(old, false);                    // editor only direct
+    put_bool32(old, true);                     // discarded level bounds relevant
+    put32(old, 0U);                            // deprecated layers array (empty)
+    put32(old, 0U);                            // references
+    put_name(old, 11);                         // actor package
+    put_name(old, 12);                         // actor path FName
+    put_bool32(old, true);                     // uses data layer asset direct
+    put_bool32(old, false);                    // HLOD relevant direct
+    put_name(old, 9);                          // HLOD layer FName
+    put_name(old, 10);                         // folder path
     put_guid(old, 0x01U, 0x02U, 0x03U, 0x04U); // parent actor
     put_guid(old, 0x05U, 0x06U, 0x07U, 0x08U); // folder guid
-    put_bool32(old, true);  // outliner direct
-    put_name(old, 13); put_name(old, 14); put_utf8_string(old, "e"); // external EDL
+    put_bool32(old, true);                     // outliner direct
+    put_name(old, 13);
+    put_name(old, 14);
+    put_utf8_string(old, "e"); // external EDL
     lu_world_partition_versions old_versions;
     std::memset(&old_versions, 0, sizeof(old_versions));
     old_versions.struct_size = sizeof(old_versions);
@@ -522,7 +588,8 @@ void test_property_map_stop_and_historical() {    uint32_t name_count = 0U;
     std::memset(&err, 0, sizeof(err));
     const lu_status old_status = lu_package_decode_world_partition_actor_descriptor(
         package.get(), old.data(), old.size(), &old_versions, &descriptor, &consumed, &err);
-    if (old_status != LU_OK) std::fprintf(stderr, "descriptor old err: %s\n", err.message);
+    if (old_status != LU_OK)
+        std::fprintf(stderr, "descriptor old err: %s\n", err.message);
     CHECK(old_status == LU_OK);
     CHECK(descriptor != nullptr && consumed == old.size());
     if (descriptor != nullptr) {
@@ -581,7 +648,8 @@ void test_gate_stream_fail_closed() {
     uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     const uint8_t payload[4] = {0U, 0U, 0U, 0U};
     lu_error err;
     {
@@ -675,7 +743,8 @@ void test_actor_registry_validation() {
     uint32_t name_count = 0U;
     PackageOwner package = make_names_package(name_count);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     lu_world_partition_versions versions = modern_versions();
     versions.fortnite_season = 7;
     const std::vector<std::uint8_t> payload = build_modern_payload(false, false);
@@ -697,8 +766,7 @@ void test_actor_registry_validation() {
           info.historical_gate_count == 0U && info.descriptor_size == payload.size());
     CHECK(info.has_class_path == 1U && info.has_descriptor_payload == 1U &&
           info.opaque_required == 1U && info.consistency_checked == 1U &&
-          info.has_descriptor_class_fields == 1U &&
-          info.class_path_matches_base_class == 1U &&
+          info.has_descriptor_class_fields == 1U && info.class_path_matches_base_class == 1U &&
           info.class_path_matches_native_class == 0U);
 
     std::vector<VersionInput> missing_entries = current_entries;

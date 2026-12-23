@@ -65,26 +65,25 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT = 19U
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "Object",
-    "Asset",
-    "Root",
-    "Sub",
-    "LocalChild",
-    "ExtChild",
-    "ExtRef",
-    "LocalRef",
-    "InvalidRef",
-    "NullRef",
-    "SoftProp",
-    "ObjectProperty",
-    "SoftObjectProperty",
-    "/Game/Test",
-    "SoftAsset"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "Root",
+                                          "Sub",
+                                          "LocalChild",
+                                          "ExtChild",
+                                          "ExtRef",
+                                          "LocalRef",
+                                          "InvalidRef",
+                                          "NullRef",
+                                          "SoftProp",
+                                          "ObjectProperty",
+                                          "SoftObjectProperty",
+                                          "/Game/Test",
+                                          "SoftAsset"};
 
 /** Appends a 32-bit word in the selected package byte order. */
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
@@ -106,8 +105,8 @@ void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped)
 }
 
 /** Appends one modern tagged property with a plain value payload. */
-void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
-             std::uint32_t type_name, const std::vector<std::uint8_t>& value, bool swapped) {
+void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name, std::uint32_t type_name,
+             const std::vector<std::uint8_t>& value, bool swapped) {
     put_name(out, property_name, swapped);
     put_name(out, type_name, swapped);
     put_word(out, 0U, swapped);
@@ -159,8 +158,7 @@ void add_import(Owner& package, std::int32_t outer, std::uint32_t object_name,
 /** Adds one export record with authoritative script offsets. */
 void add_export(Owner& package, std::int32_t class_ref, std::int32_t outer,
                 std::uint32_t object_name, const std::vector<std::uint8_t>& payload,
-                std::size_t script_end, std::uint32_t expected_index,
-                std::int32_t super_ref = 0) {
+                std::size_t script_end, std::uint32_t expected_index, std::int32_t super_ref = 0) {
     lu_export_info info{};
     info.class_index = class_ref;
     info.super_index = super_ref;
@@ -253,7 +251,8 @@ void test_diagnostics(bool swapped) {
         return;
     }
     lu_object_graph* graph = nullptr;
-    CHECK(lu_package_build_object_graph(package.get(), &graph, nullptr) == LU_OK && graph != nullptr);
+    CHECK(lu_package_build_object_graph(package.get(), &graph, nullptr) == LU_OK &&
+          graph != nullptr);
     if (!graph) {
         return;
     }
@@ -277,14 +276,13 @@ void test_diagnostics(bool swapped) {
     const std::uint8_t* marker_data = nullptr;
     std::size_t marker_size = 0U;
     CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 0U, &marker_data, &marker_size,
-                                                           nullptr) == LU_OK);
+                                                          nullptr) == LU_OK);
     const std::vector<std::uint8_t> expected_marker = expected_present_marker(swapped);
     CHECK(marker_size == expected_marker.size() && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == expected_marker.size()) {
         CHECK(std::memcmp(marker_data, expected_marker.data(), marker_size) == 0);
     }
-    CHECK(node.lazy_guid_marker_offset + node.lazy_guid_marker_size ==
-          node.payload_size - 2U);
+    CHECK(node.lazy_guid_marker_offset + node.lazy_guid_marker_size == node.payload_size - 2U);
 
     CHECK(lu_object_graph_get_export_node(graph, 1U, &node, nullptr) == LU_OK);
     CHECK(node.class_ref_resolution == LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT);
@@ -297,7 +295,7 @@ void test_diagnostics(bool swapped) {
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
     CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 1U, &marker_data, &marker_size,
-                                                           nullptr) == LU_OK);
+                                                          nullptr) == LU_OK);
     CHECK(marker_size == kAbsentMarkerSize && marker_data != nullptr);
     if (marker_data != nullptr && marker_size == kAbsentMarkerSize) {
         const std::uint8_t zeros[kAbsentMarkerSize] = {0U, 0U, 0U, 0U};
@@ -313,7 +311,7 @@ void test_diagnostics(bool swapped) {
     marker_data = reinterpret_cast<const std::uint8_t*>(0x1234U);
     marker_size = 77U;
     CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 2U, &marker_data, &marker_size,
-                                                           nullptr) == LU_OK);
+                                                          nullptr) == LU_OK);
     CHECK(marker_size == 0U && marker_data == nullptr);
 
     CHECK(lu_object_graph_get_export_node(graph, 3U, &node, nullptr) == LU_OK);
@@ -354,11 +352,9 @@ void test_diagnostics(bool swapped) {
           edge.target_is_valid == 0U);
     CHECK(lu_object_graph_get_edge(graph, 3U, &edge, nullptr) == LU_OK);
     CHECK(edge.target_package_index == 0 &&
-          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL &&
-          edge.target_is_valid == 1U);
+          edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_NULL && edge.target_is_valid == 1U);
     CHECK(lu_object_graph_get_edge(graph, 4U, &edge, nullptr) == LU_OK);
-    CHECK(edge.kind == LU_OBJECT_GRAPH_REF_SOFT_OBJECT &&
-          edge.target_package_index == 0 &&
+    CHECK(edge.kind == LU_OBJECT_GRAPH_REF_SOFT_OBJECT && edge.target_package_index == 0 &&
           edge.target_resolution == LU_OBJECT_GRAPH_RESOLUTION_SOFT_PATH &&
           edge.target_is_valid == 1U && edge.has_soft_path_table_index == 0U &&
           edge.has_soft_path_names == 1U &&
@@ -366,9 +362,9 @@ void test_diagnostics(bool swapped) {
           edge.soft_asset_name.index == static_cast<std::int32_t>(N_SOFT_ASSET));
 
     CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 99U, &marker_data, &marker_size,
-                                                           nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_object_graph_get_export_lazy_guid_annotation(graph, 0U, nullptr, &marker_size,
-                                                           nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_object_graph_release(graph);
 }
 

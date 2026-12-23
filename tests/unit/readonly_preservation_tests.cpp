@@ -6,8 +6,8 @@
 #include <libuasset/libuasset_metadata_sections.h>
 #include <libuasset/libuasset_section_inspection.h>
 #include <libuasset/libuasset_semantic_validation.h>
-#include <libuasset/libuasset_trailer.h>
 #include <libuasset/libuasset_thumbnail.h>
+#include <libuasset/libuasset_trailer.h>
 
 #include <algorithm>
 #include <array>
@@ -80,8 +80,7 @@ void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value, bool swappe
 
 void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
     for (unsigned int index = 0U; index < 4U; ++index) {
-        const unsigned int shift =
-            (swapped ? 3U - index : index) * static_cast<unsigned int>(8U);
+        const unsigned int shift = (swapped ? 3U - index : index) * static_cast<unsigned int>(8U);
         out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
 }
@@ -92,8 +91,7 @@ void append_i32(std::vector<std::uint8_t>& out, std::int32_t value, bool swapped
 
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value, bool swapped) {
     for (unsigned int index = 0U; index < 8U; ++index) {
-        const unsigned int shift =
-            (swapped ? 7U - index : index) * static_cast<unsigned int>(8U);
+        const unsigned int shift = (swapped ? 7U - index : index) * static_cast<unsigned int>(8U);
         out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
 }
@@ -169,13 +167,11 @@ std::size_t find_summary_u64_field(const std::vector<std::uint8_t>& bytes, std::
 }
 
 void normalize_custom_version_order(std::vector<std::uint8_t>& bytes, bool swapped) {
-    const std::uint32_t count =
-        read_u32(bytes, kCustomVersionCountFieldOffset, swapped);
+    const std::uint32_t count = read_u32(bytes, kCustomVersionCountFieldOffset, swapped);
     CHECK(count <= kSummarySearchLimit);
     const std::size_t entries_offset = kCustomVersionCountFieldOffset + 4U;
     if (count > kSummarySearchLimit ||
-        entries_offset + static_cast<std::size_t>(count) * kCustomVersionEntrySize >
-            bytes.size()) {
+        entries_offset + static_cast<std::size_t>(count) * kCustomVersionEntrySize > bytes.size()) {
         return;
     }
     std::vector<std::array<std::uint8_t, kCustomVersionEntrySize>> entries;
@@ -188,27 +184,27 @@ void normalize_custom_version_order(std::vector<std::uint8_t>& bytes, bool swapp
         }
         entries.push_back(entry);
     }
-    std::stable_sort(
-        entries.begin(), entries.end(),
-        [swapped](const std::array<std::uint8_t, kCustomVersionEntrySize>& left,
-                  const std::array<std::uint8_t, kCustomVersionEntrySize>& right) {
-            for (std::size_t word = 0U; word < kCustomVersionGuidWords; ++word) {
-                const std::size_t offset = word * 4U;
-                std::uint32_t left_word = 0U;
-                std::uint32_t right_word = 0U;
-                for (unsigned int byte = 0U; byte < 4U; ++byte) {
-                    const unsigned int byte_index = swapped ? 3U - byte : byte;
-                    left_word |= static_cast<std::uint32_t>(left[offset + byte_index])
-                                 << (byte * 8U);
-                    right_word |= static_cast<std::uint32_t>(right[offset + byte_index])
-                                  << (byte * 8U);
-                }
-                if (left_word != right_word) {
-                    return left_word < right_word;
-                }
-            }
-            return false;
-        });
+    std::stable_sort(entries.begin(), entries.end(),
+                     [swapped](const std::array<std::uint8_t, kCustomVersionEntrySize>& left,
+                               const std::array<std::uint8_t, kCustomVersionEntrySize>& right) {
+                         for (std::size_t word = 0U; word < kCustomVersionGuidWords; ++word) {
+                             const std::size_t offset = word * 4U;
+                             std::uint32_t left_word = 0U;
+                             std::uint32_t right_word = 0U;
+                             for (unsigned int byte = 0U; byte < 4U; ++byte) {
+                                 const unsigned int byte_index = swapped ? 3U - byte : byte;
+                                 left_word |= static_cast<std::uint32_t>(left[offset + byte_index])
+                                              << (byte * 8U);
+                                 right_word |=
+                                     static_cast<std::uint32_t>(right[offset + byte_index])
+                                     << (byte * 8U);
+                             }
+                             if (left_word != right_word) {
+                                 return left_word < right_word;
+                             }
+                         }
+                         return false;
+                     });
     for (std::uint32_t index = 0U; index < count; ++index) {
         const std::size_t start = entries_offset + index * kCustomVersionEntrySize;
         for (std::size_t byte = 0U; byte < kCustomVersionEntrySize; ++byte) {
@@ -225,8 +221,8 @@ void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
     for (std::size_t index = 0U; index < kSavedHashFieldSize; ++index) {
         bytes[kSavedHashFieldOffset + index] = 0U;
     }
-    const std::array<std::uint8_t, kSavedHashFieldSize> digest = libuasset::blake3_20(
-        std::span<const std::uint8_t>(bytes.data(), hash_end));
+    const std::array<std::uint8_t, kSavedHashFieldSize> digest =
+        libuasset::blake3_20(std::span<const std::uint8_t>(bytes.data(), hash_end));
     for (std::size_t index = 0U; index < kSavedHashFieldSize; ++index) {
         bytes[kSavedHashFieldOffset + index] = digest[index];
     }
@@ -256,13 +252,14 @@ bool valid_saved_hash_fixture(std::vector<std::uint8_t>& package, bool swapped) 
     return true;
 }
 
-std::vector<std::uint8_t> replace_trailer_with_local_payload(
-    std::vector<std::uint8_t> package, bool swapped, const std::vector<std::uint8_t>& raw) {
+std::vector<std::uint8_t> replace_trailer_with_local_payload(std::vector<std::uint8_t> package,
+                                                             bool swapped,
+                                                             const std::vector<std::uint8_t>& raw) {
     normalize_custom_version_order(package, swapped);
     const std::size_t old_trailer_offset = trailer_offset_from_footer(package, swapped);
     CHECK(old_trailer_offset > 0U && old_trailer_offset <= package.size());
-    const std::size_t toc_field = find_summary_u64_field(
-        package, static_cast<std::uint64_t>(old_trailer_offset), swapped);
+    const std::size_t toc_field =
+        find_summary_u64_field(package, static_cast<std::uint64_t>(old_trailer_offset), swapped);
     CHECK(toc_field > 0U && toc_field < old_trailer_offset);
     if (old_trailer_offset == 0U || old_trailer_offset > package.size() || toc_field == 0U) {
         return package;
@@ -278,7 +275,9 @@ std::vector<std::uint8_t> replace_trailer_with_local_payload(
     return package;
 }
 
-void release_string(lu_string& value) { lu_string_release(&value); }
+void release_string(lu_string& value) {
+    lu_string_release(&value);
+}
 
 void check_written_bytes_equal(const std::uint8_t* written, std::size_t written_size,
                                const std::vector<std::uint8_t>& expected, const char* label) {
@@ -318,8 +317,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     lu_string text{};
     CHECK(lu_package_get_package_name(package, &text, &error) == LU_OK);
     release_string(text);
-    CHECK(lu_package_describe_flags(package, info.effective_package_flags, &text, &error) ==
-          LU_OK);
+    CHECK(lu_package_describe_flags(package, info.effective_package_flags, &text, &error) == LU_OK);
     release_string(text);
     lu_engine_version_info version{};
     CHECK(lu_package_get_engine_version(package, LU_ENGINE_VERSION_SAVED, &version, &text,
@@ -407,9 +405,9 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
             lu_gatherable_text_context_info context_info{};
             lu_string site_description{};
             lu_string dev_notes{};
-            CHECK(lu_package_get_gatherable_text_context(
-                      package, index, context, &context_info, &text, &site_description,
-                      &dev_notes, &error) == LU_OK);
+            CHECK(lu_package_get_gatherable_text_context(package, index, context, &context_info,
+                                                         &text, &site_description, &dev_notes,
+                                                         &error) == LU_OK);
             release_string(text);
             release_string(site_description);
             release_string(dev_notes);
@@ -420,8 +418,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
     for (std::uint32_t index = 0U; index < thumbnails; ++index) {
         lu_thumbnail_info thumbnail{};
         lu_string object_class{};
-        CHECK(lu_package_get_thumbnail(package, index, &thumbnail, &object_class, &text,
-                                       &error) == LU_OK);
+        CHECK(lu_package_get_thumbnail(package, index, &thumbnail, &object_class, &text, &error) ==
+              LU_OK);
         release_string(object_class);
         release_string(text);
         const std::uint8_t* data = nullptr;
@@ -452,9 +450,9 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
             lu_string package_name{};
             lu_string class_name{};
             lu_string class_package{};
-            CHECK(lu_package_get_import_type_resource(
-                      package, entry, resource, &type_name, &package_name, &class_name,
-                      &class_package, &error) == LU_OK);
+            CHECK(lu_package_get_import_type_resource(package, entry, resource, &type_name,
+                                                      &package_name, &class_name, &class_package,
+                                                      &error) == LU_OK);
             release_string(type_name);
             release_string(package_name);
             release_string(class_name);
@@ -462,8 +460,7 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         }
     }
 
-    for (std::uint32_t index = 0U; index < lu_package_preload_dependency_count(package);
-         ++index) {
+    for (std::uint32_t index = 0U; index < lu_package_preload_dependency_count(package); ++index) {
         std::int32_t dependency = 0;
         CHECK(lu_package_get_preload_dependency(package, index, &dependency, &error) == LU_OK);
     }
@@ -472,8 +469,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
          ++index) {
         std::uint32_t tag_count = 0U;
         lu_string class_name{};
-        CHECK(lu_package_get_asset_registry_object(package, index, &text, &class_name,
-                                                   &tag_count, &error) == LU_OK);
+        CHECK(lu_package_get_asset_registry_object(package, index, &text, &class_name, &tag_count,
+                                                   &error) == LU_OK);
         release_string(text);
         release_string(class_name);
         for (std::uint32_t tag = 0U; tag < tag_count; ++tag) {
@@ -493,14 +490,13 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
         CHECK(lu_package_get_asset_registry_extra_dependency(package, index, &name, &flags,
                                                              &error) == LU_OK);
     }
-    for (std::uint32_t word = 0U;
-         word < lu_package_asset_registry_bitset_word_count(
-                    package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME);
+    for (std::uint32_t word = 0U; word < lu_package_asset_registry_bitset_word_count(
+                                             package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME);
          ++word) {
         std::uint32_t value = 0U;
         CHECK(lu_package_get_asset_registry_bitset_word(
-                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, word, &value,
-                  &error) == LU_OK);
+                  package, LU_ASSET_REGISTRY_BITSET_IMPORT_USED_IN_GAME, word, &value, &error) ==
+              LU_OK);
     }
 
     lu_trailer_info trailer{};
@@ -543,8 +539,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
 
     const std::uint8_t* payload_after = nullptr;
     std::size_t payload_after_size = 0U;
-    CHECK(lu_package_get_export_payload(package, 0U, &payload_after, &payload_after_size,
-                                        &error) == LU_OK);
+    CHECK(lu_package_get_export_payload(package, 0U, &payload_after, &payload_after_size, &error) ==
+          LU_OK);
     CHECK(payload_after_size == payload_before_size);
     if (payload_after_size == payload_bytes.size() && payload_after_size > 0U) {
         CHECK(std::memcmp(payload_after, payload_bytes.data(), payload_bytes.size()) == 0);
@@ -579,8 +575,8 @@ void exercise_readonly_sections_and_assets(const std::vector<std::uint8_t>& sour
 
     CHECK(package_bytes == original);
     lu_package_inspection* inspection = lu_package_inspection_open_memory(
-        package_bytes.data(), package_bytes.size(),
-        static_cast<std::uint32_t>(LU_INSPECTION_ALL), nullptr, &error);
+        package_bytes.data(), package_bytes.size(), static_cast<std::uint32_t>(LU_INSPECTION_ALL),
+        nullptr, &error);
     CHECK(inspection != nullptr);
     if (inspection != nullptr) {
         lu_package_inspection_summary summary{};
@@ -642,8 +638,7 @@ void exercise_local_trailer_preservation(const std::vector<std::uint8_t>& base, 
         if (size == expected_payload.size() && data != nullptr) {
             CHECK(std::memcmp(data, expected_payload.data(), size) == 0);
         }
-        CHECK(lu_package_validate_trailer_local_uncompressed_header(package, 0U, &error) ==
-              LU_OK);
+        CHECK(lu_package_validate_trailer_local_uncompressed_header(package, 0U, &error) == LU_OK);
     }
     CHECK(package_bytes == original);
 
@@ -705,8 +700,8 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
     lu_bulk_record_info record{};
     std::size_t consumed = 0U;
     lu_error error{};
-    CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, bulk_record.data(), bulk_record.size(),
-                                &record, &consumed, &error) == LU_OK);
+    CHECK(lu_bulk_record_decode(swapped ? 1U : 0U, bulk_record.data(), bulk_record.size(), &record,
+                                &consumed, &error) == LU_OK);
     CHECK(consumed == kBulkRecordSize);
     CHECK(record.flags == 0U);
     CHECK(record.element_count == static_cast<std::int64_t>(kBulkElementCount));
@@ -731,9 +726,8 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
 
     lu_editor_bulk_data_info editor_info{};
     consumed = 0U;
-    CHECK(lu_editor_bulk_data_decode(swapped ? 1U : 0U, editor_record.data(),
-                                     editor_record.size(), &editor_info, &consumed,
-                                     &error) == LU_OK);
+    CHECK(lu_editor_bulk_data_decode(swapped ? 1U : 0U, editor_record.data(), editor_record.size(),
+                                     &editor_info, &consumed, &error) == LU_OK);
     CHECK(consumed == kEditorBulkPrefixSize);
     CHECK(editor_info.payload_size == kEditorBulkPayloadSize);
     CHECK(editor_info.has_offset_in_file == 1U && editor_info.offset_in_file == kEditorBulkOffset);
@@ -747,22 +741,19 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
     CHECK(editor_record == editor_original);
 
     lu_asset_class_info class_info{};
-    CHECK(lu_asset_classify_class_path("/Script/Engine.StaticMesh", &class_info, &error) ==
-          LU_OK);
+    CHECK(lu_asset_classify_class_path("/Script/Engine.StaticMesh", &class_info, &error) == LU_OK);
     CHECK(class_info.struct_size == static_cast<std::uint32_t>(sizeof(class_info)));
     const char json[] = "{\"key\":1}";
     const std::size_t json_length = std::strlen(json);
     std::vector<std::uint8_t> json_payload;
-    append_u32(json_payload,
-               static_cast<std::uint32_t>(json_length + 1U), swapped);
+    append_u32(json_payload, static_cast<std::uint32_t>(json_length + 1U), swapped);
     json_payload.insert(json_payload.end(), json, json + json_length);
     json_payload.push_back(0U);
     const std::vector<std::uint8_t> json_original = json_payload;
     lu_string json_text{};
     consumed = 0U;
-    CHECK(lu_asset_import_data_decode(swapped ? 1U : 0U, json_payload.data(),
-                                      json_payload.size(), 1U, &json_text, &consumed,
-                                      &error) == LU_OK);
+    CHECK(lu_asset_import_data_decode(swapped ? 1U : 0U, json_payload.data(), json_payload.size(),
+                                      1U, &json_text, &consumed, &error) == LU_OK);
     CHECK(consumed == json_payload.size());
     CHECK(json_text.data != nullptr &&
           std::string(json_text.data, json_text.length) == std::string(json));
@@ -782,8 +773,7 @@ void exercise_bulk_and_asset_readonly(bool swapped) {
 
 int main() {
     const std::vector<std::uint8_t> little = test_fixtures::build_metadata_rich_package();
-    const std::vector<std::uint8_t> swapped =
-        test_fixtures::build_metadata_rich_package_swapped();
+    const std::vector<std::uint8_t> swapped = test_fixtures::build_metadata_rich_package_swapped();
     exercise_readonly_sections_and_assets(little, false);
     exercise_readonly_sections_and_assets(swapped, true);
     exercise_local_trailer_preservation(little, false);

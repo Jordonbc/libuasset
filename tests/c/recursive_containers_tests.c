@@ -5,17 +5,43 @@
 #include <string.h>
 
 enum wire_name {
-    NONE, CORE, PACKAGE, CLASS, OBJECT, ASSET, PROPERTY,
-    ARRAY, SET, MAP, OPTIONAL, INT, FLOAT, BLOB, BOOL, NAME, STR
+    NONE,
+    CORE,
+    PACKAGE,
+    CLASS,
+    OBJECT,
+    ASSET,
+    PROPERTY,
+    ARRAY,
+    SET,
+    MAP,
+    OPTIONAL,
+    INT,
+    FLOAT,
+    BLOB,
+    BOOL,
+    NAME,
+    STR
 };
 
-enum { PREFIX = 1, NONE_WIDTH = 8, TAG_FIXED_WIDTH = 13, TYPE_NODE_WIDTH = 12,
-       SAVED_HASH_START = 24, SAVED_HASH_WIDTH = 20, EXP = 0 };
+enum {
+    PREFIX = 1,
+    NONE_WIDTH = 8,
+    TAG_FIXED_WIDTH = 13,
+    TYPE_NODE_WIDTH = 12,
+    SAVED_HASH_START = 24,
+    SAVED_HASH_WIDTH = 20,
+    EXP = 0
+};
 static int GFailures;
 
-#define CHECK(value) do { \
-    if (!(value)) { fprintf(stderr, "line %d: %s\n", __LINE__, #value); ++GFailures; } \
-} while (0)
+#define CHECK(value)                                                                               \
+    do {                                                                                           \
+        if (!(value)) {                                                                            \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #value);                                    \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
 
 typedef struct test_schema_node {
     uint32_t name;
@@ -32,7 +58,8 @@ typedef struct test_package {
 
 /** Emits one LE word independently of library codecs. */
 static size_t put_word(uint8_t* out, size_t pos, uint32_t word) {
-    for (uint32_t i = 0; i < 4U; ++i) out[pos++] = (uint8_t)(word >> (8U * i));
+    for (uint32_t i = 0; i < 4U; ++i)
+        out[pos++] = (uint8_t)(word >> (8U * i));
     return pos;
 }
 
@@ -42,22 +69,35 @@ static size_t put_name(uint8_t* out, size_t pos, uint32_t name) {
 }
 
 /** Wraps independently authored modern tag/value bytes in a package using only the public ABI. */
-static test_package make_package(const test_schema_node* schema, size_t count,
-                                 const uint8_t* value, size_t size, uint8_t tag_flags) {
-    static const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "Data",
-        "ArrayProperty", "SetProperty", "MapProperty", "OptionalProperty",
-        "IntProperty", "FloatProperty", "UnknownProperty", "BoolProperty", "NameProperty", "StrProperty"
-    };
+static test_package make_package(const test_schema_node* schema, size_t count, const uint8_t* value,
+                                 size_t size, uint8_t tag_flags) {
+    static const char* const names[] = {"None",
+                                        "/Script/CoreUObject",
+                                        "Package",
+                                        "Class",
+                                        "Object",
+                                        "Asset",
+                                        "Data",
+                                        "ArrayProperty",
+                                        "SetProperty",
+                                        "MapProperty",
+                                        "OptionalProperty",
+                                        "IntProperty",
+                                        "FloatProperty",
+                                        "UnknownProperty",
+                                        "BoolProperty",
+                                        "NameProperty",
+                                        "StrProperty"};
     test_package result = {0};
     const size_t extension_size = tag_flags == 0x04U ? 6U : 0U;
-    const size_t total =
-        PREFIX + TAG_FIXED_WIDTH + TYPE_NODE_WIDTH * count + extension_size + size + NONE_WIDTH + 1U;
+    const size_t total = PREFIX + TAG_FIXED_WIDTH + TYPE_NODE_WIDTH * count + extension_size +
+                         size + NONE_WIDTH + 1U;
     result.export_data = malloc(total);
     result.export_size = total;
     result.package = lu_package_create(NULL);
     CHECK(result.export_data && result.package);
-    if (!result.export_data || !result.package) return result;
+    if (!result.export_data || !result.package)
+        return result;
     uint8_t* p = result.export_data;
     p[0] = 0xB1U;
     size_t pos = put_name(p, PREFIX, PROPERTY);
@@ -68,12 +108,13 @@ static test_package make_package(const test_schema_node* schema, size_t count,
     pos = put_word(p, pos, (uint32_t)size);
     p[pos++] = tag_flags;
     if (extension_size != 0U) {
-        p[pos++] = 0x02U; // Overridable information extension.
-        p[pos++] = 0U; // No overridden operation.
+        p[pos++] = 0x02U;           // Overridable information extension.
+        p[pos++] = 0U;              // No overridden operation.
         pos = put_word(p, pos, 1U); // Experimental override form: do not decode as standard.
     }
     result.value_start = pos;
-    if (size != 0U) memcpy(p + pos, value, size);
+    if (size != 0U)
+        memcpy(p + pos, value, size);
     pos = put_name(p, pos + size, NONE);
     result.range.offset = PREFIX;
     result.range.length = pos - PREFIX;
@@ -137,7 +178,8 @@ static uint8_t* write_package(lu_package* package, size_t* size) {
     options.verify_after_write = 1U;
     lu_error error = {0};
     const lu_status status = lu_package_write_memory(package, &options, &output, size, &error);
-    if (status != LU_OK) fprintf(stderr, "write: %s\n", error.message);
+    if (status != LU_OK)
+        fprintf(stderr, "write: %s\n", error.message);
     CHECK(status == LU_OK);
     return output;
 }
@@ -145,12 +187,14 @@ static uint8_t* write_package(lu_package* package, size_t* size) {
 /** Exercises ordered removals, unset/present-empty and real nested leaf edits through reopen. */
 static void nested_map_update(void) {
     const test_schema_node schema[] = {{MAP, 2}, {INT, 0}, {OPTIONAL, 1}, {ARRAY, 1}, {FLOAT, 0}};
-    const uint32_t words[] = {1U, 99U, 3U, 7U, 0U, 8U, 1U, 0U, 9U, 1U, 2U, 0x40600000U, 0x80000000U};
+    const uint32_t words[] = {1U, 99U, 3U, 7U, 0U,          8U,         1U,
+                              0U, 9U,  1U, 2U, 0x40600000U, 0x80000000U};
     uint8_t value[sizeof words];
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
         put_word(value, i * sizeof words[0], words[i]);
     }
-    test_package test = make_package(schema, sizeof schema / sizeof schema[0], value, sizeof value, 0U);
+    test_package test =
+        make_package(schema, sizeof schema / sizeof schema[0], value, sizeof value, 0U);
     size_t before_size = 0U;
     uint8_t* before = write_package(test.package, &before_size);
     lu_open_options open = {0};
@@ -167,52 +211,60 @@ static void nested_map_update(void) {
     const lu_container_node_info removal =
         node(tree, 1U, LU_CONTAINER_NUMERIC, LU_CONTAINER_MAP_REMOVAL);
     CHECK(removal.numeric.value.i32 == 99 && removal.flags == 0U && removal.next_sibling == 2U);
-    const lu_container_node_info pair = node(tree, 2U, LU_CONTAINER_MAP_PAIR, LU_CONTAINER_MAP_ENTRY);
+    const lu_container_node_info pair =
+        node(tree, 2U, LU_CONTAINER_MAP_PAIR, LU_CONTAINER_MAP_ENTRY);
     CHECK(pair.first_child == 3U && pair.next_sibling == 5U && pair.child_count == 2U);
-    const lu_container_node_info unset = node(tree, 4U, LU_CONTAINER_OPTIONAL, LU_CONTAINER_MAP_VALUE);
+    const lu_container_node_info unset =
+        node(tree, 4U, LU_CONTAINER_OPTIONAL, LU_CONTAINER_MAP_VALUE);
     CHECK(unset.flags == 0U && unset.child_count == 0U && unset.value_size == 4U);
-    const lu_container_node_info empty = node(tree, 7U, LU_CONTAINER_OPTIONAL, LU_CONTAINER_MAP_VALUE);
+    const lu_container_node_info empty =
+        node(tree, 7U, LU_CONTAINER_OPTIONAL, LU_CONTAINER_MAP_VALUE);
     CHECK(empty.flags == LU_CONTAINER_OPTIONAL_PRESENT && empty.first_child == 8U &&
           empty.value_size == 8U);
     CHECK(node(tree, 8U, LU_CONTAINER_ARRAY, LU_CONTAINER_OPTIONAL_VALUE).child_count == 0U);
-    const lu_container_node_info leaf = node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT);
+    const lu_container_node_info leaf =
+        node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT);
     CHECK(leaf.flags == LU_CONTAINER_NUMERIC_EDITABLE && leaf.numeric.kind == LU_NUMERIC_FLOAT &&
           leaf.numeric.value.f32 == 3.5F && leaf.next_sibling == 14U);
 
     lu_numeric_value replacement = {0};
     replacement.kind = LU_NUMERIC_INT32;
     replacement.value.i32 = 42;
-    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 1U, &replacement, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 3U, &replacement, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
-    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 13U, &replacement, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 1U, &replacement,
+                                                NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 3U, &replacement,
+                                                NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 13U, &replacement,
+                                                NULL) == LU_ERROR_INVALID_ARGUMENT);
     size_t refused_size = 0U;
     uint8_t* refused = write_package(reopened, &refused_size);
-    CHECK(refused && before && refused_size == before_size && memcmp(refused, before, before_size) == 0);
+    CHECK(refused && before && refused_size == before_size &&
+          memcmp(refused, before, before_size) == 0);
     lu_buffer_release(refused);
 
     replacement.kind = LU_NUMERIC_FLOAT;
     replacement.value.f32 = 2.0F;
-    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 13U, &replacement, NULL) ==
-          LU_OK);
+    CHECK(lu_package_set_numeric_container_leaf(reopened, &test.range, 0U, 13U, &replacement,
+                                                NULL) == LU_OK);
     size_t after_size = 0U;
     uint8_t* after = write_package(reopened, &after_size);
     lu_package_release(reopened);
-    CHECK(node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT).numeric.value.f32 == 3.5F);
+    CHECK(node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT).numeric.value.f32 ==
+          3.5F);
     lu_numeric_container_release(tree);
     tree = NULL;
 
     lu_package* edited = lu_package_open_memory(after, after_size, &open, NULL);
     CHECK(edited);
     CHECK(lu_package_read_numeric_container(edited, &test.range, 0U, &tree, NULL) == LU_OK);
-    CHECK(node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT).numeric.value.f32 == 2.0F);
+    CHECK(node(tree, 13U, LU_CONTAINER_NUMERIC, LU_CONTAINER_ARRAY_ELEMENT).numeric.value.f32 ==
+          2.0F);
     lu_numeric_container_release(tree);
     lu_export_info entry = {0};
     CHECK(lu_package_get_export(edited, EXP, &entry, NULL) == LU_OK);
     CHECK(after_size == before_size && entry.serial_offset >= 0);
-    const size_t leaf_at = (size_t)entry.serial_offset + test.value_start + (size_t)leaf.value_offset;
+    const size_t leaf_at =
+        (size_t)entry.serial_offset + test.value_start + (size_t)leaf.value_offset;
     CHECK(leaf_at <= after_size && leaf.value_size <= after_size - leaf_at);
     if (after && before && after_size == before_size && leaf_at <= after_size &&
         leaf.value_size == 4U && leaf.value_size <= after_size - leaf_at &&
@@ -236,8 +288,10 @@ static void nested_map_update(void) {
 /** Covers set deltas and the map replacement sentinel without spurious items. */
 static void set_and_replace_map(void) {
     const test_schema_node sets[] = {{ARRAY, 1}, {SET, 1}, {INT, 0}};
-    const uint8_t records[] = {1,0,0,0, 1,0,0,0, 2,0,0,0, 2,0,0,0, 4,0,0,0, 9,0,0,0};
-    test_package set = make_package(sets, sizeof sets / sizeof sets[0], records, sizeof records, 0U);
+    const uint8_t records[] = {1, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0,
+                               2, 0, 0, 0, 4, 0, 0, 0, 9, 0, 0, 0};
+    test_package set =
+        make_package(sets, sizeof sets / sizeof sets[0], records, sizeof records, 0U);
     lu_numeric_container* tree = NULL;
     CHECK(lu_package_read_numeric_container(set.package, &set.range, 0U, &tree, NULL) == LU_OK);
     CHECK(lu_numeric_container_count(tree) == 5U);
@@ -247,18 +301,19 @@ static void set_and_replace_map(void) {
     lu_numeric_value replacement = {0};
     replacement.kind = LU_NUMERIC_INT32;
     replacement.value.i32 = 77;
-    CHECK(lu_package_set_numeric_container_leaf(set.package, &set.range, 0U, 3U, &replacement, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_set_numeric_container_leaf(set.package, &set.range, 0U, 3U, &replacement,
+                                                NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
     unchanged(&set);
     lu_numeric_container_release(tree);
     release_package(&set);
 
     const test_schema_node map[] = {{MAP, 2}, {INT, 0}, {INT, 0}};
-    const uint8_t replace_none[] = {0xff,0xff,0xff,0xff, 0,0,0,0};
+    const uint8_t replace_none[] = {0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0};
     test_package replace =
         make_package(map, sizeof map / sizeof map[0], replace_none, sizeof replace_none, 0U);
     tree = NULL;
-    CHECK(lu_package_read_numeric_container(replace.package, &replace.range, 0U, &tree, NULL) == LU_OK);
+    CHECK(lu_package_read_numeric_container(replace.package, &replace.range, 0U, &tree, NULL) ==
+          LU_OK);
     CHECK(lu_numeric_container_count(tree) == 1U);
     const lu_container_node_info empty = node(tree, 0U, LU_CONTAINER_MAP, LU_CONTAINER_ROOT);
     CHECK(empty.flags == LU_CONTAINER_MAP_REPLACES_DEFAULTS && empty.child_count == 0U &&
@@ -273,7 +328,8 @@ static void reject_field(const test_schema_node* schema, size_t count, const uin
     test_package test = make_package(schema, count, value, size, flags);
     lu_error error = {0};
     lu_numeric_container* tree = NULL;
-    CHECK(lu_package_read_numeric_container(test.package, &test.range, 0U, &tree, &error) == expected);
+    CHECK(lu_package_read_numeric_container(test.package, &test.range, 0U, &tree, &error) ==
+          expected);
     CHECK(tree == NULL && error.code == expected);
     lu_numeric_container_release(tree);
 
@@ -296,7 +352,7 @@ static void reject_values(void) {
     const uint8_t trailing[] = {0U, 0U, 0U, 0U, 0x33U};
     const uint8_t short_value[] = {1U, 0U, 0U, 0U};
     const uint8_t non_boolean[] = {2U, 0U, 0U, 0U};
-    const uint8_t negative_map[] = {0xfe,0xff,0xff,0xff, 0U,0U,0U,0U};
+    const uint8_t negative_map[] = {0xfe, 0xff, 0xff, 0xff, 0U, 0U, 0U, 0U};
     reject_field(array, 2U, trailing, sizeof trailing, 0U, LU_ERROR_MALFORMED_PROPERTY);
     reject_field(array, 2U, short_value, sizeof short_value, 0U, LU_ERROR_MALFORMED_PROPERTY);
     reject_field(invalid_arity, 2U, empty, sizeof empty, 0U, LU_ERROR_MALFORMED_PROPERTY);
@@ -308,7 +364,8 @@ static void reject_values(void) {
     reject_field(opt, 2U, non_boolean, sizeof non_boolean, 0U, LU_ERROR_MALFORMED_PROPERTY);
 
     test_schema_node deep[34];
-    for (size_t i = 0; i < 33U; ++i) deep[i] = (test_schema_node){ARRAY, 1U};
+    for (size_t i = 0; i < 33U; ++i)
+        deep[i] = (test_schema_node){ARRAY, 1U};
     deep[33] = (test_schema_node){INT, 0U};
     reject_field(deep, 34U, empty, sizeof empty, 0U, LU_ERROR_UNSUPPORTED_OPERATION);
 
@@ -376,8 +433,8 @@ static void verify_fixed_edit(const test_package* test, uint32_t leaf_index,
         (size_t)export_info.serial_offset + test->value_start + (size_t)new_leaf.value_offset;
     CHECK(leaf_at <= after_size && expected_size <= after_size - leaf_at);
     if (before != NULL && after != NULL && before_size == after_size &&
-        after_size >= SAVED_HASH_START + SAVED_HASH_WIDTH &&
-        leaf_at <= after_size && expected_size <= after_size - leaf_at) {
+        after_size >= SAVED_HASH_START + SAVED_HASH_WIDTH && leaf_at <= after_size &&
+        expected_size <= after_size - leaf_at) {
         CHECK(memcmp(after + leaf_at, expected, expected_size) == 0);
         CHECK(memcmp(after + SAVED_HASH_START, before + SAVED_HASH_START, SAVED_HASH_WIDTH) != 0);
         for (size_t i = 0; i < after_size; ++i) {
@@ -396,7 +453,7 @@ static void verify_fixed_edit(const test_package* test, uint32_t leaf_index,
 /** One-byte direct bools sit after separate four-byte optional presence words without alignment. */
 static void fixed_bool_containers(void) {
     const test_schema_node schema[] = {{ARRAY, 1U}, {OPTIONAL, 1U}, {BOOL, 0U}};
-    const uint8_t input[] = {2,0,0,0, 1,0,0,0, 1, 1,0,0,0, 0};
+    const uint8_t input[] = {2, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 0};
     const size_t n = sizeof schema / sizeof schema[0];
     test_package test = make_package(schema, n, input, sizeof input, 0U);
     lu_fixed_container* tree = NULL;
@@ -410,7 +467,8 @@ static void fixed_bool_containers(void) {
           LU_FIXED_CONTAINER_OPTIONAL_PRESENT);
     lu_numeric_container* numeric_only = NULL;
     CHECK(lu_package_read_numeric_container(test.package, &test.range, 0U, &numeric_only, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION && numeric_only == NULL);
+              LU_ERROR_UNSUPPORTED_OPERATION &&
+          numeric_only == NULL);
     lu_numeric_container_release(numeric_only);
 
     lu_fixed_container_leaf replacement = {0};
@@ -436,7 +494,7 @@ static void fixed_bool_containers(void) {
 /** Name leaves preserve both signed fields and cannot alter map identity records. */
 static void fixed_name_containers(void) {
     const test_schema_node schema[] = {{MAP, 2U}, {NAME, 0U}, {OPTIONAL, 1U}, {NAME, 0U}};
-    const uint32_t words[] = {1U, CLASS, UINT32_MAX - 2U, 1U, ASSET, UINT32_MAX - 4U,
+    const uint32_t words[] = {1U, CLASS,  UINT32_MAX - 2U, 1U, ASSET, UINT32_MAX - 4U,
                               1U, OBJECT, UINT32_MAX - 16U};
     uint8_t input[sizeof words];
     for (size_t i = 0; i < sizeof words / sizeof words[0]; ++i) {
@@ -482,7 +540,8 @@ static void reject_fixed_leaf(uint32_t type, const uint8_t* bytes, size_t size, 
     const test_schema_node array[] = {{ARRAY, 1U}, {type, 0U}};
     test_package test = make_package(array, sizeof array / sizeof array[0], bytes, size, flags);
     lu_fixed_container* result = NULL;
-    CHECK(lu_package_read_fixed_container(test.package, &test.range, 0U, &result, NULL) == expected);
+    CHECK(lu_package_read_fixed_container(test.package, &test.range, 0U, &result, NULL) ==
+          expected);
     CHECK(result == NULL);
     lu_fixed_container_release(result);
     const lu_fixed_container_leaf replacement = {.kind = LU_FIXED_CONTAINER_BOOL};
@@ -494,21 +553,22 @@ static void reject_fixed_leaf(uint32_t type, const uint8_t* bytes, size_t size, 
 
 /** Distinguishes bare Bool from the scalar tag bit and ordinary 4-byte archive boolean. */
 static void reject_fixed_values(void) {
-    const uint8_t non_boolean[] = {1,0,0,0, 2};
-    const uint8_t long_boolean[] = {1,0,0,0, 1,0,0,0};
-    const uint8_t good_boolean[] = {1,0,0,0, 1};
-    const uint8_t unknown_name[] = {1,0,0,0, 0xff,0xff,0xff,0xff, 0,0,0,0};
-    const uint8_t truncated_name[] = {1,0,0,0, ASSET,0,0,0};
+    const uint8_t non_boolean[] = {1, 0, 0, 0, 2};
+    const uint8_t long_boolean[] = {1, 0, 0, 0, 1, 0, 0, 0};
+    const uint8_t good_boolean[] = {1, 0, 0, 0, 1};
+    const uint8_t unknown_name[] = {1, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0};
+    const uint8_t truncated_name[] = {1, 0, 0, 0, ASSET, 0, 0, 0};
     reject_fixed_leaf(BOOL, non_boolean, sizeof non_boolean, 0U, LU_ERROR_MALFORMED_PROPERTY);
     reject_fixed_leaf(BOOL, long_boolean, sizeof long_boolean, 0U, LU_ERROR_MALFORMED_PROPERTY);
-    reject_fixed_leaf(BOOL, good_boolean, sizeof good_boolean, 0x10U, LU_ERROR_UNSUPPORTED_OPERATION);
+    reject_fixed_leaf(BOOL, good_boolean, sizeof good_boolean, 0x10U,
+                      LU_ERROR_UNSUPPORTED_OPERATION);
     reject_fixed_leaf(NAME, unknown_name, sizeof unknown_name, 0U, LU_ERROR_MALFORMED_PROPERTY);
     reject_fixed_leaf(NAME, truncated_name, sizeof truncated_name, 0U, LU_ERROR_MALFORMED_PROPERTY);
 }
 
 /** Copies a caller-owned lossless raw string using the standalone scalar API. */
-static lu_fstring_value* string_value(uint32_t form, size_t units,
-                                      const uint8_t* ansi, const uint16_t* utf16) {
+static lu_fstring_value* string_value(uint32_t form, size_t units, const uint8_t* ansi,
+                                      const uint16_t* utf16) {
     const lu_fstring_view view = {form, units, ansi, utf16};
     lu_fstring_value* value = NULL;
     CHECK(lu_fstring_create(&view, &value, NULL) == LU_OK && value != NULL);
@@ -517,7 +577,7 @@ static lu_fstring_value* string_value(uint32_t form, size_t units,
 
 /** Checks String metadata via the new public API without using the library to build fixtures. */
 static lu_string_container_node_info string_node(const lu_string_container* tree, uint32_t index,
-                                                   uint32_t form, uint64_t units, uint64_t width) {
+                                                 uint32_t form, uint64_t units, uint64_t width) {
     lu_string_container_node_info info = {0};
     CHECK(lu_string_container_get(tree, index, &info, NULL) == LU_OK);
     CHECK(info.layout.kind == LU_STRING_CONTAINER_FSTRING && info.layout.value_size == width &&
@@ -529,12 +589,12 @@ static lu_string_container_node_info string_node(const lu_string_container* tree
 static void string_container_roundtrip(void) {
     const test_schema_node schema[] = {{ARRAY, 1U}, {OPTIONAL, 1U}, {STR, 0U}};
     const uint8_t value[] = {
-        5,0,0,0,
-        1,0,0,0, 3,0,0,0, 0xE9,0x51,0,                  /* ANSI, not UTF-8. */
-        1,0,0,0, 0xFD,0xFF,0xFF,0xFF, 0x3D,0xD8,0x80,0xDE,0,0, /* U+1F680. */
-        1,0,0,0, 1,0,0,0,0,                               /* Legacy ANSI empty. */
-        1,0,0,0, 0,0,0,0,                                 /* Canonical empty. */
-        1,0,0,0, 0xFF,0xFF,0xFF,0xFF,0,0                  /* Legacy UTF-16 empty. */
+        5, 0, 0, 0, 1,    0,    0,    0,    3,    0,    0,    0,    0xE9, 0x51,
+        0,                                                                   /* ANSI, not UTF-8. */
+        1, 0, 0, 0, 0xFD, 0xFF, 0xFF, 0xFF, 0x3D, 0xD8, 0x80, 0xDE, 0,    0, /* U+1F680. */
+        1, 0, 0, 0, 1,    0,    0,    0,    0,      /* Legacy ANSI empty. */
+        1, 0, 0, 0, 0,    0,    0,    0,            /* Canonical empty. */
+        1, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0,    0 /* Legacy UTF-16 empty. */
     };
     test_package test =
         make_package(schema, sizeof schema / sizeof schema[0], value, sizeof value, 0U);
@@ -557,8 +617,8 @@ static void string_container_roundtrip(void) {
     string_node(tree, 10U, LU_FSTRING_UTF16, 0U, 6U);
     lu_container_fstring_wire_view snapshot = {0};
     CHECK(lu_string_container_get_fstring_wire(tree, 2U, &snapshot, NULL) == LU_OK);
-    CHECK(snapshot.size == 7U && snapshot.swapped == 0U &&
-          snapshot.data && memcmp(snapshot.data, value + 8U, snapshot.size) == 0);
+    CHECK(snapshot.size == 7U && snapshot.swapped == 0U && snapshot.data &&
+          memcmp(snapshot.data, value + 8U, snapshot.size) == 0);
     const lu_container_fstring_wire_view sentinel = snapshot;
     CHECK(lu_string_container_get_fstring_wire(tree, 0U, &snapshot, NULL) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
@@ -566,10 +626,11 @@ static void string_container_roundtrip(void) {
 
     lu_fixed_container* fixed = NULL;
     CHECK(lu_package_read_fixed_container(reopened, &test.range, 0U, &fixed, NULL) ==
-          LU_ERROR_UNSUPPORTED_OPERATION && fixed == NULL);
+              LU_ERROR_UNSUPPORTED_OPERATION &&
+          fixed == NULL);
     lu_fixed_container_release(fixed);
     const uint8_t short_ansi[] = {0xF1U};
-    const uint8_t same_width_wrong_form[] = {0x41U,0x42U,0x43U,0x44U,0x45U};
+    const uint8_t same_width_wrong_form[] = {0x41U, 0x42U, 0x43U, 0x44U, 0x45U};
     lu_fstring_value* shorter = string_value(LU_FSTRING_ANSI, 1U, short_ansi, NULL);
     lu_fstring_value* convert =
         string_value(LU_FSTRING_ANSI, sizeof same_width_wrong_form, same_width_wrong_form, NULL);
@@ -585,17 +646,18 @@ static void string_container_roundtrip(void) {
     lu_fstring_release(canonical);
     size_t refused_size = 0U;
     uint8_t* refused = write_package(reopened, &refused_size);
-    CHECK(before && refused && before_size == refused_size && memcmp(before, refused, before_size) == 0);
+    CHECK(before && refused && before_size == refused_size &&
+          memcmp(before, refused, before_size) == 0);
     lu_buffer_release(refused);
 
-    const uint8_t ansi_update[] = {0xA3U,0x49U};
-    const uint16_t utf16_update[] = {0xD83DU,0xDE00U}; /* U+1F600. */
+    const uint8_t ansi_update[] = {0xA3U, 0x49U};
+    const uint16_t utf16_update[] = {0xD83DU, 0xDE00U}; /* U+1F600. */
     lu_fstring_value* ansi_value = string_value(LU_FSTRING_ANSI, 2U, ansi_update, NULL);
     lu_fstring_value* wide_value = string_value(LU_FSTRING_UTF16, 2U, NULL, utf16_update);
-    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, ansi_value, NULL) ==
-          LU_OK);
-    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, wide_value, NULL) ==
-          LU_OK);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 2U, ansi_value,
+                                                  NULL) == LU_OK);
+    CHECK(lu_package_set_string_container_fstring(reopened, &test.range, 0U, 4U, wide_value,
+                                                  NULL) == LU_OK);
     lu_fstring_release(ansi_value);
     lu_fstring_release(wide_value);
     size_t after_size = 0U;
@@ -603,7 +665,8 @@ static void string_container_roundtrip(void) {
     lu_package_release(reopened);
 
     lu_fstring_value* retained = NULL;
-    CHECK(lu_fstring_decode(snapshot.swapped, snapshot.data, snapshot.size, &retained, NULL) == LU_OK);
+    CHECK(lu_fstring_decode(snapshot.swapped, snapshot.data, snapshot.size, &retained, NULL) ==
+          LU_OK);
     lu_fstring_view previous = {0};
     CHECK(lu_fstring_get_view(retained, &previous, NULL) == LU_OK && previous.ansi &&
           previous.units == 2U && previous.ansi[0] == 0xE9U);
@@ -614,8 +677,8 @@ static void string_container_roundtrip(void) {
     lu_package* edited = lu_package_open_memory(after, after_size, &options, NULL);
     CHECK(edited);
     CHECK(lu_package_read_string_container(edited, &test.range, 0U, &tree, NULL) == LU_OK);
-    const uint8_t expected_a[] = {3,0,0,0, 0xA3,0x49,0};
-    const uint8_t expected_w[] = {0xFD,0xFF,0xFF,0xFF, 0x3D,0xD8,0,0xDE,0,0};
+    const uint8_t expected_a[] = {3, 0, 0, 0, 0xA3, 0x49, 0};
+    const uint8_t expected_w[] = {0xFD, 0xFF, 0xFF, 0xFF, 0x3D, 0xD8, 0, 0xDE, 0, 0};
     lu_container_fstring_wire_view a = {0}, w = {0};
     CHECK(lu_string_container_get_fstring_wire(tree, 2U, &a, NULL) == LU_OK &&
           a.size == sizeof expected_a && a.data && memcmp(a.data, expected_a, a.size) == 0);
@@ -626,15 +689,17 @@ static void string_container_roundtrip(void) {
     const size_t start = (size_t)entry.serial_offset + test.value_start;
     const size_t ansi_at = start + (size_t)ansi.layout.value_offset;
     const size_t wide_at = start + (size_t)wide.layout.value_offset;
-    CHECK(before && after && after_size == before_size &&
-          wide_at <= after_size && sizeof expected_w <= after_size - wide_at);
-    if (before && after && after_size == before_size && after_size >= SAVED_HASH_START + SAVED_HASH_WIDTH
-        && wide_at <= after_size && sizeof expected_w <= after_size - wide_at) {
+    CHECK(before && after && after_size == before_size && wide_at <= after_size &&
+          sizeof expected_w <= after_size - wide_at);
+    if (before && after && after_size == before_size &&
+        after_size >= SAVED_HASH_START + SAVED_HASH_WIDTH && wide_at <= after_size &&
+        sizeof expected_w <= after_size - wide_at) {
         CHECK(memcmp(after + SAVED_HASH_START, before + SAVED_HASH_START, SAVED_HASH_WIDTH) != 0);
         for (size_t i = 0; i < after_size; ++i) {
             if ((i < SAVED_HASH_START || i >= SAVED_HASH_START + SAVED_HASH_WIDTH) &&
                 (i < ansi_at || i >= ansi_at + sizeof expected_a) &&
-                (i < wide_at || i >= wide_at + sizeof expected_w)) CHECK(after[i] == before[i]);
+                (i < wide_at || i >= wide_at + sizeof expected_w))
+                CHECK(after[i] == before[i]);
         }
     }
     lu_string_container_release(tree);
@@ -647,7 +712,7 @@ static void string_container_roundtrip(void) {
 /** A fixed leaf in a mixed tree stays editable, but a string key is always identity. */
 static void string_key_and_fixed_value(void) {
     const test_schema_node schema[] = {{MAP, 2U}, {STR, 0U}, {BOOL, 0U}};
-    const uint8_t wire[] = {0,0,0,0, 1,0,0,0, 2,0,0,0,0x4B,0, 1};
+    const uint8_t wire[] = {0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 0x4B, 0, 1};
     test_package test = make_package(schema, 3U, wire, sizeof wire, 0U);
     lu_string_container* tree = NULL;
     CHECK(lu_package_read_string_container(test.package, &test.range, 0U, &tree, NULL) == LU_OK);
@@ -661,8 +726,8 @@ static void string_key_and_fixed_value(void) {
     unchanged(&test);
     lu_fixed_container_leaf flag = {0};
     flag.kind = LU_FIXED_CONTAINER_BOOL;
-    CHECK(lu_package_set_string_container_fixed_leaf(test.package, &test.range, 0U, 3U, &flag, NULL) ==
-          LU_OK);
+    CHECK(lu_package_set_string_container_fixed_leaf(test.package, &test.range, 0U, 3U, &flag,
+                                                     NULL) == LU_OK);
     test.export_data[test.value_start + sizeof wire - 1U] = 0U;
     unchanged(&test);
     lu_string_container_release(tree);
@@ -679,14 +744,14 @@ static void reject_string_array(const uint8_t* wire, size_t size, lu_status expe
     lu_string_container_release(tree);
     lu_fstring_value* replacement = string_value(LU_FSTRING_EMPTY, 0U, NULL, NULL);
     CHECK(lu_package_set_string_container_fstring(test.package, &test.range, 0U, 1U, replacement,
-                                                   NULL) == expected);
+                                                  NULL) == expected);
     lu_fstring_release(replacement);
     unchanged(&test);
     release_package(&test);
 }
 
 static void string_budgets_and_corruption(void) {
-    const uint8_t no_nul[] = {1,0,0,0, 2,0,0,0,0x44,0x45};
+    const uint8_t no_nul[] = {1, 0, 0, 0, 2, 0, 0, 0, 0x44, 0x45};
     reject_string_array(no_nul, sizeof no_nul, LU_ERROR_MALFORMED_PROPERTY);
     const uint32_t many_count = 8193U;
     const size_t many_size = sizeof(uint32_t) * (many_count + 1U);

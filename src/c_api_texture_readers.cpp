@@ -83,8 +83,7 @@ bool is_texture_source_struct_name(const libuasset::Package& package,
 
 /** Extracts the struct type FName reference from a tagged StructProperty. */
 bool tagged_struct_name_reference(const lu_tagged_property_list* list, std::uint32_t ordinal,
-                                  const lu_tagged_property_info& info,
-                                  libuasset::NameRef& out) {
+                                  const lu_tagged_property_info& info, libuasset::NameRef& out) {
     if (info.modern != 0U) {
         if (lu_tagged_property_list_type_node_count(list, ordinal) < 2U) {
             return false;
@@ -137,8 +136,7 @@ bool editor_bulk_placement_is_valid(const EditorBulkPlacement& placement) noexce
     const std::uint32_t conflicting_sidecar =
         libuasset::editor_bulk_flags::kStoredInPackageTrailer |
         libuasset::editor_bulk_flags::kIsVirtualized | libuasset::editor_bulk_flags::kIsCooked;
-    return (placement.flags & sidecar) == 0U ||
-           (placement.flags & conflicting_sidecar) == 0U;
+    return (placement.flags & sidecar) == 0U || (placement.flags & conflicting_sidecar) == 0U;
 }
 
 /** Computes the absolute stream position immediately after a Source bulk prefix. */
@@ -185,8 +183,8 @@ lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t 
             result.class_strip_flags = class_flags;
             classify_strip_flags(global_flags, class_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             result.opaque_tail_offset = kStripFlagsBytes;
             result.opaque_tail_size =
                 static_cast<std::uint64_t>(size) - static_cast<std::uint64_t>(kStripFlagsBytes);
@@ -198,9 +196,8 @@ lu_status lu_texture_native_decode(uint8_t swapped, const uint8_t* data, size_t 
 }
 
 lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                     uint8_t exposed_to_cooked_path,
-                                     lu_texture2d_native_info* out, size_t* out_consumed,
-                                     lu_error* error) {
+                                     uint8_t exposed_to_cooked_path, lu_texture2d_native_info* out,
+                                     size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -231,18 +228,17 @@ lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_
             result.class_strip_flags = class_flags;
             classify_strip_flags(global_flags, class_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             result.b_cooked = cooked ? 1U : 0U;
             const bool cooked_branch = cooked || exposed_to_cooked_path != 0U;
             if (cooked_branch) {
                 bool serialize_mip = false;
                 status = reader.read_bool32(serialize_mip);
                 if (!status) {
-                    return tagged_error(
-                        error, LU_ERROR_MALFORMED_STRUCTURE,
-                        "Texture2D bSerializeMipData bool is truncated or invalid",
-                        kTextureSection);
+                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                        "Texture2D bSerializeMipData bool is truncated or invalid",
+                                        kTextureSection);
                 }
                 result.has_cooked_branch = 1U;
                 result.has_serialize_mip_data = 1U;
@@ -250,18 +246,15 @@ lu_status lu_texture2d_native_decode(uint8_t swapped, const uint8_t* data, size_
                 result.cooked_platform_block_offset =
                     static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes + kBool32Bytes;
                 result.cooked_platform_block_size =
-                    static_cast<std::uint64_t>(size) -
-                    result.cooked_platform_block_offset;
+                    static_cast<std::uint64_t>(size) - result.cooked_platform_block_offset;
                 result.opaque_tail_offset = result.cooked_platform_block_offset;
                 result.opaque_tail_size = result.cooked_platform_block_size;
                 *out = result;
                 *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
                 return LU_OK;
             }
-            result.opaque_tail_offset =
-                static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes;
-            result.opaque_tail_size =
-                static_cast<std::uint64_t>(size) - result.opaque_tail_offset;
+            result.opaque_tail_offset = static_cast<std::uint64_t>(kStripFlagsBytes) + kBool32Bytes;
+            result.opaque_tail_size = static_cast<std::uint64_t>(size) - result.opaque_tail_offset;
             *out = result;
             *out_consumed = static_cast<size_t>(result.opaque_tail_offset);
             return LU_OK;
@@ -275,8 +268,8 @@ lu_status lu_texture2d_native_validate_uncooked(const lu_texture2d_native_info* 
         error,
         [&]() -> lu_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Texture2D info is required", kTextureSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Texture2D info is required",
+                                    kTextureSection);
             }
             if (info->b_cooked != 0U || info->has_cooked_branch != 0U) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
@@ -413,9 +406,9 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             if (source_bulk_schema && source_value_size != 0U &&
                 source_value_offset <= payload.size() &&
                 source_value_size <= payload.size() - source_value_offset) {
-                const std::span<const std::uint8_t> source_span = payload.subspan(
-                    static_cast<std::size_t>(source_value_offset),
-                    static_cast<std::size_t>(source_value_size));
+                const std::span<const std::uint8_t> source_span =
+                    payload.subspan(static_cast<std::size_t>(source_value_offset),
+                                    static_cast<std::size_t>(source_value_size));
                 const std::uint64_t stream_position =
                     source_bulk_stream_position(entry, source_value_offset);
                 EditorBulkPlacement placement;
@@ -426,8 +419,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                     result.has_source_bulk_prefix = 1U;
                     result.source_bulk_branch = static_cast<std::uint32_t>(placement.branch);
                     result.source_bulk_flags = placement.flags;
-                    result.has_source_bulk_offset_in_file =
-                        placement.has_offset_in_file ? 1U : 0U;
+                    result.has_source_bulk_offset_in_file = placement.has_offset_in_file ? 1U : 0U;
                     result.source_bulk_offset_in_file = placement.offset_in_file;
                     result.source_bulk_payload_size = placement.payload_size;
                     result.source_bulk_requires_trailer_lookup =
@@ -454,8 +446,8 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 lu_texture2d_native_info info;
                 std::memset(&info, 0, sizeof(info));
                 const lu_status decode_status = lu_texture2d_native_decode(
-                    source.byte_swapped ? 1U : 0U, tail.data(), tail.size(),
-                    exposed_to_cooked_path, &info, &consumed, error);
+                    source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), exposed_to_cooked_path,
+                    &info, &consumed, error);
                 if (decode_status != LU_OK) {
                     return decode_status;
                 }
@@ -464,8 +456,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 result.class_strip_flags = info.class_strip_flags;
                 result.editor_only_strip_flag = info.editor_only_strip_flag;
                 result.audio_visual_strip_flag = info.audio_visual_strip_flag;
-                result.needed_for_cooking_strip_flag =
-                    info.needed_for_cooking_strip_flag;
+                result.needed_for_cooking_strip_flag = info.needed_for_cooking_strip_flag;
                 result.unknown_global_bits = info.unknown_global_bits;
                 result.has_unknown_global_bits = info.has_unknown_global_bits;
                 result.b_cooked = info.b_cooked;
@@ -481,9 +472,9 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             } else {
                 lu_texture_native_info info;
                 std::memset(&info, 0, sizeof(info));
-                const lu_status decode_status = lu_texture_native_decode(
-                    source.byte_swapped ? 1U : 0U, tail.data(), tail.size(), &info, &consumed,
-                    error);
+                const lu_status decode_status =
+                    lu_texture_native_decode(source.byte_swapped ? 1U : 0U, tail.data(),
+                                             tail.size(), &info, &consumed, error);
                 if (decode_status != LU_OK) {
                     return decode_status;
                 }
@@ -492,8 +483,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 result.class_strip_flags = info.class_strip_flags;
                 result.editor_only_strip_flag = info.editor_only_strip_flag;
                 result.audio_visual_strip_flag = info.audio_visual_strip_flag;
-                result.needed_for_cooking_strip_flag =
-                    info.needed_for_cooking_strip_flag;
+                result.needed_for_cooking_strip_flag = info.needed_for_cooking_strip_flag;
                 result.unknown_global_bits = info.unknown_global_bits;
                 result.has_unknown_global_bits = info.has_unknown_global_bits;
                 result.prefix_consumed_size = static_cast<std::uint64_t>(consumed);

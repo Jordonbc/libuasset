@@ -71,8 +71,7 @@ size_t lu_core_struct_wire_size(uint32_t kind) {
 lu_status lu_core_struct_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
                                 lu_core_struct_value* out, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected core struct decode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected core struct decode failure", [&]() -> lu_status {
             const size_t expected = lu_core_struct_wire_size(kind);
             if (expected == 0 || swapped > 1 || data == nullptr || out == nullptr)
                 return core_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -116,8 +115,7 @@ lu_status lu_core_struct_decode(uint32_t kind, uint8_t swapped, const uint8_t* d
 lu_status lu_core_struct_encode(const lu_core_struct_value* value, uint8_t swapped, uint8_t* out,
                                 size_t size, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected core struct encode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected core struct encode failure", [&]() -> lu_status {
             if (value == nullptr || swapped > 1 || out == nullptr)
                 return core_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid encode argument");
             const size_t expected = lu_core_struct_wire_size(value->kind);
@@ -145,8 +143,8 @@ lu_status lu_core_struct_encode(const lu_core_struct_value* value, uint8_t swapp
             case LU_CORE_INT_VECTOR:
             case LU_CORE_INT_VECTOR4:
                 for (size_t i = 0; i < size / sizeof(int32_t); ++i)
-                    write_word(buffer.data() + i * sizeof(int32_t),
-                               value->value.coordinates[i], swapped);
+                    write_word(buffer.data() + i * sizeof(int32_t), value->value.coordinates[i],
+                               swapped);
                 break;
             }
             std::memcpy(out, buffer.data(), size);

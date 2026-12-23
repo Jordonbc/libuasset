@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_asset_types.h>
 #include <libuasset/libuasset.h>
+#include <libuasset/libuasset_asset_types.h>
 
 #include <cstdio>
 #include <cstring>
@@ -60,8 +60,8 @@ void test_anim_sequence_compressed() {
     int64_t tail_offset = 0;
     const std::vector<uint8_t> payload =
         build_anim_payload(true, inline_block, &script_end, &tail_offset);
-    PackageOwner package = make_class_package("/Script/Engine", "AnimSequence", payload,
-                                              script_end);
+    PackageOwner package =
+        make_class_package("/Script/Engine", "AnimSequence", payload, script_end);
     CHECK(package != nullptr);
     if (package) {
         lu_anim_sequence_compressed_info info;
@@ -72,8 +72,8 @@ void test_anim_sequence_compressed() {
         CHECK(info.struct_size == sizeof(info) && info.has_compressed_data_flag == 1U &&
               info.has_compressed_data == 1U && info.flag_offset == (uint64_t)tail_offset &&
               info.compressed_data_offset == (uint64_t)tail_offset + 4U);
-        CHECK(info.header.compressed_raw_data_size == 4 &&
-              info.header.track_map_count == 1U && info.header.curve_count == 1U &&
+        CHECK(info.header.compressed_raw_data_size == 4 && info.header.track_map_count == 1U &&
+              info.header.curve_count == 1U &&
               info.header.curve_name_storage == LU_CURVE_NAME_STORAGE_DDC_FSTRING &&
               info.header.num_bytes == 3 && info.header.header_end_offset == header_size &&
               info.header.byte_stream_offset == header_size);
@@ -97,16 +97,16 @@ void test_anim_sequence_compressed() {
     tail_offset = 0;
     const std::vector<uint8_t> no_data_payload =
         build_anim_payload(false, {}, &script_end, &tail_offset);
-    PackageOwner no_data_package = make_class_package("/Script/Engine", "AnimSequence",
-                                                      no_data_payload, script_end);
+    PackageOwner no_data_package =
+        make_class_package("/Script/Engine", "AnimSequence", no_data_payload, script_end);
     CHECK(no_data_package != nullptr);
     if (no_data_package) {
         lu_anim_sequence_compressed_info info;
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* sentinel = (lu_anim_compressed_data*)(uintptr_t)0x1234U;
         lu_anim_compressed_data* data = sentinel;
-        CHECK(lu_package_decode_anim_sequence_compressed(no_data_package.get(), 0U, 1U, 0U,
-                                                         &info, &data, nullptr) == LU_OK);
+        CHECK(lu_package_decode_anim_sequence_compressed(no_data_package.get(), 0U, 1U, 0U, &info,
+                                                         &data, nullptr) == LU_OK);
         CHECK(info.has_compressed_data_flag == 1U && info.has_compressed_data == 0U &&
               info.flag_offset == (uint64_t)tail_offset && info.compressed_data_offset == 0U);
         CHECK(data == nullptr);
@@ -126,8 +126,8 @@ void test_anim_sequence_compressed() {
     tail_offset = 0;
     const std::vector<uint8_t> bulk_payload =
         build_anim_payload(true, bulk_block, &script_end, &tail_offset);
-    PackageOwner bulk_package = make_class_package("/Script/Engine", "AnimSequence", bulk_payload,
-                                                   script_end);
+    PackageOwner bulk_package =
+        make_class_package("/Script/Engine", "AnimSequence", bulk_payload, script_end);
     CHECK(bulk_package != nullptr);
     if (bulk_package) {
         lu_anim_sequence_compressed_info info;
@@ -187,8 +187,8 @@ void test_anim_sequence_compressed() {
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
         CHECK(lu_package_decode_anim_sequence_compressed(short_package.get(), 0U, 1U, 0U, &info,
-                                                         &data, nullptr) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+                                                         &data,
+                                                         nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     }
 
     /* Stored bulk size exceeding available inline bytes fails even when NumBytes fits. */
@@ -211,9 +211,9 @@ void test_anim_sequence_compressed() {
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
         lu_error error = {0};
-        CHECK(lu_package_decode_anim_sequence_compressed(overlong_package.get(), 0U, 1U, 1U,
-                                                         &info, &data, &error) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(lu_package_decode_anim_sequence_compressed(overlong_package.get(), 0U, 1U, 1U, &info,
+                                                         &data,
+                                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
         CHECK(error.code == LU_ERROR_MALFORMED_STRUCTURE &&
               std::strstr(error.message, "Inline bulk") != nullptr && data == nullptr);
     }
@@ -237,23 +237,23 @@ void test_anim_sequence_compressed() {
         lu_anim_sequence_compressed_info info;
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
-        CHECK(lu_package_decode_anim_sequence_compressed(differing_package.get(), 0U, 1U, 1U,
-                                                         &info, &data, nullptr) == LU_OK);
-        CHECK(info.header.has_bulk_record == 1U &&
-              info.header.bulk_record.size_on_disk == 5 &&
+        CHECK(lu_package_decode_anim_sequence_compressed(differing_package.get(), 0U, 1U, 1U, &info,
+                                                         &data, nullptr) == LU_OK);
+        CHECK(info.header.has_bulk_record == 1U && info.header.bulk_record.size_on_disk == 5 &&
               info.header.num_bytes == 3 &&
               info.header.bulk_record.placement == LU_BULK_PLACEMENT_INLINE);
         lu_anim_compressed_data_release(data);
     }
 
-    PackageOwner data_asset = make_class_package("/Script/Engine", "DataAsset", payload, script_end);
+    PackageOwner data_asset =
+        make_class_package("/Script/Engine", "DataAsset", payload, script_end);
     CHECK(data_asset != nullptr);
     if (data_asset) {
         lu_anim_sequence_compressed_info info;
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
-        CHECK(lu_package_decode_anim_sequence_compressed(data_asset.get(), 0U, 1U, 0U, &info,
-                                                         &data, nullptr) ==
+        CHECK(lu_package_decode_anim_sequence_compressed(data_asset.get(), 0U, 1U, 0U, &info, &data,
+                                                         nullptr) ==
               LU_ERROR_UNSUPPORTED_OPERATION);
     }
     CHECK(lu_package_decode_anim_sequence_compressed(nullptr, 0U, 0U, 0U, nullptr, nullptr,
@@ -265,16 +265,16 @@ void test_anim_sequence_compressed() {
     const int64_t bad_script_end = static_cast<int64_t>(bad_bool_payload.size());
     put_bool32(bad_bool_payload, false);
     put32(bad_bool_payload, 2U);
-    PackageOwner bad_bool_package = make_class_package("/Script/Engine", "AnimSequence",
-                                                       bad_bool_payload, bad_script_end);
+    PackageOwner bad_bool_package =
+        make_class_package("/Script/Engine", "AnimSequence", bad_bool_payload, bad_script_end);
     CHECK(bad_bool_package != nullptr);
     if (bad_bool_package) {
         lu_anim_sequence_compressed_info info;
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
-        CHECK(lu_package_decode_anim_sequence_compressed(bad_bool_package.get(), 0U, 1U, 0U,
-                                                         &info, &data, nullptr) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(lu_package_decode_anim_sequence_compressed(bad_bool_package.get(), 0U, 1U, 0U, &info,
+                                                         &data,
+                                                         nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     }
 }
 

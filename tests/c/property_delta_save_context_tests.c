@@ -75,8 +75,8 @@ static void put_tag_array(wire* w, uint32_t name, uint32_t type, int32_t array_i
 static void put_skipped_array_tag(wire* w, uint32_t name, uint32_t type, int32_t array_index) {
     put_name(w, name);
     put_name(w, type);
-    put_u32(w, 0U); /* Type-tree inner count. */
-    put_u32(w, 0U); /* Skipped tags have no value bytes. */
+    put_u32(w, 0U);   /* Type-tree inner count. */
+    put_u32(w, 0U);   /* Skipped tags have no value bytes. */
     put_u8(w, 0x21U); /* HasArrayIndex | SkippedSerialize. */
     put_u32(w, (uint32_t)array_index);
 }
@@ -284,8 +284,7 @@ static int check_filtered_skipped_result(lu_property_delta_result* result, int32
         lu_property_delta_result_get_filter_summary(result, &filter_summary, error) != LU_OK ||
         summary.present_count != 0U || summary.skipped_tag_count != 1U ||
         summary.reconstructed_default_count != 1U || summary.unmatched_tag_count != 0U ||
-        filter_summary.filtered_count != 1U ||
-        filter_summary.filtered_tag_present_count != 1U) {
+        filter_summary.filtered_count != 1U || filter_summary.filtered_tag_present_count != 1U) {
         fprintf(stderr, "filtered skipped summary mismatch for value %d\n", (int)expected_value);
         return 0;
     }
@@ -302,8 +301,8 @@ static int check_filtered_skipped_result(lu_property_delta_result* result, int32
     if (lu_property_delta_result_get_field(result, 1U, &field_result, error) != LU_OK ||
         (field_result.flags & LU_PROPERTY_DELTA_SKIPPED_SERIALIZE) == 0U ||
         (field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) == 0U ||
-        (field_result.flags & (LU_PROPERTY_DELTA_FILTERED |
-                               LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT)) != 0U ||
+        (field_result.flags &
+         (LU_PROPERTY_DELTA_FILTERED | LU_PROPERTY_DELTA_FILTERED_TAG_PRESENT)) != 0U ||
         lu_property_delta_result_get_value(result, 1U, &value, error) != LU_OK || value == NULL ||
         lu_property_value_get_node(value, 0U, &node, error) != LU_OK ||
         node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != expected_value) {
@@ -520,7 +519,8 @@ static int test_save_context(void) {
     context.save_context_flags = LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER;
     context.flag_policy = NULL;
     if (lu_package_resolve_property_delta(package, 1U, schema, &context, &result, &error) !=
-            LU_OK || result == NULL) {
+            LU_OK ||
+        result == NULL) {
         fprintf(stderr, "filtered skipped conflict reproduction failed: %s\n", error.message);
         goto fail;
     }
@@ -537,8 +537,7 @@ static int test_save_context(void) {
     fields[0].save_property_flags = LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT;
     fields[1].struct_size = sizeof(fields[1]);
     fields[1].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE |
-                      LU_PROPERTY_DELTA_HAS_ARRAY_INDEX |
-                      LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
+                      LU_PROPERTY_DELTA_HAS_ARRAY_INDEX | LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE;
     fields[1].name.index = ni[17];
     fields[1].root_type.index = ni[5];
     fields[1].array_index = 1;
@@ -549,7 +548,8 @@ static int test_save_context(void) {
     context.save_context_flags = LU_PROPERTY_DELTA_SAVE_CONTEXT_FILTER;
     context.flag_policy = NULL;
     if (lu_package_resolve_property_delta(package, 5U, schema, &context, &result, &error) !=
-            LU_OK || result == NULL) {
+            LU_OK ||
+        result == NULL) {
         fprintf(stderr, "filtered schema ArrayDim reproduction failed: %s\n", error.message);
         goto fail;
     }

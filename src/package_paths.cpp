@@ -35,16 +35,17 @@ Status validate_outer_chain_indices(const Package& package, std::int32_t start_i
             }
             visited.insert(index);
             if (visited.size() > kMaxOuterChainDepth) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure,
-                               "Export outer chain exceeds supported depth", "object-reference"));
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Export outer chain exceeds supported depth",
+                                                  "object-reference"));
             }
             current = package.exports.entries()[index].outer_index;
         } else {
             const std::int64_t index_signed = -static_cast<std::int64_t>(current) - 1;
             if (index_signed < 0) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                                  "Invalid import outer chain", "object-reference"));
+                                                  "Invalid import outer chain",
+                                                  "object-reference"));
             }
             const std::size_t index = static_cast<std::size_t>(index_signed);
             const std::size_t node_id = package.exports.entries().size() + index;
@@ -55,9 +56,9 @@ Status validate_outer_chain_indices(const Package& package, std::int32_t start_i
             }
             visited.insert(node_id);
             if (visited.size() > kMaxOuterChainDepth) {
-                return std::unexpected(
-                    make_error(ErrorCategory::malformed_structure,
-                               "Import outer chain exceeds supported depth", "object-reference"));
+                return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                                  "Import outer chain exceeds supported depth",
+                                                  "object-reference"));
             }
             current = package.imports.entries()[index].outer_index;
         }
@@ -84,10 +85,10 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
     const PackageIndexClassification classification =
         classify_package_index(package_index, export_count, import_count);
     if (!classification.valid) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            "Package index " + std::to_string(package_index) + " is out of range",
-            "object-reference"));
+        return std::unexpected(
+            make_error(ErrorCategory::malformed_structure,
+                       "Package index " + std::to_string(package_index) + " is out of range",
+                       "object-reference"));
     }
     if (classification.kind == PackageIndexKind::null_reference) {
         return std::string();
@@ -121,7 +122,8 @@ ValueResult<std::string> resolve_object_path(const Package& package, std::int32_
             names.push_back(std::move(*name));
             current = entry.outer_index;
         } else {
-            const std::size_t index = static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
+            const std::size_t index =
+                static_cast<std::size_t>(-static_cast<std::int64_t>(current) - 1);
             const std::size_t node_id = package.exports.entries().size() + index;
             if (index >= package.imports.entries().size() || visited.count(node_id) != 0) {
                 return std::unexpected(make_error(ErrorCategory::malformed_structure,

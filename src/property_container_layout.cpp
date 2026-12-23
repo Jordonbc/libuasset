@@ -35,9 +35,8 @@ struct ParentLink {
 };
 
 /** Converts a known type-tree node into a bounded, width-checked schema. */
-Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
-                      bool allow_strings, std::size_t depth, std::size_t max_depth,
-                      std::vector<SchemaNode>& schema) {
+Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves, bool allow_strings,
+                      std::size_t depth, std::size_t max_depth, std::vector<SchemaNode>& schema) {
     if (depth > max_depth) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container nesting exceeds supported depth",
@@ -105,15 +104,15 @@ Status compile_schema(const TypeNameNode& type, bool is_root, bool fixed_leaves,
 
 /** Standard wire reader; containers share a single node budget and cursor. */
 class LayoutReader {
-public:
+  public:
     /** Starts at the first byte of the outer tagged value, in package byte order. */
     LayoutReader(std::span<const std::uint8_t> bytes, bool swapped,
                  const std::vector<SchemaNode>& schema, const Package* fixed_package,
                  const ParseLimits& limits)
-        : reader_(bytes, swapped), schema_(schema), fixed_package_(fixed_package),
-          limits_(limits), max_nodes_(GContainerMaxNodes < effective_max_value_nodes(limits)
-                                          ? GContainerMaxNodes
-                                          : effective_max_value_nodes(limits)),
+        : reader_(bytes, swapped), schema_(schema), fixed_package_(fixed_package), limits_(limits),
+          max_nodes_(GContainerMaxNodes < effective_max_value_nodes(limits)
+                         ? GContainerMaxNodes
+                         : effective_max_value_nodes(limits)),
           max_container_elements_(limits.max_container_elements),
           max_value_depth_(effective_max_value_depth(limits)) {}
 
@@ -130,7 +129,7 @@ public:
         return ContainerLayout{std::move(nodes_), std::move(strings_), string_wire_bytes_};
     }
 
-private:
+  private:
     /** Creates an error scoped to the byte within the selected value. */
     Error malformed(const char* message) const {
         return make_error(ErrorCategory::malformed_property, message, GContainerSection,
@@ -139,7 +138,7 @@ private:
 
     /** Creates a node after reserving its slot in the cumulative budget. */
     ValueResult<std::uint32_t> add_node(std::uint32_t kind, lu_container_node_role role,
-                                       ParentLink& parent) {
+                                        ParentLink& parent) {
         if (nodes_.size() >= max_nodes_) {
             return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                               "Container layout exceeds the node budget",
@@ -197,8 +196,8 @@ private:
     /** Reads a non-negative count followed by consecutive values of one type. */
     Status read_sequence(std::uint32_t child, lu_container_node_role role, bool editable,
                          ParentLink& parent, std::size_t depth, bool allow_replacement = false) {
-        const ValueResult<std::int32_t> count = read_count(schema_[child].minimum_bytes,
-                                                          allow_replacement);
+        const ValueResult<std::int32_t> count =
+            read_count(schema_[child].minimum_bytes, allow_replacement);
         if (!count) {
             return std::unexpected(count.error());
         }
@@ -237,13 +236,13 @@ private:
                 return std::unexpected(pair.error());
             }
             ParentLink children{*pair};
-            const Status key_status = read_value(key, LU_CONTAINER_MAP_KEY, false, children,
-                                                 depth + 1U);
+            const Status key_status =
+                read_value(key, LU_CONTAINER_MAP_KEY, false, children, depth + 1U);
             if (!key_status) {
                 return key_status;
             }
-            const Status value_status = read_value(value, LU_CONTAINER_MAP_VALUE, editable,
-                                                   children, depth + 1U);
+            const Status value_status =
+                read_value(value, LU_CONTAINER_MAP_VALUE, editable, children, depth + 1U);
             if (!value_status) {
                 return value_status;
             }
@@ -257,7 +256,8 @@ private:
                          std::size_t depth) {
         bool present = false;
         if (!reader_.read_bool32(present)) {
-            return std::unexpected(malformed("Optional presence must be the archive boolean 0 or 1"));
+            return std::unexpected(
+                malformed("Optional presence must be the archive boolean 0 or 1"));
         }
         if (present) {
             nodes_[parent.index].flags |= LU_FIXED_CONTAINER_OPTIONAL_PRESENT;
@@ -292,7 +292,8 @@ private:
         }
         case LU_FIXED_CONTAINER_NAME: {
             if (fixed_package_ == nullptr) {
-                return std::unexpected(malformed("Nested NameProperty has no validated name table"));
+                return std::unexpected(
+                    malformed("Nested NameProperty has no validated name table"));
             }
             const ValueResult<NameRef> name =
                 c_api_detail::read_bare_name_property(*fixed_package_, *encoded);
@@ -335,8 +336,8 @@ private:
         }
         string_wire_bytes_ += encoded_size;
         const std::uint32_t form = parsed->encoded_as_zero_length ? LU_FSTRING_EMPTY
-                                   : parsed->is_wide()           ? LU_FSTRING_UTF16
-                                                                 : LU_FSTRING_ANSI;
+                                   : parsed->is_wide()            ? LU_FSTRING_UTF16
+                                                                  : LU_FSTRING_ANSI;
         const std::size_t units = parsed->is_wide() ? parsed->utf16.size() : parsed->ansi.size();
         strings_.push_back({index, form, units});
         if (editable) {
@@ -349,8 +350,7 @@ private:
     Status read_value(std::uint32_t schema_index, lu_container_node_role role, bool editable,
                       ParentLink& parent, std::size_t depth) {
         if (depth > max_value_depth_) {
-            return std::unexpected(
-                malformed("Container value nesting exceeds the depth limit"));
+            return std::unexpected(malformed("Container value nesting exceeds the depth limit"));
         }
         const SchemaNode& schema = schema_[schema_index];
         const ValueResult<std::uint32_t> index = add_node(schema.kind, role, parent);
@@ -373,8 +373,8 @@ private:
                                    children, depth);
             break;
         case LU_FIXED_CONTAINER_SET:
-            result = read_sequence(schema.children[0], LU_CONTAINER_SET_REMOVAL, false, children,
-                                   depth);
+            result =
+                read_sequence(schema.children[0], LU_CONTAINER_SET_REMOVAL, false, children, depth);
             if (result) {
                 result = read_sequence(schema.children[0], LU_CONTAINER_SET_ELEMENT, false,
                                        children, depth);
@@ -409,10 +409,11 @@ private:
 
 } // namespace
 
-ValueResult<ContainerLayout>
-read_container_layout(const TypeNameNode& root, std::span<const std::uint8_t> value,
-                      bool byte_swapped, const Package* fixed_package, bool allow_strings,
-                      const ParseLimits* limits_override) {
+ValueResult<ContainerLayout> read_container_layout(const TypeNameNode& root,
+                                                   std::span<const std::uint8_t> value,
+                                                   bool byte_swapped, const Package* fixed_package,
+                                                   bool allow_strings,
+                                                   const ParseLimits* limits_override) {
     if (value.size() > GMaxNumericContainerValueBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Container value exceeds the supported byte budget",
@@ -426,8 +427,8 @@ read_container_layout(const TypeNameNode& root, std::span<const std::uint8_t> va
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
     const std::size_t max_depth =
         configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
-    const Status status = compile_schema(root, true, fixed_package != nullptr, allow_strings, 0U,
-                                         max_depth, schema);
+    const Status status =
+        compile_schema(root, true, fixed_package != nullptr, allow_strings, 0U, max_depth, schema);
     if (!status) {
         return std::unexpected(status.error());
     }

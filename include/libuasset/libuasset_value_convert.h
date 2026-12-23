@@ -107,12 +107,9 @@ LU_API lu_status lu_property_value_get_conversion_diagnostic(
  * unchanged on failure; release success with lu_property_value_release.
  * error may be NULL.
  */
-LU_API lu_status
-lu_package_decode_property_value_as(const lu_package* package,
-                                    const lu_tagged_stream_range* range,
-                                    uint32_t property_ordinal,
-                                    const lu_value_type_desc* destination_type,
-                                    lu_property_value** out_value, lu_error* error);
+LU_API lu_status lu_package_decode_property_value_as(
+    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    const lu_value_type_desc* destination_type, lu_property_value** out_value, lu_error* error);
 
 /**
  * Decode and convert one tagged property value with optional enum schemas.
@@ -122,10 +119,9 @@ lu_package_decode_property_value_as(const lu_package* package,
  * options may be NULL, matching the base function behavior. error may be NULL.
  */
 LU_API lu_status lu_package_decode_property_value_as_with_options(
-    const lu_package* package, const lu_tagged_stream_range* range,
-    uint32_t property_ordinal, const lu_value_type_desc* destination_type,
-    const lu_value_decode_options* options, lu_property_value** out_value,
-    lu_error* error);
+    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    const lu_value_type_desc* destination_type, const lu_value_decode_options* options,
+    lu_property_value** out_value, lu_error* error);
 
 #ifdef __cplusplus
 }

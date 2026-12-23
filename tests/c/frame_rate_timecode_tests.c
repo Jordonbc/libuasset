@@ -38,10 +38,11 @@ enum frame_struct_name {
 };
 
 static const char* const GNames[] = {
-    "StructProperty", "FrameRate",       "FrameTime", "QualifiedFrameTime", "Timecode",
-    "UInt32Property", "IntProperty",     "FloatProperty", "BoolProperty",   "FrameNumber",
-    "SubFrame",       "Numerator",       "Denominator", "Time",            "Rate",
-    "Hours",          "Minutes",         "Seconds",     "Frames",          "bDropFrame",
+    "StructProperty", "FrameRate",      "FrameTime",   "QualifiedFrameTime",
+    "Timecode",       "UInt32Property", "IntProperty", "FloatProperty",
+    "BoolProperty",   "FrameNumber",    "SubFrame",    "Numerator",
+    "Denominator",    "Time",           "Rate",        "Hours",
+    "Minutes",        "Seconds",        "Frames",      "bDropFrame",
     "Wrapper"};
 
 static size_t tag_struct(uint8_t* payload, size_t at, uint32_t name, uint32_t structure,
@@ -56,10 +57,8 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     const pv_type_node uint_type[] = {{N_UINT32, 0}};
     const pv_type_node float_type[] = {{N_FLOAT, 0}};
     const pv_type_node frame_number_type[] = {{N_STRUCT, 1}, {N_FRAME_NUMBER, 1}, {PV_CORE, 0}};
-    const pv_type_node frame_time_member_type[] = {
-        {N_STRUCT, 1}, {N_FRAME_TIME, 1}, {PV_CORE, 0}};
-    const pv_type_node frame_rate_member_type[] = {
-        {N_STRUCT, 1}, {N_FRAME_RATE, 1}, {PV_CORE, 0}};
+    const pv_type_node frame_time_member_type[] = {{N_STRUCT, 1}, {N_FRAME_TIME, 1}, {PV_CORE, 0}};
+    const pv_type_node frame_rate_member_type[] = {{N_STRUCT, 1}, {N_FRAME_RATE, 1}, {PV_CORE, 0}};
 
     uint8_t frame_rate_stream[256] = {0};
     size_t size = pv_word(value, 0U, 30U);
@@ -85,16 +84,16 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     n = pv_terminator(qualified_stream, n);
     const size_t qualified_size = n;
 
-    size_t at = tag_struct(payload, 0U, N_PROPERTY, N_FRAME_RATE, frame_rate_stream,
-                           frame_rate_size);
+    size_t at =
+        tag_struct(payload, 0U, N_PROPERTY, N_FRAME_RATE, frame_rate_stream, frame_rate_size);
     at = tag_struct(payload, at, N_PROPERTY, N_QUALIFIED_FRAME_TIME, qualified_stream,
                     qualified_size);
     at = pv_terminator(payload, at);
     const size_t stream_length = at;
     payload[at++] = 0xE5U;
 
-    pv_package fixture = pv_make_package(GNames, sizeof GNames / sizeof GNames[0], payload, at,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof GNames / sizeof GNames[0], payload, at, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -110,10 +109,8 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     lu_qualified_frame_time_value qualified = {0};
     CHECK(lu_package_get_qualified_frame_time_property(fixture.package, &fixture.range, 1U,
                                                        &qualified, NULL) == LU_OK);
-    CHECK(qualified.present ==
-          (LU_QUALIFIED_FRAME_TIME_TIME | LU_QUALIFIED_FRAME_TIME_RATE));
-    CHECK(qualified.time.present ==
-          (LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME));
+    CHECK(qualified.present == (LU_QUALIFIED_FRAME_TIME_TIME | LU_QUALIFIED_FRAME_TIME_RATE));
+    CHECK(qualified.time.present == (LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME));
     CHECK(qualified.time.frame_number == -42);
     CHECK(qualified.time.sub_frame_bits == 0x3e800000U);
     CHECK(qualified.rate.present == (LU_FRAME_RATE_NUMERATOR | LU_FRAME_RATE_DENOMINATOR));
@@ -122,11 +119,11 @@ static void test_frame_rate_and_qualified_frame_time(void) {
     lu_timecode_value sentinel;
     memset(&sentinel, 0xcd, sizeof(sentinel));
     lu_timecode_value unchanged = sentinel;
-    CHECK(lu_package_get_timecode_property(fixture.package, &fixture.range, 0U, &sentinel,
-                                           NULL) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_package_get_timecode_property(fixture.package, &fixture.range, 0U, &sentinel, NULL) ==
+          LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(!memcmp(&sentinel, &unchanged, sizeof(sentinel)));
-    CHECK(lu_package_get_frame_rate_property(fixture.package, &fixture.range, 2U, &rate,
-                                             NULL) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_frame_rate_property(fixture.package, &fixture.range, 2U, &rate, NULL) ==
+          LU_ERROR_INVALID_ARGUMENT);
     pv_release(&fixture);
 }
 
@@ -153,8 +150,8 @@ static void test_timecode(void) {
     at = pv_terminator(payload, at);
     const size_t stream_length = at;
     payload[at++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof GNames / sizeof GNames[0], payload, at,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof GNames / sizeof GNames[0], payload, at, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -165,8 +162,7 @@ static void test_timecode(void) {
     CHECK(lu_package_get_timecode_property(fixture.package, &fixture.range, 0U, &timecode, NULL) ==
           LU_OK);
     CHECK(timecode.present ==
-          (LU_TIMECODE_HOURS | LU_TIMECODE_MINUTES | LU_TIMECODE_FRAMES |
-           LU_TIMECODE_DROP_FRAME));
+          (LU_TIMECODE_HOURS | LU_TIMECODE_MINUTES | LU_TIMECODE_FRAMES | LU_TIMECODE_DROP_FRAME));
     CHECK(timecode.hours == 1 && timecode.minutes == 2 && timecode.seconds == 0 &&
           timecode.frames == 24 && timecode.drop_frame == 1U);
     CHECK(timecode.reserved[0] == 0U && timecode.reserved[1] == 0U && timecode.reserved[2] == 0U);

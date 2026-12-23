@@ -57,11 +57,11 @@ typedef struct lu_container_write_node {
  * UNSUPPORTED_OPERATION. No output is changed on failure. Release a successful
  * out_data with lu_buffer_release. error may be NULL.
  */
-LU_API lu_status lu_encode_container_value(
-    const lu_container_write_schema_step* schema, size_t schema_count,
-    const lu_container_write_node* nodes, size_t node_count,
-    uint8_t swapped, const lu_package* name_package, uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+LU_API lu_status lu_encode_container_value(const lu_container_write_schema_step* schema,
+                                           size_t schema_count,
+                                           const lu_container_write_node* nodes, size_t node_count,
+                                           uint8_t swapped, const lu_package* name_package,
+                                           uint8_t** out_data, size_t* out_size, lu_error* error);
 
 #ifdef __cplusplus
 }

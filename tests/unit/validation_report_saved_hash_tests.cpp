@@ -44,8 +44,7 @@ struct Fixture {
 };
 
 void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
-    for (std::size_t index = kSavedHashOffset; index < kSavedHashOffset + kSavedHashSize;
-         ++index) {
+    for (std::size_t index = kSavedHashOffset; index < kSavedHashOffset + kSavedHashSize; ++index) {
         bytes[index] = 0U;
     }
     const std::array<std::uint8_t, kSavedHashSize> digest =
@@ -84,8 +83,7 @@ lu_package* open_unverified(const std::vector<std::uint8_t>& bytes) {
     lu_open_options options;
     lu_open_options_init(&options);
     lu_error error{};
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     CHECK(package != nullptr);
     if (package == nullptr) {
         std::fprintf(stderr, "open failed: %s\n", error.message);
@@ -109,8 +107,7 @@ lu_validation_report* build_report(lu_package* package, bool verify, bool use_op
 }
 
 bool has_saved_hash_finding(const lu_validation_report* report, const char* expected_category,
-                            lu_severity severity,
-                            lu_validation_finding_info* out_info = nullptr) {
+                            lu_severity severity, lu_validation_finding_info* out_info = nullptr) {
     bool found = false;
     const std::uint32_t count = lu_validation_report_count(report);
     for (std::uint32_t index = 0U; index < count; ++index) {
@@ -224,8 +221,8 @@ void test_hash_mismatch_opt_in_and_default_both_endians() {
             lu_validation_finding_info finding{};
             CHECK(has_saved_hash_finding(verified_report, "hash-mismatch", LU_SEVERITY_ERROR,
                                          &finding));
-            CHECK(!has_saved_hash_finding(verified_report, "malformed-structure",
-                                          LU_SEVERITY_ERROR));
+            CHECK(
+                !has_saved_hash_finding(verified_report, "malformed-structure", LU_SEVERITY_ERROR));
             CHECK(finding.layer == LU_VALIDATION_LAYER_STRUCTURAL);
             CHECK(finding.has_offset == 1U && finding.offset == kSavedHashOffset);
             CHECK(std::string(finding.path) == "summary.SavedHash");

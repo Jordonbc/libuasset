@@ -61,9 +61,9 @@ typedef struct lu_struct_field_desc {
  * Release success with lu_property_value_release. error may be NULL.
  */
 LU_API lu_status lu_package_decode_immutable_struct_value(
-    const lu_package* package, const lu_tagged_stream_range* range,
-    uint32_t property_ordinal, const lu_struct_field_desc* fields,
-    uint32_t field_count, lu_property_value** out_value, lu_error* error);
+    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    const lu_struct_field_desc* fields, uint32_t field_count, lu_property_value** out_value,
+    lu_error* error);
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using a
@@ -84,8 +84,8 @@ LU_API lu_status lu_package_decode_immutable_struct_value(
  */
 LU_API lu_status lu_package_decode_immutable_struct_value_from_schema(
     const lu_package* package, const lu_schema_list* schema, uint32_t struct_node_index,
-    const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    lu_property_value** out_value, lu_error* error);
+    const lu_tagged_stream_range* range, uint32_t property_ordinal, lu_property_value** out_value,
+    lu_error* error);
 
 /**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using the
@@ -101,8 +101,8 @@ LU_API lu_status lu_package_decode_immutable_struct_value_from_schema(
  */
 LU_API lu_status lu_package_decode_immutable_struct_value_from_native_schema(
     const lu_package* package, const lu_native_object* schema_object,
-    const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    lu_property_value** out_value, lu_error* error);
+    const lu_tagged_stream_range* range, uint32_t property_ordinal, lu_property_value** out_value,
+    lu_error* error);
 
 #ifdef __cplusplus
 }

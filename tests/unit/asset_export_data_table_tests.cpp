@@ -22,8 +22,8 @@ int GFailures = 0;
     } while (false)
 
 /** Builds one /Script/Engine.DataAsset export with caller-chosen script bounds. */
-PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload,
-                                      int64_t script_start, int64_t script_end) {
+PackageOwner make_prefixed_data_asset(const std::vector<uint8_t>& payload, int64_t script_start,
+                                      int64_t script_end) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package) {
         return package;
@@ -83,8 +83,7 @@ void test_asset_export_ordering_regions() {
         CHECK(info.tagged_stream_offset == 4U && info.tagged_stream_length == 9U);
         CHECK(info.native_tail_offset == native_tail_offset);
         CHECK(info.has_opaque_native_block == 1U &&
-              info.opaque_native_offset == native_tail_offset &&
-              info.opaque_native_size == 3U);
+              info.opaque_native_offset == native_tail_offset && info.opaque_native_size == 3U);
         CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
     }
 
@@ -132,8 +131,7 @@ void test_asset_export_cooked_rejection() {
     if (uncooked_package) {
         lu_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_inspect_asset_export(uncooked_package.get(), 0U, &info, nullptr) == LU_OK);
         CHECK(info.has_cooked_flag == 1U && info.is_cooked == 0U);
         CHECK(lu_asset_export_validate_uncooked(&info, nullptr) == LU_OK);
     }
@@ -141,8 +139,8 @@ void test_asset_export_cooked_rejection() {
 }
 
 void test_data_table_row_struct() {
-    const std::vector<std::string> extra = {"RowStruct", "ObjectProperty", "Row1",
-                                            "A",          "IntProperty"};
+    const std::vector<std::string> extra = {"RowStruct", "ObjectProperty", "Row1", "A",
+                                            "IntProperty"};
     const uint32_t kRowStruct = 5U;
     const uint32_t kObjectProperty = 6U;
     const uint32_t kRow1 = 7U;
@@ -173,8 +171,7 @@ void test_data_table_row_struct() {
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_data_table_rows_get_row_struct(rows, &info, nullptr) == LU_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_property == 1U &&
-                  info.is_null == 0U && info.package_index == -1 &&
-                  info.property_ordinal == 0U);
+                  info.is_null == 0U && info.package_index == -1 && info.property_ordinal == 0U);
             CHECK(lu_data_table_rows_get_row_struct(rows, nullptr, nullptr) ==
                   LU_ERROR_INVALID_ARGUMENT);
             lu_data_table_rows_release(rows);
@@ -192,8 +189,7 @@ void test_data_table_row_struct() {
     CHECK(null_package != nullptr);
     if (null_package) {
         lu_data_table_rows* rows = nullptr;
-        CHECK(lu_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_data_table_rows(null_package.get(), 0U, &rows, nullptr) == LU_OK);
         if (rows != nullptr) {
             lu_data_table_row_struct_info info;
             std::memset(&info, 0, sizeof(info));

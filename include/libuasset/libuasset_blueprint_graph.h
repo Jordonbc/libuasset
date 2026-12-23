@@ -135,8 +135,8 @@ LU_API lu_status lu_blueprint_graph_get_info(const lu_blueprint_graph* graph,
                                              lu_blueprint_graph_info* out, lu_error* error);
 
 /** Copies the resolved export class path. */
-LU_API lu_status lu_blueprint_graph_get_class_path(const lu_blueprint_graph* graph,
-                                                   lu_string* out, lu_error* error);
+LU_API lu_status lu_blueprint_graph_get_class_path(const lu_blueprint_graph* graph, lu_string* out,
+                                                   lu_error* error);
 
 /** Returns the number of reflected tags. */
 LU_API uint32_t lu_blueprint_graph_tag_count(const lu_blueprint_graph* graph);
@@ -152,8 +152,8 @@ LU_API lu_status lu_blueprint_graph_get_tag_raw(const lu_blueprint_graph* graph,
 
 /** Borrows trailing native bytes after the decoded frame. */
 LU_API lu_status lu_blueprint_graph_get_trailing_bytes(const lu_blueprint_graph* graph,
-                                                       const uint8_t** out_data,
-                                                       size_t* out_size, lu_error* error);
+                                                       const uint8_t** out_data, size_t* out_size,
+                                                       lu_error* error);
 
 /** Number of entries in a reflected reference array (Nodes/SubGraphs/...). */
 LU_API lu_status lu_blueprint_graph_ref_array_count(const lu_blueprint_graph* graph,

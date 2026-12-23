@@ -59,9 +59,11 @@ typedef struct lu_reference_property_value {
  * against the package's export and import tables. Out is unchanged on error.
  * error may be NULL.
  */
-LU_API lu_status lu_package_get_reference_property_value(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    lu_reference_property_value* out, lu_error* error);
+LU_API lu_status lu_package_get_reference_property_value(lu_package* package,
+                                                         const lu_tagged_stream_range* range,
+                                                         uint32_t ordinal,
+                                                         lu_reference_property_value* out,
+                                                         lu_error* error);
 
 /**
  * Decoded optional lazy-object GUID annotation.
@@ -91,9 +93,10 @@ typedef struct lu_lazy_guid_annotation {
  * reports the exact annotation size. Out is unchanged on error.
  * error may be NULL.
  */
-LU_API lu_status lu_package_decode_lazy_guid_annotation(
-    const lu_package* package, const uint8_t* data, size_t size,
-    lu_lazy_guid_annotation* out, lu_error* error);
+LU_API lu_status lu_package_decode_lazy_guid_annotation(const lu_package* package,
+                                                        const uint8_t* data, size_t size,
+                                                        lu_lazy_guid_annotation* out,
+                                                        lu_error* error);
 
 #ifdef __cplusplus
 }

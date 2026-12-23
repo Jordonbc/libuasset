@@ -45,37 +45,42 @@ void test_runtime_decoders() {
     lu_wp_data_layer_names* names = nullptr;
     CHECK(lu_wp_data_layer_names_decode(0U, layers.data(), layers.size(), &names, &consumed,
                                         nullptr) == LU_OK);
-    CHECK(names != nullptr && consumed == layers.size() && lu_wp_data_layer_names_count(names) == 2U);
+    CHECK(names != nullptr && consumed == layers.size() &&
+          lu_wp_data_layer_names_count(names) == 2U);
     if (names != nullptr) {
         uint8_t flag = 0U;
         lu_name_ref name;
         CHECK(lu_wp_data_layer_names_flag(names, &flag, nullptr) == LU_OK && flag == 1U);
         CHECK(lu_wp_data_layer_names_get(names, 0U, &name, nullptr) == LU_OK && name.index == 3);
         CHECK(lu_wp_data_layer_names_get(names, 1U, &name, nullptr) == LU_OK && name.index == 4);
-        CHECK(lu_wp_data_layer_names_get(names, 2U, &name, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_wp_data_layer_names_get(names, 2U, &name, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         lu_wp_data_layer_names_release(names);
     }
     CHECK(lu_wp_data_layer_names_decode(0U, layers.data(), 3U, &names, &consumed, nullptr) ==
           LU_ERROR_MALFORMED_STRUCTURE);
 
     // Runtime cell object mapping.
-    std::vector<std::string> extra = {"PkgName", "PathName",    "BasePkg", "BaseAsset",
-                                      "NativePkg", "NativeAsset", "ContainerPkg", "WorldPkg",
-                                      "LoadedPath"};
+    std::vector<std::string> extra = {"PkgName",      "PathName",  "BasePkg",
+                                      "BaseAsset",    "NativePkg", "NativeAsset",
+                                      "ContainerPkg", "WorldPkg",  "LoadedPath"};
     std::vector<uint8_t> empty_payload;
     PackageOwner package =
         make_class_package("/Script/Engine", "RuntimeCellObjectMapping", empty_payload, 0, extra);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     std::vector<uint8_t> mapping;
     put_name(mapping, 5);
     put_name(mapping, 6);
-    put_name(mapping, 7); put_name(mapping, 8);
-    put_name(mapping, 9); put_name(mapping, 10);
+    put_name(mapping, 7);
+    put_name(mapping, 8);
+    put_name(mapping, 9);
+    put_name(mapping, 10);
     put_guid(mapping, 0xA1U, 0xB2U, 0xC3U, 0xD4U);
-    for (unsigned i = 0U; i < 10U; ++i) putf64(mapping, i + 1.0);
-    for (unsigned i = 0U; i < 10U; ++i) putf64(mapping, i + 21.0);
+    for (unsigned i = 0U; i < 10U; ++i)
+        putf64(mapping, i + 1.0);
+    for (unsigned i = 0U; i < 10U; ++i)
+        putf64(mapping, i + 21.0);
     put_name(mapping, 11);
     put_name(mapping, 12);
     put_guid(mapping, 1U, 2U, 3U, 4U);
@@ -120,7 +125,8 @@ void test_data_table_rows_and_inspection() {
     PackageOwner package =
         make_class_package("/Script/Engine", "DataTable", payload, script_end, extra);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     lu_data_table_rows* rows = nullptr;
     CHECK(lu_package_decode_data_table_rows(package.get(), 0U, &rows, nullptr) == LU_OK);
     CHECK(rows != nullptr && lu_data_table_rows_count(rows) == 1U);
@@ -158,7 +164,10 @@ void test_asset_inspections() {
     std::size_t script_end = 0U;
     {
         std::vector<uint8_t> tail;
-        put32(tail, 1U); put32(tail, 2U); tail.push_back('a'); tail.push_back('b');
+        put32(tail, 1U);
+        put32(tail, 2U);
+        tail.push_back('a');
+        tail.push_back('b');
         tail.push_back(0xEEU);
         const std::vector<uint8_t> payload = build_payload(empty_tags, tail, &script_end);
         PackageOwner package =
@@ -217,9 +226,8 @@ void test_asset_inspections() {
         lu_asset_export_inspection info;
         std::memset(&info, 0, sizeof(info));
         CHECK(lu_package_inspect_asset_export(package.get(), 0U, &info, nullptr) == LU_OK);
-        CHECK(info.family == LU_ASSET_FAMILY_ANIM_SEQUENCE &&
-              info.has_anim_compressed_flag == 1U && info.anim_compressed == 1U &&
-              info.has_opaque_native_block == 0U);
+        CHECK(info.family == LU_ASSET_FAMILY_ANIM_SEQUENCE && info.has_anim_compressed_flag == 1U &&
+              info.anim_compressed == 1U && info.has_opaque_native_block == 0U);
     }
     {
         const std::vector<uint8_t> payload = build_payload(empty_tags, empty_tail, &script_end);
@@ -245,8 +253,8 @@ void test_level_fields() {
         tag_name(tags, 5U, 6U, 8);
         tag_name(tags, 7U, 6U, 9);
         const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
-        PackageOwner package = make_class_package("/Script/Engine", "DataLayerInstance", payload,
-                                                  script_end, extra);
+        PackageOwner package =
+            make_class_package("/Script/Engine", "DataLayerInstance", payload, script_end, extra);
         lu_data_layer_instance_info info;
         std::memset(&info, 0, sizeof(info));
         lu_string state = {0}, cvar = {0};
@@ -287,7 +295,8 @@ void test_level_fields() {
         std::memset(&err, 0, sizeof(err));
         const lu_status layers_status =
             lu_package_decode_world_data_layers(package.get(), 0U, &fields, &err);
-        if (layers_status != LU_OK) std::fprintf(stderr, "layers err: %s\n", err.message);
+        if (layers_status != LU_OK)
+            std::fprintf(stderr, "layers err: %s\n", err.message);
         CHECK(layers_status == LU_OK);
         CHECK(fields != nullptr);
         if (fields != nullptr) {
@@ -300,9 +309,11 @@ void test_level_fields() {
                   info.has_root_external_data_layer == 1U &&
                   info.root_external_data_layer_ref == 0);
             int32_t ref = 0;
-            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) == LU_OK &&
+            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 0U, &ref, nullptr) ==
+                      LU_OK &&
                   ref == -1);
-            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) == LU_OK &&
+            CHECK(lu_world_data_layers_get_data_layer_instance(fields, 1U, &ref, nullptr) ==
+                      LU_OK &&
                   ref == 0);
             lu_world_data_layers_release(fields);
         }
@@ -310,12 +321,24 @@ void test_level_fields() {
     tags.clear();
     // ULevelStreaming
     {
-        std::vector<std::string> extra = {"PackageName_DEPRECATED", "PackageNameToLoad",
-                                          "WorldAsset", "StreamingPriority", "LODPackageNames",
-                                          "bClientOnlyVisible", "bShouldBeVisibleInEditor",
-                                          "bShouldBeVisible", "bShouldBeLoaded", "NameProperty",
-                                          "SoftObjectProperty", "IntProperty", "BoolProperty",
-                                          "ArrayProperty", "LodA", "LodB", "/Game/Map", "Map"};
+        std::vector<std::string> extra = {"PackageName_DEPRECATED",
+                                          "PackageNameToLoad",
+                                          "WorldAsset",
+                                          "StreamingPriority",
+                                          "LODPackageNames",
+                                          "bClientOnlyVisible",
+                                          "bShouldBeVisibleInEditor",
+                                          "bShouldBeVisible",
+                                          "bShouldBeLoaded",
+                                          "NameProperty",
+                                          "SoftObjectProperty",
+                                          "IntProperty",
+                                          "BoolProperty",
+                                          "ArrayProperty",
+                                          "LodA",
+                                          "LodB",
+                                          "/Game/Map",
+                                          "Map"};
         tag_name(tags, 5U, 14U, 21);
         tag_name(tags, 6U, 14U, 22);
         std::vector<uint8_t> soft_value;
@@ -345,8 +368,7 @@ void test_level_fields() {
             std::memset(&info, 0, sizeof(info));
             CHECK(lu_level_streaming_get_info(fields, &info, nullptr) == LU_OK);
             CHECK(info.has_package_name_deprecated == 1U &&
-                  info.package_name_deprecated.index == 21 &&
-                  info.has_package_name_to_load == 1U &&
+                  info.package_name_deprecated.index == 21 && info.has_package_name_to_load == 1U &&
                   info.package_name_to_load.index == 22);
             CHECK(info.has_world_asset == 1U && info.world_asset_package_name.index == 21 &&
                   info.world_asset_asset_name.index == 22);
@@ -370,10 +392,17 @@ void test_level_fields() {
     tags.clear();
     // AWorldSettings
     {
-        std::vector<std::string> extra = {"WorldPartition", "NavigationSystemConfig",
-                                          "KillZDamageType", "AISystemClass", "WorldToMeters",
-                                          "KillZ", "bEnableWorldComposition", "ObjectProperty",
-                                          "ClassProperty", "FloatProperty", "BoolProperty"};
+        std::vector<std::string> extra = {"WorldPartition",
+                                          "NavigationSystemConfig",
+                                          "KillZDamageType",
+                                          "AISystemClass",
+                                          "WorldToMeters",
+                                          "KillZ",
+                                          "bEnableWorldComposition",
+                                          "ObjectProperty",
+                                          "ClassProperty",
+                                          "FloatProperty",
+                                          "BoolProperty"};
         tag_object(tags, 5U, 12U, -1);
         tag_object(tags, 6U, 12U, 0);
         tag_object(tags, 7U, 12U, -1);
@@ -390,9 +419,10 @@ void test_level_fields() {
         int32_t version = 99;
         lu_error err;
         std::memset(&err, 0, sizeof(err));
-        const lu_status settings_status = lu_package_decode_world_settings(
-            package.get(), 0U, &info, &found, &version, &err);
-        if (settings_status != LU_OK) std::fprintf(stderr, "settings err: %s\n", err.message);
+        const lu_status settings_status =
+            lu_package_decode_world_settings(package.get(), 0U, &info, &found, &version, &err);
+        if (settings_status != LU_OK)
+            std::fprintf(stderr, "settings err: %s\n", err.message);
         CHECK(settings_status == LU_OK);
         CHECK(info.has_world_partition == 1U && info.world_partition_ref == -1);
         CHECK(info.has_navigation_system_config == 1U && info.navigation_system_config_ref == 0 &&
@@ -457,8 +487,7 @@ void test_world_members_and_level_reflected() {
                 std::memset(&info, 0, sizeof(info));
                 CHECK(lu_world_members_get_info(members, &info, nullptr) == LU_OK);
                 CHECK(info.struct_size == sizeof(info) && info.has_streaming_levels == 1U &&
-                      info.streaming_level_count == 2U &&
-                      info.has_extra_referenced_objects == 1U &&
+                      info.streaming_level_count == 2U && info.has_extra_referenced_objects == 1U &&
                       info.extra_referenced_object_count == 1U);
                 int32_t ref = 0;
                 CHECK(lu_world_members_get_streaming_level(members, 1U, &ref, nullptr) == LU_OK &&
@@ -475,11 +504,19 @@ void test_world_members_and_level_reflected() {
     tags.clear();
     // ULevel reflected fields.
     {
-        std::vector<std::string> extra = {
-            "LevelScriptActor", "WorldSettings", "WorldDataLayers", "LevelBuildDataId",
-            "LightBuildLevelOffset", "LightmapTotalSize", "ShadowmapTotalSize",
-            "ObjectProperty", "StructProperty", "Guid", "IntVector", "CoreUObject",
-            "FloatProperty"};
+        std::vector<std::string> extra = {"LevelScriptActor",
+                                          "WorldSettings",
+                                          "WorldDataLayers",
+                                          "LevelBuildDataId",
+                                          "LightBuildLevelOffset",
+                                          "LightmapTotalSize",
+                                          "ShadowmapTotalSize",
+                                          "ObjectProperty",
+                                          "StructProperty",
+                                          "Guid",
+                                          "IntVector",
+                                          "CoreUObject",
+                                          "FloatProperty"};
         tag_object(tags, 5U, 12U, -1);
         tag_object(tags, 6U, 12U, 0);
         tag_object(tags, 7U, 12U, -1);
@@ -508,10 +545,9 @@ void test_world_members_and_level_reflected() {
                   info.level_build_data_id_words[0] == 0x11U &&
                   info.level_build_data_id_words[3] == 0x14U &&
                   info.has_light_build_level_offset == 1U &&
-                  info.light_build_level_offset[0] == 7 &&
-                  info.light_build_level_offset[2] == 9 && info.has_lightmap_total_size == 1U &&
-                  info.lightmap_total_size == 12.5 && info.has_shadowmap_total_size == 1U &&
-                  info.shadowmap_total_size == 34.0);
+                  info.light_build_level_offset[0] == 7 && info.light_build_level_offset[2] == 9 &&
+                  info.has_lightmap_total_size == 1U && info.lightmap_total_size == 12.5 &&
+                  info.has_shadowmap_total_size == 1U && info.shadowmap_total_size == 34.0);
         }
     }
     tags.clear();
@@ -520,10 +556,10 @@ void test_world_members_and_level_reflected() {
         PackageOwner package(lu_package_create(nullptr), lu_package_release);
         CHECK(package != nullptr);
         if (package != nullptr) {
-            const char* names[] = {"None", "/Script/CoreUObject", "Class",
-                                   "/Script/Engine", "Level", "WorldSettings",
-                                   "WorldPartition", "ObjectProperty", "LevelExport",
-                                   "SettingsExport"};
+            const char* names[] = {
+                "None",        "/Script/CoreUObject", "Class",          "/Script/Engine",
+                "Level",       "WorldSettings",       "WorldPartition", "ObjectProperty",
+                "LevelExport", "SettingsExport"};
             for (const char* name : names) {
                 CHECK(add_name(package.get(), name) != 0xFFFFFFFFU);
             }
@@ -567,8 +603,8 @@ void test_world_members_and_level_reflected() {
             settings_export.script_serialization_end_offset = static_cast<int64_t>(settings_end);
             uint32_t settings_index = 0U;
             CHECK(lu_package_add_export(package.get(), &settings_export, settings_payload.data(),
-                                        settings_payload.size(), &settings_index, nullptr) ==
-                  LU_OK);
+                                        settings_payload.size(), &settings_index,
+                                        nullptr) == LU_OK);
             uint8_t has_settings = 0U, is_local = 0U, has_partition = 0U;
             int32_t settings_ref = 0, partition_ref = 0;
             uint32_t settings_export_index = 0U;
@@ -587,10 +623,10 @@ void test_actor_and_component_fields() {
     std::vector<uint8_t> empty_tail;
     std::size_t script_end = 0U;
     {
-        std::vector<std::string> extra = {
-            "RootComponent", "ParentComponent", "FolderPath", "ActorGuid",
-            "ContentBundleGuid", "Tags", "ObjectProperty", "NameProperty",
-            "StructProperty", "Guid", "CoreUObject", "ArrayProperty"};
+        std::vector<std::string> extra = {"RootComponent",  "ParentComponent",   "FolderPath",
+                                          "ActorGuid",      "ContentBundleGuid", "Tags",
+                                          "ObjectProperty", "NameProperty",      "StructProperty",
+                                          "Guid",           "CoreUObject",       "ArrayProperty"};
         tag_object(tags, 5U, 11U, -1);
         tag_object(tags, 6U, 11U, 0);
         tag_name(tags, 7U, 12U, 3);
@@ -649,8 +685,7 @@ void test_actor_and_component_fields() {
             CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
                   LU_OK);
             CHECK(info.struct_size == sizeof(info) && info.has_creation_method == 1U &&
-                  info.has_creation_method_name == 1U &&
-                  info.creation_method_name.index == 3 &&
+                  info.has_creation_method_name == 1U && info.creation_method_name.index == 3 &&
                   info.has_creation_method_numeric == 0U && info.has_is_editor_only == 1U &&
                   info.is_editor_only == 1U);
         }

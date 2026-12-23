@@ -194,16 +194,15 @@ LU_API lu_status lu_package_analyze_struct_property(
 
 /** Copies the analyzed report summary. out is unchanged on error. */
 LU_API lu_status lu_struct_property_report_get_info(const lu_struct_property_report* report,
-                                                    lu_struct_property_info* out,
-                                                    lu_error* error);
+                                                    lu_struct_property_info* out, lu_error* error);
 
 /**
  * Copies the original stored struct path text (modern rendered path or legacy
  * StructName). Returns UNSUPPORTED_OPERATION when the property has no stored
  * struct path. Output is unchanged on error; release with lu_string_release.
  */
-LU_API lu_status lu_struct_property_report_get_stored_path(
-    const lu_struct_property_report* report, lu_string* out, lu_error* error);
+LU_API lu_status lu_struct_property_report_get_stored_path(const lu_struct_property_report* report,
+                                                           lu_string* out, lu_error* error);
 
 /**
  * Copies the original stored modern struct GUID child FName text. Returns
@@ -223,9 +222,9 @@ LU_API lu_status lu_struct_property_report_get_reason(const lu_struct_property_r
  * bytes, *out_size is zero and *out_data is NULL. Outputs are unchanged on
  * invalid arguments. error may be NULL.
  */
-LU_API lu_status lu_struct_property_report_get_raw_value(
-    const lu_struct_property_report* report, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+LU_API lu_status lu_struct_property_report_get_raw_value(const lu_struct_property_report* report,
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error);
 
 /** Releases a report. NULL is accepted. */
 LU_API void lu_struct_property_report_release(lu_struct_property_report* report);

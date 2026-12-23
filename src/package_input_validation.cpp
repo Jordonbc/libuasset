@@ -47,8 +47,7 @@ Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
         return {};
     }
     const std::int32_t legacy_version = unpacked->legacy_file_version;
-    if (legacy_version >= 0 ||
-        legacy_version < kOldestSupportedLegacyFileVersion) {
+    if (legacy_version >= 0 || legacy_version < kOldestSupportedLegacyFileVersion) {
         return {};
     }
     if (legacy_version != kLegacyVersionWithoutUE3Field) {
@@ -74,13 +73,11 @@ Status validate_early_custom_versions(std::span<const std::uint8_t> bytes,
     if (ue4_version == 0 && ue5_version == 0 && licensee_version == 0) {
         return {};
     }
-    if (ue4_version < ue4_version::kOldestLoadable ||
-        ue4_version > kMaxSupportedUE4Version) {
+    if (ue4_version < ue4_version::kOldestLoadable || ue4_version > kMaxSupportedUE4Version) {
         return {};
     }
-    if (ue5_field_present &&
-        ((ue5_version != 0 && ue5_version < kFirstUE5Version) ||
-         ue5_version > kMaxSupportedUE5Version)) {
+    if (ue5_field_present && ((ue5_version != 0 && ue5_version < kFirstUE5Version) ||
+                              ue5_version > kMaxSupportedUE5Version)) {
         return {};
     }
     if (licensee_version > kMaxSupportedLicenseeVersion) {

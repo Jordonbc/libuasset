@@ -152,8 +152,7 @@ lu_status lu_package_decode_world_partition_native(const lu_package* package, co
             }
             decoded.info.native_end_offset = reader.position();
             const size_t consumed = static_cast<size_t>(reader.position());
-            std::unique_ptr<lu_wp_native_state> handle =
-                std::make_unique<lu_wp_native_state>();
+            std::unique_ptr<lu_wp_native_state> handle = std::make_unique<lu_wp_native_state>();
             handle->info = decoded.info;
             handle->generated_names = std::move(decoded.generated_names);
             *out_consumed = consumed;

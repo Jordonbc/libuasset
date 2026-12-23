@@ -79,12 +79,12 @@ lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Path is not an OFPA external package", GSection);
             }
-            const bool external_objects = objects_pos != std::string_view::npos &&
-                                          (actors_pos == std::string_view::npos ||
-                                           objects_pos < actors_pos);
+            const bool external_objects =
+                objects_pos != std::string_view::npos &&
+                (actors_pos == std::string_view::npos || objects_pos < actors_pos);
             const std::size_t root_pos = external_objects ? objects_pos : actors_pos;
-            const std::size_t root_len = external_objects ? std::strlen(GObjectRoot)
-                                                          : std::strlen(GActorRoot);
+            const std::size_t root_len =
+                external_objects ? std::strlen(GObjectRoot) : std::strlen(GActorRoot);
             const std::size_t slash = path.find_last_of('/');
             if (slash == std::string_view::npos || slash + 1U >= path.size()) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -125,8 +125,7 @@ lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_
             if (first != LU_OK) {
                 return first;
             }
-            const lu_status second =
-                make_lu_string(std::string(base), out_base_filename, error);
+            const lu_status second = make_lu_string(std::string(base), out_base_filename, error);
             if (second != LU_OK) {
                 lu_string_release(out_prefix);
                 return second;
@@ -155,9 +154,9 @@ lu_status lu_ofpa_validate_external_package_name(const char* package_path, const
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Path is not an OFPA external package", GSection);
             }
-            const bool external_objects = objects_pos != std::string_view::npos &&
-                                          (actors_pos == std::string_view::npos ||
-                                           objects_pos < actors_pos);
+            const bool external_objects =
+                objects_pos != std::string_view::npos &&
+                (actors_pos == std::string_view::npos || objects_pos < actors_pos);
             const std::size_t slash = path.find_last_of('/');
             if (slash == std::string_view::npos || slash + 1U >= path.size()) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -197,10 +196,10 @@ lu_status lu_ofpa_validate_external_package_name(const char* package_path, const
                 expected.append(key->substr(3U));
             }
             const std::string suffix = "/" + expected;
-            *out_matches = path.size() >= suffix.size() &&
-                                   path.substr(path.size() - suffix.size()) == suffix
-                               ? 1U
-                               : 0U;
+            *out_matches =
+                path.size() >= suffix.size() && path.substr(path.size() - suffix.size()) == suffix
+                    ? 1U
+                    : 0U;
             return LU_OK;
         },
         GSection, "Unexpected OFPA package name validation failure");

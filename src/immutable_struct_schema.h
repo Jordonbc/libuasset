@@ -27,8 +27,7 @@ struct FieldSchema {
 
 /** Builds immutable field schemas from a standalone schema property list. */
 Status build_fields_from_schema(const Package& package, const lu_schema_list* schema,
-                                std::uint32_t struct_node_index,
-                                std::vector<FieldSchema>& out);
+                                std::uint32_t struct_node_index, std::vector<FieldSchema>& out);
 
 /** Builds immutable field schemas from a decoded native UStruct snapshot. */
 Status build_fields_from_native_schema(const Package& package,

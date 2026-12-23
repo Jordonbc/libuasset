@@ -73,9 +73,9 @@ typedef struct lu_sound_wave_native_info {
  * @return LU_OK or an argument/malformed error.
  */
 LU_API lu_status lu_sound_wave_native_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                              uint8_t has_legacy_compression_name,
-                                              lu_sound_wave_native_info* out, size_t* out_consumed,
-                                              lu_error* error);
+                                             uint8_t has_legacy_compression_name,
+                                             lu_sound_wave_native_info* out, size_t* out_consumed,
+                                             lu_error* error);
 
 /**
  * Rejects a cooked USoundWave native record for uncooked-scope processing.
@@ -172,8 +172,8 @@ typedef struct lu_audio_asset_composition {
  * @param error Optional structured error output.
  * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_UNSUPPORTED_OPERATION.
  */
-LU_API lu_status lu_audio_asset_classify(const char* class_path,
-                                         lu_audio_asset_composition* out, lu_error* error);
+LU_API lu_status lu_audio_asset_classify(const char* class_path, lu_audio_asset_composition* out,
+                                         lu_error* error);
 
 /** Package-bound audio export inspection result. */
 typedef struct lu_audio_export_inspection {
@@ -229,9 +229,10 @@ typedef struct lu_audio_export_inspection {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_inspect_audio_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_legacy_compression_name,
-    uint8_t has_sound_cue_strip_and_graph, lu_audio_export_inspection* out, lu_error* error);
+LU_API lu_status lu_package_inspect_audio_export(const lu_package* package, uint32_t export_index,
+                                                 uint8_t has_legacy_compression_name,
+                                                 uint8_t has_sound_cue_strip_and_graph,
+                                                 lu_audio_export_inspection* out, lu_error* error);
 
 #ifdef __cplusplus
 }

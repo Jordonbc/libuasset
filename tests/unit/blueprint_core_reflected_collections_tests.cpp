@@ -67,9 +67,8 @@ void put_fstring(std::vector<std::uint8_t>& out, const char* text, bool swapped)
 }
 
 /** Appends one modern tagged property. */
-void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
-             const TypeNode* nodes, std::size_t node_count,
-             const std::vector<std::uint8_t>& value, bool swapped) {
+void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name, const TypeNode* nodes,
+             std::size_t node_count, const std::vector<std::uint8_t>& value, bool swapped) {
     put_name(out, property_name, swapped);
     for (std::size_t index = 0U; index < node_count; ++index) {
         put_name(out, nodes[index].name, swapped);
@@ -91,7 +90,8 @@ struct CollectionNames {
 std::vector<std::uint8_t> build_payload(blueprint_fixture_pkg& pkg, bool swapped,
                                         CollectionNames& names) {
     const std::uint32_t n_category_sorting = blueprint_fixture_tag_name(&pkg, "CategorySorting");
-    const std::uint32_t n_imported_namespaces = blueprint_fixture_tag_name(&pkg, "ImportedNamespaces");
+    const std::uint32_t n_imported_namespaces =
+        blueprint_fixture_tag_name(&pkg, "ImportedNamespaces");
     const std::uint32_t n_component_index =
         blueprint_fixture_tag_name(&pkg, "ComponentTemplateNameIndex");
     const std::uint32_t n_hide_categories = blueprint_fixture_tag_name(&pkg, "HideCategories");
@@ -137,8 +137,7 @@ std::vector<std::uint8_t> build_payload(blueprint_fixture_pkg& pkg, bool swapped
     put_i32(value, kMapValueA, swapped);
     put_name(value, n_comp_b, swapped);
     put_i32(value, kMapValueB, swapped);
-    const TypeNode map_nodes[] = {
-        {n_map_property, 2}, {n_name_property, 0}, {n_int_property, 0}};
+    const TypeNode map_nodes[] = {{n_map_property, 2}, {n_name_property, 0}, {n_int_property, 0}};
     put_tag(payload, n_component_index, map_nodes, 3U, value, swapped);
 
     value.clear();
@@ -154,8 +153,7 @@ std::vector<std::uint8_t> build_payload(blueprint_fixture_pkg& pkg, bool swapped
 
 /** Returns true when text equals the expected owned string and releases it. */
 bool text_is(lu_string* value, const char* expected) {
-    const bool equal = value->data != nullptr &&
-                       std::strcmp(value->data, expected) == 0;
+    const bool equal = value->data != nullptr && std::strcmp(value->data, expected) == 0;
     lu_string_release(value);
     return equal;
 }
@@ -196,56 +194,55 @@ void test_collections(bool swapped) {
     }
 
     std::uint32_t count = 0U;
-    CHECK(lu_blueprint_object_text_collection_count(
-              object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING, &count, &error) == LU_OK &&
+    CHECK(lu_blueprint_object_text_collection_count(object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING,
+                                                    &count, &error) == LU_OK &&
           count == kTextCount);
     lu_name_ref name{};
     std::uint8_t has_name = 0U;
     lu_string text{};
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING, 0U, &name, &has_name, &text,
-              &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING,
+                                                        0U, &name, &has_name, &text,
+                                                        &error) == LU_OK);
     CHECK(has_name == 1U && name.index == static_cast<std::int32_t>(names.cat_a));
     CHECK(text_is(&text, "CatA"));
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING, 1U, &name, &has_name, &text,
-              &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING,
+                                                        1U, &name, &has_name, &text,
+                                                        &error) == LU_OK);
     CHECK(has_name == 1U && text_is(&text, "CatB"));
 
-    CHECK(lu_blueprint_object_text_collection_count(
-              object, LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, &count, &error) == LU_OK &&
+    CHECK(lu_blueprint_object_text_collection_count(object, LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES,
+                                                    &count, &error) == LU_OK &&
           count == kTextCount);
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 0U, &name, &has_name, &text,
-              &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object,
+                                                        LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 0U,
+                                                        &name, &has_name, &text, &error) == LU_OK);
     CHECK(has_name == 0U && text_is(&text, "NS1"));
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 1U, &name, &has_name, &text,
-              &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object,
+                                                        LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES, 1U,
+                                                        &name, &has_name, &text, &error) == LU_OK);
     CHECK(has_name == 0U && text_is(&text, "NS3"));
 
-    CHECK(lu_blueprint_object_text_collection_count(
-              object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES, &count, &error) == LU_OK &&
+    CHECK(lu_blueprint_object_text_collection_count(object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES,
+                                                    &count, &error) == LU_OK &&
           count == kTextCount);
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES, 1U, &name, &has_name, &text,
-              &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES,
+                                                        1U, &name, &has_name, &text,
+                                                        &error) == LU_OK);
     CHECK(has_name == 0U && text_is(&text, "HiddenB"));
 
     CHECK(lu_blueprint_object_name_int_map_count(
-              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, &count, &error) ==
-              LU_OK &&
+              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, &count, &error) == LU_OK &&
           count == kMapCount);
     lu_name_ref key{};
     std::int32_t map_value = 0;
     CHECK(lu_blueprint_object_get_name_int_map_entry(
-              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &key, &text,
-              &map_value, &error) == LU_OK);
+              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &key, &text, &map_value,
+              &error) == LU_OK);
     CHECK(key.index == static_cast<std::int32_t>(names.comp_a) && map_value == kMapValueA &&
           text_is(&text, "CompA"));
     CHECK(lu_blueprint_object_get_name_int_map_entry(
-              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 1U, &key, &text,
-              &map_value, &error) == LU_OK);
+              object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 1U, &key, &text, &map_value,
+              &error) == LU_OK);
     CHECK(key.index == static_cast<std::int32_t>(names.comp_b) && map_value == kMapValueB &&
           text_is(&text, "CompB"));
 
@@ -262,26 +259,24 @@ void test_collections(bool swapped) {
     sentinel_name.index = 123;
     sentinel_name.number = 4;
     lu_name_ref unchanged_name = sentinel_name;
-    CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, kInvalidField, 0U, &sentinel_name, &sentinel_has_name, &sentinel_text,
-              &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_blueprint_object_get_text_collection_entry(object, kInvalidField, 0U, &sentinel_name,
+                                                        &sentinel_has_name, &sentinel_text,
+                                                        &error) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(sentinel_name.index == unchanged_name.index &&
-          sentinel_name.number == unchanged_name.number &&
-          sentinel_has_name == 9U &&
+          sentinel_name.number == unchanged_name.number && sentinel_has_name == 9U &&
           sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
     CHECK(lu_blueprint_object_get_text_collection_entry(
-              object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING, 99U, &sentinel_name,
-              &sentinel_has_name, &sentinel_text, &error) == LU_ERROR_INVALID_ARGUMENT);
+              object, LU_BLUEPRINT_FIELD_CATEGORY_SORTING, 99U, &sentinel_name, &sentinel_has_name,
+              &sentinel_text, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
-    CHECK(lu_blueprint_object_name_int_map_count(object, kInvalidField, &count, &error) ==
-              LU_OK &&
+    CHECK(lu_blueprint_object_name_int_map_count(object, kInvalidField, &count, &error) == LU_OK &&
           count == 0U);
     std::int32_t sentinel_value = 55;
-    CHECK(lu_blueprint_object_get_name_int_map_entry(
-              object, kInvalidField, 0U, &sentinel_name, &sentinel_text, &sentinel_value,
-              &error) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(lu_blueprint_object_get_name_int_map_entry(object, kInvalidField, 0U, &sentinel_name,
+                                                     &sentinel_text, &sentinel_value,
+                                                     &error) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(sentinel_value == 55 && sentinel_text.data == unchanged_text.data &&
           sentinel_text.length == unchanged_text.length);
 

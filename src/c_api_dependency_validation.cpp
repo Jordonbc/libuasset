@@ -55,8 +55,7 @@ uint32_t lu_soft_dependency_report_count(const lu_soft_dependency_report* report
     return report == nullptr ? 0U : static_cast<uint32_t>(report->findings.size());
 }
 
-lu_status lu_soft_dependency_report_get(const lu_soft_dependency_report* report,
-                                        uint32_t index,
+lu_status lu_soft_dependency_report_get(const lu_soft_dependency_report* report, uint32_t index,
                                         lu_soft_dependency_finding_info* out_info,
                                         lu_string* out_package_name, lu_string* out_detail,
                                         lu_error* error) {
@@ -75,8 +74,8 @@ lu_status lu_soft_dependency_report_get(const lu_soft_dependency_report* report,
             const SoftDependencyFinding& finding = report->findings[index];
             std::string package_name = finding.package_name;
             std::string detail = finding.detail;
-            const lu_status status = make_lu_strings(
-                {{&package_name, out_package_name}, {&detail, out_detail}}, error);
+            const lu_status status =
+                make_lu_strings({{&package_name, out_package_name}, {&detail, out_detail}}, error);
             if (status != LU_OK) {
                 return status;
             }

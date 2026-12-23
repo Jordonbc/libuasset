@@ -98,8 +98,7 @@ Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped
     if (shape == Shape::older) {
         // UE 5.9's preceding supported object version still parses the tagged fixture,
         // but it does not have the layout qualified for this movement proof.
-        package->package.summary.versions.ue5 =
-            libuasset::ue5_version::kImportTypeHierarchies - 1;
+        package->package.summary.versions.ue5 = libuasset::ue5_version::kImportTypeHierarchies - 1;
     }
     const bool opaque = shape == Shape::opaque;
     const std::uint8_t* later = opaque ? GOpaqueBytes.data() : second.data;
@@ -107,8 +106,8 @@ Handle fixture(const recon_bytes& first, const recon_bytes& second, bool swapped
     CHECK(re_add_exports(package.get(), &first, later, later_size) == LU_OK);
     if (!opaque) {
         CHECK(lu_package_set_export_payload(package.get(), GSecond, second.data, second.size, 0,
-                                             static_cast<std::int64_t>(second.script_end),
-                                             nullptr) == LU_OK);
+                                            static_cast<std::int64_t>(second.script_end),
+                                            nullptr) == LU_OK);
     }
     if (shape == Shape::spot) {
         CHECK(lu_package_set_primary_offset_table(package.get(), 1, nullptr) == LU_OK);
@@ -133,8 +132,8 @@ void check_written(lu_package* p, const Bytes& bytes, const recon_bytes& first,
     CHECK(table.present && table.size % GExportCount == 0 &&
           row >= GOffsetField + 3U * GWideFileWord);
     CHECK(table.offset <= bytes.size() && table.size <= bytes.size() - table.offset);
-    if (!table.present || row < GOffsetField + 3U * GWideFileWord ||
-        table.offset > bytes.size() || table.size > bytes.size() - table.offset) {
+    if (!table.present || row < GOffsetField + 3U * GWideFileWord || table.offset > bytes.size() ||
+        table.size > bytes.size() - table.offset) {
         return;
     }
     const std::span<const std::uint8_t> raw(bytes);
@@ -175,11 +174,12 @@ void growth(const char* path, bool swapped) {
     const Bytes before = disk_bytes(path);
     check_written(package.get(), before, first, second, swapped);
     lu_tagged_value_edit* raw = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) == LU_OK);
+    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
+          LU_OK);
     const Edit edit(raw, lu_tagged_value_edit_release);
     lu_error error{};
-    const lu_status changed =
-        lu_package_apply_tagged_value_edit(package.get(), edit.get(), larger.data, larger.size, &error);
+    const lu_status changed = lu_package_apply_tagged_value_edit(package.get(), edit.get(),
+                                                                 larger.data, larger.size, &error);
     CHECK(changed == LU_OK);
     if (changed != LU_OK) {
         std::cerr << error.message << '\n';
@@ -201,10 +201,11 @@ void growth(const char* path, bool swapped) {
         if (head <= before.size() && head <= after.size() && sum.end_offset <= table.offset &&
             table.end_offset <= head) {
             const std::span<const std::uint8_t> old(before), written(after);
-            CHECK(std::ranges::equal(old.subspan(sum.end_offset, table.offset - sum.end_offset),
-                                     written.subspan(sum.end_offset, table.offset - sum.end_offset)));
+            CHECK(
+                std::ranges::equal(old.subspan(sum.end_offset, table.offset - sum.end_offset),
+                                   written.subspan(sum.end_offset, table.offset - sum.end_offset)));
             CHECK(std::ranges::equal(old.subspan(table.end_offset, head - table.end_offset),
-                                      written.subspan(table.end_offset, head - table.end_offset)));
+                                     written.subspan(table.end_offset, head - table.end_offset)));
         } else {
             CHECK(false);
         }
@@ -216,7 +217,8 @@ void create_zero_gap(lu_package* package, bool swapped) {
     const recon_bytes small_value = re_nested_value("x", swapped);
     const recon_bytes small = re_export(&small_value, swapped, 0, RE_INT, RE_FLAG_STANDARD, 0);
     CHECK(lu_package_set_export_payload(package, GFirst, small.data, small.size, 0,
-                                         static_cast<std::int64_t>(small.script_end), nullptr) == LU_OK);
+                                        static_cast<std::int64_t>(small.script_end),
+                                        nullptr) == LU_OK);
 }
 
 /** Unsupported shapes retain both the live representation and raw destination bytes. */
@@ -226,7 +228,8 @@ void refuse(const char* path, Shape shape) {
     const recon_bytes first = re_export(&a, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const recon_bytes second =
         re_export(&b, 0, 0, RE_INT, RE_FLAG_STANDARD, shape == Shape::native_tail);
-    const recon_bytes bigger = re_nested_value("much larger old export must now move sibling bytes", 0);
+    const recon_bytes bigger =
+        re_nested_value("much larger old export must now move sibling bytes", 0);
     const Handle authored = fixture(first, second, false, shape);
     if (!authored) {
         return;
@@ -264,7 +267,8 @@ void refuse(const char* path, Shape shape) {
     }
     const Bytes baseline = disk_bytes(path);
     lu_tagged_value_edit* raw = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) == LU_OK);
+    CHECK(lu_package_prepare_tagged_value_edit(package.get(), GFirst, GTarget, &raw, nullptr) ==
+          LU_OK);
     const Edit edit(raw, lu_tagged_value_edit_release);
     CHECK(edit != nullptr);
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), bigger.data, bigger.size,
@@ -281,8 +285,8 @@ void refuse(const char* path, Shape shape) {
     // writer preflight. A failing write still must not touch the existing file.
     const recon_bytes staged = re_export(&bigger, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     CHECK(lu_package_set_export_payload(package.get(), GFirst, staged.data, staged.size, 0,
-                                         static_cast<std::int64_t>(staged.script_end),
-                                         nullptr) == LU_OK);
+                                        static_cast<std::int64_t>(staged.script_end),
+                                        nullptr) == LU_OK);
     CHECK(lu_package_write_file(package.get(), path, nullptr, nullptr) == LU_ERROR_PRESERVATION);
     CHECK(disk_bytes(path) == baseline);
 }

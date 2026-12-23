@@ -110,8 +110,8 @@ LU_API uint32_t lu_property_lookup_result_count(const lu_property_lookup_result*
 
 /** Copies one match record. out is unchanged on error. */
 LU_API lu_status lu_property_lookup_result_get(const lu_property_lookup_result* result,
-                                               uint32_t match_index,
-                                               lu_property_lookup_match* out, lu_error* error);
+                                               uint32_t match_index, lu_property_lookup_match* out,
+                                               lu_error* error);
 
 /**
  * Materializes one matched property's semantic value using the existing

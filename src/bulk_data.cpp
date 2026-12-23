@@ -366,22 +366,19 @@ Status validate_bulk_placement_support(const BulkRecordInfo& record) {
             "BulkRecord.Flags", "runtime-only=0"));
     }
     if ((record.flags & bulk_flags::kPayloadInSeparateFile) != 0U) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::unsupported_segment,
-            "Separate-file/split bulk payload form is unsupported", "BulkRecord.Flags",
-            "PayloadInSeparateFile=0"));
+        return std::unexpected(bulk_error(ErrorCategory::unsupported_segment,
+                                          "Separate-file/split bulk payload form is unsupported",
+                                          "BulkRecord.Flags", "PayloadInSeparateFile=0"));
     }
     if ((record.flags & bulk_flags::kMemoryMappedPayload) != 0U) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::unsupported_cooked,
-            "Memory-mapped cooked bulk payload form is unsupported", "BulkRecord.Flags",
-            "MemoryMappedPayload=0"));
+        return std::unexpected(bulk_error(ErrorCategory::unsupported_cooked,
+                                          "Memory-mapped cooked bulk payload form is unsupported",
+                                          "BulkRecord.Flags", "MemoryMappedPayload=0"));
     }
     if ((record.flags & bulk_flags::kDuplicateNonOptionalPayload) != 0U) {
         return std::unexpected(bulk_error(ErrorCategory::unsupported_operation,
                                           "Duplicate payload extension is not decoded",
-                                          "BulkRecord.Flags",
-                                          "DuplicateNonOptionalPayload=0"));
+                                          "BulkRecord.Flags", "DuplicateNonOptionalPayload=0"));
     }
     if ((record.flags & bulk_flags::kWorkspaceDomainPayload) != 0U) {
         return std::unexpected(bulk_error(ErrorCategory::unsupported_operation,
@@ -491,28 +488,27 @@ ValueResult<BulkPayloadRange> validate_bulk_payload_range(const BulkRecordInfo& 
         bounds.region_end != 0U ? bounds.region_end
                                 : payload_region_end(bounds.file_size, bounds.end_tag_offset);
     if (file_offset < bounds.region_start) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure,
-            "Bulk payload offset precedes the package bulk data region", "BulkRecord.Offset",
-            "Offset>=BulkDataStartOffset"));
+        return std::unexpected(
+            bulk_error(ErrorCategory::malformed_structure,
+                       "Bulk payload offset precedes the package bulk data region",
+                       "BulkRecord.Offset", "Offset>=BulkDataStartOffset"));
     }
     if (file_offset > region_end) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure,
-            "Bulk payload offset lies outside the package payload region", "BulkRecord.Offset",
-            "Offset<=region-end"));
+        return std::unexpected(
+            bulk_error(ErrorCategory::malformed_structure,
+                       "Bulk payload offset lies outside the package payload region",
+                       "BulkRecord.Offset", "Offset<=region-end"));
     }
     if (payload_size > std::numeric_limits<std::uint64_t>::max() - file_offset) {
         return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure,
-            "Bulk payload offset+size exceeds uint64 range", "BulkRecord.SizeOnDisk",
-            "Offset+SizeOnDisk<=uint64-max"));
+            ErrorCategory::malformed_structure, "Bulk payload offset+size exceeds uint64 range",
+            "BulkRecord.SizeOnDisk", "Offset+SizeOnDisk<=uint64-max"));
     }
     if (payload_size > region_end - file_offset) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::malformed_structure,
-            "Bulk payload offset+size exceeds the package payload region",
-            "BulkRecord.SizeOnDisk", "Offset+SizeOnDisk<=region-end"));
+        return std::unexpected(
+            bulk_error(ErrorCategory::malformed_structure,
+                       "Bulk payload offset+size exceeds the package payload region",
+                       "BulkRecord.SizeOnDisk", "Offset+SizeOnDisk<=region-end"));
     }
     return BulkPayloadRange{file_offset, payload_size};
 }

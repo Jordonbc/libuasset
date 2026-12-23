@@ -60,16 +60,15 @@ void set_stale_error(lu_error& error) {
 }
 
 void check_error_cleared(const lu_error& error) {
-    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO &&
-          error.category[0] == '\0' && error.message[0] == '\0' &&
-          error.section[0] == '\0' && error.path[0] == '\0' && error.limit[0] == '\0' &&
-          error.offset == 0U && error.has_offset == 0U && error.no_output == 0U);
+    CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO && error.category[0] == '\0' &&
+          error.message[0] == '\0' && error.section[0] == '\0' && error.path[0] == '\0' &&
+          error.limit[0] == '\0' && error.offset == 0U && error.has_offset == 0U &&
+          error.no_output == 0U);
 }
 
 void check_structured_failure(const lu_error& error, lu_status expected) {
     CHECK(error.code == expected && error.severity == LU_SEVERITY_ERROR &&
-          error.category[0] != '\0' && error.message[0] != '\0' &&
-          error.no_output == 1U);
+          error.category[0] != '\0' && error.message[0] != '\0' && error.no_output == 1U);
 }
 
 /** Verifies name-table diagnostics invariant behavior on success and failure. */
@@ -98,8 +97,8 @@ void test_name_table_invariants() {
     std::memset(&entry, kStaleByte, sizeof(entry));
     const lu_name_table_entry_diagnostics_info sentinel = entry;
     set_stale_error(error);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), entry_count, &entry,
-                                                      &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), entry_count, &entry, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&entry, &sentinel, sizeof(entry)) == 0);
 
@@ -243,7 +242,8 @@ void test_world_composition_invariants() {
     CHECK(consumed == sizeof(empty_array));
     CHECK(lu_world_composition_tiles_count(tiles) == 0U);
 
-    lu_world_composition_tile* sentinel_tile = reinterpret_cast<lu_world_composition_tile*>(0x1234U);
+    lu_world_composition_tile* sentinel_tile =
+        reinterpret_cast<lu_world_composition_tile*>(0x1234U);
     lu_world_composition_tile* tile = sentinel_tile;
     set_stale_error(error);
     CHECK(lu_world_composition_tiles_get_tile(tiles, 0U, &tile, &error) ==
@@ -257,9 +257,9 @@ void test_world_composition_invariants() {
         reinterpret_cast<lu_world_composition_tiles*>(kSentinelPointer);
     size_t rejected_consumed = kSentinelU64;
     set_stale_error(error);
-    CHECK(lu_world_composition_tiles_decode(0U, truncated, sizeof(truncated), 0U,
-                                            &rejected_tiles, &rejected_consumed, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_world_composition_tiles_decode(0U, truncated, sizeof(truncated), 0U, &rejected_tiles,
+                                            &rejected_consumed,
+                                            &error) == LU_ERROR_MALFORMED_STRUCTURE);
     check_structured_failure(error, LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(rejected_tiles == reinterpret_cast<lu_world_composition_tiles*>(kSentinelPointer) &&
           rejected_consumed == kSentinelU64);
@@ -270,8 +270,8 @@ void test_world_composition_invariants() {
     size_t rejected_tile_consumed = kSentinelU64;
     set_stale_error(error);
     CHECK(lu_world_composition_tile_decode(0U, truncated_tile, sizeof(truncated_tile), 3U,
-                                           &rejected_tile, &rejected_tile_consumed, &error) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                           &rejected_tile, &rejected_tile_consumed,
+                                           &error) == LU_ERROR_MALFORMED_STRUCTURE);
     check_structured_failure(error, LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(rejected_tile == reinterpret_cast<lu_world_composition_tile*>(kSentinelPointer) &&
           rejected_tile_consumed == kSentinelU64);
@@ -284,8 +284,7 @@ void test_world_composition_invariants() {
                                             &invalid_flag_tiles, &invalid_flag_consumed,
                                             &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
-    CHECK(invalid_flag_tiles ==
-              reinterpret_cast<lu_world_composition_tiles*>(kSentinelPointer) &&
+    CHECK(invalid_flag_tiles == reinterpret_cast<lu_world_composition_tiles*>(kSentinelPointer) &&
           invalid_flag_consumed == kSentinelU64);
 
     lu_name_ref name{};
@@ -313,8 +312,7 @@ void test_world_composition_invariants() {
                                                         &error) != LU_OK);
         CHECK(package_tiles == reinterpret_cast<lu_world_composition_tiles*>(0x1234U));
         CHECK(error.code != LU_OK && error.severity == LU_SEVERITY_ERROR &&
-              error.category[0] != '\0' && error.message[0] != '\0' &&
-              error.section[0] != '\0');
+              error.category[0] != '\0' && error.message[0] != '\0' && error.section[0] != '\0');
     }
 }
 
@@ -383,8 +381,8 @@ void test_world_ownership_invariants() {
     std::memset(&finding, kStaleByte, sizeof(finding));
     const lu_world_ownership_finding_info sentinel_finding_null_info = finding;
     set_stale_error(error);
-    CHECK(lu_world_ownership_report_get_finding(report, 0U, nullptr, &sentinel_detail,
-                                                &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_world_ownership_report_get_finding(report, 0U, nullptr, &sentinel_detail, &error) ==
+          LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel_detail.data == reinterpret_cast<char*>(0x1234U) && sentinel_detail.length == 5U);
 
@@ -524,12 +522,11 @@ void test_object_payload_invariants() {
     lu_object_payload* sentinel_payload = reinterpret_cast<lu_object_payload*>(0x1234U);
     lu_object_payload* rejected_payload = sentinel_payload;
     set_stale_error(error);
-    CHECK(lu_package_decode_object_payload(package.get(), UINT32_MAX, &rejected_payload,
-                                           &error) != LU_OK);
+    CHECK(lu_package_decode_object_payload(package.get(), UINT32_MAX, &rejected_payload, &error) !=
+          LU_OK);
     CHECK(rejected_payload == sentinel_payload);
-    CHECK(error.code != LU_OK && error.severity == LU_SEVERITY_ERROR &&
-          error.category[0] != '\0' && error.message[0] != '\0' &&
-          error.section[0] != '\0' && error.no_output == 1U);
+    CHECK(error.code != LU_OK && error.severity == LU_SEVERITY_ERROR && error.category[0] != '\0' &&
+          error.message[0] != '\0' && error.section[0] != '\0' && error.no_output == 1U);
     lu_object_payload_release(payload);
 }
 

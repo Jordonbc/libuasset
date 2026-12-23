@@ -125,8 +125,7 @@ lu_status locate_transform(const Package& package, const lu_tagged_stream_range&
         if (tag.root_type_name != "StructProperty" || !tag.has_legacy_struct_name)
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                         "Selected property is not a supported stock nested tagged transform");
-        const ValueResult<std::string> legacy =
-            package.names.resolve_utf8(tag.legacy_struct_name);
+        const ValueResult<std::string> legacy = package.names.resolve_utf8(tag.legacy_struct_name);
         if (!legacy)
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
                         "Selected property is not a supported stock nested tagged transform");

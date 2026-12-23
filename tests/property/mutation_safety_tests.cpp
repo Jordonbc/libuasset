@@ -7,9 +7,9 @@
 
 #include <rapidcheck.h>
 
-#include "parse_limits.h"
 #include "package.h"
 #include "package_writer.h"
+#include "parse_limits.h"
 #include "support/golden_packages.h"
 
 namespace {
@@ -116,8 +116,8 @@ void verify_mutated_roundtrip(const Package& loaded) {
         RC_ASSERT(before_ok == after_ok);
         if (before_ok && after_ok) {
             RC_ASSERT(before_payload.size() == after_payload.size());
-            RC_ASSERT(std::equal(before_payload.begin(), before_payload.end(),
-                                 after_payload.begin()));
+            RC_ASSERT(
+                std::equal(before_payload.begin(), before_payload.end(), after_payload.begin()));
         }
     }
 }
@@ -129,14 +129,12 @@ int main() {
         "property.package_mutations: mutated and random bytes never crash the loader", [] {
             const bool use_f6 = *rc::gen::arbitrary<bool>().as("use f6 base");
             std::vector<std::uint8_t> bytes =
-                use_f6 ? test_fixtures::build_f6_base_package()
-                       : test_fixtures::build_f1_package();
+                use_f6 ? test_fixtures::build_f6_base_package() : test_fixtures::build_f1_package();
             const int kind = *rc::gen::inRange(0, 6).as("mutation kind");
             const std::size_t position =
                 *rc::gen::inRange<std::size_t>(0, 2048).as("mutation position");
             const std::uint8_t value = *rc::gen::arbitrary<std::uint8_t>().as("mutation value");
-            const std::size_t length =
-                *rc::gen::inRange<std::size_t>(0, 16).as("mutation length");
+            const std::size_t length = *rc::gen::inRange<std::size_t>(0, 16).as("mutation length");
             bytes = apply_mutation(std::move(bytes), kind, position, value, length);
 
             OpenOptions open_options;

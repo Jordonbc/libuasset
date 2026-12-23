@@ -26,8 +26,8 @@ constexpr const char* GSection = "blueprint";
 } // namespace
 
 lu_status lu_blueprint_object_field_array_count(const lu_blueprint_object* object,
-                                                 uint32_t field_id, uint32_t* out_count,
-                                                 lu_error* error) {
+                                                uint32_t field_id, uint32_t* out_count,
+                                                lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -70,8 +70,7 @@ lu_status lu_blueprint_object_get_anim_group(const lu_blueprint_object* object, 
         [&]() -> lu_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.anim_groups.size()) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Object, index or output is invalid");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
             }
             const AnimGroupEntry& source = object->data.anim_groups[index];
             lu_blueprint_anim_group result{};
@@ -118,8 +117,7 @@ lu_status lu_blueprint_object_get_display_name(const lu_blueprint_object* object
         [&]() -> lu_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.display_names.size()) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Object, index or output is invalid");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
             }
             const DisplayNameEntry& source = object->data.display_names[index];
             lu_blueprint_display_name_entry result{};
@@ -169,8 +167,7 @@ lu_status lu_blueprint_object_get_property_id(const lu_blueprint_object* object,
         [&]() -> lu_status {
             if (object == nullptr || out == nullptr ||
                 static_cast<std::size_t>(index) >= object->data.property_ids.size()) {
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Object, index or output is invalid");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Object, index or output is invalid");
             }
             const PropertyIdEntry& source = object->data.property_ids[index];
             lu_blueprint_property_id_entry result{};

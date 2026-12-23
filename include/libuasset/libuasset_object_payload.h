@@ -120,8 +120,7 @@ typedef struct lu_object_payload_info {
  * error may be NULL.
  */
 LU_API lu_status lu_package_decode_object_payload(const lu_package* package, uint32_t export_index,
-                                                  lu_object_payload** out_payload,
-                                                  lu_error* error);
+                                                  lu_object_payload** out_payload, lu_error* error);
 
 /** Copies the snapshot's framing record. out is unchanged on error. */
 LU_API lu_status lu_object_payload_get_info(const lu_object_payload* payload,
@@ -134,8 +133,8 @@ LU_API lu_status lu_object_payload_get_info(const lu_object_payload* payload,
  * be NULL. The returned string is owned by the library; release it with
  * lu_string_release. out remains unchanged on error.
  */
-LU_API lu_status lu_object_payload_get_class_path(const lu_object_payload* payload,
-                                                  lu_string* out, lu_error* error);
+LU_API lu_status lu_object_payload_get_class_path(const lu_object_payload* payload, lu_string* out,
+                                                  lu_error* error);
 
 /**
  * Borrows the opaque native prefix bytes before the tagged script stream.
@@ -177,8 +176,8 @@ LU_API lu_status lu_object_payload_get_marker_bytes(const lu_object_payload* pay
  * released. Outputs are unchanged on failure. error may be NULL.
  */
 LU_API lu_status lu_object_payload_get_native_tail_bytes(const lu_object_payload* payload,
-                                                         const uint8_t** out_data,
-                                                         size_t* out_size, lu_error* error);
+                                                         const uint8_t** out_data, size_t* out_size,
+                                                         lu_error* error);
 
 /**
  * Borrows the complete exact export payload bytes.
@@ -210,10 +209,11 @@ typedef struct lu_lazy_guid_remap_entry {
  * Nonzero out_remapped reports a matching remap entry was applied to out_words.
  * Outputs remain unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_object_payload_classify_guid_remap(
-    const lu_object_payload* payload, const lu_lazy_guid_remap_entry* entries,
-    uint32_t entry_count, uint32_t out_words[4], uint8_t* out_remapped,
-    uint32_t* out_entry_index, lu_error* error);
+LU_API lu_status lu_object_payload_classify_guid_remap(const lu_object_payload* payload,
+                                                       const lu_lazy_guid_remap_entry* entries,
+                                                       uint32_t entry_count, uint32_t out_words[4],
+                                                       uint8_t* out_remapped,
+                                                       uint32_t* out_entry_index, lu_error* error);
 
 /** Releases a payload snapshot. NULL is accepted. */
 LU_API void lu_object_payload_release(lu_object_payload* payload);

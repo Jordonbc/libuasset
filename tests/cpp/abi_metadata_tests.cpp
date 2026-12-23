@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_metadata.h>
 #include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata.h>
 
 #include <cmath>
 #include <cstdint>
@@ -361,8 +361,8 @@ void test_export_metadata_requires_exact_script_end() {
     CHECK(lu_package_get_export_payload(package, kExportIndex, &payload, &payload_size, &error) ==
           LU_OK);
     const std::int64_t end = info.script_serialization_end_offset;
-    const bool has_byte_after_script = payload != nullptr && end > 0 &&
-                                       static_cast<std::uint64_t>(end) < payload_size;
+    const bool has_byte_after_script =
+        payload != nullptr && end > 0 && static_cast<std::uint64_t>(end) < payload_size;
     CHECK(has_byte_after_script);
     if (has_byte_after_script) {
         const std::vector<std::uint8_t> unchanged_payload(payload, payload + payload_size);
@@ -376,8 +376,7 @@ void test_export_metadata_requires_exact_script_end() {
         CHECK(lu_package_get_export_metadata(package, kExportIndex, &metadata, &parent_class,
                                              &generated_class, &error) == LU_OK);
         CHECK(metadata.parent_class_state == static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
-        CHECK(metadata.generated_class_state ==
-              static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
+        CHECK(metadata.generated_class_state == static_cast<std::uint8_t>(LU_METADATA_UNAVAILABLE));
         CHECK(take_string(parent_class).empty());
         CHECK(take_string(generated_class).empty());
     }

@@ -40,9 +40,10 @@ struct ContainerLayout {
  * result. A non-NULL package enables fixed named/boolean leaves and supplies
  * their name table. Only the separate string ABI opts into variable FString.
  */
-ValueResult<ContainerLayout>
-read_container_layout(const TypeNameNode& schema, std::span<const std::uint8_t> value,
-                      bool byte_swapped, const Package* fixed_package, bool allow_strings = false,
-                      const ParseLimits* limits_override = nullptr);
+ValueResult<ContainerLayout> read_container_layout(const TypeNameNode& schema,
+                                                   std::span<const std::uint8_t> value,
+                                                   bool byte_swapped, const Package* fixed_package,
+                                                   bool allow_strings = false,
+                                                   const ParseLimits* limits_override = nullptr);
 
 } // namespace libuasset

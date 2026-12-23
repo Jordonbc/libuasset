@@ -19,7 +19,8 @@ extern "C" {
  */
 typedef struct lu_object_graph lu_object_graph;
 
-/** Kind of object reference edge extracted from a serialized property value or native object field. */
+/** Kind of object reference edge extracted from a serialized property value or native object field.
+ */
 typedef enum lu_object_graph_ref_kind {
     /** Unknown or unclassified reference node. */
     LU_OBJECT_GRAPH_REF_UNKNOWN = 0,
@@ -286,8 +287,7 @@ LU_API uint32_t lu_object_graph_import_count(const lu_object_graph* graph);
 /** Copies one export node record. out is unchanged on error. */
 LU_API lu_status lu_object_graph_get_export_node(const lu_object_graph* graph,
                                                  uint32_t export_index,
-                                                 lu_object_graph_node_info* out,
-                                                 lu_error* error);
+                                                 lu_object_graph_node_info* out, lu_error* error);
 
 /**
  * Copies cached object payload framing boundaries for one export.
@@ -299,15 +299,15 @@ LU_API lu_status lu_object_graph_get_export_node(const lu_object_graph* graph,
  * available through the object-payload API for the same package/export.
  * Outputs are unchanged on error; error may be NULL.
  */
-LU_API lu_status lu_object_graph_get_export_payload_boundaries(
-    const lu_object_graph* graph, uint32_t export_index, lu_object_payload_info* out_info,
-    uint8_t* out_found, lu_error* error);
+LU_API lu_status lu_object_graph_get_export_payload_boundaries(const lu_object_graph* graph,
+                                                               uint32_t export_index,
+                                                               lu_object_payload_info* out_info,
+                                                               uint8_t* out_found, lu_error* error);
 
 /** Copies one import node record. out is unchanged on error. */
 LU_API lu_status lu_object_graph_get_import_node(const lu_object_graph* graph,
                                                  uint32_t import_index,
-                                                 lu_object_graph_node_info* out,
-                                                 lu_error* error);
+                                                 lu_object_graph_node_info* out, lu_error* error);
 
 /**
  * Writes the circular-safe outer chain starting at package_index itself.
@@ -340,14 +340,16 @@ LU_API lu_status lu_object_graph_get_child_export(const lu_object_graph* graph,
  * Uses an explicit UClass ClassDefaultObject reference when decoded and falls
  * back to exports carrying the class-default-object flag with matching class.
  */
-LU_API lu_status lu_object_graph_find_class_default_object(
-    const lu_object_graph* graph, int32_t class_package_index, uint32_t* out_export_index,
-    uint8_t* out_found, lu_error* error);
+LU_API lu_status lu_object_graph_find_class_default_object(const lu_object_graph* graph,
+                                                           int32_t class_package_index,
+                                                           uint32_t* out_export_index,
+                                                           uint8_t* out_found, lu_error* error);
 
 /** Returns the class reference of an export flagged as a class default object. */
-LU_API lu_status lu_object_graph_get_default_object_class(
-    const lu_object_graph* graph, uint32_t cdo_export_index, int32_t* out_class_package_index,
-    uint8_t* out_found, lu_error* error);
+LU_API lu_status lu_object_graph_get_default_object_class(const lu_object_graph* graph,
+                                                          uint32_t cdo_export_index,
+                                                          int32_t* out_class_package_index,
+                                                          uint8_t* out_found, lu_error* error);
 
 /** Resolves the canonical object path of any node reference (circular-safe). */
 LU_API lu_status lu_object_graph_get_object_path(const lu_object_graph* graph,
@@ -381,9 +383,10 @@ LU_API lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* 
                                                          lu_error* error);
 
 /** Copies the decoded reference path text for one source-export edge. */
-LU_API lu_status lu_object_graph_get_export_edge_reference_path(
-    const lu_object_graph* graph, uint32_t export_index, uint32_t ordinal, lu_string* out,
-    lu_error* error);
+LU_API lu_status lu_object_graph_get_export_edge_reference_path(const lu_object_graph* graph,
+                                                                uint32_t export_index,
+                                                                uint32_t ordinal, lu_string* out,
+                                                                lu_error* error);
 
 /**
  * Borrows the exact validated lazy-object GUID marker bytes for one export.
@@ -396,9 +399,10 @@ LU_API lu_status lu_object_graph_get_export_edge_reference_path(
  * released and must not be freed. Outputs are unchanged on error. error may be
  * NULL.
  */
-LU_API lu_status lu_object_graph_get_export_lazy_guid_annotation(
-    const lu_object_graph* graph, uint32_t export_index, const uint8_t** out_data,
-    size_t* out_size, lu_error* error);
+LU_API lu_status lu_object_graph_get_export_lazy_guid_annotation(const lu_object_graph* graph,
+                                                                 uint32_t export_index,
+                                                                 const uint8_t** out_data,
+                                                                 size_t* out_size, lu_error* error);
 
 /** Releases an object graph snapshot. NULL is accepted. */
 LU_API void lu_object_graph_release(lu_object_graph* graph);

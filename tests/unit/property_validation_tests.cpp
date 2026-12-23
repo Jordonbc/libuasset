@@ -67,10 +67,18 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None", "Count", "Value", "IntProperty", "BoolProperty", "ArrayProperty",
-    "MapProperty", "OptionalProperty", "StructProperty", "UnknownStruct",
-    "UnknownFutureProperty", "MyGame"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "Count",
+                                          "Value",
+                                          "IntProperty",
+                                          "BoolProperty",
+                                          "ArrayProperty",
+                                          "MapProperty",
+                                          "OptionalProperty",
+                                          "StructProperty",
+                                          "UnknownStruct",
+                                          "UnknownFutureProperty",
+                                          "MyGame"};
 
 libuasset::NameTable make_names() {
     libuasset::NameTable names;
@@ -217,8 +225,7 @@ void test_negative_array_index_rejected() {
             CHECK(parsed->properties.size() == 2U);
             const libuasset::TaggedPropertyTag& tag = parsed->properties.front();
             CHECK(tag.has_array_index && tag.array_index == -1 && tag.value_size == 4U);
-            const libuasset::Package package =
-                make_package(names, swapped, kModernUe5Version);
+            const libuasset::Package package = make_package(names, swapped, kModernUe5Version);
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode_tag(package, tag, int_value);
             CHECK(!decoded.has_value());
@@ -242,8 +249,7 @@ void test_negative_array_index_rejected() {
             CHECK(parsed->properties.size() == 2U);
             const libuasset::TaggedPropertyTag& tag = parsed->properties.front();
             CHECK(tag.has_array_index && tag.array_index == -1 && tag.value_size == 4U);
-            const libuasset::Package package =
-                make_package(names, swapped, kLegacyUe5Version);
+            const libuasset::Package package = make_package(names, swapped, kLegacyUe5Version);
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode_tag(package, tag, int_value);
             CHECK(!decoded.has_value());
@@ -430,12 +436,12 @@ void test_tag_flags_and_extensions() {
     {
         std::vector<std::uint8_t> bytes = {0x04U};
         libuasset::Diagnostics diagnostics;
-        CHECK(!parse_stream(bytes, swapped, kModernUe5Version, names, diagnostics, true)
-                   .has_value());
+        CHECK(
+            !parse_stream(bytes, swapped, kModernUe5Version, names, diagnostics, true).has_value());
         bytes = {0x02U, static_cast<std::uint8_t>(kInvalidOverride)};
         diagnostics = {};
-        CHECK(!parse_stream(bytes, swapped, kModernUe5Version, names, diagnostics, true)
-                   .has_value());
+        CHECK(
+            !parse_stream(bytes, swapped, kModernUe5Version, names, diagnostics, true).has_value());
     }
     {
         std::vector<std::uint8_t> legacy;
@@ -524,8 +530,7 @@ void test_container_and_native_struct_validation() {
                     decode_tag(package, tag, value);
                 CHECK(!decoded.has_value());
                 if (!decoded) {
-                    CHECK(decoded.error().category ==
-                          libuasset::ErrorCategory::malformed_property);
+                    CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
                 }
             }
         }
@@ -552,8 +557,8 @@ void test_container_and_native_struct_validation() {
             if (parsed && parsed->properties.size() == 2U) {
                 const libuasset::TaggedPropertyTag& tag = parsed->properties[0];
                 const std::vector<std::uint8_t> value(bytes.begin() + tag.value_offset,
-                                                        bytes.begin() + tag.value_offset +
-                                                            tag.value_size);
+                                                      bytes.begin() + tag.value_offset +
+                                                          tag.value_size);
                 const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                     decode_tag(package, tag, value);
                 CHECK(decoded.has_value());
@@ -586,14 +591,13 @@ void test_container_and_native_struct_validation() {
             if (parsed && parsed->properties.size() == 2U) {
                 const libuasset::TaggedPropertyTag& tag = parsed->properties[0];
                 const std::vector<std::uint8_t> value(bytes.begin() + tag.value_offset,
-                                                        bytes.begin() + tag.value_offset +
-                                                            tag.value_size);
+                                                      bytes.begin() + tag.value_offset +
+                                                          tag.value_size);
                 const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                     decode_tag(package, tag, value);
                 CHECK(!decoded.has_value());
                 if (!decoded) {
-                    CHECK(decoded.error().category ==
-                          libuasset::ErrorCategory::malformed_property);
+                    CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
                 }
             }
         }
@@ -616,14 +620,13 @@ void test_container_and_native_struct_validation() {
             if (parsed && parsed->properties.size() == 2U) {
                 const libuasset::TaggedPropertyTag& tag = parsed->properties[0];
                 const std::vector<std::uint8_t> value(bytes.begin() + tag.value_offset,
-                                                        bytes.begin() + tag.value_offset +
-                                                            tag.value_size);
+                                                      bytes.begin() + tag.value_offset +
+                                                          tag.value_size);
                 const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                     decode_tag(package, tag, value);
                 CHECK(!decoded.has_value());
                 if (!decoded) {
-                    CHECK(decoded.error().category ==
-                          libuasset::ErrorCategory::malformed_property);
+                    CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
                 }
             }
         }
@@ -647,8 +650,8 @@ void test_container_and_native_struct_validation() {
             if (parsed && parsed->properties.size() == 2U) {
                 const libuasset::TaggedPropertyTag& tag = parsed->properties[0];
                 const std::vector<std::uint8_t> value(bytes.begin() + tag.value_offset,
-                                                        bytes.begin() + tag.value_offset +
-                                                            tag.value_size);
+                                                      bytes.begin() + tag.value_offset +
+                                                          tag.value_size);
                 const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                     decode_tag(package, tag, value);
                 CHECK(decoded.has_value());

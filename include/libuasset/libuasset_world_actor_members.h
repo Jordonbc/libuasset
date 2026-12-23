@@ -85,14 +85,14 @@ typedef struct lu_actor_member_arrays lu_actor_member_arrays;
  * lu_actor_member_arrays_release. No actor graph traversal, component
  * ownership validation or data layer asset resolution is performed.
  */
-LU_API lu_status lu_package_decode_actor_member_arrays(
-    const lu_package* package, uint32_t export_index, lu_actor_member_arrays** out,
-    lu_error* error);
+LU_API lu_status lu_package_decode_actor_member_arrays(const lu_package* package,
+                                                       uint32_t export_index,
+                                                       lu_actor_member_arrays** out,
+                                                       lu_error* error);
 
 /** Copies fixed actor member presence bits and counts. */
 LU_API lu_status lu_actor_member_arrays_get_info(const lu_actor_member_arrays* arrays,
-                                                 lu_actor_member_arrays_info* out,
-                                                 lu_error* error);
+                                                 lu_actor_member_arrays_info* out, lu_error* error);
 
 /** Copies one Children package index. Out unchanged on error. */
 LU_API lu_status lu_actor_member_arrays_get_child(const lu_actor_member_arrays* arrays,
@@ -100,8 +100,9 @@ LU_API lu_status lu_actor_member_arrays_get_child(const lu_actor_member_arrays* 
                                                   lu_error* error);
 
 /** Copies one InstanceComponents package index. Out unchanged on error. */
-LU_API lu_status lu_actor_member_arrays_get_instance_component(
-    const lu_actor_member_arrays* arrays, uint32_t index, int32_t* out_ref, lu_error* error);
+LU_API lu_status lu_actor_member_arrays_get_instance_component(const lu_actor_member_arrays* arrays,
+                                                               uint32_t index, int32_t* out_ref,
+                                                               lu_error* error);
 
 /** Copies one BlueprintCreatedComponents package index. Out unchanged on error. */
 LU_API lu_status lu_actor_member_arrays_get_blueprint_created_component(
@@ -151,13 +152,13 @@ typedef struct lu_actor_component_member_arrays lu_actor_component_member_arrays
  * not traversed or decoded.
  */
 LU_API lu_status lu_package_decode_actor_component_member_arrays(
-    const lu_package* package, uint32_t export_index,
-    lu_actor_component_member_arrays** out, lu_error* error);
+    const lu_package* package, uint32_t export_index, lu_actor_component_member_arrays** out,
+    lu_error* error);
 
 /** Copies fixed component member presence bit and count. */
 LU_API lu_status lu_actor_component_member_arrays_get_info(
-    const lu_actor_component_member_arrays* arrays,
-    lu_actor_component_member_arrays_info* out, lu_error* error);
+    const lu_actor_component_member_arrays* arrays, lu_actor_component_member_arrays_info* out,
+    lu_error* error);
 
 /** Copies one AssetUserData package index. Out unchanged on error. */
 LU_API lu_status lu_actor_component_member_arrays_get_asset_user_data(

@@ -446,24 +446,23 @@ LU_API lu_status lu_blueprint_object_get_tag_raw(const lu_blueprint_object* obje
 
 /** Borrows trailing bytes after the decoded frame/native legacy/sparse blocks. */
 LU_API lu_status lu_blueprint_object_get_trailing_bytes(const lu_blueprint_object* object,
-                                                        const uint8_t** out_data,
-                                                        size_t* out_size, lu_error* error);
+                                                        const uint8_t** out_data, size_t* out_size,
+                                                        lu_error* error);
 
 /** Borrows the recognized BGC CDO sparse class data bytes until release. */
-LU_API lu_status lu_blueprint_object_get_sparse_class_data_bytes(
-    const lu_blueprint_object* object, const uint8_t** out_data, size_t* out_size,
-    lu_error* error);
+LU_API lu_status lu_blueprint_object_get_sparse_class_data_bytes(const lu_blueprint_object* object,
+                                                                 const uint8_t** out_data,
+                                                                 size_t* out_size, lu_error* error);
 
 /** Borrows exact UUserDefinedStruct Data struct value bytes until release. */
 LU_API lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
                                                                 const uint8_t** out_data,
-                                                                size_t* out_size,
-                                                                lu_error* error);
+                                                                size_t* out_size, lu_error* error);
 
 /** Copies one scalar object reference field; out_present receives 0/1. */
-LU_API lu_status lu_blueprint_object_get_ref(const lu_blueprint_object* object,
-                                             uint32_t field_id, int32_t* out_ref,
-                                             uint8_t* out_present, lu_error* error);
+LU_API lu_status lu_blueprint_object_get_ref(const lu_blueprint_object* object, uint32_t field_id,
+                                             int32_t* out_ref, uint8_t* out_present,
+                                             lu_error* error);
 
 /** Returns the element count of a reflected reference array field. */
 LU_API lu_status lu_blueprint_object_ref_array_count(const lu_blueprint_object* object,
@@ -477,8 +476,7 @@ LU_API lu_status lu_blueprint_object_ref_array_get(const lu_blueprint_object* ob
 
 /** Copies a scalar string/name/enum-text field into an owned string. */
 LU_API lu_status lu_blueprint_object_get_string(const lu_blueprint_object* object,
-                                                uint32_t field_id, lu_string* out,
-                                                lu_error* error);
+                                                uint32_t field_id, lu_string* out, lu_error* error);
 
 /** Copies a scalar integer field into an owned int64; out_present receives 0/1. */
 LU_API lu_status lu_blueprint_object_get_i64(const lu_blueprint_object* object, uint32_t field_id,
@@ -496,14 +494,14 @@ LU_API lu_status lu_blueprint_object_get_u8(const lu_blueprint_object* object, u
                                             lu_error* error);
 
 /** Copies a scalar boolean field into out_value (0/1); out_present receives 0/1. */
-LU_API lu_status lu_blueprint_object_get_bool(const lu_blueprint_object* object,
-                                              uint32_t field_id, uint8_t* out_value,
-                                              uint8_t* out_present, lu_error* error);
+LU_API lu_status lu_blueprint_object_get_bool(const lu_blueprint_object* object, uint32_t field_id,
+                                              uint8_t* out_value, uint8_t* out_present,
+                                              lu_error* error);
 
 /** Copies a scalar GUID struct field; out_present receives 0/1. */
-LU_API lu_status lu_blueprint_object_get_guid(const lu_blueprint_object* object,
-                                              uint32_t field_id, uint8_t out_guid[16],
-                                              uint8_t* out_present, lu_error* error);
+LU_API lu_status lu_blueprint_object_get_guid(const lu_blueprint_object* object, uint32_t field_id,
+                                              uint8_t out_guid[16], uint8_t* out_present,
+                                              lu_error* error);
 
 /**
  * Number of active text entries in a decoded array or set field.
@@ -514,8 +512,7 @@ LU_API lu_status lu_blueprint_object_get_guid(const lu_blueprint_object* object,
  * counted; when the field is absent or not an array/set, *out_count is zero.
  */
 LU_API lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_object* object,
-                                                           uint32_t field_id,
-                                                           uint32_t* out_count,
+                                                           uint32_t field_id, uint32_t* out_count,
                                                            lu_error* error);
 
 /**
@@ -527,8 +524,8 @@ LU_API lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_ob
  * on error.
  */
 LU_API lu_status lu_blueprint_object_get_text_collection_entry(
-    const lu_blueprint_object* object, uint32_t field_id, uint32_t index,
-    lu_name_ref* out_name, uint8_t* out_has_name, lu_string* out_text, lu_error* error);
+    const lu_blueprint_object* object, uint32_t field_id, uint32_t index, lu_name_ref* out_name,
+    uint8_t* out_has_name, lu_string* out_text, lu_error* error);
 
 /**
  * Number of active entries in a decoded FName-key to integer-value map field.
@@ -548,9 +545,11 @@ LU_API lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_objec
  * owned text released with lu_string_release, and out_value the integer value.
  * Outputs are unchanged on error.
  */
-LU_API lu_status lu_blueprint_object_get_name_int_map_entry(
-    const lu_blueprint_object* object, uint32_t field_id, uint32_t index,
-    lu_name_ref* out_key, lu_string* out_key_text, int32_t* out_value, lu_error* error);
+LU_API lu_status lu_blueprint_object_get_name_int_map_entry(const lu_blueprint_object* object,
+                                                            uint32_t field_id, uint32_t index,
+                                                            lu_name_ref* out_key,
+                                                            lu_string* out_key_text,
+                                                            int32_t* out_value, lu_error* error);
 
 /** Number of decoded variables in NewVariables or GeneratedVariables. */
 LU_API uint32_t lu_blueprint_object_variable_count(const lu_blueprint_object* object,
@@ -638,8 +637,7 @@ LU_API lu_status lu_blueprint_variable_get_info(const lu_blueprint_variable* var
 
 /** Copies one variable string field into an owned lu_string. */
 LU_API lu_status lu_blueprint_variable_get_string(const lu_blueprint_variable* variable,
-                                                  uint32_t field, lu_string* out,
-                                                  lu_error* error);
+                                                  uint32_t field, lu_string* out, lu_error* error);
 
 /** Copies the decoded VarType record; release with lu_blueprint_pin_type_release. */
 LU_API lu_status lu_blueprint_variable_get_pin_type(const lu_blueprint_variable* variable,
@@ -728,8 +726,9 @@ typedef struct lu_blueprint_guid_validation {
 } lu_blueprint_guid_validation;
 
 /** Validates per-tag PropertyGuids against the authoritative editor map. */
-LU_API lu_status lu_blueprint_object_validate_property_guids(
-    const lu_blueprint_object* object, lu_blueprint_guid_validation* out, lu_error* error);
+LU_API lu_status lu_blueprint_object_validate_property_guids(const lu_blueprint_object* object,
+                                                             lu_blueprint_guid_validation* out,
+                                                             lu_error* error);
 
 /** Releases a Blueprint-family object snapshot. NULL is accepted. */
 LU_API void lu_blueprint_object_release(lu_blueprint_object* object);

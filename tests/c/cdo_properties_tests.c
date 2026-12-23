@@ -12,7 +12,9 @@ typedef struct wire {
     size_t pos;
 } wire;
 
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_u16(wire* w, uint16_t value) {
     w->bytes[w->pos++] = (uint8_t)(value & 0xFFU);
     w->bytes[w->pos++] = (uint8_t)((value >> 8U) & 0xFFU);
@@ -79,12 +81,24 @@ static int add_export_with_stream(lu_package* package, uint32_t asset_name, int3
 
 static int test_cdo(void) {
     enum {
-        N_NONE = 0, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_INT, N_STR, N_ASSET,
-        N_FIELDA, N_FIELDB, N_FIELDSKIP, N_FIELDOMIT, N_FIELDMISSING, N_COUNT
+        N_NONE = 0,
+        N_CORE,
+        N_PACKAGE,
+        N_CLASS,
+        N_OBJECT,
+        N_INT,
+        N_STR,
+        N_ASSET,
+        N_FIELDA,
+        N_FIELDB,
+        N_FIELDSKIP,
+        N_FIELDOMIT,
+        N_FIELDMISSING,
+        N_COUNT
     };
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                           "IntProperty", "StrProperty", "Asset", "FieldA", "FieldB",
-                           "FieldSkip", "FieldOmit", "FieldMissing"};
+    const char* names[] = {"None",        "/Script/CoreUObject", "Package",     "Class",  "Object",
+                           "IntProperty", "StrProperty",         "Asset",       "FieldA", "FieldB",
+                           "FieldSkip",   "FieldOmit",           "FieldMissing"};
     uint32_t ni[32];
     size_t i = 0U;
     lu_error error;
@@ -188,8 +202,8 @@ static int test_cdo(void) {
             goto fail;
         }
     }
-    if (lu_package_get_export_payload(package, 0U, &payload_before, &payload_size_before,
-                                      &error) != LU_OK) {
+    if (lu_package_get_export_payload(package, 0U, &payload_before, &payload_size_before, &error) !=
+        LU_OK) {
         goto fail;
     }
     memcpy(saved_payload, payload_before, payload_size_before);
@@ -298,8 +312,7 @@ static int test_cdo(void) {
     if (lu_package_resolve_cdo_properties(package, 2U, schema, &context, &result, &error) ==
             LU_OK ||
         result != (lu_property_delta_result*)(uintptr_t)1U ||
-        (error.code != LU_ERROR_MALFORMED_PROPERTY &&
-         error.code != LU_ERROR_MALFORMED_STRUCTURE)) {
+        (error.code != LU_ERROR_MALFORMED_PROPERTY && error.code != LU_ERROR_MALFORMED_STRUCTURE)) {
         fprintf(stderr, "malformed CDO status mismatch: %d %s\n", error.code, error.message);
         goto fail;
     }
@@ -317,8 +330,8 @@ static int test_cdo(void) {
         result != (lu_property_delta_result*)(uintptr_t)1U) {
         goto fail;
     }
-    if (lu_package_get_export_payload(package, 0U, &payload_after, &payload_size_after,
-                                      &error) != LU_OK ||
+    if (lu_package_get_export_payload(package, 0U, &payload_after, &payload_size_after, &error) !=
+            LU_OK ||
         payload_size_after != payload_size_before ||
         memcmp(payload_after, saved_payload, payload_size_before) != 0) {
         goto fail;

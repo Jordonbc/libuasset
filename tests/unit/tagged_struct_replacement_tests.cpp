@@ -26,11 +26,27 @@ using PackageHandle = std::unique_ptr<lu_package, decltype(&lu_package_release)>
 using EditHandle = std::unique_ptr<lu_tagged_value_edit, decltype(&lu_tagged_value_edit_release)>;
 
 enum Name : std::int32_t {
-    GStruct = RE_NAME + 1U, GRecord, GPath, GChild, GNesting, GEnabled, GBoolean,
-    GCount, GLabel, GRenamed, GFloat
+    GStruct = RE_NAME + 1U,
+    GRecord,
+    GPath,
+    GChild,
+    GNesting,
+    GEnabled,
+    GBoolean,
+    GCount,
+    GLabel,
+    GRenamed,
+    GFloat
 };
 enum class Variant {
-    original, intermediate, updated, reversed, renamed, changed_guid, changed_index, changed_type
+    original,
+    intermediate,
+    updated,
+    reversed,
+    renamed,
+    changed_guid,
+    changed_index,
+    changed_type
 };
 constexpr std::uint32_t GTargetOrdinal = 0;
 constexpr std::uint32_t GFirstExport = 0;
@@ -41,8 +57,8 @@ constexpr std::int32_t GArrayIndex = 2;
 constexpr std::array<std::uint8_t, 5> GOpaqueBytes{0x97U, 0x3cU, 0x12U, 0x67U, 0xe4U};
 constexpr std::array<std::uint8_t, 7> GPriorResize{0x16U, 0x12U, 0x82U, 0x62U, 0x7aU, 0x68U, 0xffU};
 constexpr std::array<std::uint32_t, 4> GGuid{0x41203112U, 0xe4a93357U, 0x65273412U, 0x214abedcU};
-constexpr std::array<std::uint32_t, 4> GChangedGuid{
-    0x41203112U, 0xe4a93357U, 0x65273412U, 0x214abeddU};
+constexpr std::array<std::uint32_t, 4> GChangedGuid{0x41203112U, 0xe4a93357U, 0x65273412U,
+                                                    0x214abeddU};
 int GFailures = 0;
 
 /** Assertions must remain active in Release. */
@@ -67,10 +83,12 @@ Bytes body(const lu_package* package, Variant variant) {
     count.type_name = {RE_INT, 0};
     count.array_index = variant == Variant::changed_index ? GArrayIndex + 1 : GArrayIndex;
     count.kind = LU_TAGGED_STRUCT_FIELD_NUMERIC;
-    count.property_guid_words = variant == Variant::changed_guid ? GChangedGuid.data() : GGuid.data();
+    count.property_guid_words =
+        variant == Variant::changed_guid ? GChangedGuid.data() : GGuid.data();
     count.value.numeric.kind = LU_NUMERIC_INT32;
-    count.value.numeric.value.i32 = variant == Variant::updated ? 0x54761231
-        : variant == Variant::intermediate ? 17 : -42;
+    count.value.numeric.value.i32 = variant == Variant::updated        ? 0x54761231
+                                    : variant == Variant::intermediate ? 17
+                                                                       : -42;
     if (variant == Variant::changed_type) {
         count.type_name = {GFloat, 0};
         count.value.numeric.kind = LU_NUMERIC_FLOAT;
@@ -98,7 +116,7 @@ Bytes body(const lu_package* package, Variant variant) {
     std::uint8_t* encoded = nullptr;
     std::size_t size = 0;
     CHECK(lu_package_encode_tagged_struct_value(package, {RE_NONE, 0}, fields.data(), fields.size(),
-                                                 &encoded, &size, nullptr) == LU_OK);
+                                                &encoded, &size, nullptr) == LU_OK);
     Bytes result;
     if (encoded != nullptr) {
         result.assign(encoded, encoded + size);
@@ -113,8 +131,8 @@ Bytes with_unknown_descendant(Bytes value, bool swapped) {
     recon_bytes needle{};
     re_name(&needle, GLabel, swapped);
     re_name(&needle, RE_NAME, swapped);
-    const std::vector<std::uint8_t>::iterator it = std::search(
-        value.begin(), value.end(), needle.data, needle.data + needle.size);
+    const std::vector<std::uint8_t>::iterator it =
+        std::search(value.begin(), value.end(), needle.data, needle.data + needle.size);
     CHECK(it != value.end());
     if (it != value.end()) {
         recon_bytes type{};
@@ -179,8 +197,8 @@ PackageHandle make_package(bool swapped) {
     const recon_bytes seed = re_export(&seed_value, swapped, 0, RE_INT, RE_FLAG_STANDARD, 0);
     CHECK(re_add_exports(package.get(), &seed, GOpaqueBytes.data(), GOpaqueBytes.size()) == LU_OK);
     constexpr std::array<const char*, 11> names{
-        "StructProperty", "Record", "/Game/Synthetic", "Child", "Nested", "Enabled",
-        "BoolProperty", "Count", "Label", "Renamed", "FloatProperty"};
+        "StructProperty", "Record", "/Game/Synthetic", "Child",   "Nested",       "Enabled",
+        "BoolProperty",   "Count",  "Label",           "Renamed", "FloatProperty"};
     for (std::size_t index = 0; index < names.size(); ++index) {
         std::uint32_t added = 0;
         CHECK(lu_package_add_name(package.get(), names[index], &added, nullptr) == LU_OK);
@@ -192,8 +210,8 @@ PackageHandle make_package(bool swapped) {
 /** Set an independently framed source body at its exact script length. */
 void set_source(lu_package* package, const ExportWire& source) {
     CHECK(lu_package_set_export_payload(package, GFirstExport, source.raw.data, source.raw.size, 0,
-                                         static_cast<std::int64_t>(source.raw.script_end),
-                                         nullptr) == LU_OK);
+                                        static_cast<std::int64_t>(source.raw.script_end),
+                                        nullptr) == LU_OK);
 }
 
 /** Reopen a written package with its stored hash checked. */
@@ -235,8 +253,8 @@ void check_discovered(lu_package* package, bool modern, std::uint8_t flags,
     lu_object_property_frame frame{};
     lu_tagged_property_list* raw = nullptr;
     CHECK(lu_package_read_export_properties(package, GFirstExport, &frame, &raw, nullptr) == LU_OK);
-    const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>
-        list(raw, lu_tagged_property_list_release);
+    const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)> list(
+        raw, lu_tagged_property_list_release);
     CHECK(list != nullptr && lu_tagged_property_list_count(list.get()) >= 1U);
     lu_tagged_property_info property{};
     CHECK(lu_tagged_property_list_get(list.get(), GTargetOrdinal, &property, nullptr) == LU_OK);
@@ -251,19 +269,21 @@ void check_discovered(lu_package* package, bool modern, std::uint8_t flags,
 void check_canonical_values(lu_package* package, bool revised, bool swapped) {
     lu_object_property_frame frame{};
     lu_tagged_property_list* tags = nullptr;
-    CHECK(lu_package_read_export_properties(package, GFirstExport, &frame, &tags, nullptr) == LU_OK);
-    const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)>
-        list(tags, lu_tagged_property_list_release);
+    CHECK(lu_package_read_export_properties(package, GFirstExport, &frame, &tags, nullptr) ==
+          LU_OK);
+    const std::unique_ptr<lu_tagged_property_list, decltype(&lu_tagged_property_list_release)> list(
+        tags, lu_tagged_property_list_release);
     if (!list) {
         return;
     }
     lu_property_value* raw = nullptr;
-    const lu_status selected = revised
-        ? lu_package_decode_export_property_value(package, GFirstExport, GTargetOrdinal, &raw, nullptr)
-        : lu_package_decode_property_value(package, &frame.stream, GTargetOrdinal, &raw, nullptr);
+    const lu_status selected = revised ? lu_package_decode_export_property_value(
+                                             package, GFirstExport, GTargetOrdinal, &raw, nullptr)
+                                       : lu_package_decode_property_value(
+                                             package, &frame.stream, GTargetOrdinal, &raw, nullptr);
     CHECK(selected == LU_OK);
-    const std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>
-        values(raw, lu_property_value_release);
+    const std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)> values(
+        raw, lu_property_value_release);
     if (!values) {
         return;
     }
@@ -277,9 +297,11 @@ void check_canonical_values(lu_package* package, bool revised, bool swapped) {
           root.kind == LU_VALUE_STRUCT && root.child_count == 2U);
     CHECK(lu_property_value_get_node(values.get(), root.first_child, &nested, nullptr) == LU_OK &&
           nested.kind == LU_VALUE_STRUCT && nested.child_count == 2U);
-    CHECK(lu_property_value_get_node(values.get(), nested.first_child, &enabled, nullptr) == LU_OK &&
+    CHECK(lu_property_value_get_node(values.get(), nested.first_child, &enabled, nullptr) ==
+              LU_OK &&
           enabled.kind == LU_VALUE_BOOL && enabled.boolean == static_cast<std::uint8_t>(revised));
-    CHECK(lu_property_value_get_node(values.get(), enabled.next_sibling, &count, nullptr) == LU_OK &&
+    CHECK(lu_property_value_get_node(values.get(), enabled.next_sibling, &count, nullptr) ==
+              LU_OK &&
           count.kind == LU_VALUE_INT32 && count.numeric.kind == LU_NUMERIC_INT32 &&
           count.numeric.value.i32 == (revised ? 0x54761231 : -42) && count.has_property_guid &&
           count.has_array_index && count.array_index == GArrayIndex);
@@ -288,14 +310,14 @@ void check_canonical_values(lu_package* package, bool revised, bool swapped) {
           label.name_ref.index == (revised ? GRenamed : GLabel) && label.name_ref.number == 3);
 
     lu_property_value* raw_unknown = nullptr;
-    const lu_status sibling = revised
-        ? lu_package_decode_export_property_value(package, GFirstExport, GUnknownSiblingOrdinal,
-                                                  &raw_unknown, nullptr)
-        : lu_package_decode_property_value(package, &frame.stream, GUnknownSiblingOrdinal,
-                                           &raw_unknown, nullptr);
+    const lu_status sibling =
+        revised ? lu_package_decode_export_property_value(
+                      package, GFirstExport, GUnknownSiblingOrdinal, &raw_unknown, nullptr)
+                : lu_package_decode_property_value(package, &frame.stream, GUnknownSiblingOrdinal,
+                                                   &raw_unknown, nullptr);
     CHECK(sibling == LU_OK);
-    const std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>
-        unknown(raw_unknown, lu_property_value_release);
+    const std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)> unknown(
+        raw_unknown, lu_property_value_release);
     lu_value_node_info fallback{};
     lu_value_wire_view wire{};
     CHECK(lu_property_value_get_node(unknown.get(), GRootNode, &fallback, nullptr) == LU_OK &&
@@ -341,10 +363,11 @@ void reject_legacy(const char* path, bool swapped) {
         const Bytes before = disk(path);
         lu_tagged_value_edit* token = nullptr;
         CHECK(lu_package_prepare_tagged_value_edit(loaded.get(), GFirstExport, GTargetOrdinal,
-                                                    &token, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                   &token,
+                                                   nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
         CHECK(token == nullptr && disk(path) == before);
-        CHECK(std::ranges::equal(payload(loaded.get(), GFirstExport),
-                                 std::span(out.data, out.size)));
+        CHECK(
+            std::ranges::equal(payload(loaded.get(), GFirstExport), std::span(out.data, out.size)));
         lu_tagged_value_edit_release(token);
     }
 }
@@ -406,7 +429,8 @@ void run(const char* path, bool swapped) {
     }
     const std::uint8_t* captured = nullptr;
     std::size_t length = 0;
-    CHECK(lu_tagged_value_edit_get_original_value(edit.get(), &captured, &length, nullptr) == LU_OK);
+    CHECK(lu_tagged_value_edit_get_original_value(edit.get(), &captured, &length, nullptr) ==
+          LU_OK);
     CHECK(captured != nullptr && std::ranges::equal(std::span(captured, length), original));
     const Bytes original_export = payload(package.get(), GFirstExport);
     for (const Variant variant : {Variant::reversed, Variant::renamed, Variant::changed_guid,
@@ -414,11 +438,13 @@ void run(const char* path, bool swapped) {
         const Bytes mismatch = body(package.get(), variant);
         CHECK(mismatch.size() == original.size());
         CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), mismatch.data(),
-                                                 mismatch.size(), nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+                                                 mismatch.size(),
+                                                 nullptr) == LU_ERROR_MALFORMED_PROPERTY);
         CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     }
     const Bytes opaque = with_unknown_descendant(proposed, swapped);
-    CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), opaque.data(), opaque.size(),
+    CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), opaque.data(),
+                                             opaque.size(),
                                              nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
     CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     Bytes malformed = proposed;
@@ -431,10 +457,12 @@ void run(const char* path, bool swapped) {
         CHECK(payload(package.get(), GFirstExport) == original_export && disk(path) == before);
     }
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), proposed.data(),
-                                             proposed.size() - 1U, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                             proposed.size() - 1U,
+                                             nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
     const PackageHandle another = open(path);
     CHECK(lu_package_apply_tagged_value_edit(another.get(), edit.get(), proposed.data(),
-                                             proposed.size(), nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                             proposed.size(),
+                                             nullptr) == LU_ERROR_INVALID_ARGUMENT);
 
     const Bytes intermediate = body(package.get(), Variant::intermediate);
     const ExportWire intermediate_wire = export_wire(intermediate, swapped);
@@ -448,7 +476,7 @@ void run(const char* path, bool swapped) {
     // A separate pending size change cannot piggyback on the edit. On refusal,
     // retain BOTH a genuine prior target override and the unrelated growth.
     CHECK(lu_package_set_export_payload(package.get(), GLaterExport, GPriorResize.data(),
-                                         GPriorResize.size(), 0, 0, nullptr) == LU_OK);
+                                        GPriorResize.size(), 0, 0, nullptr) == LU_OK);
     CHECK(lu_package_apply_tagged_value_edit(package.get(), current.get(), proposed.data(),
                                              proposed.size(), nullptr) == LU_ERROR_PRESERVATION);
     const Bytes preserved_override = payload(package.get(), GFirstExport);
@@ -457,14 +485,15 @@ void run(const char* path, bool swapped) {
     CHECK(preserved_override != original_export && disk(path) == before);
     CHECK(std::ranges::equal(payload(package.get(), GLaterExport), GPriorResize));
     CHECK(lu_package_set_export_payload(package.get(), GLaterExport, GOpaqueBytes.data(),
-                                         GOpaqueBytes.size(), 0, 0, nullptr) == LU_OK);
+                                        GOpaqueBytes.size(), 0, 0, nullptr) == LU_OK);
 
     CHECK(lu_package_apply_tagged_value_edit(package.get(), current.get(), proposed.data(),
                                              proposed.size(), nullptr) == LU_OK);
     CHECK(std::ranges::equal(payload(package.get(), GFirstExport),
                              std::span(expected.raw.data, expected.raw.size)));
     CHECK(lu_package_apply_tagged_value_edit(package.get(), edit.get(), proposed.data(),
-                                             proposed.size(), nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                                             proposed.size(),
+                                             nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(disk(path) == before);
     CHECK(lu_package_write_file(package.get(), path, nullptr, nullptr) == LU_OK);
     package = open(path);
@@ -474,8 +503,10 @@ void run(const char* path, bool swapped) {
         CHECK(lu_package_get_export(package.get(), GLaterExport, &written_later, nullptr) == LU_OK);
         CHECK(written_first.serial_offset == first.serial_offset &&
               written_first.serial_size == first.serial_size &&
-              written_first.script_serialization_end_offset == first.script_serialization_end_offset);
-        CHECK(written_later.serial_offset == later.serial_offset && written_later.serial_size == later.serial_size);
+              written_first.script_serialization_end_offset ==
+                  first.script_serialization_end_offset);
+        CHECK(written_later.serial_offset == later.serial_offset &&
+              written_later.serial_size == later.serial_size);
         CHECK(std::ranges::equal(payload(package.get(), GLaterExport), GOpaqueBytes));
         CHECK(std::ranges::equal(payload(package.get(), GFirstExport),
                                  std::span(expected.raw.data, expected.raw.size)));
@@ -484,18 +515,20 @@ void run(const char* path, bool swapped) {
     }
 
     // Old opaque targets, native/extension outer tags and CDO wrappers never yield tokens.
-    constexpr std::array<std::uint8_t, 4> invalid_flags{
-        RE_FLAG_STANDARD, GNativeFlag, RE_FLAG_EXTENSION, GSkippedFlag};
+    constexpr std::array<std::uint8_t, 4> invalid_flags{RE_FLAG_STANDARD, GNativeFlag,
+                                                        RE_FLAG_EXTENSION, GSkippedFlag};
     for (const std::uint8_t flags : invalid_flags) {
         const Bytes invalid_body = flags == RE_FLAG_STANDARD
-            ? with_unknown_descendant(original, swapped)
-            : flags == GSkippedFlag ? Bytes{} : original;
+                                       ? with_unknown_descendant(original, swapped)
+                                   : flags == GSkippedFlag ? Bytes{}
+                                                           : original;
         const ExportWire invalid = export_wire(invalid_body, swapped, flags);
         set_source(author.get(), invalid);
         check_discovered(author.get(), true, flags);
         lu_tagged_value_edit* sentinel = edit.get();
         CHECK(lu_package_prepare_tagged_value_edit(author.get(), GFirstExport, GTargetOrdinal,
-                                                    &sentinel, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                                                   &sentinel,
+                                                   nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
         CHECK(sentinel == edit.get());
     }
     constexpr std::uint32_t GClassDefaultObject = 0x00000010U;
@@ -505,7 +538,7 @@ void run(const char* path, bool swapped) {
     check_discovered(author.get(), true, RE_FLAG_STANDARD, true);
     lu_tagged_value_edit* sentinel = edit.get();
     CHECK(lu_package_prepare_tagged_value_edit(author.get(), GFirstExport, GTargetOrdinal,
-                                                &sentinel, nullptr) == LU_ERROR_PRESERVATION);
+                                               &sentinel, nullptr) == LU_ERROR_PRESERVATION);
     CHECK(sentinel == edit.get());
     reject_legacy(path, swapped);
 }

@@ -41,8 +41,8 @@ void store_i32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::int32_
                bool swapped) {
     const std::uint32_t raw = static_cast<std::uint32_t>(value);
     for (unsigned int index = 0U; index < kInt32Bytes; ++index) {
-        const unsigned int shift = swapped ? (kInt32Bits - kBitsPerByte * (index + 1U))
-                                           : kBitsPerByte * index;
+        const unsigned int shift =
+            swapped ? (kInt32Bits - kBitsPerByte * (index + 1U)) : kBitsPerByte * index;
         bytes[offset + index] = static_cast<std::uint8_t>((raw >> shift) & kByteMask);
     }
 }
@@ -86,8 +86,7 @@ libuasset::ValueResult<std::vector<std::uint8_t>> build_synthetic_package(bool s
         return std::unexpected(status.error());
     }
     libuasset::ImportEntry package_import;
-    package_import.class_package =
-        libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
+    package_import.class_package = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
     package_import.class_name = libuasset::NameRef{static_cast<std::int32_t>(package_name), 0};
     package_import.object_name = libuasset::NameRef{static_cast<std::int32_t>(core_name), 0};
     std::uint32_t import_index = 0U;
@@ -138,8 +137,7 @@ void test_ignored_preload_offset_roundtrip(bool swapped,
     }
     CHECK(parsed->byte_swapped == swapped);
     CHECK(parsed->summary.preload_dependency_count == -1);
-    const std::size_t summary_end =
-        static_cast<std::size_t>(parsed->summary.summary_end_offset);
+    const std::size_t summary_end = static_cast<std::size_t>(parsed->summary.summary_end_offset);
     CHECK(summary_end > kPreloadCountFromSummaryEnd);
 
     std::vector<std::uint8_t> original = *seed;

@@ -54,12 +54,32 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "/Script/Engine",
-    "World", "Level", "Actor", "ActorComponent", "WorldSettings", "AssetUserData",
-    "WorldExport", "LevelExport", "SettingsExport", "ActorA", "ActorB", "ComponentExport",
-    "UserDataExport", "ObjectProperty", "ArrayProperty", "RootComponent",
-    "ParentComponent", "Children", "InstanceComponents", "BlueprintCreatedComponents"};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Package",
+                                     "Class",
+                                     "Object",
+                                     "/Script/Engine",
+                                     "World",
+                                     "Level",
+                                     "Actor",
+                                     "ActorComponent",
+                                     "WorldSettings",
+                                     "AssetUserData",
+                                     "WorldExport",
+                                     "LevelExport",
+                                     "SettingsExport",
+                                     "ActorA",
+                                     "ActorB",
+                                     "ComponentExport",
+                                     "UserDataExport",
+                                     "ObjectProperty",
+                                     "ArrayProperty",
+                                     "RootComponent",
+                                     "ParentComponent",
+                                     "Children",
+                                     "InstanceComponents",
+                                     "BlueprintCreatedComponents"};
 
 enum ClassImportIndex : std::uint32_t {
     CI_WORLD = 0,
@@ -97,7 +117,9 @@ void put_type_node(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint
     put_word(out, children, swapped);
 }
 
-void put_none(std::vector<std::uint8_t>& out, bool swapped) { put_name(out, N_NONE, swapped); }
+void put_none(std::vector<std::uint8_t>& out, bool swapped) {
+    put_name(out, N_NONE, swapped);
+}
 
 void put_object_property(std::vector<std::uint8_t>& out, std::uint32_t field, std::int32_t ref,
                          bool swapped) {
@@ -170,8 +192,8 @@ std::vector<std::uint8_t> build_actor_payload(std::int32_t root_ref,
     return build_payload(tags, swapped, script_end);
 }
 
-std::vector<std::uint8_t> build_component_payload(
-    const std::vector<std::int32_t>& asset_user_data, bool swapped, std::size_t& script_end) {
+std::vector<std::uint8_t> build_component_payload(const std::vector<std::int32_t>& asset_user_data,
+                                                  bool swapped, std::size_t& script_end) {
     std::vector<std::uint8_t> tags;
     put_object_array_property(tags, N_ASSET_USER_DATA, asset_user_data.data(),
                               asset_user_data.size(), swapped);
@@ -189,9 +211,8 @@ PackageOwner make_package(bool swapped, const char* package_name) {
             return PackageOwner(nullptr, lu_package_release);
         }
     }
-    const std::uint32_t class_names[] = {N_WORLD,          N_LEVEL,
-                                         N_ACTOR,          N_ACTOR_COMPONENT,
-                                         N_WORLD_SETTINGS, N_ASSET_USER_DATA};
+    const std::uint32_t class_names[] = {N_WORLD,           N_LEVEL,          N_ACTOR,
+                                         N_ACTOR_COMPONENT, N_WORLD_SETTINGS, N_ASSET_USER_DATA};
     for (std::uint32_t class_index = 0U; class_index < 6U; ++class_index) {
         lu_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
@@ -280,19 +301,17 @@ void test_valid_world_ownership(bool swapped) {
     }
     std::size_t script_end = 0U;
     std::vector<std::uint8_t> world_payload = build_world_payload(2, swapped, script_end);
-    CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, world_payload, script_end,
-                     4U) == 0U);
+    CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, world_payload, script_end, 4U) ==
+          0U);
     std::vector<std::uint8_t> level_payload = build_level_payload(3, swapped, script_end);
-    CHECK(add_export(package.get(), CI_LEVEL, 1, N_LEVEL_EXPORT, level_payload, script_end) ==
-          1U);
+    CHECK(add_export(package.get(), CI_LEVEL, 1, N_LEVEL_EXPORT, level_payload, script_end) == 1U);
     std::vector<std::uint8_t> empty_payload = build_empty_payload(swapped, script_end);
     CHECK(add_export(package.get(), CI_WORLD_SETTINGS, 1, N_SETTINGS_EXPORT, empty_payload,
                      script_end) == 2U);
     std::vector<std::uint8_t> actor_payload =
         build_actor_payload(5, {6}, {5}, {5}, swapped, script_end);
     CHECK(add_export(package.get(), CI_ACTOR, 2, N_ACTOR_A, actor_payload, script_end) == 3U);
-    std::vector<std::uint8_t> component_payload =
-        build_component_payload({7}, swapped, script_end);
+    std::vector<std::uint8_t> component_payload = build_component_payload({7}, swapped, script_end);
     CHECK(add_export(package.get(), CI_ACTOR_COMPONENT, 4, N_COMPONENT_EXPORT, component_payload,
                      script_end) == 4U);
     std::vector<std::uint8_t> actor_b_payload = build_empty_payload(swapped, script_end);
@@ -340,8 +359,8 @@ void test_unresolved_external_findings(bool swapped) {
             CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
                               &info, &detail));
             CHECK(info.source_export_index == 0U && info.target_package_index == -1 &&
-                  info.is_unresolved_external == 1U && detail.find("PersistentLevel") !=
-                                                           std::string::npos);
+                  info.is_unresolved_external == 1U &&
+                  detail.find("PersistentLevel") != std::string::npos);
             lu_world_ownership_summary summary;
             CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
             CHECK(summary.unresolved_external_finding_count == 1U &&
@@ -410,17 +429,15 @@ void test_outer_chain_findings(bool swapped) {
     if (cycle_package != nullptr) {
         std::size_t script_end = 0U;
         std::vector<std::uint8_t> empty_payload = build_empty_payload(swapped, script_end);
-        CHECK(add_export(cycle_package.get(), CI_ACTOR, 2, N_ACTOR_A, empty_payload,
-                         script_end) == 0U);
-        CHECK(add_export(cycle_package.get(), CI_ACTOR, 1, N_ACTOR_B, empty_payload,
-                         script_end) == 1U);
+        CHECK(add_export(cycle_package.get(), CI_ACTOR, 2, N_ACTOR_A, empty_payload, script_end) ==
+              0U);
+        CHECK(add_export(cycle_package.get(), CI_ACTOR, 1, N_ACTOR_B, empty_payload, script_end) ==
+              1U);
         lu_world_ownership_report* report = nullptr;
-        CHECK(lu_package_validate_world_ownership(cycle_package.get(), &report, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_validate_world_ownership(cycle_package.get(), &report, nullptr) == LU_OK);
         CHECK(report != nullptr);
         if (report != nullptr) {
-            CHECK(has_finding(report,
-                              LU_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
+            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_OUTER_CHAIN_INVALID_OR_CYCLIC));
             lu_world_ownership_report_release(report);
         }
     }
@@ -434,15 +451,14 @@ void test_relationship_mismatches(bool swapped) {
         std::vector<std::uint8_t> empty_payload = build_empty_payload(swapped, script_end);
         CHECK(add_export(package.get(), CI_ACTOR, 0, N_ACTOR_B, empty_payload, script_end) == 0U);
         std::vector<std::uint8_t> world_payload = build_world_payload(1, swapped, script_end);
-        CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, world_payload,
-                         script_end, 4U) == 1U);
+        CHECK(add_export(package.get(), CI_WORLD, 0, N_WORLD_EXPORT, world_payload, script_end,
+                         4U) == 1U);
         std::vector<std::uint8_t> level_payload = build_level_payload(1, swapped, script_end);
-        CHECK(add_export(package.get(), CI_LEVEL, 1, N_LEVEL_EXPORT, level_payload,
-                         script_end) == 2U);
+        CHECK(add_export(package.get(), CI_LEVEL, 1, N_LEVEL_EXPORT, level_payload, script_end) ==
+              2U);
         std::vector<std::uint8_t> actor_payload =
             build_actor_payload(4, {3}, {4}, {3}, swapped, script_end);
-        CHECK(add_export(package.get(), CI_ACTOR, 3, N_ACTOR_A, actor_payload, script_end) ==
-              3U);
+        CHECK(add_export(package.get(), CI_ACTOR, 3, N_ACTOR_A, actor_payload, script_end) == 3U);
         std::vector<std::uint8_t> component_payload =
             build_component_payload({4}, swapped, script_end);
         CHECK(add_export(package.get(), CI_ACTOR_COMPONENT, 2, N_COMPONENT_EXPORT,
@@ -458,10 +474,9 @@ void test_relationship_mismatches(bool swapped) {
             CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_OUTER_UNEXPECTED));
             CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR));
             CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_CHILD_NOT_ACTOR));
+            CHECK(has_finding(report, LU_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
             CHECK(has_finding(report,
-                              LU_WORLD_OWNERSHIP_FINDING_ACTOR_COMPONENT_NOT_COMPONENT));
-            CHECK(has_finding(
-                report, LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
+                              LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH));
             lu_world_ownership_summary summary;
             CHECK(lu_world_ownership_report_get_summary(report, &summary, nullptr) == LU_OK);
             CHECK(summary.relationship_finding_count > 0U &&

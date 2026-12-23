@@ -31,13 +31,13 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
     if (!count_status) {
         return count_status;
     }
-    count_status = validate_nonnegative_section_count(
-        export_count, "import-type-hierarchies", "ExportCount");
+    count_status =
+        validate_nonnegative_section_count(export_count, "import-type-hierarchies", "ExportCount");
     if (!count_status) {
         return count_status;
     }
-    count_status = validate_nonnegative_section_count(
-        import_count, "import-type-hierarchies", "ImportCount");
+    count_status =
+        validate_nonnegative_section_count(import_count, "import-type-hierarchies", "ImportCount");
     if (!count_status) {
         return count_status;
     }
@@ -67,9 +67,9 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
         return reader_status;
     }
     std::int32_t entry_count = 0;
-    Status status = read_bounded_collection_count(
-        section_reader, entry_count, kHierarchyEntryHeaderSize, limits.max_section_entries,
-        "import-type-hierarchies");
+    Status status =
+        read_bounded_collection_count(section_reader, entry_count, kHierarchyEntryHeaderSize,
+                                      limits.max_section_entries, "import-type-hierarchies");
     if (!status) {
         return status;
     }
@@ -94,9 +94,9 @@ Status ImportTypeHierarchySection::read(BinaryReader& reader, std::int32_t secti
             return status;
         }
         std::int32_t super_count = 0;
-        status = read_bounded_collection_count(section_reader, super_count, kTypeResourceSize,
-                                               limits.max_section_entries,
-                                               "import-type-hierarchies");
+        status =
+            read_bounded_collection_count(section_reader, super_count, kTypeResourceSize,
+                                          limits.max_section_entries, "import-type-hierarchies");
         if (!status) {
             return status;
         }

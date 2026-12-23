@@ -9,8 +9,8 @@
 
 namespace libuasset {
 
-using c_api_detail::NumericType;
 using c_api_detail::numeric_type;
+using c_api_detail::NumericType;
 using c_api_detail::read_bare_name_property;
 
 namespace {
@@ -35,16 +35,15 @@ bool supported_unary_schema(const TypeNameNode& type) {
     if (name == "ArrayProperty" || name == "OptionalProperty") {
         return type.children.size() == 1U && supported_unary_schema(type.children.front());
     }
-    return type.children.empty() &&
-           (name == "StrProperty" || name == "NameProperty" || name == "BoolProperty" ||
-            numeric_type(name) != nullptr);
+    return type.children.empty() && (name == "StrProperty" || name == "NameProperty" ||
+                                     name == "BoolProperty" || numeric_type(name) != nullptr);
 }
 
 } // namespace
 
 /** Validate a complete value using only the exact source tag's schema and package order. */
 Status prove_reconstructable_tagged_value(const Package& source, const TaggedPropertyTag& tag,
-                   std::span<const std::uint8_t> bytes) {
+                                          std::span<const std::uint8_t> bytes) {
     if (!supported_tag_header(tag) || bytes.size() > GMaximumValueBytes) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "A tag has unproved reconstruction framing or size",
@@ -93,8 +92,8 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
 
 /** Check every relocated sibling, not just the property being edited. */
 Status prove_reconstructable_tagged_stream(const Package& source,
-                                          const TaggedPropertyStream& stream,
-                                          std::span<const std::uint8_t> script) {
+                                           const TaggedPropertyStream& stream,
+                                           std::span<const std::uint8_t> script) {
     if (stream.root_control_mask != 0U || stream.root_has_overridden_operation) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Cannot reconstruct an overridden object stream",
@@ -136,9 +135,9 @@ Status prove_offset_independent_uobject(const Package& package, const ExportEntr
         payload.first(static_cast<std::size_t>(entry.script_serialization_end_offset));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    const ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script, true, versions, package.names, package.limits, diagnostics, package.byte_swapped,
-        false);
+    const ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(script, true, versions, package.names, package.limits,
+                                     diagnostics, package.byte_swapped, false);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }

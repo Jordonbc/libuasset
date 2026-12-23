@@ -21,8 +21,8 @@ struct ProvedObjectDisplacement {
  */
 ValueResult<ProvedObjectDisplacement>
 prove_object_displacement(const Package& package, const HeaderBlobs& blobs,
-                           const HeaderOffsets& offsets, bool using_original_layout,
-                           std::span<const std::span<const std::uint8_t>> payloads);
+                          const HeaderOffsets& offsets, bool using_original_layout,
+                          std::span<const std::span<const std::uint8_t>> payloads);
 
 /** Re-check the actual header/entries and final body positions before any output. */
 Status verify_object_displacement_header(const Package& package,

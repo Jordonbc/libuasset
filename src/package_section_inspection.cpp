@@ -460,8 +460,7 @@ ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const 
 
     OffsetTableValidationScope offset_scope;
     offset_scope.name = has_section(loaded_sections, LU_INSPECTION_NAMES);
-    offset_scope.soft_object_paths =
-        has_section(loaded_sections, LU_INSPECTION_SOFT_OBJECT_PATHS);
+    offset_scope.soft_object_paths = has_section(loaded_sections, LU_INSPECTION_SOFT_OBJECT_PATHS);
     offset_scope.gatherable_text = has_section(loaded_sections, LU_INSPECTION_GATHERABLE_TEXT);
     offset_scope.imports = has_section(loaded_sections, LU_INSPECTION_IMPORTS);
     offset_scope.exports = has_section(loaded_sections, LU_INSPECTION_EXPORTS);

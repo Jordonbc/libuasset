@@ -24,8 +24,7 @@ lu_status malformed(lu_error* error, const char* message) {
 
 lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data, size_t size,
                                             uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
-                                            lu_anim_compressed_bounds_info* out,
-                                            lu_error* error) {
+                                            lu_anim_compressed_bounds_info* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -37,10 +36,9 @@ lu_status lu_anim_compressed_inspect_bounds(uint8_t swapped, const uint8_t* data
             std::memset(&header, 0, sizeof(header));
             header.struct_size = static_cast<std::uint32_t>(sizeof(header));
             size_t consumed = 0U;
-            const lu_status header_status =
-                lu_anim_compressed_header_decode((swapped & GByteFlagMask) != 0U ? 1U : 0U, data,
-                                                  size, ddc_curve_names, has_bulk_flag_gate,
-                                                  &header, &consumed, error);
+            const lu_status header_status = lu_anim_compressed_header_decode(
+                (swapped & GByteFlagMask) != 0U ? 1U : 0U, data, size, ddc_curve_names,
+                has_bulk_flag_gate, &header, &consumed, error);
             if (header_status != LU_OK) {
                 return header_status;
             }
@@ -131,8 +129,7 @@ lu_status lu_package_inspect_anim_sequence_compressed_bounds(
                 const std::uint8_t* payload = nullptr;
                 size_t payload_size = 0U;
                 const lu_status payload_status = lu_package_get_export_payload(
-                    const_cast<lu_package*>(package), export_index, &payload, &payload_size,
-                    error);
+                    const_cast<lu_package*>(package), export_index, &payload, &payload_size, error);
                 if (payload_status != LU_OK) {
                     return payload_status;
                 }
@@ -147,8 +144,7 @@ lu_status lu_package_inspect_anim_sequence_compressed_bounds(
                 if (info_status != LU_OK) {
                     return info_status;
                 }
-                const std::size_t start =
-                    static_cast<std::size_t>(sequence.compressed_data_offset);
+                const std::size_t start = static_cast<std::size_t>(sequence.compressed_data_offset);
                 const lu_status bounds_status = lu_anim_compressed_inspect_bounds(
                     package_info.byte_swapped, payload + start, payload_size - start,
                     ddc_curve_names, has_bulk_flag_gate, &result.framing, error);

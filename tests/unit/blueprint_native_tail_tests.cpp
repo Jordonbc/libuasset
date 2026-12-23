@@ -79,8 +79,9 @@ void test_legacy_core_fields(bool swapped) {
     const std::vector<std::uint8_t> payload =
         legacy_payload(swapped, true, 1, true, 0, {0xAAU, 0xBBU});
     const std::int64_t script_end = 9;
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_core_ref, blueprint_fixture_tag_name(&pkg, "LegacyCore"),
-                        payload.data(), payload.size(), script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_core_ref,
+                                       blueprint_fixture_tag_name(&pkg, "LegacyCore"),
+                                       payload.data(), payload.size(), script_end, 0U) == 0);
     lu_blueprint_format format = make_format(swapped ? 1U : 0U, 239, 34, 50);
     lu_blueprint_object* object = nullptr;
     lu_error error{};
@@ -119,10 +120,10 @@ void test_legacy_version_gates(void) {
     CHECK(blueprint_fixture_setup_package(&pkg) != 0);
     set_swapped(pkg, false);
     /* FileVersionUE4 221 skips both legacy class refs; framework gate still reads bool. */
-    std::vector<std::uint8_t> payload =
-        legacy_payload(false, true, -1, false, 0, {0xEEU, 0xFFU});
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "Version221"),
-                        payload.data(), payload.size(), 9, 0U) == 0);
+    std::vector<std::uint8_t> payload = legacy_payload(false, true, -1, false, 0, {0xEEU, 0xFFU});
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "Version221"),
+                                       payload.data(), payload.size(), 9, 0U) == 0);
     lu_blueprint_format format = make_format(0U, 221, 34, 50);
     lu_blueprint_object* object = nullptr;
     lu_error error{};
@@ -139,8 +140,9 @@ void test_legacy_version_gates(void) {
     CHECK(blueprint_fixture_setup_package(&pkg) != 0);
     set_swapped(pkg, false);
     payload = legacy_payload(false, false, 1, true, 0, {0xCCU, 0xDDU});
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "Version35"),
-                        payload.data(), payload.size(), 9, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "Version35"),
+                                       payload.data(), payload.size(), 9, 0U) == 0);
     format = make_format(0U, 239, 35, 50);
     object = nullptr;
     CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &object, &error) == LU_OK);
@@ -158,8 +160,9 @@ void test_legacy_malformed(void) {
     set_swapped(pkg, false);
     std::vector<std::uint8_t> payload = script_none_swapped(false);
     put_word(payload, 0U, false); /* lazy only, missing required legacy bool */
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "BadLegacy"),
-                        payload.data(), payload.size(), 9, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BadLegacy"),
+                                       payload.data(), payload.size(), 9, 0U) == 0);
     lu_blueprint_format format = make_format(0U, 239, 34, 50);
     lu_blueprint_object* sentinel = reinterpret_cast<lu_blueprint_object*>(0x1234U);
     lu_blueprint_object* unchanged = sentinel;
@@ -177,8 +180,9 @@ void test_legacy_malformed(void) {
     put_word(payload, 0U, false); /* bool false */
     payload.push_back(0x01U);
     payload.push_back(0x02U);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref, blueprint_fixture_tag_name(&pkg, "BadSkeleton"),
-                        payload.data(), payload.size(), 9, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_blueprint_ref,
+                                       blueprint_fixture_tag_name(&pkg, "BadSkeleton"),
+                                       payload.data(), payload.size(), 9, 0U) == 0);
     unchanged = sentinel;
     CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, nullptr, &unchanged, &error) ==
           LU_ERROR_MALFORMED_PROPERTY);
@@ -195,8 +199,9 @@ void test_bgc_sparse_gate(bool swapped) {
     put_word(payload, 1U, swapped); /* SparseClassDataStruct ref */
     payload.push_back(0xAAU);
     payload.push_back(0xBBU);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "BGC_CDO"), payload.data(),
-                        payload.size(), script_end, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "BGC_CDO"), payload.data(),
+              payload.size(), script_end, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
     lu_blueprint_format format = make_format(swapped ? 1U : 0U, 522, 40, 50);
     lu_blueprint_object_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
@@ -244,8 +249,8 @@ void test_bgc_sparse_gate(bool swapped) {
     CHECK(lu_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
               LU_OK &&
           trailing_size == 2U && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
-    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size,
-                                                          &error) == LU_OK &&
+    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size, &error) ==
+              LU_OK &&
           sparse == nullptr && sparse_size == 0U);
     lu_blueprint_object_release(object);
 
@@ -270,8 +275,9 @@ void test_bgc_sparse_malformed(void) {
     std::vector<std::uint8_t> payload = script_none_swapped(false);
     payload.push_back(0xAAU);
     payload.push_back(0xBBU);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "TruncatedSparse"),
-                        payload.data(), payload.size(), 9, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
+    CHECK(blueprint_fixture_add_export(
+              &pkg, pkg.class_bgc_ref, blueprint_fixture_tag_name(&pkg, "TruncatedSparse"),
+              payload.data(), payload.size(), 9, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
     lu_blueprint_format format = make_format(0U, 522, 40, 50);
     lu_blueprint_object_context context{};
     context.struct_size = static_cast<std::uint32_t>(sizeof(context));
@@ -289,8 +295,7 @@ void test_blueprint_native_class_identity(void) {
     CHECK(blueprint_fixture_setup_package(&pkg) != 0);
     set_swapped(pkg, false);
     const size_t engine_index = (size_t)(-pkg.engine_top_ref - 1);
-    pkg.package->package.imports.entries()[engine_index].class_name.index =
-        (int32_t)pkg.n_class;
+    pkg.package->package.imports.entries()[engine_index].class_name.index = (int32_t)pkg.n_class;
     const std::vector<std::uint8_t> payload = [&]() {
         std::vector<std::uint8_t> bytes = script_none_swapped(false);
         put_word(bytes, 0U, false); /* lazy marker without GUID */

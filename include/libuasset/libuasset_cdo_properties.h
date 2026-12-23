@@ -29,10 +29,11 @@ extern "C" {
  * modified. On failure *out_result is unchanged. Release the result with
  * lu_property_delta_result_release. error may be NULL.
  */
-LU_API lu_status lu_package_resolve_cdo_properties(
-    const lu_package* package, uint32_t export_index, const lu_schema_list* schema,
-    const lu_property_delta_context* context, lu_property_delta_result** out_result,
-    lu_error* error);
+LU_API lu_status lu_package_resolve_cdo_properties(const lu_package* package, uint32_t export_index,
+                                                   const lu_schema_list* schema,
+                                                   const lu_property_delta_context* context,
+                                                   lu_property_delta_result** out_result,
+                                                   lu_error* error);
 
 /**
  * Copies the validated CDO payload framing record for one export.

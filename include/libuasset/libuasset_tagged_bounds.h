@@ -31,7 +31,7 @@ typedef struct lu_tagged_box2d_value {
 
 /** Stock tagged-only box-sphere bounds variants. */
 typedef enum lu_tagged_bounds_kind {
-    LU_TAGGED_BOX_SPHERE_BOUNDS = 1, /**< FBoxSphereBounds using Vector/double schema. */
+    LU_TAGGED_BOX_SPHERE_BOUNDS = 1,  /**< FBoxSphereBounds using Vector/double schema. */
     LU_TAGGED_BOX_SPHERE_BOUNDS3F = 2 /**< FBoxSphereBounds3f using Vector3f/float schema. */
 } lu_tagged_bounds_kind;
 
@@ -74,8 +74,7 @@ typedef struct lu_tagged_box_sphere_bounds_value {
  */
 LU_API lu_status lu_package_get_tagged_box2d_property(lu_package* package,
                                                       const lu_tagged_stream_range* outer,
-                                                      uint32_t ordinal,
-                                                      lu_tagged_box2d_value* out,
+                                                      uint32_t ordinal, lu_tagged_box2d_value* out,
                                                       lu_error* error);
 
 /**

@@ -14,9 +14,9 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "strip-data-flags";
 constexpr std::size_t GStripDataFlagsSize = 2U;
-constexpr std::uint8_t GKnownGlobalFlags = static_cast<std::uint8_t>(
-    LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY | LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL |
-    LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING);
+constexpr std::uint8_t GKnownGlobalFlags =
+    static_cast<std::uint8_t>(LU_STRIP_GLOBAL_FLAG_EDITOR_ONLY | LU_STRIP_GLOBAL_FLAG_AUDIO_VISUAL |
+                              LU_STRIP_GLOBAL_FLAG_NEEDED_FOR_COOKING);
 
 } // namespace
 

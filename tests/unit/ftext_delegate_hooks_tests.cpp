@@ -23,10 +23,24 @@ unsigned Failures = 0;
     } while (false)
 
 constexpr libuasset::Guid GFortnite{0x601d1886U, 0xac644f84U, 0xaa16d3deU, 0x0deac7d6U};
-enum NameIndex : uint32_t { N_NONE, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_HOLDER, N_REF,
-                            N_DELEGATE, N_FUNC, N_SUFFIX, N_TEXT_PROP };
-const char* const GNames[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                              "Holder", "Ref", "DelegateProperty", "Func", "Func[bHasPayload]",
+enum NameIndex : uint32_t {
+    N_NONE,
+    N_CORE,
+    N_PACKAGE,
+    N_CLASS,
+    N_OBJECT,
+    N_HOLDER,
+    N_REF,
+    N_DELEGATE,
+    N_FUNC,
+    N_SUFFIX,
+    N_TEXT_PROP
+};
+const char* const GNames[] = {"None",        "/Script/CoreUObject",
+                              "Package",     "Class",
+                              "Object",      "Holder",
+                              "Ref",         "DelegateProperty",
+                              "Func",        "Func[bHasPayload]",
                               "TextProperty"};
 
 void word(std::vector<uint8_t>& out, uint32_t value, bool swapped = false) {
@@ -215,9 +229,8 @@ void test_named_format_key_hook() {
         lu_property_value* decoded = nullptr;
         size_t consumed = 0;
         lu_error error{};
-        const lu_status status =
-            lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                          &consumed, &error);
+        const lu_status status = lu_package_decode_ftext_value(p.get(), value.data(), value.size(),
+                                                               &g, &decoded, &consumed, &error);
         if (status != LU_OK) {
             std::fprintf(stderr, "NamedFormat hook decode: %s\n", error.message);
         }
@@ -247,8 +260,8 @@ void test_named_format_key_hook() {
         lu_ftext_decode_gates no_hook = gates();
         lu_property_value* sentinel = reinterpret_cast<lu_property_value*>(1);
         CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &no_hook,
-                                            &sentinel, &consumed, nullptr) ==
-                  LU_ERROR_SCHEMA_UNRESOLVED &&
+                                            &sentinel, &consumed,
+                                            nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
               sentinel == reinterpret_cast<lu_property_value*>(1));
 
         /* Callback error propagates and releases any callback text. */
@@ -262,8 +275,8 @@ void test_named_format_key_hook() {
         fail_gates.named_format_hook = &fail_hook;
         decoded = nullptr;
         CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &fail_gates,
-                                            &decoded, &consumed, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+                                            &decoded, &consumed,
+                                            nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
 
         /* Oversize consumed is malformed. */
@@ -275,17 +288,16 @@ void test_named_format_key_hook() {
         oversize_gates.named_format_hook = &oversize_hook;
         decoded = nullptr;
         CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &oversize_gates,
-                                            &decoded, &consumed, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+                                            &decoded, &consumed,
+                                            nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               decoded == nullptr);
 
         /* Invalid hook descriptors are rejected. */
         lu_ftext_named_format_hook bad_hook = hook;
         bad_hook.struct_size = 1U;
         g.named_format_hook = &bad_hook;
-        CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g,
-                                            &decoded, &consumed, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
+                                            &consumed, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         bad_hook.struct_size = sizeof(bad_hook);
         bad_hook.decode = nullptr;
         CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
@@ -323,8 +335,7 @@ lu_status decode_custom_payload(void* user_data, const uint8_t* data, size_t ava
     uint64_t scalar = 0;
     for (size_t i = 0; i < 8; ++i)
         scalar |= static_cast<uint64_t>(data[4U + i]) << (8U * i);
-    const uint16_t length =
-        static_cast<uint16_t>(data[12]) | static_cast<uint16_t>(data[13] << 8U);
+    const uint16_t length = static_cast<uint16_t>(data[12]) | static_cast<uint16_t>(data[13] << 8U);
     if (14U + length > available)
         return LU_ERROR_MALFORMED_PROPERTY;
     std::string text(reinterpret_cast<const char*>(data + 14U), length);
@@ -369,7 +380,7 @@ void test_delegate_payload_hook() {
     lu_script_delegate_value out{};
     size_t consumed = 0;
     CHECK(lu_package_decode_script_delegate(p.get(), record.data(), record.size(), &hook, &out,
-                                             &consumed, nullptr) == LU_OK &&
+                                            &consumed, nullptr) == LU_OK &&
           consumed == record.size());
     CHECK(out.has_payload == 1U && out.payload_schema_kind == 7U &&
           out.payload_scalar == 0x1122334455667788ULL && out.payload_text.data != nullptr &&
@@ -380,8 +391,8 @@ void test_delegate_payload_hook() {
     lu_script_delegate_value sentinel{};
     sentinel.struct_size = 77U;
     CHECK(lu_package_decode_script_delegate(p.get(), record.data(), record.size(), nullptr,
-                                            &sentinel, &consumed, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                            &sentinel, &consumed,
+                                            nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
           sentinel.struct_size == 77U);
 
     /* Callback rejection propagates an error. */
@@ -392,8 +403,8 @@ void test_delegate_payload_hook() {
     lu_script_delegate_value untouched{};
     untouched.struct_size = 55U;
     CHECK(lu_package_decode_script_delegate(p.get(), record.data(), record.size(), &reject_hook,
-                                            &untouched, &consumed, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY &&
+                                            &untouched, &consumed,
+                                            nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           untouched.struct_size == 55U);
 
     /* Invalid hook descriptor. */
@@ -427,9 +438,8 @@ void test_delegate_payload_hook() {
     CHECK(lu_delegate_list_get(list, 1, &entry, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_delegate_list_release(list);
     list = nullptr;
-    CHECK(lu_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(),
-                                               nullptr, &list, nullptr) ==
-          LU_ERROR_SCHEMA_UNRESOLVED);
+    CHECK(lu_package_decode_multicast_delegate(p.get(), multicast.data(), multicast.size(), nullptr,
+                                               &list, nullptr) == LU_ERROR_SCHEMA_UNRESOLVED);
     CHECK(list == nullptr);
 }
 
@@ -451,7 +461,8 @@ void test_argument_data_uint_width() {
     size_t consumed = 0;
     CHECK(lu_package_decode_ftext_argument_data(p.get(), bytes32.data(), bytes32.size(),
                                                 &explicit_gates, &decoded, &consumed,
-                                                nullptr) == LU_OK && decoded != nullptr);
+                                                nullptr) == LU_OK &&
+          decoded != nullptr);
     if (decoded != nullptr) {
         bool saw_u32 = false;
         for (uint32_t i = 0; i < lu_property_value_node_count(decoded); ++i) {
@@ -469,14 +480,14 @@ void test_argument_data_uint_width() {
     explicit_gates.argument_data_uint64_support = LU_FTEXT_GATE_PRESENT;
     CHECK(lu_package_decode_ftext_argument_data(p.get(), bytes64.data(), bytes64.size(),
                                                 &explicit_gates, &decoded, &consumed,
-                                                nullptr) == LU_OK && decoded != nullptr);
+                                                nullptr) == LU_OK &&
+          decoded != nullptr);
     if (decoded != nullptr) {
         bool saw_u64 = false;
         for (uint32_t i = 0; i < lu_property_value_node_count(decoded); ++i) {
             lu_value_node_info info{};
             if (lu_property_value_get_node(decoded, i, &info, nullptr) == LU_OK &&
-                info.kind == LU_VALUE_UINT64 &&
-                info.numeric.value.u64 == 0x1122334455667788ULL)
+                info.kind == LU_VALUE_UINT64 && info.numeric.value.u64 == 0x1122334455667788ULL)
                 saw_u64 = true;
         }
         CHECK(saw_u64);
@@ -503,9 +514,8 @@ void test_remaining_histories_and_options() {
             g.currency_code_present = LU_FTEXT_GATE_PRESENT;
         lu_property_value* decoded = nullptr;
         size_t consumed = 0;
-        const lu_status status =
-            lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                          &consumed, nullptr);
+        const lu_status status = lu_package_decode_ftext_value(p.get(), value.data(), value.size(),
+                                                               &g, &decoded, &consumed, nullptr);
         if (status != LU_OK || decoded == nullptr || consumed != value.size())
             return false;
         lu_value_node_info info{};
@@ -612,28 +622,23 @@ void test_remaining_histories_and_options() {
         word(options, 4U, swapped);
         lu_number_formatting_options decoded{};
         size_t consumed = 0;
-        CHECK(lu_ftext_decode_number_formatting_options(p.get(), options.data(), options.size(),
-                                                        1U, &decoded, &consumed, nullptr) ==
-                  LU_OK &&
+        CHECK(lu_ftext_decode_number_formatting_options(p.get(), options.data(), options.size(), 1U,
+                                                        &decoded, &consumed, nullptr) == LU_OK &&
               consumed == options.size() && decoded.always_sign == 1U &&
               decoded.use_grouping == 1U && decoded.rounding_mode == 6U &&
-              decoded.minimum_integral_digits == 1U &&
-              decoded.maximum_fractional_digits == 4U);
+              decoded.minimum_integral_digits == 1U && decoded.maximum_fractional_digits == 4U);
         std::vector<uint8_t> bad_rounding = options;
         bad_rounding[8] = 7U;
-        CHECK(lu_ftext_decode_number_formatting_options(p.get(), bad_rounding.data(),
-                                                        bad_rounding.size(), 1U, &decoded,
-                                                        &consumed, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(lu_ftext_decode_number_formatting_options(
+                  p.get(), bad_rounding.data(), bad_rounding.size(), 1U, &decoded, &consumed,
+                  nullptr) == LU_ERROR_MALFORMED_PROPERTY);
         std::vector<uint8_t> bad_bool = options;
         bad_bool[0] = 2U;
-        CHECK(lu_ftext_decode_number_formatting_options(p.get(), bad_bool.data(),
-                                                        bad_bool.size(), 1U, &decoded,
-                                                        &consumed, nullptr) ==
-              LU_ERROR_MALFORMED_PROPERTY);
-        CHECK(lu_ftext_decode_number_formatting_options(p.get(), options.data(),
-                                                        options.size() - 2U, 1U, &decoded,
-                                                        &consumed, nullptr) ==
+        CHECK(lu_ftext_decode_number_formatting_options(p.get(), bad_bool.data(), bad_bool.size(),
+                                                        1U, &decoded, &consumed,
+                                                        nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(lu_ftext_decode_number_formatting_options(
+                  p.get(), options.data(), options.size() - 2U, 1U, &decoded, &consumed, nullptr) ==
               LU_ERROR_MALFORMED_PROPERTY);
     }
 }
@@ -669,8 +674,8 @@ void test_get_ftext_property_value() {
     const lu_tagged_stream_range range{begin, end - begin, export_index, 1};
     lu_property_value* decoded = nullptr;
     lu_error error{};
-    CHECK(lu_package_get_ftext_property_value(p.get(), &range, 0U, nullptr, &decoded,
-                                              &error) == LU_OK &&
+    CHECK(lu_package_get_ftext_property_value(p.get(), &range, 0U, nullptr, &decoded, &error) ==
+              LU_OK &&
           decoded != nullptr);
     if (decoded != nullptr) {
         lu_value_node_info info{};
@@ -689,7 +694,7 @@ void test_flag_masking_diagnostics() {
     if (!p)
         return;
     std::vector<uint8_t> value;
-    word(value, 0x1dU); /* transient, converted, immutable, initialized-from-string */
+    word(value, 0x1dU);  /* transient, converted, immutable, initialized-from-string */
     value.push_back(0U); /* Base */
     fstring(value, "");
     fstring(value, "");
@@ -698,7 +703,8 @@ void test_flag_masking_diagnostics() {
     lu_property_value* decoded = nullptr;
     size_t consumed = 0;
     CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &g, &decoded,
-                                        &consumed, nullptr) == LU_OK && decoded != nullptr);
+                                        &consumed, nullptr) == LU_OK &&
+          decoded != nullptr);
     if (decoded != nullptr) {
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(decoded, 0U, &info, nullptr) == LU_OK &&
@@ -706,8 +712,7 @@ void test_flag_masking_diagnostics() {
         CHECK(lu_property_value_diagnostic_count(decoded) > 0U);
         lu_severity severity = LU_SEVERITY_ERROR;
         lu_string message{};
-        CHECK(lu_property_value_get_diagnostic(decoded, 0U, &severity, &message, nullptr) ==
-              LU_OK);
+        CHECK(lu_property_value_get_diagnostic(decoded, 0U, &severity, &message, nullptr) == LU_OK);
         CHECK(severity == LU_SEVERITY_INFO &&
               std::string(message.data, message.length).find("stored flags 29") !=
                   std::string::npos &&

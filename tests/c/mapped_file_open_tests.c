@@ -9,7 +9,13 @@
 
 #include "support/class_import_fixture.h"
 
-#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+#define REQUIRE(x)                                                                                 \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            fprintf(stderr, "%d: %s\n", __LINE__, #x);                                             \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 static int build_and_map(const char* path) {
     lu_error error;

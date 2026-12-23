@@ -43,10 +43,14 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "ArrayProperty", "MapProperty", "NameProperty", "IntProperty", "StructProperty",
-    "MyStruct", "MyGame", "TypeGuid", "Field"};
+const char* const GNames[N_NAME_COUNT] = {"None",           "/Script/CoreUObject",
+                                          "Package",        "Class",
+                                          "Object",         "Asset",
+                                          "ArrayProperty",  "MapProperty",
+                                          "NameProperty",   "IntProperty",
+                                          "StructProperty", "MyStruct",
+                                          "MyGame",         "TypeGuid",
+                                          "Field"};
 
 constexpr std::uint32_t kModernUe4Version = 522U;
 constexpr std::uint32_t kModernUe5Version = 1018U;
@@ -277,15 +281,13 @@ bool test_limits_and_malformed() {
     std::vector<std::uint8_t> tree;
     put_name(tree, N_ARRAY, 0U, false);
     put_u32(tree, 0xFFFFFFFFU, false);
-    CHECK(parse_fails_with_category(make_tree_stream(tree, false), false,
-                                    libuasset::ParseLimits{}, true,
-                                    ErrorCategory::malformed_property));
+    CHECK(parse_fails_with_category(make_tree_stream(tree, false), false, libuasset::ParseLimits{},
+                                    true, ErrorCategory::malformed_property));
     // Excessive InnerCount (overflow/bounded allocation protection).
     tree.clear();
     put_type_node(tree, N_ARRAY, 0x7FFFFFFFU, false);
-    CHECK(parse_fails_with_category(make_tree_stream(tree, false), false,
-                                    libuasset::ParseLimits{}, true,
-                                    ErrorCategory::malformed_property));
+    CHECK(parse_fails_with_category(make_tree_stream(tree, false), false, libuasset::ParseLimits{},
+                                    true, ErrorCategory::malformed_property));
     // Node count limit: root + two children exceeds two-node limit.
     libuasset::ParseLimits node_limits;
     node_limits.max_type_tree_nodes = 2U;
@@ -315,9 +317,8 @@ bool test_limits_and_malformed() {
     tree.clear();
     put_name(tree, N_ARRAY, 0U, true);
     put_u32(tree, 0xFFFFFFFFU, true);
-    CHECK(parse_fails_with_category(make_tree_stream(tree, true), true,
-                                    libuasset::ParseLimits{}, true,
-                                    ErrorCategory::malformed_property));
+    CHECK(parse_fails_with_category(make_tree_stream(tree, true), true, libuasset::ParseLimits{},
+                                    true, ErrorCategory::malformed_property));
     return true;
 }
 

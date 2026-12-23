@@ -72,8 +72,8 @@ void test_animation_curve_name_bounds() {
             std::size_t consumed = GUnchangedAnimationConsumed;
             lu_error error = {};
             const lu_status status = lu_anim_compressed_header_decode(
-                swapped ? 1U : 0U, bytes.data(), bytes.size(), ddc_curve_names ? 1U : 0U, 0U,
-                &info, &consumed, &error);
+                swapped ? 1U : 0U, bytes.data(), bytes.size(), ddc_curve_names ? 1U : 0U, 0U, &info,
+                &consumed, &error);
             CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
             CHECK(consumed == GUnchangedAnimationConsumed && info.struct_size == 0U);
             CHECK(std::string(error.section) == "asset-animation");
@@ -86,14 +86,14 @@ void test_animation_curve_name_bounds() {
 void test_world_composition_lod_name_bounds() {
     for (const bool swapped : {false, true}) {
         std::vector<std::uint8_t> bytes;
-        append_zeros(bytes, GNameRefBytes);           // PackageName FName
-        append_zeros(bytes, GPositionBytes);          // Position X/Y
-        append_zeros(bytes, GBoundsBytes);            // Bounds
-        append_i32(bytes, 0, swapped);                // Empty layer FString
-        append_zeros(bytes, GZeroFourByteFields);     // Layer numeric fields
-        append_i32(bytes, 0, swapped);                // bDistanceStreamingEnabled
-        append_i32(bytes, 0, swapped);                // LOD entry count
-        append_i32(bytes, 0, swapped);                // ZOrder
+        append_zeros(bytes, GNameRefBytes);                 // PackageName FName
+        append_zeros(bytes, GPositionBytes);                // Position X/Y
+        append_zeros(bytes, GBoundsBytes);                  // Bounds
+        append_i32(bytes, 0, swapped);                      // Empty layer FString
+        append_zeros(bytes, GZeroFourByteFields);           // Layer numeric fields
+        append_i32(bytes, 0, swapped);                      // bDistanceStreamingEnabled
+        append_i32(bytes, 0, swapped);                      // LOD entry count
+        append_i32(bytes, 0, swapped);                      // ZOrder
         append_i32(bytes, GMalformedLodNameCount, swapped); // LOD names, no entries
         lu_world_composition_tile* tile = nullptr;
         std::size_t consumed = GUnchangedTileConsumed;
@@ -111,10 +111,10 @@ void test_world_composition_lod_name_bounds() {
 void test_world_levels_count_bounds() {
     for (const bool swapped : {false, true}) {
         std::vector<std::uint8_t> payload;
-        append_i32(payload, 0, swapped); // PersistentLevel null
+        append_i32(payload, 0, swapped);                    // PersistentLevel null
         append_i32(payload, GMalformedLevelCount, swapped); // Levels count with no entries
-        world_asset_fixture::PackageOwner package = world_asset_fixture::make_class_package(
-            "/Script/Engine", "World", payload, 0);
+        world_asset_fixture::PackageOwner package =
+            world_asset_fixture::make_class_package("/Script/Engine", "World", payload, 0);
         CHECK(package != nullptr);
         if (!package) {
             continue;
@@ -134,8 +134,8 @@ void test_world_levels_count_bounds() {
 
 void test_world_partition_generated_name_bounds() {
     for (const bool swapped : {false, true}) {
-        world_asset_fixture::PackageOwner package = world_asset_fixture::make_class_package(
-            "/Script/Engine", "WorldPartition", {}, 0);
+        world_asset_fixture::PackageOwner package =
+            world_asset_fixture::make_class_package("/Script/Engine", "WorldPartition", {}, 0);
         CHECK(package != nullptr);
         if (!package) {
             continue;
@@ -143,20 +143,21 @@ void test_world_partition_generated_name_bounds() {
         package->package.byte_swapped = swapped;
         package->package.summary.byte_swapped = swapped;
         std::vector<std::uint8_t> data;
-        append_i32(data, -1, swapped); // DataLayerManager import ref
-        append_i32(data, -1, swapped); // StreamingPolicy import ref
+        append_i32(data, -1, swapped);                           // DataLayerManager import ref
+        append_i32(data, -1, swapped);                           // StreamingPolicy import ref
         append_i32(data, GMalformedGeneratedNameCount, swapped); // Names, no entries
         lu_wp_native_state* state = nullptr;
         std::size_t consumed = GUnchangedNativeConsumed;
         lu_error error = {};
         const lu_status status = lu_package_decode_world_partition_native(
-            package.get(), data.data(), data.size(), LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
-            &state, &consumed, &error);
+            package.get(), data.data(), data.size(), LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U, &state,
+            &consumed, &error);
         CHECK(status == LU_ERROR_MALFORMED_STRUCTURE);
         CHECK(state == nullptr && consumed == GUnchangedNativeConsumed);
         CHECK(std::string(error.section) == "wp-native");
-        CHECK(std::string(error.message).find("GeneratedLevelStreamingPackageNames array is "
-                                              "truncated") != std::string::npos);
+        CHECK(std::string(error.message)
+                  .find("GeneratedLevelStreamingPackageNames array is "
+                        "truncated") != std::string::npos);
     }
 }
 

@@ -64,8 +64,7 @@ Status validate_block_table(std::span<const std::uint8_t> bytes, std::uint8_t me
         return {};
     }
     if (block_count > std::numeric_limits<std::uint32_t>::max() ||
-        static_cast<std::uint64_t>(block_count) >
-            payload_bytes / GBlockTableEntryBytes) {
+        static_cast<std::uint64_t>(block_count) > payload_bytes / GBlockTableEntryBytes) {
         return std::unexpected(compressed_error(
             ErrorCategory::malformed_structure, "Compressed block table exceeds buffer size",
             "CompressedBuffer.BlockTable", "count*4<=payload-bytes", true,
@@ -81,22 +80,21 @@ Status validate_block_table(std::span<const std::uint8_t> bytes, std::uint8_t me
     }
     std::uint64_t block_sum = 0U;
     for (std::uint64_t index = 0; index < block_count; ++index) {
-        const std::size_t offset = static_cast<std::size_t>(
-            kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
+        const std::size_t offset =
+            static_cast<std::size_t>(kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
         const std::uint32_t block_size = read_be32(bytes, offset);
         if (block_size > payload_bytes - table_bytes - block_sum) {
             return std::unexpected(compressed_error(
-                ErrorCategory::malformed_structure,
-                "Compressed block sizes exceed payload region", "CompressedBuffer.BlockTable",
-                "sum(block-sizes)==payload-bytes", true, offset));
+                ErrorCategory::malformed_structure, "Compressed block sizes exceed payload region",
+                "CompressedBuffer.BlockTable", "sum(block-sizes)==payload-bytes", true, offset));
         }
         block_sum += block_size;
     }
     if (block_sum != payload_bytes - table_bytes) {
         return std::unexpected(compressed_error(
-            ErrorCategory::malformed_structure,
-            "Compressed block sizes do not cover payload data", "CompressedBuffer.BlockTable",
-            "sum(block-sizes)==payload-bytes", true, kCompressedBufferHeaderBytes));
+            ErrorCategory::malformed_structure, "Compressed block sizes do not cover payload data",
+            "CompressedBuffer.BlockTable", "sum(block-sizes)==payload-bytes", true,
+            kCompressedBufferHeaderBytes));
     }
     return {};
 }
@@ -117,21 +115,21 @@ std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
     return crc;
 }
 
-ValueResult<CompressedBufferHeader> decode_compressed_buffer(
-    std::span<const std::uint8_t> bytes, std::size_t& out_consumed) {
+ValueResult<CompressedBufferHeader> decode_compressed_buffer(std::span<const std::uint8_t> bytes,
+                                                             std::size_t& out_consumed) {
     if (bytes.size() < kCompressedBufferHeaderBytes) {
-        return std::unexpected(compressed_error(
-            ErrorCategory::malformed_structure,
-            "Compressed buffer is shorter than its 64-byte header",
-            "CompressedBuffer.Header", "minimum=64", true, 0U));
+        return std::unexpected(
+            compressed_error(ErrorCategory::malformed_structure,
+                             "Compressed buffer is shorter than its 64-byte header",
+                             "CompressedBuffer.Header", "minimum=64", true, 0U));
     }
     CompressedBufferHeader header;
     header.magic = read_be32(bytes, GMagicOffset);
     if (header.magic != kCompressedBufferMagic) {
-        return std::unexpected(compressed_error(
-            ErrorCategory::malformed_structure,
-            "Compressed buffer magic is invalid; expected 0xB7756362",
-            "CompressedBuffer.Magic", "0xB7756362", true, GMagicOffset));
+        return std::unexpected(
+            compressed_error(ErrorCategory::malformed_structure,
+                             "Compressed buffer magic is invalid; expected 0xB7756362",
+                             "CompressedBuffer.Magic", "0xB7756362", true, GMagicOffset));
     }
     header.crc32 = read_be32(bytes, GCrcOffset);
     header.method = bytes[GMethodOffset];
@@ -180,27 +178,25 @@ ValueResult<CompressedBufferHeader> decode_compressed_buffer(
     if (metadata_bytes > bytes.size() - kCompressedBufferHeaderBytes) {
         return std::unexpected(compressed_error(
             ErrorCategory::malformed_structure,
-            "Compressed method metadata exceeds the buffer bounds",
-            "CompressedBuffer.BlockTable", "metadata<=buffer-bytes",
-            true, kCompressedBufferHeaderBytes));
+            "Compressed method metadata exceeds the buffer bounds", "CompressedBuffer.BlockTable",
+            "metadata<=buffer-bytes", true, kCompressedBufferHeaderBytes));
     }
     const std::size_t crc_covered_size =
         (kCompressedBufferHeaderBytes - GMethodOffset) + static_cast<std::size_t>(metadata_bytes);
-    const std::span<const std::uint8_t> covered =
-        bytes.subspan(GMethodOffset, crc_covered_size);
+    const std::span<const std::uint8_t> covered = bytes.subspan(GMethodOffset, crc_covered_size);
     const std::uint32_t computed = compute_crc32_fcompressed(covered, GCrcInitial);
     if (computed != header.crc32) {
         return std::unexpected(compressed_error(
-            ErrorCategory::malformed_structure,
-            "Compressed buffer CRC-32 does not match header",
+            ErrorCategory::malformed_structure, "Compressed buffer CRC-32 does not match header",
             "CompressedBuffer.Crc32", "crc32==computed", true, GCrcOffset));
     }
     out_consumed = static_cast<std::size_t>(header.total_compressed_size);
     return header;
 }
 
-ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
-    std::span<const std::uint8_t> bytes, std::uint32_t index, std::size_t& out_consumed) {
+ValueResult<CompressedBufferBlock>
+decode_compressed_buffer_block(std::span<const std::uint8_t> bytes, std::uint32_t index,
+                               std::size_t& out_consumed) {
     std::size_t consumed = 0U;
     ValueResult<CompressedBufferHeader> header = decode_compressed_buffer(bytes, consumed);
     if (!header) {
@@ -209,10 +205,9 @@ ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
     CompressedBufferBlock block;
     if (header->method == GMethodNone) {
         if (index != 0U) {
-            return std::unexpected(compressed_error(
-                ErrorCategory::invalid_argument,
-                "Uncompressed buffer has one implicit block", "CompressedBuffer.BlockIndex",
-                "index=0"));
+            return std::unexpected(compressed_error(ErrorCategory::invalid_argument,
+                                                    "Uncompressed buffer has one implicit block",
+                                                    "CompressedBuffer.BlockIndex", "index=0"));
         }
         block.offset = kCompressedBufferHeaderBytes;
         block.size = header->total_raw_size;
@@ -222,19 +217,18 @@ ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
     if (index >= header->block_count) {
         return std::unexpected(compressed_error(ErrorCategory::invalid_argument,
                                                 "Compressed block index is out of range",
-                                                "CompressedBuffer.BlockIndex",
-                                                "index<BlockCount"));
+                                                "CompressedBuffer.BlockIndex", "index<BlockCount"));
     }
     const std::uint64_t table_bytes =
         static_cast<std::uint64_t>(header->block_count) * GBlockTableEntryBytes;
     std::uint64_t offset = kCompressedBufferHeaderBytes + table_bytes;
     for (std::uint32_t current = 0U; current < index; ++current) {
-        const std::size_t entry_offset = static_cast<std::size_t>(
-            kCompressedBufferHeaderBytes + current * GBlockTableEntryBytes);
+        const std::size_t entry_offset = static_cast<std::size_t>(kCompressedBufferHeaderBytes +
+                                                                  current * GBlockTableEntryBytes);
         offset += read_be32(bytes, entry_offset);
     }
-    const std::size_t entry_offset = static_cast<std::size_t>(
-        kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
+    const std::size_t entry_offset =
+        static_cast<std::size_t>(kCompressedBufferHeaderBytes + index * GBlockTableEntryBytes);
     block.offset = offset;
     block.size = read_be32(bytes, entry_offset);
     out_consumed = consumed;

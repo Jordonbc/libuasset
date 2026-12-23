@@ -62,8 +62,7 @@ constexpr std::uint32_t kSavedViewKindCount = 4U;
 
 bool view_is_ansi(const lu_fstring_view& view, std::string_view text) {
     return view.form == LU_FSTRING_ANSI && view.units == text.size() && view.ansi != nullptr &&
-           view.utf16 == nullptr &&
-           std::memcmp(view.ansi, text.data(), text.size()) == 0;
+           view.utf16 == nullptr && std::memcmp(view.ansi, text.data(), text.size()) == 0;
 }
 
 bool view_is_empty(const lu_fstring_view& view) {
@@ -110,8 +109,7 @@ void check_extra_dependency_views(lu_package* package, lu_error& error) {
     CHECK(view_is_ansi(name_view, kExtraDependencyNameText));
     CHECK(flags == kExpectedExtraDependencyFlags);
     lu_fstring_view name_table_view{};
-    CHECK(lu_package_get_name_view(package, kNameDepPkgIndex, &name_table_view, &error) ==
-          LU_OK);
+    CHECK(lu_package_get_name_view(package, kNameDepPkgIndex, &name_table_view, &error) == LU_OK);
     CHECK(name_view.ansi == name_table_view.ansi);
 }
 
@@ -119,9 +117,9 @@ void check_loc_metadata_views(lu_package* package, lu_error& error) {
     lu_loc_metadata_value_info info{};
     lu_fstring_view key_view{};
     lu_fstring_view string_view{};
-    CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, kGatherableTextIndex, 0U, LU_LOC_METADATA_SOURCE, nullptr, 0U, &info,
-              &key_view, &string_view, &error) == LU_OK);
+    CHECK(lu_package_get_gatherable_text_metadata_views(package, kGatherableTextIndex, 0U,
+                                                        LU_LOC_METADATA_SOURCE, nullptr, 0U, &info,
+                                                        &key_view, &string_view, &error) == LU_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_OBJECT));
     CHECK(info.entry_count == kRootMetadataEntryCount);
@@ -188,15 +186,15 @@ void check_loc_metadata_views(lu_package* package, lu_error& error) {
     CHECK(view_is_ansi(string_view, kMetadataNumberValueText));
 
     CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, kGatherableTextIndex, 0U, LU_LOC_METADATA_CONTEXT_INFO, flag_path, 1U,
-              &info, &key_view, &string_view, &error) == LU_OK);
+              package, kGatherableTextIndex, 0U, LU_LOC_METADATA_CONTEXT_INFO, flag_path, 1U, &info,
+              &key_view, &string_view, &error) == LU_OK);
     CHECK(info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_STRING));
     CHECK(view_is_ansi(key_view, kContextInfoKey));
     CHECK(view_is_ansi(string_view, kContextInfoValue));
 
     CHECK(lu_package_get_gatherable_text_metadata_views(
-              package, kGatherableTextIndex, 0U, LU_LOC_METADATA_CONTEXT_KEY, flag_path, 1U,
-              &info, &key_view, &string_view, &error) == LU_OK);
+              package, kGatherableTextIndex, 0U, LU_LOC_METADATA_CONTEXT_KEY, flag_path, 1U, &info,
+              &key_view, &string_view, &error) == LU_OK);
     CHECK(info.type == static_cast<std::int32_t>(LU_LOC_METADATA_KIND_BOOL));
     CHECK(info.bool_value != 0U);
     CHECK(view_is_ansi(key_view, kContextKeyKey));
@@ -207,9 +205,8 @@ void check_custom_version_views(lu_package* package, lu_error& error) {
     lu_custom_version_info info{};
     lu_fstring_view friendly_view{};
     lu_fstring_view registered_view{};
-    CHECK(lu_package_get_custom_version_views(package, kCustomVersionIndex, &info,
-                                              &friendly_view, &registered_view, &error) ==
-          LU_OK);
+    CHECK(lu_package_get_custom_version_views(package, kCustomVersionIndex, &info, &friendly_view,
+                                              &registered_view, &error) == LU_OK);
     CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
     CHECK(info.version == kExpectedCustomVersionValue);
     CHECK(info.has_friendly_name == 0U);
@@ -221,8 +218,8 @@ void check_custom_version_views(lu_package* package, lu_error& error) {
     lu_fstring_view second_friendly{};
     lu_fstring_view second_registered{};
     CHECK(lu_package_get_custom_version_views(package, kCustomVersionIndex, &second_info,
-                                              &second_friendly, &second_registered, &error) ==
-          LU_OK);
+                                              &second_friendly, &second_registered,
+                                              &error) == LU_OK);
     CHECK(second_registered.ansi == registered_view.ansi);
 }
 
@@ -238,8 +235,8 @@ void check_engine_version_views(lu_package* package, lu_error& error) {
         const std::string expected = branch.data != nullptr ? branch.data : "";
         lu_string_release(&branch);
         lu_fstring_view view{};
-        CHECK(lu_package_get_engine_version_branch_view(package, kinds[index], &view,
-                                                        &error) == LU_OK);
+        CHECK(lu_package_get_engine_version_branch_view(package, kinds[index], &view, &error) ==
+              LU_OK);
         if (expected.empty()) {
             CHECK(view_is_empty(view));
         } else {
@@ -248,12 +245,12 @@ void check_engine_version_views(lu_package* package, lu_error& error) {
     }
 
     lu_fstring_view saved_view{};
-    CHECK(lu_package_get_engine_version_branch_view(package, LU_ENGINE_VERSION_SAVED,
-                                                    &saved_view, &error) == LU_OK);
+    CHECK(lu_package_get_engine_version_branch_view(package, LU_ENGINE_VERSION_SAVED, &saved_view,
+                                                    &error) == LU_OK);
     CHECK(view_is_ansi(saved_view, kSavedBranchName));
     lu_fstring_view saved_again{};
-    CHECK(lu_package_get_engine_version_branch_view(package, LU_ENGINE_VERSION_SAVED,
-                                                    &saved_again, &error) == LU_OK);
+    CHECK(lu_package_get_engine_version_branch_view(package, LU_ENGINE_VERSION_SAVED, &saved_again,
+                                                    &error) == LU_OK);
     CHECK(saved_view.ansi == saved_again.ansi);
 
     lu_fstring_view compatible_view{};

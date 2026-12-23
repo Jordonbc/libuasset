@@ -7,8 +7,8 @@
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_summary.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace {
@@ -212,8 +212,7 @@ void test_legacy_file_version_pack_unpack() {
     }
     {
         // Zero offset is emitted as the plain legacy version value.
-        libuasset::ValueResult<std::int32_t> plain =
-            libuasset::pack_legacy_file_version(-9, 0);
+        libuasset::ValueResult<std::int32_t> plain = libuasset::pack_legacy_file_version(-9, 0);
         CHECK(plain.has_value());
         if (plain) {
             CHECK(*plain == -9);
@@ -325,8 +324,7 @@ void test_summary_read_write_and_validation() {
     CHECK(writer.bytes() == manual);
 
     libuasset::Diagnostics diagnostics;
-    CHECK(libuasset::validate_package_summary(summary, 664, limits, diagnostics)
-              .has_value());
+    CHECK(libuasset::validate_package_summary(summary, 664, limits, diagnostics).has_value());
     libuasset::PackageSummary bad_summary = summary;
     bad_summary.name_count = -1;
     libuasset::Diagnostics bad_diagnostics;
@@ -539,12 +537,10 @@ void test_custom_version_containers() {
             CHECK(reader.at_end());
             CHECK(read_container.size() == 2U);
             if (read_container.size() == 2U) {
-                CHECK(read_container.entries()[0].key ==
-                      libuasset::kCoreObjectVersionKey);
+                CHECK(read_container.entries()[0].key == libuasset::kCoreObjectVersionKey);
                 CHECK(read_container.entries()[0].version == 4);
                 CHECK(!read_container.entries()[0].has_friendly_name);
-                CHECK(read_container.entries()[1].key ==
-                      libuasset::kEditorObjectVersionKey);
+                CHECK(read_container.entries()[1].key == libuasset::kEditorObjectVersionKey);
                 CHECK(read_container.entries()[1].version == 3);
             }
         }
@@ -574,8 +570,7 @@ void test_custom_version_containers() {
         if (read_container.size() == 2U) {
             CHECK((read_container.entries()[0].key == libuasset::Guid{0, 0, 0, 1U}));
             CHECK(read_container.entries()[0].version == 3);
-            CHECK((read_container.entries()[1].key ==
-                   libuasset::Guid{0, 0, 0, 0x1234U}));
+            CHECK((read_container.entries()[1].key == libuasset::Guid{0, 0, 0, 0x1234U}));
             CHECK(read_container.entries()[1].version == 7);
         }
 
@@ -614,8 +609,8 @@ void test_custom_version_containers() {
             append_i32(expected, 5); // FString "Core" length includes NUL
             const std::string core_text = "Core";
             for (char character : core_text) {
-                expected.push_back(static_cast<std::uint8_t>(
-                    static_cast<unsigned char>(character)));
+                expected.push_back(
+                    static_cast<std::uint8_t>(static_cast<unsigned char>(character)));
             }
             expected.push_back(0);
             append_guid(expected, libuasset::kEditorObjectVersionKey);
@@ -629,13 +624,11 @@ void test_custom_version_containers() {
             CHECK(reader.at_end());
             CHECK(read_container.size() == 2U);
             if (read_container.size() == 2U) {
-                CHECK(read_container.entries()[0].key ==
-                      libuasset::kCoreObjectVersionKey);
+                CHECK(read_container.entries()[0].key == libuasset::kCoreObjectVersionKey);
                 CHECK(read_container.entries()[0].version == 4);
                 CHECK(read_container.entries()[0].has_friendly_name);
                 CHECK(read_container.entries()[0].friendly_name.ansi == "Core");
-                CHECK(read_container.entries()[1].key ==
-                      libuasset::kEditorObjectVersionKey);
+                CHECK(read_container.entries()[1].key == libuasset::kEditorObjectVersionKey);
                 CHECK(read_container.entries()[1].version == 3);
                 CHECK(read_container.entries()[1].friendly_name.is_semantically_empty());
             }
@@ -695,8 +688,7 @@ void test_custom_version_validation() {
             libuasset::validate_custom_version_container(container, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
-            CHECK(status.error().category ==
-                  libuasset::ErrorCategory::unsupported_version);
+            CHECK(status.error().category == libuasset::ErrorCategory::unsupported_version);
         }
     }
     {
@@ -707,8 +699,7 @@ void test_custom_version_validation() {
             libuasset::validate_custom_version_container(container, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
-            CHECK(status.error().category ==
-                  libuasset::ErrorCategory::malformed_structure);
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
         }
     }
     {
@@ -717,8 +708,7 @@ void test_custom_version_validation() {
         container.set(libuasset::kFortniteMainBranchObjectVersionKey,
                       libuasset::custom_version::kFortniteMainLatest);
         libuasset::Diagnostics diagnostics;
-        CHECK(libuasset::validate_custom_version_container(container, diagnostics)
-                  .has_value());
+        CHECK(libuasset::validate_custom_version_container(container, diagnostics).has_value());
         CHECK(!diagnostics.has_warnings());
     }
 }

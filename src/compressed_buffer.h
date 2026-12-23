@@ -61,8 +61,8 @@ std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
  * @param out_consumed Receives TotalCompressedSize on success.
  * @return Parsed header or structural/unsupported error.
  */
-ValueResult<CompressedBufferHeader> decode_compressed_buffer(
-    std::span<const std::uint8_t> bytes, std::size_t& out_consumed);
+ValueResult<CompressedBufferHeader> decode_compressed_buffer(std::span<const std::uint8_t> bytes,
+                                                             std::size_t& out_consumed);
 
 /** One validated stored block span within an FCompressedBuffer. */
 struct CompressedBufferBlock {
@@ -83,7 +83,8 @@ struct CompressedBufferBlock {
  * @param out_consumed Receives TotalCompressedSize on success.
  * @return Block span or structural/argument error.
  */
-ValueResult<CompressedBufferBlock> decode_compressed_buffer_block(
-    std::span<const std::uint8_t> bytes, std::uint32_t index, std::size_t& out_consumed);
+ValueResult<CompressedBufferBlock>
+decode_compressed_buffer_block(std::span<const std::uint8_t> bytes, std::uint32_t index,
+                               std::size_t& out_consumed);
 
 } // namespace libuasset

@@ -159,8 +159,7 @@ LU_API lu_status lu_package_get_metadata_object(lu_package* package, uint32_t in
  * may be NULL.
  */
 LU_API lu_status lu_package_get_metadata_object_key(lu_package* package, uint32_t index,
-                                                    lu_soft_path_decoded* out_key,
-                                                    lu_error* error);
+                                                    lu_soft_path_decoded* out_key, lu_error* error);
 /**
  * Copies one key/value tag for a package metadata object.
  *

@@ -48,10 +48,18 @@ void test_table_indexed_soft_edges() {
     p->package.summary.versions.ue5 = 1018;
     p->package.summary.byte_swapped = false;
     p->package.byte_swapped = false;
-    const char* names[] = {"None",       "/Script/CoreUObject", "Package",
-                           "Class",      "Object",               "Asset",
-                           "SoftObjProp", "SoftClassProp",      "SoftObjectProperty",
-                           "SoftClassProperty", "/Game/TablePkg", "TableAsset",
+    const char* names[] = {"None",
+                           "/Script/CoreUObject",
+                           "Package",
+                           "Class",
+                           "Object",
+                           "Asset",
+                           "SoftObjProp",
+                           "SoftClassProp",
+                           "SoftObjectProperty",
+                           "SoftClassProperty",
+                           "/Game/TablePkg",
+                           "TableAsset",
                            "LegacyPath"};
     std::uint32_t index = 0U;
     for (const char* text : names) {
@@ -100,8 +108,8 @@ void test_table_indexed_soft_edges() {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
-    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index,
-                                nullptr) == LU_OK &&
+    CHECK(lu_package_add_export(p.get(), &entry, payload.data(), payload.size(), &index, nullptr) ==
+              LU_OK &&
           index == 0U);
 
     lu_object_graph* graph = nullptr;

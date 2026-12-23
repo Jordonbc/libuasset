@@ -51,14 +51,12 @@ enum NameIndex : std::uint32_t {
 };
 
 const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object",
-    "IntProperty", "Asset", "PresentField", "DefaultField", "SkippedField",
-    "MissingField"};
+    "None",  "/Script/CoreUObject", "Package",      "Class",        "Object",      "IntProperty",
+    "Asset", "PresentField",        "DefaultField", "SkippedField", "MissingField"};
 
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < kBytesPerWord; ++index) {
-        const std::uint32_t shift =
-            (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
+        const std::uint32_t shift = (swapped ? kBytesPerWord - 1U - index : index) * kBitsPerByte;
         out.push_back(static_cast<std::uint8_t>((value >> shift) & kByteMask));
     }
 }
@@ -162,9 +160,8 @@ void test_case(bool swapped, bool modern) {
     lu_error error{};
     CHECK(lu_package_get_cdo_properties_frame(package.get(), 0U, &frame, &error) == LU_OK);
     CHECK(frame.is_class_default_object == 1U && frame.has_script_block == 1U &&
-          frame.marker_size == 0U && frame.script_offset == 0U &&
-          frame.script_size == script_end && frame.native_tail_offset == script_end &&
-          frame.native_tail_size == 3U);
+          frame.marker_size == 0U && frame.script_offset == 0U && frame.script_size == script_end &&
+          frame.native_tail_offset == script_end && frame.native_tail_size == 3U);
 
     const std::uint8_t* before_data = nullptr;
     std::size_t before_size = 0U;
@@ -223,8 +220,7 @@ void test_case(bool swapped, bool modern) {
     lu_property_delta_summary summary{};
     CHECK(lu_property_delta_result_get_summary(result, &summary, &error) == LU_OK &&
           summary.present_count == 1U && summary.reconstructed_default_count == 2U &&
-          summary.skipped_tag_count == (modern ? 1U : 0U) &&
-          summary.unresolved_count == 1U);
+          summary.skipped_tag_count == (modern ? 1U : 0U) && summary.unresolved_count == 1U);
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         lu_property_delta_field_result field_result{};
         CHECK(lu_property_delta_result_get_field(result, index, &field_result, &error) == LU_OK);

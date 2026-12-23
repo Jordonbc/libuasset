@@ -12,10 +12,9 @@ SavedHashCoverage compute_saved_hash_coverage(const PackageSummary& summary,
         return coverage;
     }
     coverage.field_offset = summary.saved_hash_offset;
-    const std::uint64_t hash_end =
-        summary.payload_toc_offset > 0
-            ? static_cast<std::uint64_t>(summary.payload_toc_offset)
-            : file_size;
+    const std::uint64_t hash_end = summary.payload_toc_offset > 0
+                                       ? static_cast<std::uint64_t>(summary.payload_toc_offset)
+                                       : file_size;
     coverage.coverage_end = hash_end;
     if (hash_end > file_size || coverage.field_offset > hash_end ||
         kSavedHashSize > hash_end - coverage.field_offset) {
@@ -33,9 +32,8 @@ compute_saved_hash_digest(std::span<const std::uint8_t> bytes, std::uint64_t fie
         kSavedHashSize > coverage_end - field_offset) {
         return digest;
     }
-    return blake3_20_with_zeroed_range(
-        bytes.first(static_cast<std::size_t>(coverage_end)),
-        static_cast<std::size_t>(field_offset), kSavedHashSize);
+    return blake3_20_with_zeroed_range(bytes.first(static_cast<std::size_t>(coverage_end)),
+                                       static_cast<std::size_t>(field_offset), kSavedHashSize);
 }
 
 SavedHashCheck check_saved_hash(const PackageSummary& summary,
@@ -50,8 +48,8 @@ SavedHashCheck check_saved_hash(const PackageSummary& summary,
         check.status = SavedHashCheckStatus::invalid_range;
         return check;
     }
-    check.computed = compute_saved_hash_digest(bytes, check.coverage.field_offset,
-                                               check.coverage.coverage_end);
+    check.computed =
+        compute_saved_hash_digest(bytes, check.coverage.field_offset, check.coverage.coverage_end);
     check.status = check.computed == summary.saved_hash ? SavedHashCheckStatus::verified
                                                         : SavedHashCheckStatus::mismatch;
     return check;

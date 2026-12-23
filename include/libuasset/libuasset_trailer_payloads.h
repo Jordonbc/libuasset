@@ -70,12 +70,9 @@ LU_API lu_status lu_package_find_trailer_payload_by_id(const lu_package* package
  * failures return LU_ERROR_MALFORMED_STRUCTURE without fabricating payloads.
  * No decompression is performed.
  */
-LU_API lu_status lu_package_validate_trailer_payloads(const lu_package* package,
-                                                      uint32_t* out_entry_count,
-                                                      uint32_t* out_local_count,
-                                                      uint32_t* out_referenced_count,
-                                                      uint32_t* out_virtualized_count,
-                                                      lu_error* error);
+LU_API lu_status lu_package_validate_trailer_payloads(
+    const lu_package* package, uint32_t* out_entry_count, uint32_t* out_local_count,
+    uint32_t* out_referenced_count, uint32_t* out_virtualized_count, lu_error* error);
 
 #ifdef __cplusplus
 }

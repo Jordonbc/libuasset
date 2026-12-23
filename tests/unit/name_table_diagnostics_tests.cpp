@@ -91,9 +91,8 @@ void check_name_text(const lu_package* package, std::uint32_t index, const char*
 /** Verifies case-insensitive comparison behavior before FileVersionUE4 400. */
 void test_case_insensitive_names(std::uint32_t ue4_version, bool swapped) {
     CHECK(ue4_version < kCasePreserveGate);
-    const std::vector<NameSpec> specs = {
-        {"None", 0U, 0U}, {"Foo", 0U, 0U}, {"foo", 0U, 0U},
-        {"FOO", 0U, 0U},  {"Bar", 0U, 0U}, {"", 0U, 0U}};
+    const std::vector<NameSpec> specs = {{"None", 0U, 0U}, {"Foo", 0U, 0U}, {"foo", 0U, 0U},
+                                         {"FOO", 0U, 0U},  {"Bar", 0U, 0U}, {"", 0U, 0U}};
     PackageOwner package = make_package(ue4_version, swapped, specs);
     if (!package) {
         return;
@@ -103,34 +102,28 @@ void test_case_insensitive_names(std::uint32_t ue4_version, bool swapped) {
     CHECK(info.struct_size == sizeof(info));
     CHECK(info.file_version_ue4 == static_cast<std::int32_t>(ue4_version));
     CHECK(info.comparison_mode == LU_NAME_TABLE_COMPARISON_CASE_INSENSITIVE);
-    CHECK(info.entry_count == 6U && info.empty_entry_count == 1U &&
-          info.has_empty_entries == 1U);
+    CHECK(info.entry_count == 6U && info.empty_entry_count == 1U && info.has_empty_entries == 1U);
     CHECK(info.duplicate_entry_count == 2U && info.duplicate_group_count == 1U &&
           info.has_duplicates == 1U);
     CHECK(info.hashes_serialized == 0U && info.hash_entry_count == 0U &&
           info.nonzero_hash_entry_count == 0U);
 
     lu_name_table_entry_diagnostics_info entry{};
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == LU_OK);
     CHECK(entry.struct_size == sizeof(entry) && entry.index == 0U && entry.is_none == 1U &&
           entry.is_empty == 0U && entry.is_duplicate == 0U &&
           entry.duplicate_of_index == kNoDuplicate && entry.duplicate_group_size == 1U &&
           entry.has_hashes == 0U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == LU_OK);
     CHECK(entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == LU_OK);
     CHECK(entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == LU_OK);
     CHECK(entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 3U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 5U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 5U, &entry, nullptr) == LU_OK);
     CHECK(entry.is_empty == 1U && entry.is_none == 0U && entry.is_duplicate == 0U &&
           entry.duplicate_group_size == 1U);
     check_name_text(package.get(), 1U, "Foo");
@@ -155,8 +148,8 @@ void test_case_sensitive_names(std::uint32_t ue4_version, bool swapped) {
           info.duplicate_group_count == 0U && info.has_duplicates == 0U);
     lu_name_table_entry_diagnostics_info entry{};
     for (std::uint32_t index = 0U; index < info.entry_count; ++index) {
-        CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), index, &entry,
-                                                           nullptr) == LU_OK);
+        CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), index, &entry, nullptr) ==
+              LU_OK);
         CHECK(entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
               entry.duplicate_group_size == 1U);
     }
@@ -168,9 +161,11 @@ void test_case_sensitive_names(std::uint32_t ue4_version, bool swapped) {
 /** Verifies stored hash words and duplicate grouping from FileVersionUE4 504. */
 void test_hash_entries(std::uint32_t ue4_version, bool swapped) {
     CHECK(ue4_version >= kNameHashGate);
-    const std::vector<NameSpec> specs = {
-        {"None", 0U, 0U},       {"Foo", kHashA, kHashB}, {"Foo", kHashA, kHashB},
-        {"", kHashC, 0U},       {"None", kHashD, kHashE}};
+    const std::vector<NameSpec> specs = {{"None", 0U, 0U},
+                                         {"Foo", kHashA, kHashB},
+                                         {"Foo", kHashA, kHashB},
+                                         {"", kHashC, 0U},
+                                         {"None", kHashD, kHashE}};
     PackageOwner package = make_package(ue4_version, swapped, specs);
     if (!package) {
         return;
@@ -185,30 +180,25 @@ void test_hash_entries(std::uint32_t ue4_version, bool swapped) {
     CHECK(info.hash_entry_count == 5U && info.nonzero_hash_entry_count == 4U);
 
     lu_name_table_entry_diagnostics_info entry{};
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 0U, &entry, nullptr) == LU_OK);
     CHECK(entry.has_hashes == 1U && entry.non_case_preserving_hash == 0U &&
-          entry.case_preserving_hash == 0U && entry.is_none == 1U &&
-          entry.is_duplicate == 0U && entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) ==
-          LU_OK);
+          entry.case_preserving_hash == 0U && entry.is_none == 1U && entry.is_duplicate == 0U &&
+          entry.duplicate_group_size == 2U);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 1U, &entry, nullptr) == LU_OK);
     CHECK(entry.non_case_preserving_hash == kHashA && entry.case_preserving_hash == kHashB &&
           entry.is_duplicate == 0U && entry.duplicate_of_index == kNoDuplicate &&
           entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 2U, &entry, nullptr) == LU_OK);
     CHECK(entry.non_case_preserving_hash == kHashA && entry.case_preserving_hash == kHashB &&
           entry.is_duplicate == 1U && entry.duplicate_of_index == 1U &&
           entry.duplicate_group_size == 2U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) ==
-          LU_OK);
-    CHECK(entry.is_empty == 1U && entry.is_none == 0U &&
-          entry.non_case_preserving_hash == kHashC && entry.case_preserving_hash == 0U);
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 4U, &entry, nullptr) ==
-          LU_OK);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 3U, &entry, nullptr) == LU_OK);
+    CHECK(entry.is_empty == 1U && entry.is_none == 0U && entry.non_case_preserving_hash == kHashC &&
+          entry.case_preserving_hash == 0U);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 4U, &entry, nullptr) == LU_OK);
     CHECK(entry.non_case_preserving_hash == kHashD && entry.case_preserving_hash == kHashE &&
-          entry.is_none == 1U && entry.is_duplicate == 1U &&
-          entry.duplicate_of_index == 0U && entry.duplicate_group_size == 2U);
+          entry.is_none == 1U && entry.is_duplicate == 1U && entry.duplicate_of_index == 0U &&
+          entry.duplicate_group_size == 2U);
     check_name_text(package.get(), 1U, "Foo");
     check_name_text(package.get(), 2U, "Foo");
 
@@ -216,8 +206,8 @@ void test_hash_entries(std::uint32_t ue4_version, bool swapped) {
     untouched.struct_size = sizeof(untouched);
     untouched.index = 99U;
     lu_name_table_entry_diagnostics_info unchanged = untouched;
-    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 99U, &untouched,
-                                                       nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_name_table_entry_diagnostics(package.get(), 99U, &untouched, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&untouched, &unchanged, sizeof(untouched)) == 0);
     lu_name_table_diagnostics_info output{};
     CHECK(lu_package_get_name_table_diagnostics(nullptr, &output, nullptr) ==

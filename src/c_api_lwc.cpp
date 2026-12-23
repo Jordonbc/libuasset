@@ -95,8 +95,7 @@ lu_status lu_lwc_promote_float_struct(const lu_float_struct_format* source_forma
                                       const lu_float_struct_value* value,
                                       lu_float_struct_value* out, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected LWC float struct promotion failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected LWC float struct promotion failure", [&]() -> lu_status {
             if (source_format == nullptr || value == nullptr || out == nullptr ||
                 value->kind != source_format->kind ||
                 value->component_width != LU_FLOAT_STRUCT_BINARY32)
@@ -129,8 +128,7 @@ lu_status lu_lwc_promote_native_geometry(const lu_native_geometry_format* source
                                          const lu_native_geometry_value* value,
                                          lu_native_geometry_value* out, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected LWC geometry promotion failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected LWC geometry promotion failure", [&]() -> lu_status {
             if (source_format == nullptr || value == nullptr || out == nullptr ||
                 value->kind != source_format->kind ||
                 value->component_width != LU_FLOAT_STRUCT_BINARY32)

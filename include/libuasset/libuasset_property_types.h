@@ -138,8 +138,7 @@ typedef struct lu_property_type_descriptor_info {
  * LU_ERROR_INVALID_ARGUMENT and leave out unchanged. error may be NULL.
  */
 LU_API lu_status lu_property_type_classify_name(const char* type_name,
-                                                lu_property_type_name_info* out,
-                                                lu_error* error);
+                                                lu_property_type_name_info* out, lu_error* error);
 
 /**
  * Recursively validate a caller-supplied property type descriptor tree.

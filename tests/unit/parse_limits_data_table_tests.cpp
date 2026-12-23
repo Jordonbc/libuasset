@@ -40,8 +40,8 @@ constexpr std::uint32_t kShortRowTailBytes = 4U;
 constexpr std::int32_t kRowIntValue = 42;
 
 std::vector<std::string> table_names() {
-    return {"RowStruct", "ObjectProperty", "Row1", "FieldInt", "IntProperty", "FieldStr",
-            "StrProperty", "Row2"};
+    return {"RowStruct",   "ObjectProperty", "Row1",        "FieldInt",
+            "IntProperty", "FieldStr",       "StrProperty", "Row2"};
 }
 
 void put16(std::vector<std::uint8_t>& out, std::uint16_t value) {
@@ -116,8 +116,7 @@ std::vector<std::uint8_t> write_package_bytes(lu_package* package) {
     lu_write_options_init(&options);
     std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
-    const lu_status status =
-        lu_package_write_memory(package, &options, &bytes, &size, nullptr);
+    const lu_status status = lu_package_write_memory(package, &options, &bytes, &size, nullptr);
     CHECK(status == LU_OK && bytes != nullptr && size != 0U);
     if (status != LU_OK || bytes == nullptr) {
         return {};
@@ -189,8 +188,7 @@ void test_data_table_row_count_and_pretruncation_limits() {
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = make_two_row_table_payload(row_stream, &script_end);
     PackageOwner package = make_class_package("/Script/Engine", "DataTable", payload,
-                                              static_cast<std::int64_t>(script_end),
-                                              table_names());
+                                              static_cast<std::int64_t>(script_end), table_names());
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -206,8 +204,7 @@ void test_data_table_row_count_and_pretruncation_limits() {
         if (loaded != nullptr) {
             lu_data_table_rows* rows = nullptr;
             lu_error error{};
-            const lu_status status =
-                lu_package_decode_data_table_rows(loaded, 0U, &rows, &error);
+            const lu_status status = lu_package_decode_data_table_rows(loaded, 0U, &rows, &error);
             CHECK(status == LU_ERROR_MALFORMED_STRUCTURE && rows == nullptr);
             CHECK(std::strcmp(error.category, "malformed-structure") == 0);
             lu_package_release(loaded);
@@ -236,8 +233,7 @@ int main() {
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = make_table_payload(row_stream, &script_end);
     PackageOwner package = make_class_package("/Script/Engine", "DataTable", payload,
-                                              static_cast<std::int64_t>(script_end),
-                                              table_names());
+                                              static_cast<std::int64_t>(script_end), table_names());
     CHECK(package != nullptr);
     if (package != nullptr) {
         const std::vector<std::uint8_t> bytes = write_package_bytes(package.get());

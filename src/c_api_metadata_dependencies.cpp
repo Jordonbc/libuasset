@@ -5,8 +5,8 @@
 #include <new>
 #include <vector>
 
-#include "package.h"
 #include "c_api_internal.h"
+#include "package.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -20,8 +20,8 @@ namespace {
  * @param kind Requested dependency class.
  * @return Pointer to the list, or nullptr for an invalid class.
  */
-const std::vector<std::string>* select_dependency_names(
-    const libuasset::PackageDependencySet& set, lu_dependency_class kind) {
+const std::vector<std::string>* select_dependency_names(const libuasset::PackageDependencySet& set,
+                                                        lu_dependency_class kind) {
     switch (kind) {
     case LU_DEPENDENCY_HARD:
         return &set.hard_packages;
@@ -70,8 +70,7 @@ lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_cla
         lu_error_clear(error);
     }
     if (package == nullptr || out_package_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     const libuasset::ValueResult<libuasset::PackageDependencySet> set =
@@ -82,12 +81,11 @@ lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_cla
     }
     const std::vector<std::string>* names = select_dependency_names(*set, kind);
     if (names == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument, "Dependency class is invalid");
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Dependency class is invalid");
     }
     if (index >= names->size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Dependency index is out of range");
     }
     return make_lu_string((*names)[index], out_package_name, error);
@@ -111,14 +109,12 @@ uint32_t lu_package_dependency_edge_count(const lu_package* package) try {
 
 lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t index,
                                          lu_dependency_edge_info* out_info,
-                                         lu_string* out_target_package_name,
-                                         lu_error* error) try {
+                                         lu_string* out_target_package_name, lu_error* error) try {
     if (error != nullptr) {
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr || out_target_package_name == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
     const libuasset::ValueResult<libuasset::PackageDependencySet> set =
@@ -128,8 +124,7 @@ lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t ind
         return status_from_category(set.error().category);
     }
     if (index >= set->preload_edges.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Dependency edge index is out of range");
     }
     const libuasset::PackagePreloadDependencyEdge& edge = set->preload_edges[index];
@@ -138,7 +133,8 @@ lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t ind
     info.source_export_index = edge.source_export_index;
     info.category = edge.category;
     info.target_package_index = edge.target_package_index;
-    const lu_status status = make_lu_string(edge.target_package_name, out_target_package_name, error);
+    const lu_status status =
+        make_lu_string(edge.target_package_name, out_target_package_name, error);
     if (status != LU_OK) {
         return status;
     }
@@ -147,8 +143,8 @@ lu_status lu_package_get_dependency_edge(const lu_package* package, uint32_t ind
 } catch (const std::bad_alloc&) {
     return dependency_allocation_error(error);
 } catch (...) {
-    return set_bounded_error(error, LU_ERROR_INTERNAL,
-                             "Unexpected failure reading dependency edge", "dependencies");
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Unexpected failure reading dependency edge",
+                             "dependencies");
 }
 
 } // extern "C"

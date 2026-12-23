@@ -68,14 +68,34 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",           "/Script/CoreUObject", "Package",     "Class",
-    "Object",         "Asset",                "StructProperty", "UInt32Property",
-    "IntProperty",    "FloatProperty",        "DoubleProperty", "BoolProperty",
-    "FrameTime",      "FrameRate",            "QualifiedFrameTime", "Timecode",
-    "FrameNumber",    "SubFrame",             "Numerator",   "Denominator",
-    "Time",           "Rate",                 "Hours",       "Minutes",
-    "Seconds",        "Frames",               "bDropFrame",  "Property"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "StructProperty",
+                                          "UInt32Property",
+                                          "IntProperty",
+                                          "FloatProperty",
+                                          "DoubleProperty",
+                                          "BoolProperty",
+                                          "FrameTime",
+                                          "FrameRate",
+                                          "QualifiedFrameTime",
+                                          "Timecode",
+                                          "FrameNumber",
+                                          "SubFrame",
+                                          "Numerator",
+                                          "Denominator",
+                                          "Time",
+                                          "Rate",
+                                          "Hours",
+                                          "Minutes",
+                                          "Seconds",
+                                          "Frames",
+                                          "bDropFrame",
+                                          "Property"};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -122,8 +142,7 @@ void put_modern_struct_tag(std::vector<std::uint8_t>& out, bool swapped,
                            std::uint32_t property_name, std::uint32_t structure_name,
                            std::int32_t array_index, std::uint8_t flags,
                            const std::vector<std::uint8_t>& value) {
-    const TypeNode nodes[] = {
-        {N_STRUCT_PROPERTY, 1U}, {structure_name, 1U}, {N_CORE, 0U}};
+    const TypeNode nodes[] = {{N_STRUCT_PROPERTY, 1U}, {structure_name, 1U}, {N_CORE, 0U}};
     put_modern_tag(out, swapped, property_name, nodes, 3U, flags, array_index, value);
 }
 
@@ -157,8 +176,8 @@ void put_legacy_struct_tag(std::vector<std::uint8_t>& out, bool swapped,
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_legacy_bool_tag(std::vector<std::uint8_t>& out, bool swapped,
-                         std::uint32_t property_name, bool value, std::int32_t array_index) {
+void put_legacy_bool_tag(std::vector<std::uint8_t>& out, bool swapped, std::uint32_t property_name,
+                         bool value, std::int32_t array_index) {
     put_name(out, property_name, swapped);
     put_name(out, N_BOOL_PROPERTY, swapped);
     put_word(out, 0U, swapped);
@@ -323,10 +342,9 @@ void write_frame_number_member(std::vector<std::uint8_t>& out, bool modern, bool
                                const FrameTimeOptions& options) {
     const std::uint32_t identity = options.frame_wrong_type ? N_FRAME_RATE : N_FRAME_NUMBER;
     const std::vector<std::uint8_t> bytes =
-        options.skip_frame
-            ? std::vector<std::uint8_t>()
-            : sized_word_bytes(static_cast<std::uint32_t>(kFrameNumberValue), options.frame_size,
-                               swapped);
+        options.skip_frame ? std::vector<std::uint8_t>()
+                           : sized_word_bytes(static_cast<std::uint32_t>(kFrameNumberValue),
+                                              options.frame_size, swapped);
     if (modern) {
         std::uint8_t flags = 0U;
         if (!options.skip_frame && !options.frame_wrong_type) {
@@ -338,16 +356,13 @@ void write_frame_number_member(std::vector<std::uint8_t>& out, bool modern, bool
         if (options.frame_array) {
             flags |= kHasArrayIndexFlag;
         }
-        put_modern_struct_tag(out, swapped, N_FRAME_NUMBER, identity,
-                              options.frame_array
-                                  ? static_cast<std::int32_t>(kInvalidArrayIndex)
-                                  : 0,
-                              flags, bytes);
+        put_modern_struct_tag(
+            out, swapped, N_FRAME_NUMBER, identity,
+            options.frame_array ? static_cast<std::int32_t>(kInvalidArrayIndex) : 0, flags, bytes);
     } else {
         put_legacy_struct_tag(out, swapped, N_FRAME_NUMBER, identity,
-                              options.frame_array
-                                  ? static_cast<std::int32_t>(kInvalidArrayIndex)
-                                  : 0,
+                              options.frame_array ? static_cast<std::int32_t>(kInvalidArrayIndex)
+                                                  : 0,
                               bytes, options.frame_guid);
     }
 }
@@ -415,8 +430,8 @@ struct FrameRateOptions {
 void write_rate_member(std::vector<std::uint8_t>& out, bool modern, bool swapped,
                        std::uint32_t name, std::uint32_t value, bool wrong_type, int size,
                        bool skip, bool array) {
-    write_scalar_member(out, modern, swapped, name,
-                        wrong_type ? N_INT_PROPERTY : N_UINT32_PROPERTY, value, size, skip, array);
+    write_scalar_member(out, modern, swapped, name, wrong_type ? N_INT_PROPERTY : N_UINT32_PROPERTY,
+                        value, size, skip, array);
 }
 
 std::vector<std::uint8_t> build_frame_rate_nested(bool modern, bool swapped,
@@ -556,12 +571,11 @@ struct QualifiedOptions {
 };
 
 void write_qualified_member(std::vector<std::uint8_t>& out, bool modern, bool swapped,
-                            std::uint32_t field_name, bool is_time, bool wrong_type,
-                            bool skip, bool array, const std::vector<std::uint8_t>& child,
+                            std::uint32_t field_name, bool is_time, bool wrong_type, bool skip,
+                            bool array, const std::vector<std::uint8_t>& child,
                             std::uint32_t guid_word) {
-    const std::uint32_t identity =
-        wrong_type ? (is_time ? N_FRAME_RATE : N_FRAME_TIME)
-                   : (is_time ? N_FRAME_TIME : N_FRAME_RATE);
+    const std::uint32_t identity = wrong_type ? (is_time ? N_FRAME_RATE : N_FRAME_TIME)
+                                              : (is_time ? N_FRAME_TIME : N_FRAME_RATE);
     if (modern) {
         std::uint8_t flags = 0U;
         if (skip) {
@@ -571,12 +585,12 @@ void write_qualified_member(std::vector<std::uint8_t>& out, bool modern, bool sw
             flags |= kHasArrayIndexFlag;
         }
         put_modern_struct_tag(out, swapped, field_name, identity,
-                              array ? static_cast<std::int32_t>(kInvalidArrayIndex) : 0,
-                              flags, skip ? std::vector<std::uint8_t>() : child);
+                              array ? static_cast<std::int32_t>(kInvalidArrayIndex) : 0, flags,
+                              skip ? std::vector<std::uint8_t>() : child);
     } else {
         put_legacy_struct_tag(out, swapped, field_name, identity,
-                              array ? static_cast<std::int32_t>(kInvalidArrayIndex) : 0,
-                              child, guid_word);
+                              array ? static_cast<std::int32_t>(kInvalidArrayIndex) : 0, child,
+                              guid_word);
     }
 }
 
@@ -620,8 +634,7 @@ void append_qualified_property(std::vector<std::uint8_t>& stream, bool modern, b
                                const QualifiedOptions& options) {
     const std::vector<std::uint8_t> nested = build_qualified_nested(modern, swapped, options);
     if (modern) {
-        put_modern_struct_tag(stream, swapped, N_PROPERTY, N_QUALIFIED_FRAME_TIME, 0, 0U,
-                              nested);
+        put_modern_struct_tag(stream, swapped, N_PROPERTY, N_QUALIFIED_FRAME_TIME, 0, 0U, nested);
     } else {
         put_legacy_struct_tag(stream, swapped, N_PROPERTY, N_QUALIFIED_FRAME_TIME, 0, nested,
                               options.outer_guid);

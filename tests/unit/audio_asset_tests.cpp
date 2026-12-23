@@ -55,8 +55,7 @@ void put_u32_order(std::vector<std::uint8_t>& out, std::uint32_t value, bool swa
     }
 }
 
-std::vector<std::uint8_t> build_wave_tail(bool swapped, std::uint32_t flags,
-                                          bool with_legacy_name,
+std::vector<std::uint8_t> build_wave_tail(bool swapped, std::uint32_t flags, bool with_legacy_name,
                                           const std::vector<std::uint8_t>& opaque_payload) {
     std::vector<std::uint8_t> tail;
     put_u32_order(tail, flags, swapped);
@@ -128,26 +127,24 @@ void test_sound_wave_native_decode() {
 
     std::vector<std::uint8_t> truncated = legacy_tail;
     truncated.resize(kLegacyPrefixBytes + kGuidBytes - 1U);
-    CHECK(lu_sound_wave_native_decode(0U, truncated.data(), truncated.size(), 1U, &info,
-                                      &consumed, nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_sound_wave_native_decode(0U, truncated.data(), truncated.size(), 1U, &info, &consumed,
+                                      nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     std::vector<std::uint8_t> shorter_opaque = legacy_tail;
-    shorter_opaque.erase(shorter_opaque.begin() +
-                         static_cast<std::ptrdiff_t>(kLegacyPrefixBytes));
+    shorter_opaque.erase(shorter_opaque.begin() + static_cast<std::ptrdiff_t>(kLegacyPrefixBytes));
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_sound_wave_native_decode(0U, shorter_opaque.data(), shorter_opaque.size(), 1U, &info,
                                       &consumed, nullptr) == LU_OK);
     CHECK(info.cue_points_offset == kLegacyPrefixBytes &&
           info.compressed_data_guid_offset == kLegacyPrefixBytes + 2U &&
-          info.opaque_payload_size == 2U &&
-          info.compressed_data_guid_words[0] == kGuidA &&
+          info.opaque_payload_size == 2U && info.compressed_data_guid_words[0] == kGuidA &&
           info.compressed_data_guid_words[3] == kGuidD);
     const std::uint8_t short_bytes[4] = {0U, 0U, 0U, 0U};
-    CHECK(lu_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, &info,
-                                      &consumed, nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, &info, &consumed,
+                                      nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_sound_wave_native_decode(0U, nullptr, 1U, 0U, &info, &consumed, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, nullptr,
-                                      &consumed, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_sound_wave_native_decode(0U, short_bytes, sizeof(short_bytes), 0U, nullptr, &consumed,
+                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 void test_sound_cue_native_decode() {
@@ -162,9 +159,8 @@ void test_sound_cue_native_decode() {
     size_t consumed = 0U;
     CHECK(lu_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, &info, &consumed, nullptr) ==
           LU_OK);
-    CHECK(info.struct_size == sizeof(info) && consumed == 6U &&
-          info.has_strip_and_graph == 1U && info.global_strip_flags == kStripGlobal &&
-          info.class_strip_flags == kStripClass &&
+    CHECK(info.struct_size == sizeof(info) && consumed == 6U && info.has_strip_and_graph == 1U &&
+          info.global_strip_flags == kStripGlobal && info.class_strip_flags == kStripClass &&
           info.sound_cue_graph_ref == static_cast<int32_t>(kCueGraphRef));
     CHECK(info.opaque_tail_offset == 6U && info.opaque_tail_size == 2U &&
           info.has_opaque_tail == 1U);
@@ -172,9 +168,8 @@ void test_sound_cue_native_decode() {
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_sound_cue_native_decode(0U, cue.data(), cue.size(), 0U, &info, &consumed, nullptr) ==
           LU_OK);
-    CHECK(consumed == 0U && info.has_strip_and_graph == 0U &&
-          info.opaque_tail_offset == 0U && info.opaque_tail_size == cue.size() &&
-          info.has_opaque_tail == 1U);
+    CHECK(consumed == 0U && info.has_strip_and_graph == 0U && info.opaque_tail_offset == 0U &&
+          info.opaque_tail_size == cue.size() && info.has_opaque_tail == 1U);
     CHECK(lu_sound_cue_native_decode(0U, cue.data(), 5U, 1U, &info, &consumed, nullptr) ==
           LU_ERROR_MALFORMED_STRUCTURE);
 
@@ -188,8 +183,8 @@ void test_sound_cue_native_decode() {
     CHECK(consumed == 6U && info.sound_cue_graph_ref == static_cast<int32_t>(kAssetGuidW));
     CHECK(lu_sound_cue_native_decode(0U, nullptr, 1U, 1U, &info, &consumed, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, nullptr, &consumed,
-                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_sound_cue_native_decode(0U, cue.data(), cue.size(), 1U, nullptr, &consumed, nullptr) ==
+          LU_ERROR_INVALID_ARGUMENT);
 }
 
 void test_audio_asset_classify() {
@@ -300,8 +295,7 @@ void test_package_audio_export() {
         CHECK(info.has_native_tail == 1U && info.has_unexpected_native_tail == 1U);
     }
 
-    const std::vector<std::uint8_t> cooked_tail =
-        build_wave_tail(false, kCookedFlag, false, {});
+    const std::vector<std::uint8_t> cooked_tail = build_wave_tail(false, kCookedFlag, false, {});
     script_end = 0U;
     const std::vector<std::uint8_t> cooked_payload = build_payload({}, cooked_tail, &script_end);
     PackageOwner cooked_package =
@@ -325,8 +319,8 @@ void test_package_audio_export() {
     if (texture_package != nullptr) {
         lu_audio_export_inspection info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_inspect_audio_export(texture_package.get(), 0U, 0U, 0U, &info,
-                                              nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(lu_package_inspect_audio_export(texture_package.get(), 0U, 0U, 0U, &info, nullptr) ==
+              LU_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 

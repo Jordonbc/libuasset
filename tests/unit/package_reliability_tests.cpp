@@ -62,8 +62,8 @@ void test_multi_megabyte_package_round_trip() {
     entry.object_name.index = 5; // "Object" is not required by writer.
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package, &entry, payload.data(), payload.size(),
-                                &export_index, &error) == LU_OK);
+    CHECK(lu_package_add_export(package, &entry, payload.data(), payload.size(), &export_index,
+                                &error) == LU_OK);
     CHECK(export_index == 0U);
 
     lu_write_options write_options{};
@@ -146,11 +146,10 @@ void test_64_bit_export_ranges_and_field_round_trip() {
 
     // Overflowing 64-bit offset+size must fail closed.
     libuasset::Package overflow = package;
-    overflow.exports.entries()[0].serial_offset =
-        std::numeric_limits<std::int64_t>::max() - 4;
+    overflow.exports.entries()[0].serial_offset = std::numeric_limits<std::int64_t>::max() - 4;
     overflow.exports.entries()[0].serial_size = 16;
-    overflow.end_tag_offset = static_cast<std::uint64_t>(
-        std::numeric_limits<std::int64_t>::max() - 4);
+    overflow.end_tag_offset =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max() - 4);
     CHECK(!libuasset::validate_export_ranges(overflow, file_size).has_value());
 
     libuasset::Package huge_size = package;
@@ -185,8 +184,9 @@ void test_64_bit_export_ranges_and_field_round_trip() {
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     std::uint64_t end_offset = 0U;
-    CHECK(parsed.read(reader, 1, 8, package.summary.versions, names, writer.bytes().size(), limits,
-                      diagnostics, end_offset)
+    CHECK(parsed
+              .read(reader, 1, 8, package.summary.versions, names, writer.bytes().size(), limits,
+                    diagnostics, end_offset)
               .has_value());
     if (parsed.size() == 1U) {
         CHECK(parsed.entries()[0].serial_offset == 0x100000020LL);

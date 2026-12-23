@@ -45,34 +45,21 @@ enum NameIndex {
     N_NAME_COUNT = 16
 };
 
-constexpr const char* GNames[N_NAME_COUNT] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "Object",
-    "Asset",
-    "StructProperty",
-    "ClassProperty",
-    "IntProperty",
-    "Field",
-    "OldStruct",
-    "NewStruct",
-    "Vector3f",
-    "Vector",
-    "MyGame",
-    "0123456789abcdef0123456789abcdef"
-};
+constexpr const char* GNames[N_NAME_COUNT] = {"None",           "/Script/CoreUObject",
+                                              "Package",        "Class",
+                                              "Object",         "Asset",
+                                              "StructProperty", "ClassProperty",
+                                              "IntProperty",    "Field",
+                                              "OldStruct",      "NewStruct",
+                                              "Vector3f",       "Vector",
+                                              "MyGame",         "0123456789abcdef0123456789abcdef"};
 constexpr const char* GGuidText = "0123456789abcdef0123456789abcdef";
 constexpr std::uint8_t GBinaryFlag = 0x08U;
 constexpr std::uint8_t GSkippedFlag = 0x20U;
-constexpr std::uint32_t GLegacyGuidWords[4] = {
-    0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U
-};
-constexpr std::uint8_t GLegacyGuidBytes[16] = {
-    0x44U, 0x33U, 0x22U, 0x11U, 0x88U, 0x77U, 0x66U, 0x55U,
-    0xCCU, 0xBBU, 0xAAU, 0x99U, 0x00U, 0xFFU, 0xEEU, 0xDDU
-};
+constexpr std::uint32_t GLegacyGuidWords[4] = {0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
+constexpr std::uint8_t GLegacyGuidBytes[16] = {0x44U, 0x33U, 0x22U, 0x11U, 0x88U, 0x77U,
+                                               0x66U, 0x55U, 0xCCU, 0xBBU, 0xAAU, 0x99U,
+                                               0x00U, 0xFFU, 0xEEU, 0xDDU};
 constexpr std::uint8_t GUnknownBytes[4] = {0xAAU, 0xBBU, 0xCCU, 0xDDU};
 constexpr std::uint32_t GCoreFPropertiesVersion = 4U;
 constexpr std::uint32_t GPreFPropertiesVersion = 3U;
@@ -85,7 +72,9 @@ struct TypeNode {
     std::int32_t children;
 };
 
-void put_u8(Bytes& out, std::uint8_t value) { out.push_back(value); }
+void put_u8(Bytes& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 void put_u32_order(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -110,8 +99,7 @@ void put_name_order(Bytes& out, std::uint32_t name, bool swapped) {
 }
 
 void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name,
-                    const std::vector<TypeNode>& nodes, std::uint8_t flags,
-                    const Bytes& value) {
+                    const std::vector<TypeNode>& nodes, std::uint8_t flags, const Bytes& value) {
     put_name_order(out, property_name, swapped);
     for (const TypeNode& node : nodes) {
         put_name_order(out, node.name, swapped);
@@ -136,7 +124,9 @@ void put_legacy_struct_tag(Bytes& out, bool swapped, std::uint32_t property_name
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_terminator(Bytes& out, bool swapped) { put_name_order(out, N_NONE, swapped); }
+void put_terminator(Bytes& out, bool swapped) {
+    put_name_order(out, N_NONE, swapped);
+}
 
 bool make_package(PackageOwner& package, bool swapped, bool modern, bool pre_fproperties) {
     package.reset(lu_package_create(nullptr));
@@ -148,9 +138,7 @@ bool make_package(PackageOwner& package, bool swapped, bool modern, bool pre_fpr
     package->package.summary.versions.ue5 = modern ? GModernUe5Version : GLegacyUe5Version;
     package->package.byte_swapped = swapped;
     package->package.summary.byte_swapped = swapped;
-    const lu_custom_version_key core_key = {
-        0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU
-    };
+    const lu_custom_version_key core_key = {0x375EC13CU, 0x06E448FBU, 0xB50084F0U, 0x262A717EU};
     CHECK(lu_package_declare_custom_version(
               package.get(), core_key,
               static_cast<std::int32_t>(pre_fproperties ? GPreFPropertiesVersion
@@ -190,8 +178,8 @@ bool analyze_stream(bool swapped, bool modern, bool pre_fproperties, const Bytes
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, stream.data(), stream.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
+                                nullptr) == LU_OK);
     lu_tagged_stream_range range;
     std::memset(&range, 0, sizeof(range));
     range.offset = 0U;
@@ -225,9 +213,7 @@ bool check_raw(lu_struct_property_report* report, const std::uint8_t* expected, 
 void test_modern_direct_match(bool swapped) {
     Bytes stream;
     const Bytes value = {0x10U, 0x40U, 0x20U, 0x30U};
-    const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 1}, {N_NEW_STRUCT, 1}, {N_MYGAME, 0}
-    };
+    const std::vector<TypeNode> nodes = {{N_STRUCT_PROPERTY, 1}, {N_NEW_STRUCT, 1}, {N_MYGAME, 0}};
     put_modern_tag(stream, swapped, N_FIELD, nodes, 0U, value);
     put_terminator(stream, swapped);
     lu_struct_property_report* report = nullptr;
@@ -250,8 +236,8 @@ void test_modern_direct_match(bool swapped) {
     CHECK(info.flags & LU_STRUCT_PROPERTY_FLAG_LEGACY_PRE_FPROPERTIES_SCHEMA);
     CHECK(info.has_stored_struct_name == 1U && info.stored_struct_name.index == N_NEW_STRUCT);
     CHECK(info.has_stored_guid_name == 0U && info.has_stored_legacy_guid == 0U);
-    CHECK(info.value_size == value.size() && info.declared_size ==
-                                                   static_cast<std::int32_t>(value.size()));
+    CHECK(info.value_size == value.size() &&
+          info.declared_size == static_cast<std::int32_t>(value.size()));
     lu_string path;
     std::memset(&path, 0, sizeof(path));
     CHECK(lu_struct_property_report_get_stored_path(report, &path, nullptr) == LU_OK);
@@ -274,8 +260,7 @@ void test_modern_guid_redirect(bool swapped) {
     Bytes stream;
     const Bytes value = {0x01U, 0x02U, 0x03U};
     const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 2}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}, {N_GUID_TEXT, 0}
-    };
+        {N_STRUCT_PROPERTY, 2}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}, {N_GUID_TEXT, 0}};
     put_modern_tag(stream, swapped, N_FIELD, nodes, 0U, value);
     put_terminator(stream, swapped);
     lu_schema_match_struct_map_entry map;
@@ -359,9 +344,7 @@ void test_core_variant_conversion(bool swapped) {
     put_f32_order(value, -2.5F, swapped);
     put_f32_order(value, 3.25F, swapped);
     Bytes stream;
-    const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 1}, {N_VECTOR3F, 1}, {N_CORE, 0}
-    };
+    const std::vector<TypeNode> nodes = {{N_STRUCT_PROPERTY, 1}, {N_VECTOR3F, 1}, {N_CORE, 0}};
     put_modern_tag(stream, swapped, N_FIELD, nodes, GBinaryFlag, value);
     put_terminator(stream, swapped);
     lu_struct_property_report* report = nullptr;
@@ -390,9 +373,7 @@ void test_core_variant_conversion(bool swapped) {
 void test_custom_mismatch_requires_schema(bool swapped) {
     Bytes stream;
     const Bytes value(GUnknownBytes, GUnknownBytes + sizeof(GUnknownBytes));
-    const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 1}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}
-    };
+    const std::vector<TypeNode> nodes = {{N_STRUCT_PROPERTY, 1}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}};
     put_modern_tag(stream, swapped, N_FIELD, nodes, 0U, value);
     put_terminator(stream, swapped);
     lu_struct_property_report* report = nullptr;
@@ -419,9 +400,7 @@ void test_custom_mismatch_requires_schema(bool swapped) {
 
 void test_unknown_fallbacks(bool swapped) {
     const Bytes value(GUnknownBytes, GUnknownBytes + sizeof(GUnknownBytes));
-    const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 1}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}
-    };
+    const std::vector<TypeNode> nodes = {{N_STRUCT_PROPERTY, 1}, {N_OLD_STRUCT, 1}, {N_MYGAME, 0}};
     Bytes tagged_stream;
     put_modern_tag(tagged_stream, swapped, N_FIELD, nodes, 0U, value);
     put_terminator(tagged_stream, swapped);
@@ -529,9 +508,7 @@ void test_class_and_other_distinctions(bool swapped) {
 void test_invalid_arguments(void) {
     Bytes stream;
     const Bytes value = {0x01U, 0x02U};
-    const std::vector<TypeNode> nodes = {
-        {N_STRUCT_PROPERTY, 1}, {N_NEW_STRUCT, 1}, {N_MYGAME, 0}
-    };
+    const std::vector<TypeNode> nodes = {{N_STRUCT_PROPERTY, 1}, {N_NEW_STRUCT, 1}, {N_MYGAME, 0}};
     put_modern_tag(stream, false, N_FIELD, nodes, 0U, value);
     put_terminator(stream, false);
     lu_struct_property_report* sentinel =
@@ -551,8 +528,8 @@ void test_invalid_arguments(void) {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream.size());
     std::uint32_t export_index = 0U;
-    CHECK(lu_package_add_export(package.get(), &entry, stream.data(), stream.size(),
-                                &export_index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(package.get(), &entry, stream.data(), stream.size(), &export_index,
+                                nullptr) == LU_OK);
     lu_tagged_stream_range range;
     std::memset(&range, 0, sizeof(range));
     range.length = stream.size();

@@ -33,18 +33,17 @@ bool read_type_name(const char* text, std::string& out) {
     return false;
 }
 
-Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth,
-                  std::size_t& node_count, const ParseLimits& limits, PropertyTypeSpec& out) {
+Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth, std::size_t& node_count,
+                  const ParseLimits& limits, PropertyTypeSpec& out) {
     if (descriptor == nullptr) {
         return std::unexpected(invalid_descriptor("Destination type descriptor is NULL"));
     }
-    if (descriptor->struct_size != 0U &&
-        descriptor->struct_size < sizeof(lu_value_type_desc)) {
+    if (descriptor->struct_size != 0U && descriptor->struct_size < sizeof(lu_value_type_desc)) {
         return std::unexpected(invalid_descriptor("lu_value_type_desc.struct_size is too small"));
     }
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
-    const std::size_t max_depth = configured_depth < GMaxDescriptorDepth ? configured_depth
-                                                                         : GMaxDescriptorDepth;
+    const std::size_t max_depth =
+        configured_depth < GMaxDescriptorDepth ? configured_depth : GMaxDescriptorDepth;
     const std::size_t configured_nodes = effective_max_type_tree_nodes(limits);
     const std::size_t max_nodes =
         configured_nodes < GMaxDescriptorNodes ? configured_nodes : GMaxDescriptorNodes;
@@ -52,7 +51,8 @@ Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth,
         return std::unexpected(invalid_descriptor("Destination type descriptor is too deep"));
     }
     if (node_count >= max_nodes) {
-        return std::unexpected(invalid_descriptor("Destination type descriptor has too many nodes"));
+        return std::unexpected(
+            invalid_descriptor("Destination type descriptor has too many nodes"));
     }
     ++node_count;
     if (!read_type_name(descriptor->type_name, out.name)) {
@@ -67,9 +67,8 @@ Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth,
     }
     out.children.resize(descriptor->child_count);
     for (std::uint32_t index = 0; index < descriptor->child_count; ++index) {
-        const Status child =
-            parse_node(&descriptor->children[index], depth + 1U, node_count, limits,
-                       out.children[index]);
+        const Status child = parse_node(&descriptor->children[index], depth + 1U, node_count,
+                                        limits, out.children[index]);
         if (!child) {
             return child;
         }
@@ -79,8 +78,8 @@ Status parse_node(const lu_value_type_desc* descriptor, std::size_t depth,
 
 } // namespace
 
-ValueResult<PropertyTypeSpec> parse_value_type_descriptor(
-    const ::lu_value_type_desc* descriptor, const ParseLimits& limits) {
+ValueResult<PropertyTypeSpec> parse_value_type_descriptor(const ::lu_value_type_desc* descriptor,
+                                                          const ParseLimits& limits) {
     PropertyTypeSpec root;
     std::size_t nodes = 0U;
     const Status status = parse_node(descriptor, 0U, nodes, limits, root);

@@ -128,9 +128,9 @@ lu_status lu_package_decode_enum_object(const lu_package* package, uint32_t expo
                     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                                         "Export payload is unavailable for script range", GSection);
                 }
-                const std::span<const std::uint8_t> script = payload.subspan(
-                    static_cast<std::size_t>(result->range.offset),
-                    static_cast<std::size_t>(result->range.length));
+                const std::span<const std::uint8_t> script =
+                    payload.subspan(static_cast<std::size_t>(result->range.offset),
+                                    static_cast<std::size_t>(result->range.length));
                 const libuasset::VersionView versions(package->package.summary.versions,
                                                       package->package.summary.custom_versions);
                 libuasset::Diagnostics diagnostics;
@@ -186,16 +186,17 @@ lu_status lu_enum_object_get_info(const lu_enum_object* object, lu_enum_object_i
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_enum(object, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_info == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info output is required", GSection);
-    }
-    *out_info = object->info;
-    out_info->struct_size = sizeof(*out_info);
-    return LU_OK;
+            const lu_status required = require_enum(object, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_info == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info output is required",
+                                    GSection);
+            }
+            *out_info = object->info;
+            out_info->struct_size = sizeof(*out_info);
+            return LU_OK;
         },
         GSection, "Unexpected enum object info read failure");
 }
@@ -210,8 +211,8 @@ lu_status lu_enum_object_get_class_path(const lu_enum_object* object, lu_string*
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "String output is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
+                                    GSection);
             }
             return make_lu_string(object->class_path, out, error);
         },
@@ -227,38 +228,38 @@ lu_status lu_enum_object_get_property(const lu_enum_object* object, uint32_t ord
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_enum(object, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || ordinal >= object->properties.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid enum property ordinal or output", GSection);
-    }
-    *out = object->properties[ordinal];
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_enum(object, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || ordinal >= object->properties.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid enum property ordinal or output", GSection);
+            }
+            *out = object->properties[ordinal];
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected enum property read failure");
 }
 
-lu_status lu_enum_object_lookup_properties(const lu_package* package,
-                                           const lu_enum_object* object,
+lu_status lu_enum_object_lookup_properties(const lu_package* package, const lu_enum_object* object,
                                            const lu_property_lookup_key* key,
                                            lu_property_lookup_result** out_result,
                                            lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_enum(object, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (package == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package is required", GSection);
-    }
-    return lu_package_lookup_export_properties(package, object->range.export_index, key,
-                                               out_result, error);
+            const lu_status required = require_enum(object, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (package == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package is required",
+                                    GSection);
+            }
+            return lu_package_lookup_export_properties(package, object->range.export_index, key,
+                                                       out_result, error);
         },
         GSection, "Unexpected enum property lookup failure");
 }
@@ -270,19 +271,22 @@ lu_status lu_enum_object_decode_property_value(const lu_package* package,
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_enum(object, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (package == nullptr || out_value == nullptr ||
-        property_ordinal >= object->properties.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid package, property ordinal or output", GSection);
-    }
-    const lu_tagged_stream_range range = object->range;
-    return lu_package_decode_property_value(package, &range, property_ordinal, out_value, error);
+            const lu_status required = require_enum(object, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (package == nullptr || out_value == nullptr ||
+                property_ordinal >= object->properties.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid package, property ordinal or output", GSection);
+            }
+            const lu_tagged_stream_range range = object->range;
+            return lu_package_decode_property_value(package, &range, property_ordinal, out_value,
+                                                    error);
         },
         GSection, "Unexpected enum property value decode failure");
 }
 
-void lu_enum_object_release(lu_enum_object* object) { delete object; }
+void lu_enum_object_release(lu_enum_object* object) {
+    delete object;
+}

@@ -34,8 +34,7 @@ lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
         [&]() -> lu_status {
             if (data == nullptr || out == nullptr || out_consumed == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Input, output and consumed pointers are required",
-                                    GSection);
+                                    "Input, output and consumed pointers are required", GSection);
             }
             std::size_t consumed = 0U;
             ValueResult<CompressedBufferHeader> decoded = libuasset::decode_compressed_buffer(
@@ -58,11 +57,10 @@ lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
             for (std::size_t index = 0; index < sizeof(result.raw_hash); ++index) {
                 result.raw_hash[index] = decoded->raw_hash[index];
             }
-            result.method_known =
-                (decoded->method == GMethodNone || decoded->method == GMethodOodle ||
-                 decoded->method == GMethodLz4)
-                    ? 1U
-                    : 0U;
+            result.method_known = (decoded->method == GMethodNone ||
+                                   decoded->method == GMethodOodle || decoded->method == GMethodLz4)
+                                      ? 1U
+                                      : 0U;
             result.crc_matches = 1U;
             result.reserved[0] = 0U;
             result.reserved[1] = 0U;
@@ -108,8 +106,7 @@ lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* package,
                                     "Trailer entry index is out of range or trailer is absent",
                                     GSection);
             }
-            const libuasset::TrailerLookupEntry& entry =
-                source.trailer.entries[entry_index];
+            const libuasset::TrailerLookupEntry& entry = source.trailer.entries[entry_index];
             if (!entry.is_local()) {
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                     "Trailer entry has no local encoded payload", GSection);
@@ -146,11 +143,10 @@ lu_status lu_package_decode_trailer_compressed_buffer(const lu_package* package,
             for (std::size_t index = 0; index < sizeof(result.raw_hash); ++index) {
                 result.raw_hash[index] = decoded->raw_hash[index];
             }
-            result.method_known =
-                (decoded->method == GMethodNone || decoded->method == GMethodOodle ||
-                 decoded->method == GMethodLz4)
-                    ? 1U
-                    : 0U;
+            result.method_known = (decoded->method == GMethodNone ||
+                                   decoded->method == GMethodOodle || decoded->method == GMethodLz4)
+                                      ? 1U
+                                      : 0U;
             result.crc_matches = 1U;
             result.reserved[0] = 0U;
             result.reserved[1] = 0U;
@@ -172,8 +168,8 @@ lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size, uint3
             }
             std::size_t consumed = 0U;
             ValueResult<libuasset::CompressedBufferBlock> block =
-                libuasset::decode_compressed_buffer_block(
-                    std::span<const std::uint8_t>(data, size), index, consumed);
+                libuasset::decode_compressed_buffer_block(std::span<const std::uint8_t>(data, size),
+                                                          index, consumed);
             if (!block) {
                 return set_error(error, block.error());
             }

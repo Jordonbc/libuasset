@@ -82,8 +82,8 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     const std::uint32_t asset_index = add_name(package.get(), "Asset");
     const std::uint32_t declared_index = add_name(package.get(), declared_class_name);
     if (core == UINT32_MAX || package_name == UINT32_MAX || class_name_index == UINT32_MAX ||
-        path_index == UINT32_MAX || object_class_index == UINT32_MAX ||
-        asset_index == UINT32_MAX || declared_index == UINT32_MAX) {
+        path_index == UINT32_MAX || object_class_index == UINT32_MAX || asset_index == UINT32_MAX ||
+        declared_index == UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
     std::uint32_t import_index = 0U;
@@ -106,16 +106,15 @@ PackageOwner make_package(const char* package_path, const char* class_name,
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
-    entry.object_name.index =
-        class_index == 0 ? static_cast<std::int32_t>(object_class_index)
-                         : static_cast<std::int32_t>(asset_index);
+    entry.object_name.index = class_index == 0 ? static_cast<std::int32_t>(object_class_index)
+                                               : static_cast<std::int32_t>(asset_index);
     entry.first_export_dependency = -1;
     entry.object_flags = object_flags;
     entry.script_serialization_start_offset = script_start;
     entry.script_serialization_end_offset = script_end;
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK ||
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK ||
         export_index != 0U) {
         return PackageOwner(nullptr, lu_package_release);
     }
@@ -187,12 +186,11 @@ void test_frame(const FrameCase& frame, bool swapped) {
     }
     Bytes tail = frame.tail;
 
-    const int64_t stored_start =
-        frame.class_index == 0 ? 0 : static_cast<int64_t>(script_start);
+    const int64_t stored_start = frame.class_index == 0 ? 0 : static_cast<int64_t>(script_start);
     const int64_t stored_end = frame.class_index == 0 ? 0 : static_cast<int64_t>(script_end);
-    PackageOwner package = make_package(
-        frame.package_path, frame.class_name, frame.declared_class_name, frame.class_index,
-        payload, stored_start, stored_end, frame.object_flags, swapped);
+    PackageOwner package = make_package(frame.package_path, frame.class_name,
+                                        frame.declared_class_name, frame.class_index, payload,
+                                        stored_start, stored_end, frame.object_flags, swapped);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -208,8 +206,8 @@ void test_frame(const FrameCase& frame, bool swapped) {
               info.prefix_offset == 0U && info.prefix_size == prefix.size() &&
               info.script_offset == script_start && info.script_size == script.size() &&
               info.marker_offset == (frame.has_marker ? script_end : 0U) &&
-              info.marker_size == marker.size() &&
-              info.native_tail_offset == tail_start && info.native_tail_size == tail.size());
+              info.marker_size == marker.size() && info.native_tail_offset == tail_start &&
+              info.native_tail_size == tail.size());
         check_region(object, payload, prefix, script, marker, tail, swapped);
 
         lu_string path{nullptr, 0U};
@@ -259,39 +257,95 @@ void test_frame(const FrameCase& frame, bool swapped) {
 }
 
 void test_all_frames(bool swapped) {
-    FrameCase object_frame{"/Script/CoreUObject", "Object", "Class", -2,
-                           LU_OBJECT_PAYLOAD_OBJECT, true, true, true, 0U,
-                           {0xAAU, 0xBBU}, {0xCCU, 0xDDU, 0xEEU}};
+    FrameCase object_frame{"/Script/CoreUObject",
+                           "Object",
+                           "Class",
+                           -2,
+                           LU_OBJECT_PAYLOAD_OBJECT,
+                           true,
+                           true,
+                           true,
+                           0U,
+                           {0xAAU, 0xBBU},
+                           {0xCCU, 0xDDU, 0xEEU}};
     test_frame(object_frame, swapped);
 
-    FrameCase blueprint_frame{"/Script/Engine", "BlueprintGeneratedClass", "Class", -2,
-                              LU_OBJECT_PAYLOAD_CLASS, true, true, false, 0U,
-                              {0x41U}, {0x42U, 0x43U}};
+    FrameCase blueprint_frame{"/Script/Engine",
+                              "BlueprintGeneratedClass",
+                              "Class",
+                              -2,
+                              LU_OBJECT_PAYLOAD_CLASS,
+                              true,
+                              true,
+                              false,
+                              0U,
+                              {0x41U},
+                              {0x42U, 0x43U}};
     test_frame(blueprint_frame, swapped);
 
-    FrameCase struct_frame{"/Script/CoreUObject", "ScriptStruct", "Class", -2,
-                           LU_OBJECT_PAYLOAD_STRUCT, true, true, true, 0U,
-                           {0x11U}, {0x22U}};
+    FrameCase struct_frame{"/Script/CoreUObject",
+                           "ScriptStruct",
+                           "Class",
+                           -2,
+                           LU_OBJECT_PAYLOAD_STRUCT,
+                           true,
+                           true,
+                           true,
+                           0U,
+                           {0x11U},
+                           {0x22U}};
     test_frame(struct_frame, swapped);
 
-    FrameCase function_frame{"/Script/CoreUObject", "Function", "Class", -2,
-                             LU_OBJECT_PAYLOAD_FUNCTION, true, true, false, 0U,
-                             {0x51U, 0x52U}, {0x53U, 0x54U}};
+    FrameCase function_frame{"/Script/CoreUObject",
+                             "Function",
+                             "Class",
+                             -2,
+                             LU_OBJECT_PAYLOAD_FUNCTION,
+                             true,
+                             true,
+                             false,
+                             0U,
+                             {0x51U, 0x52U},
+                             {0x53U, 0x54U}};
     test_frame(function_frame, swapped);
 
-    FrameCase exact_uclass_frame{"/Script/CoreUObject", "Class", "Class", 0,
-                                 LU_OBJECT_PAYLOAD_EXACT_UCLASS, false, true, true, 0U,
-                                 {}, {0x31U, 0x32U}};
+    FrameCase exact_uclass_frame{"/Script/CoreUObject",
+                                 "Class",
+                                 "Class",
+                                 0,
+                                 LU_OBJECT_PAYLOAD_EXACT_UCLASS,
+                                 false,
+                                 true,
+                                 true,
+                                 0U,
+                                 {},
+                                 {0x31U, 0x32U}};
     test_frame(exact_uclass_frame, swapped);
 
-    FrameCase cdo_frame{"/Script/CoreUObject", "Object", "Class", -2,
-                        LU_OBJECT_PAYLOAD_OBJECT, true, false, false, 0x10U,
-                        {0x61U}, {0x62U}};
+    FrameCase cdo_frame{"/Script/CoreUObject",
+                        "Object",
+                        "Class",
+                        -2,
+                        LU_OBJECT_PAYLOAD_OBJECT,
+                        true,
+                        false,
+                        false,
+                        0x10U,
+                        {0x61U},
+                        {0x62U}};
     test_frame(cdo_frame, swapped);
 
-    FrameCase unknown_frame{"/Script/Engine", "StaticMesh", "Class", -2,
-                            LU_OBJECT_PAYLOAD_UNKNOWN, true, true, false, 0U,
-                            {0x71U}, {0x72U, 0x73U}};
+    FrameCase unknown_frame{"/Script/Engine",
+                            "StaticMesh",
+                            "Class",
+                            -2,
+                            LU_OBJECT_PAYLOAD_UNKNOWN,
+                            true,
+                            true,
+                            false,
+                            0U,
+                            {0x71U},
+                            {0x72U, 0x73U}};
     test_frame(unknown_frame, swapped);
 }
 

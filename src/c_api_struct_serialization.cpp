@@ -20,9 +20,9 @@ using libuasset::Status;
 using libuasset::TaggedPropertyTag;
 using libuasset::TypeNameNode;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::stock_struct_identity;
 using libuasset::c_api_detail::tagged_error;
@@ -43,11 +43,7 @@ constexpr std::size_t GGuidWordBytes = 4U;
 constexpr std::size_t GMaxStructTypeChildren = 2U;
 
 /** Recognized core stock serialization category. */
-enum class StockCategory : std::uint8_t {
-    none,
-    native,
-    tagged_only
-};
+enum class StockCategory : std::uint8_t { none, native, tagged_only };
 
 /** Recognized stock struct identity and its documented serialization form. */
 struct StockEntry {
@@ -60,117 +56,116 @@ struct StockEntry {
  * serializers by the canonical property-value decoder, plus the documented
  * SoftObjectPath/Text direct forms. This table never guesses payload layout.
  */
-constexpr StockEntry GStockEntries[] = {
-    {"Vector", StockCategory::native},
-    {"FVector", StockCategory::native},
-    {"Vector3d", StockCategory::native},
-    {"FVector3d", StockCategory::native},
-    {"Vector3f", StockCategory::native},
-    {"FVector3f", StockCategory::native},
-    {"Vector2D", StockCategory::native},
-    {"FVector2D", StockCategory::native},
-    {"Vector2d", StockCategory::native},
-    {"FVector2d", StockCategory::native},
-    {"Vector2f", StockCategory::native},
-    {"FVector2f", StockCategory::native},
-    {"Vector4", StockCategory::native},
-    {"FVector4", StockCategory::native},
-    {"Vector4d", StockCategory::native},
-    {"FVector4d", StockCategory::native},
-    {"Vector4f", StockCategory::native},
-    {"FVector4f", StockCategory::native},
-    {"Quat", StockCategory::native},
-    {"FQuat", StockCategory::native},
-    {"Quat4d", StockCategory::native},
-    {"FQuat4d", StockCategory::native},
-    {"Quat4f", StockCategory::native},
-    {"FQuat4f", StockCategory::native},
-    {"Rotator", StockCategory::native},
-    {"FRotator", StockCategory::native},
-    {"Rotator3d", StockCategory::native},
-    {"FRotator3d", StockCategory::native},
-    {"Rotator3f", StockCategory::native},
-    {"FRotator3f", StockCategory::native},
-    {"Matrix", StockCategory::native},
-    {"FMatrix", StockCategory::native},
-    {"Matrix44d", StockCategory::native},
-    {"FMatrix44d", StockCategory::native},
-    {"Matrix44f", StockCategory::native},
-    {"FMatrix44f", StockCategory::native},
-    {"Color", StockCategory::native},
-    {"FColor", StockCategory::native},
-    {"LinearColor", StockCategory::native},
-    {"FLinearColor", StockCategory::native},
-    {"Box", StockCategory::native},
-    {"FBox", StockCategory::native},
-    {"Box3d", StockCategory::native},
-    {"FBox3d", StockCategory::native},
-    {"Box3f", StockCategory::native},
-    {"FBox3f", StockCategory::native},
-    {"IntPoint", StockCategory::native},
-    {"FIntPoint", StockCategory::native},
-    {"IntVector", StockCategory::native},
-    {"FIntVector", StockCategory::native},
-    {"IntVector4", StockCategory::native},
-    {"FIntVector4", StockCategory::native},
-    {"Guid", StockCategory::native},
-    {"FGuid", StockCategory::native},
-    {"DateTime", StockCategory::native},
-    {"FDateTime", StockCategory::native},
-    {"Timespan", StockCategory::native},
-    {"FTimespan", StockCategory::native},
-    {"FrameNumber", StockCategory::native},
-    {"FFrameNumber", StockCategory::native},
-    {"Plane", StockCategory::native},
-    {"FPlane", StockCategory::native},
-    {"Plane4d", StockCategory::native},
-    {"FPlane4d", StockCategory::native},
-    {"Plane4f", StockCategory::native},
-    {"FPlane4f", StockCategory::native},
-    {"TwoVectors", StockCategory::native},
-    {"FTwoVectors", StockCategory::native},
-    {"Sphere", StockCategory::native},
-    {"FSphere", StockCategory::native},
-    {"Sphere3d", StockCategory::native},
-    {"FSphere3d", StockCategory::native},
-    {"Sphere3f", StockCategory::native},
-    {"FSphere3f", StockCategory::native},
-    {"Ray", StockCategory::native},
-    {"FRay", StockCategory::native},
-    {"Ray3d", StockCategory::native},
-    {"FRay3d", StockCategory::native},
-    {"Ray3f", StockCategory::native},
-    {"FRay3f", StockCategory::native},
-    {"SoftObjectPath", StockCategory::native},
-    {"FSoftObjectPath", StockCategory::native},
-    {"Text", StockCategory::native},
-    {"FText", StockCategory::native},
-    {"Transform", StockCategory::tagged_only},
-    {"FTransform", StockCategory::tagged_only},
-    {"Transform3f", StockCategory::tagged_only},
-    {"FTransform3f", StockCategory::tagged_only},
-    {"Box2D", StockCategory::tagged_only},
-    {"FBox2D", StockCategory::tagged_only},
-    {"Box2f", StockCategory::tagged_only},
-    {"FBox2f", StockCategory::tagged_only},
-    {"BoxSphereBounds", StockCategory::tagged_only},
-    {"FBoxSphereBounds", StockCategory::tagged_only},
-    {"BoxSphereBounds3f", StockCategory::tagged_only},
-    {"FBoxSphereBounds3f", StockCategory::tagged_only},
-    {"TopLevelAssetPath", StockCategory::tagged_only},
-    {"FTopLevelAssetPath", StockCategory::tagged_only},
-    {"FrameRate", StockCategory::tagged_only},
-    {"FFrameRate", StockCategory::tagged_only},
-    {"FrameTime", StockCategory::tagged_only},
-    {"FFrameTime", StockCategory::tagged_only},
-    {"QualifiedFrameTime", StockCategory::tagged_only},
-    {"FQualifiedFrameTime", StockCategory::tagged_only},
-    {"Timecode", StockCategory::tagged_only},
-    {"FTimecode", StockCategory::tagged_only},
-    {"RandomStream", StockCategory::tagged_only},
-    {"FRandomStream", StockCategory::tagged_only},
-    {"OrientedBox", StockCategory::tagged_only},
-    {"FOrientedBox", StockCategory::tagged_only}};
+constexpr StockEntry GStockEntries[] = {{"Vector", StockCategory::native},
+                                        {"FVector", StockCategory::native},
+                                        {"Vector3d", StockCategory::native},
+                                        {"FVector3d", StockCategory::native},
+                                        {"Vector3f", StockCategory::native},
+                                        {"FVector3f", StockCategory::native},
+                                        {"Vector2D", StockCategory::native},
+                                        {"FVector2D", StockCategory::native},
+                                        {"Vector2d", StockCategory::native},
+                                        {"FVector2d", StockCategory::native},
+                                        {"Vector2f", StockCategory::native},
+                                        {"FVector2f", StockCategory::native},
+                                        {"Vector4", StockCategory::native},
+                                        {"FVector4", StockCategory::native},
+                                        {"Vector4d", StockCategory::native},
+                                        {"FVector4d", StockCategory::native},
+                                        {"Vector4f", StockCategory::native},
+                                        {"FVector4f", StockCategory::native},
+                                        {"Quat", StockCategory::native},
+                                        {"FQuat", StockCategory::native},
+                                        {"Quat4d", StockCategory::native},
+                                        {"FQuat4d", StockCategory::native},
+                                        {"Quat4f", StockCategory::native},
+                                        {"FQuat4f", StockCategory::native},
+                                        {"Rotator", StockCategory::native},
+                                        {"FRotator", StockCategory::native},
+                                        {"Rotator3d", StockCategory::native},
+                                        {"FRotator3d", StockCategory::native},
+                                        {"Rotator3f", StockCategory::native},
+                                        {"FRotator3f", StockCategory::native},
+                                        {"Matrix", StockCategory::native},
+                                        {"FMatrix", StockCategory::native},
+                                        {"Matrix44d", StockCategory::native},
+                                        {"FMatrix44d", StockCategory::native},
+                                        {"Matrix44f", StockCategory::native},
+                                        {"FMatrix44f", StockCategory::native},
+                                        {"Color", StockCategory::native},
+                                        {"FColor", StockCategory::native},
+                                        {"LinearColor", StockCategory::native},
+                                        {"FLinearColor", StockCategory::native},
+                                        {"Box", StockCategory::native},
+                                        {"FBox", StockCategory::native},
+                                        {"Box3d", StockCategory::native},
+                                        {"FBox3d", StockCategory::native},
+                                        {"Box3f", StockCategory::native},
+                                        {"FBox3f", StockCategory::native},
+                                        {"IntPoint", StockCategory::native},
+                                        {"FIntPoint", StockCategory::native},
+                                        {"IntVector", StockCategory::native},
+                                        {"FIntVector", StockCategory::native},
+                                        {"IntVector4", StockCategory::native},
+                                        {"FIntVector4", StockCategory::native},
+                                        {"Guid", StockCategory::native},
+                                        {"FGuid", StockCategory::native},
+                                        {"DateTime", StockCategory::native},
+                                        {"FDateTime", StockCategory::native},
+                                        {"Timespan", StockCategory::native},
+                                        {"FTimespan", StockCategory::native},
+                                        {"FrameNumber", StockCategory::native},
+                                        {"FFrameNumber", StockCategory::native},
+                                        {"Plane", StockCategory::native},
+                                        {"FPlane", StockCategory::native},
+                                        {"Plane4d", StockCategory::native},
+                                        {"FPlane4d", StockCategory::native},
+                                        {"Plane4f", StockCategory::native},
+                                        {"FPlane4f", StockCategory::native},
+                                        {"TwoVectors", StockCategory::native},
+                                        {"FTwoVectors", StockCategory::native},
+                                        {"Sphere", StockCategory::native},
+                                        {"FSphere", StockCategory::native},
+                                        {"Sphere3d", StockCategory::native},
+                                        {"FSphere3d", StockCategory::native},
+                                        {"Sphere3f", StockCategory::native},
+                                        {"FSphere3f", StockCategory::native},
+                                        {"Ray", StockCategory::native},
+                                        {"FRay", StockCategory::native},
+                                        {"Ray3d", StockCategory::native},
+                                        {"FRay3d", StockCategory::native},
+                                        {"Ray3f", StockCategory::native},
+                                        {"FRay3f", StockCategory::native},
+                                        {"SoftObjectPath", StockCategory::native},
+                                        {"FSoftObjectPath", StockCategory::native},
+                                        {"Text", StockCategory::native},
+                                        {"FText", StockCategory::native},
+                                        {"Transform", StockCategory::tagged_only},
+                                        {"FTransform", StockCategory::tagged_only},
+                                        {"Transform3f", StockCategory::tagged_only},
+                                        {"FTransform3f", StockCategory::tagged_only},
+                                        {"Box2D", StockCategory::tagged_only},
+                                        {"FBox2D", StockCategory::tagged_only},
+                                        {"Box2f", StockCategory::tagged_only},
+                                        {"FBox2f", StockCategory::tagged_only},
+                                        {"BoxSphereBounds", StockCategory::tagged_only},
+                                        {"FBoxSphereBounds", StockCategory::tagged_only},
+                                        {"BoxSphereBounds3f", StockCategory::tagged_only},
+                                        {"FBoxSphereBounds3f", StockCategory::tagged_only},
+                                        {"TopLevelAssetPath", StockCategory::tagged_only},
+                                        {"FTopLevelAssetPath", StockCategory::tagged_only},
+                                        {"FrameRate", StockCategory::tagged_only},
+                                        {"FFrameRate", StockCategory::tagged_only},
+                                        {"FrameTime", StockCategory::tagged_only},
+                                        {"FFrameTime", StockCategory::tagged_only},
+                                        {"QualifiedFrameTime", StockCategory::tagged_only},
+                                        {"FQualifiedFrameTime", StockCategory::tagged_only},
+                                        {"Timecode", StockCategory::tagged_only},
+                                        {"FTimecode", StockCategory::tagged_only},
+                                        {"RandomStream", StockCategory::tagged_only},
+                                        {"FRandomStream", StockCategory::tagged_only},
+                                        {"OrientedBox", StockCategory::tagged_only},
+                                        {"FOrientedBox", StockCategory::tagged_only}};
 
 /** Looks up a recognized stock struct short name. */
 StockCategory stock_category(std::string_view name) noexcept {
@@ -202,21 +197,21 @@ Status resolve_struct_name(const Package& package, const NameRef& reference,
     } else {
         const ValueResult<std::string> resolved = package.names.resolve_utf8(reference);
         if (!resolved) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::schema_unresolved, "StructProperty struct name is unresolved",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::schema_unresolved,
+                                                         "StructProperty struct name is unresolved",
+                                                         GSection));
         }
         out = *resolved;
     }
     if (out.empty()) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::malformed_property, "StructProperty struct identity is empty",
-            GSection));
+        return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                     "StructProperty struct identity is empty",
+                                                     GSection));
     }
     if (out.size() > GMaxStructNameBytes) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::malformed_property, "StructProperty identity exceeds its bound",
-            GSection));
+        return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                     "StructProperty identity exceeds its bound",
+                                                     GSection));
     }
     return {};
 }
@@ -227,15 +222,15 @@ Status extract_identity(const Package& package, const TaggedPropertyTag& tag,
     category = StockCategory::none;
     if (tag.modern) {
         if (tag.type_tree.empty()) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::schema_unresolved, "Modern StructProperty has no type tree",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::schema_unresolved,
+                                                         "Modern StructProperty has no type tree",
+                                                         GSection));
         }
         const TypeNameNode& root = tag.type_tree.front();
         if (root.children.empty()) {
-            return std::unexpected(libuasset::make_error(
-                ErrorCategory::schema_unresolved, "StructProperty has no struct type child",
-                GSection));
+            return std::unexpected(libuasset::make_error(ErrorCategory::schema_unresolved,
+                                                         "StructProperty has no struct type child",
+                                                         GSection));
         }
         if (root.children.size() > GMaxStructTypeChildren) {
             return std::unexpected(libuasset::make_error(
@@ -270,25 +265,25 @@ Status extract_identity(const Package& package, const TaggedPropertyTag& tag,
         return {};
     }
     if (!tag.has_legacy_struct_name) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::schema_unresolved, "Legacy StructProperty has no StructName extra",
-            GSection));
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::schema_unresolved,
+                                  "Legacy StructProperty has no StructName extra", GSection));
     }
     const ValueResult<std::string> legacy_text = package.names.resolve_utf8(tag.legacy_struct_name);
     if (!legacy_text) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::schema_unresolved, "Legacy StructProperty StructName is unresolved",
-            GSection));
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::schema_unresolved,
+                                  "Legacy StructProperty StructName is unresolved", GSection));
     }
     if (legacy_text->empty()) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::malformed_property, "Legacy StructProperty identity is empty",
-            GSection));
+        return std::unexpected(libuasset::make_error(ErrorCategory::malformed_property,
+                                                     "Legacy StructProperty identity is empty",
+                                                     GSection));
     }
     if (legacy_text->size() > GMaxStructNameBytes) {
-        return std::unexpected(libuasset::make_error(
-            ErrorCategory::malformed_property, "Legacy StructProperty identity exceeds its bound",
-            GSection));
+        return std::unexpected(
+            libuasset::make_error(ErrorCategory::malformed_property,
+                                  "Legacy StructProperty identity exceeds its bound", GSection));
     }
     info.has_struct_name = 1U;
     info.struct_name = {tag.legacy_struct_name.index, tag.legacy_struct_name.number};
@@ -338,8 +333,7 @@ lu_status classify_impl(const Package& package, const lu_tagged_stream_range& ra
     info.has_value_bytes = tag.has_value_bytes ? 1U : 0U;
     info.modern = tag.modern ? 1U : 0U;
     info.tag_flags = tag.flags;
-    info.has_binary_or_native_serialize =
-        tag.has_binary_or_native_serialize ? 1U : 0U;
+    info.has_binary_or_native_serialize = tag.has_binary_or_native_serialize ? 1U : 0U;
     info.has_unknown_flags = tag.has_unknown_flags ? 1U : 0U;
     info.skipped_serialize = tag.skipped_serialize ? 1U : 0U;
     info.immutable_schema_gate_open =
@@ -351,9 +345,8 @@ lu_status classify_impl(const Package& package, const lu_tagged_stream_range& ra
         return set_error(error, identity.error());
     }
     info.known_native_serializer =
-        category == StockCategory::native &&
-                package.summary.versions.ue4_at_least(
-                    libuasset::ue4_version::kNativeImmutableStructs)
+        category == StockCategory::native && package.summary.versions.ue4_at_least(
+                                                 libuasset::ue4_version::kNativeImmutableStructs)
             ? 1U
             : 0U;
     info.known_tagged_only = category == StockCategory::tagged_only ? 1U : 0U;
@@ -393,9 +386,11 @@ lu_status classify_impl(const Package& package, const lu_tagged_stream_range& ra
 
 } // namespace
 
-lu_status lu_package_classify_struct_property(
-    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
-    uint8_t caller_declares_immutable_schema, lu_struct_serialization_info* out, lu_error* error) {
+lu_status lu_package_classify_struct_property(const lu_package* package,
+                                              const lu_tagged_stream_range* range,
+                                              uint32_t property_ordinal,
+                                              uint8_t caller_declares_immutable_schema,
+                                              lu_struct_serialization_info* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

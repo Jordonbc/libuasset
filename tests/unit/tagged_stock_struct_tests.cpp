@@ -91,19 +91,69 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "StructProperty",
-    "Target", "Transform", "FTransform", "Transform3f", "FTransform3f", "Box2D", "FBox2D",
-    "Box2f", "FBox2f", "BoxSphereBounds", "FBoxSphereBounds", "BoxSphereBounds3f",
-    "FBoxSphereBounds3f", "TopLevelAssetPath", "FTopLevelAssetPath", "FrameRate", "FFrameRate",
-    "FrameTime", "FFrameTime", "QualifiedFrameTime", "FQualifiedFrameTime", "Timecode",
-    "FTimecode", "RandomStream", "FRandomStream", "OrientedBox", "FOrientedBox", "IntProperty",
-    "UInt32Property", "StrProperty", "NameProperty", "FloatProperty", "DoubleProperty",
-    "BoolProperty", "UnknownProperty", "Min", "Max", "Origin", "BoxExtent", "SphereRadius",
-    "PackageName", "AssetName", "Numerator", "Denominator", "FrameNumber", "SubFrame", "Time",
-    "Rate", "Hours", "bDropFrame", "Vector", "Vector2D", "SyntheticAlpha", "SyntheticBeta",
-    "SyntheticFuture", "SyntheticExtra"
-};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Package",
+                                     "Class",
+                                     "Object",
+                                     "Asset",
+                                     "StructProperty",
+                                     "Target",
+                                     "Transform",
+                                     "FTransform",
+                                     "Transform3f",
+                                     "FTransform3f",
+                                     "Box2D",
+                                     "FBox2D",
+                                     "Box2f",
+                                     "FBox2f",
+                                     "BoxSphereBounds",
+                                     "FBoxSphereBounds",
+                                     "BoxSphereBounds3f",
+                                     "FBoxSphereBounds3f",
+                                     "TopLevelAssetPath",
+                                     "FTopLevelAssetPath",
+                                     "FrameRate",
+                                     "FFrameRate",
+                                     "FrameTime",
+                                     "FFrameTime",
+                                     "QualifiedFrameTime",
+                                     "FQualifiedFrameTime",
+                                     "Timecode",
+                                     "FTimecode",
+                                     "RandomStream",
+                                     "FRandomStream",
+                                     "OrientedBox",
+                                     "FOrientedBox",
+                                     "IntProperty",
+                                     "UInt32Property",
+                                     "StrProperty",
+                                     "NameProperty",
+                                     "FloatProperty",
+                                     "DoubleProperty",
+                                     "BoolProperty",
+                                     "UnknownProperty",
+                                     "Min",
+                                     "Max",
+                                     "Origin",
+                                     "BoxExtent",
+                                     "SphereRadius",
+                                     "PackageName",
+                                     "AssetName",
+                                     "Numerator",
+                                     "Denominator",
+                                     "FrameNumber",
+                                     "SubFrame",
+                                     "Time",
+                                     "Rate",
+                                     "Hours",
+                                     "bDropFrame",
+                                     "Vector",
+                                     "Vector2D",
+                                     "SyntheticAlpha",
+                                     "SyntheticBeta",
+                                     "SyntheticFuture",
+                                     "SyntheticExtra"};
 
 constexpr std::uint32_t GModernUe5 = 1018U;
 constexpr std::uint32_t GLegacyUe5 = 1011U;
@@ -150,8 +200,7 @@ const StockCase GStockCases[] = {
     {LU_TAGGED_STOCK_STRUCT_RANDOM_STREAM, N_RANDOM_STREAM, 0U},
     {LU_TAGGED_STOCK_STRUCT_RANDOM_STREAM, N_FRANDOM_STREAM, 0U},
     {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, N_ORIENTED_BOX, 0U},
-    {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, N_FORIENTED_BOX, 0U}
-};
+    {LU_TAGGED_STOCK_STRUCT_ORIENTED_BOX, N_FORIENTED_BOX, 0U}};
 
 void put_word(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -179,8 +228,7 @@ void put_fstring(Bytes& out, const char* text, bool swapped) {
     out.push_back(0U);
 }
 
-void put_outer_modern(Bytes& out, bool swapped, std::uint32_t stock_name,
-                      const Bytes& nested) {
+void put_outer_modern(Bytes& out, bool swapped, std::uint32_t stock_name, const Bytes& nested) {
     put_name(out, N_TARGET, swapped);
     put_name(out, N_STRUCT_PROPERTY, swapped);
     put_word(out, 1U, swapped);
@@ -193,8 +241,7 @@ void put_outer_modern(Bytes& out, bool swapped, std::uint32_t stock_name,
     out.insert(out.end(), nested.begin(), nested.end());
 }
 
-void put_outer_legacy(Bytes& out, bool swapped, std::uint32_t stock_name,
-                      const Bytes& nested) {
+void put_outer_legacy(Bytes& out, bool swapped, std::uint32_t stock_name, const Bytes& nested) {
     put_name(out, N_TARGET, swapped);
     put_name(out, N_STRUCT_PROPERTY, swapped);
     put_word(out, static_cast<std::uint32_t>(nested.size()), swapped);
@@ -218,9 +265,8 @@ void put_leaf(Bytes& out, bool swapped, std::uint32_t property, std::uint32_t ty
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_stock_member(Bytes& out, bool swapped, std::uint32_t property,
-                      std::uint32_t stock_type, std::uint8_t flags,
-                      const Bytes& value) {
+void put_stock_member(Bytes& out, bool swapped, std::uint32_t property, std::uint32_t stock_type,
+                      std::uint8_t flags, const Bytes& value) {
     put_name(out, property, swapped);
     put_name(out, N_STRUCT_PROPERTY, swapped);
     put_word(out, 1U, swapped);
@@ -233,7 +279,9 @@ void put_stock_member(Bytes& out, bool swapped, std::uint32_t property,
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_none(Bytes& out, bool swapped) { put_name(out, N_NONE, swapped); }
+void put_none(Bytes& out, bool swapped) {
+    put_name(out, N_NONE, swapped);
+}
 
 struct Fixture {
     PackageOwner owner{nullptr, lu_package_release};
@@ -428,8 +476,7 @@ void test_unknown_reflected_generic(bool swapped, std::uint32_t stock_name,
     lu_string_release(&text);
 
     const std::uint32_t future_node = alpha_info.next_sibling;
-    CHECK(future_node != LU_VALUE_NO_INDEX &&
-          node_name_is(value, future_node, "SyntheticFuture") &&
+    CHECK(future_node != LU_VALUE_NO_INDEX && node_name_is(value, future_node, "SyntheticFuture") &&
           node_type_is(value, future_node, "UnknownProperty"));
     lu_value_node_info future_info;
     std::memset(&future_info, 0, sizeof(future_info));
@@ -484,8 +531,7 @@ void test_supported_generic_members(bool swapped) {
             CHECK(node_name_is(value, first.next_sibling, "SyntheticExtra"));
             lu_value_node_info second;
             std::memset(&second, 0, sizeof(second));
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) ==
-                  LU_OK);
+            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
             CHECK(node_name_is(value, second.next_sibling, "Min"));
             lu_property_value_release(value);
         }
@@ -595,10 +641,8 @@ void test_supported_generic_members(bool swapped) {
             CHECK(first.kind == LU_VALUE_UINT32 && first.numeric.value.u32 == GNumeratorValue);
             lu_value_node_info second;
             std::memset(&second, 0, sizeof(second));
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) ==
-                  LU_OK);
-            CHECK(second.kind == LU_VALUE_UINT32 &&
-                  second.numeric.value.u32 == GDenominatorValue);
+            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
+            CHECK(second.kind == LU_VALUE_UINT32 && second.numeric.value.u32 == GDenominatorValue);
             lu_property_value_release(value);
         }
 
@@ -618,8 +662,8 @@ void test_supported_generic_members(bool swapped) {
         }
         value = nullptr;
         CHECK(lu_package_decode_property_value(timecode_fixture.owner.get(),
-                                               &timecode_fixture.range, 0U, &value, nullptr) ==
-              LU_OK);
+                                               &timecode_fixture.range, 0U, &value,
+                                               nullptr) == LU_OK);
         CHECK(value != nullptr && root_name_is(value, "Timecode"));
         if (value != nullptr) {
             lu_value_node_info root;
@@ -632,8 +676,7 @@ void test_supported_generic_members(bool swapped) {
                   first.kind == LU_VALUE_INT32 && first.numeric.value.i32 == GHoursValue);
             lu_value_node_info second;
             std::memset(&second, 0, sizeof(second));
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) ==
-                  LU_OK);
+            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
             CHECK(second.kind == LU_VALUE_BOOL && second.boolean == 1U);
             lu_property_value_release(value);
         }

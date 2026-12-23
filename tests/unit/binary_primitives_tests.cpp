@@ -84,11 +84,10 @@ std::vector<std::uint8_t> make_engine_version_bytes(std::uint16_t major, std::ui
 void test_engine_version_decode_both_endian() {
     for (const bool swapped : {false, true}) {
         const std::uint8_t order = swapped ? 1U : 0U;
-        const std::vector<std::uint8_t> base =
-            make_engine_version_bytes(static_cast<std::uint16_t>(GEngineMajor),
-                                      static_cast<std::uint16_t>(GEngineMinor),
-                                      static_cast<std::uint16_t>(GEnginePatch),
-                                      GLicenseeFlagBit | GChangelistNumber, "Main", swapped);
+        const std::vector<std::uint8_t> base = make_engine_version_bytes(
+            static_cast<std::uint16_t>(GEngineMajor), static_cast<std::uint16_t>(GEngineMinor),
+            static_cast<std::uint16_t>(GEnginePatch), GLicenseeFlagBit | GChangelistNumber, "Main",
+            swapped);
         CHECK(base.size() == 19U);
         std::vector<std::uint8_t> input = base;
         input.push_back(0xEEU); // Trailing data is permitted and not consumed.
@@ -104,7 +103,8 @@ void test_engine_version_decode_both_endian() {
                                        &error) == LU_OK);
         CHECK(info.struct_size == static_cast<std::uint32_t>(sizeof(info)));
         CHECK(info.present == 1U);
-        CHECK(info.major == GEngineMajor && info.minor == GEngineMinor && info.patch == GEnginePatch);
+        CHECK(info.major == GEngineMajor && info.minor == GEngineMinor &&
+              info.patch == GEnginePatch);
         CHECK(info.is_licensee_build == 1U);
         CHECK(info.changelist == (GLicenseeFlagBit | GChangelistNumber));
         CHECK(info.changelist_number == GChangelistNumber);
@@ -348,8 +348,7 @@ void test_version_layout_both_byte_orders() {
         CHECK(layout.custom_version_wire_format == LU_CUSTOM_VERSION_WIRE_OPTIMIZED);
         CHECK(layout.reserved == 0U);
 
-        handle.package.summary.versions.ue4 =
-            libuasset::ue4_version::k64BitExportMapSizes - 1;
+        handle.package.summary.versions.ue4 = libuasset::ue4_version::k64BitExportMapSizes - 1;
         CHECK(lu_package_get_version_layout(&handle, &layout, nullptr) == LU_OK);
         CHECK(layout.exports_use_64bit_sizes == 0U);
         handle.package.summary.versions.ue4 = libuasset::ue4_version::k64BitExportMapSizes;
@@ -400,11 +399,11 @@ void test_version_layout_gates() {
         CHECK(lu_package_get_version_layout(&handle, &layout, nullptr) == LU_OK);
         CHECK(layout.has_legacy_ue3_version_field == (legacy != -4 ? 1U : 0U));
         CHECK(layout.has_file_version_ue5_field == (legacy <= -8 ? 1U : 0U));
-        const std::uint8_t expected_format =
-            legacy == -1   ? LU_CUSTOM_VERSION_WIRE_NONE
-            : legacy == -2 ? LU_CUSTOM_VERSION_WIRE_ENUM_TAG
-            : legacy <= -3 && legacy >= -5 ? LU_CUSTOM_VERSION_WIRE_GUID_FRIENDLY
-                                           : LU_CUSTOM_VERSION_WIRE_OPTIMIZED;
+        const std::uint8_t expected_format = legacy == -1   ? LU_CUSTOM_VERSION_WIRE_NONE
+                                             : legacy == -2 ? LU_CUSTOM_VERSION_WIRE_ENUM_TAG
+                                             : legacy <= -3 && legacy >= -5
+                                                 ? LU_CUSTOM_VERSION_WIRE_GUID_FRIENDLY
+                                                 : LU_CUSTOM_VERSION_WIRE_OPTIMIZED;
         CHECK(layout.custom_version_wire_format == expected_format);
     }
     {

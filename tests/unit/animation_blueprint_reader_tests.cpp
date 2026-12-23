@@ -71,8 +71,8 @@ void put_tag_order(blueprint_fixture_buf* buf, std::uint32_t property_name,
 }
 
 void put_tag_simple_order(blueprint_fixture_buf* buf, std::uint32_t property_name,
-                          std::uint32_t type_name, std::uint8_t flags,
-                          const std::uint8_t* value, std::size_t value_size, bool swapped) {
+                          std::uint32_t type_name, std::uint8_t flags, const std::uint8_t* value,
+                          std::size_t value_size, bool swapped) {
     const blueprint_fixture_type_node node = {type_name, 0};
     put_tag_order(buf, property_name, &node, 1U, flags, value, value_size, swapped);
 }
@@ -188,12 +188,10 @@ void check_animation_object(blueprint_fixture_pkg* pkg, lu_blueprint_object* obj
     lu_animation_blueprint_info info{};
     CHECK(lu_animation_blueprint_get_info(object, &info, &error) == LU_OK);
     CHECK(info.struct_size == sizeof(info));
-    CHECK(info.variant ==
-          (expect_generated ? LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS
-                            : LU_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT));
-    CHECK(info.object_kind ==
-          (expect_generated ? LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
-                            : LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT));
+    CHECK(info.variant == (expect_generated ? LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS
+                                            : LU_ANIMATION_BLUEPRINT_VARIANT_BLUEPRINT));
+    CHECK(info.object_kind == (expect_generated ? LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS
+                                                : LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT));
     if (expect_fields) {
         CHECK(info.has_target_skeleton == 1U &&
               info.target_skeleton_ref == pkg->obj_ed_graph_schema_ref);
@@ -208,8 +206,7 @@ void check_animation_object(blueprint_fixture_pkg* pkg, lu_blueprint_object* obj
         CHECK(info.has_target_skeleton == 0U && info.target_skeleton_ref == 0);
         CHECK(info.group_count == 0U);
         CHECK(info.has_is_template == 0U && info.has_multithreaded_update == 0U &&
-              info.has_warn_about_usage == 0U &&
-              info.has_linked_anim_layer_instance_sharing == 0U);
+              info.has_warn_about_usage == 0U && info.has_linked_anim_layer_instance_sharing == 0U);
         CHECK(info.tag_count == 0U && info.unknown_field_count == 0U);
     }
 
@@ -267,7 +264,8 @@ void test_both_endian(bool swapped) {
         for (std::uint32_t index = 0U; index < base.tag_count; ++index) {
             lu_blueprint_tag_info tag{};
             CHECK(lu_blueprint_object_get_tag(object, index, &tag, &error) == LU_OK);
-            if (tag.matched_field == LU_BLUEPRINT_FIELD_UNKNOWN && tag.property_name.data != nullptr &&
+            if (tag.matched_field == LU_BLUEPRINT_FIELD_UNKNOWN &&
+                tag.property_name.data != nullptr &&
                 std::string(tag.property_name.data, tag.property_name.length) ==
                     "UnspecifiedPayload") {
                 saw_unknown = true;
@@ -298,8 +296,8 @@ void test_both_endian(bool swapped) {
         lu_blueprint_object_release(object);
     }
     lu_animation_blueprint_info generated_info{};
-    CHECK(lu_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info,
-                                      &error) == LU_OK);
+    CHECK(lu_animation_blueprint_read(pkg.package, 1U, &format, nullptr, &generated_info, &error) ==
+          LU_OK);
     CHECK(generated_info.variant == LU_ANIMATION_BLUEPRINT_VARIANT_GENERATED_CLASS &&
           generated_info.has_target_skeleton == 0U);
 

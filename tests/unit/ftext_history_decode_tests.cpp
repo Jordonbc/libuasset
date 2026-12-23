@@ -23,11 +23,18 @@ unsigned Failures = 0;
 constexpr libuasset::Guid GEditor{0xe4b068edU, 0xf49442e9U, 0xa231da0bU, 0x2e46bb41U};
 
 enum NameIndex : uint32_t {
-    N_NONE, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_HOLDER, N_REF, N_TEXT_PROP
+    N_NONE,
+    N_CORE,
+    N_PACKAGE,
+    N_CLASS,
+    N_OBJECT,
+    N_HOLDER,
+    N_REF,
+    N_TEXT_PROP
 };
 
-const char* const GNames[] = {"None", "/Script/CoreUObject", "Package", "Class",
-                              "Object", "Holder", "Ref", "TextProperty"};
+const char* const GNames[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Holder",
+                              "Ref",  "TextProperty"};
 
 void word(std::vector<uint8_t>& out, uint32_t value, bool swapped = false) {
     for (size_t i = 0; i < 4; ++i)
@@ -39,8 +46,7 @@ void u64(std::vector<uint8_t>& out, uint64_t value, bool swapped = false) {
         out.push_back(static_cast<uint8_t>(value >> ((swapped ? 7 - i : i) * 8)));
 }
 
-void name(std::vector<uint8_t>& out, uint32_t index, uint32_t number = 0,
-          bool swapped = false) {
+void name(std::vector<uint8_t>& out, uint32_t index, uint32_t number = 0, bool swapped = false) {
     word(out, index, swapped);
     word(out, number, swapped);
 }
@@ -217,18 +223,21 @@ void test_legacy_ftext() {
         size_t consumed = 0;
         lu_ftext_decode_gates explicit_gates = gates();
         CHECK(lu_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
-                                            &explicit_gates, &standalone, &consumed, nullptr) ==
-              LU_ERROR_INVALID_ARGUMENT && standalone == nullptr);
+                                            &explicit_gates, &standalone, &consumed,
+                                            nullptr) == LU_ERROR_INVALID_ARGUMENT &&
+              standalone == nullptr);
         explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
         CHECK(lu_package_decode_ftext_value(p.get(), source_only.data(), source_only.size(),
-                                            &explicit_gates, &standalone, &consumed, nullptr) ==
-              LU_OK && standalone != nullptr && consumed == source_only.size());
+                                            &explicit_gates, &standalone, &consumed,
+                                            nullptr) == LU_OK &&
+              standalone != nullptr && consumed == source_only.size());
         lu_property_value_release(standalone);
         standalone = nullptr;
         explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_PRESENT;
         CHECK(lu_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
-                                            &explicit_gates, &standalone, &consumed, nullptr) ==
-              LU_OK && standalone != nullptr && consumed == with_keys.size());
+                                            &explicit_gates, &standalone, &consumed,
+                                            nullptr) == LU_OK &&
+              standalone != nullptr && consumed == with_keys.size());
         if (standalone != nullptr) {
             CHECK(lu_property_value_node_count(standalone) == 4U);
             lu_property_value_release(standalone);
@@ -236,19 +245,20 @@ void test_legacy_ftext() {
         }
         explicit_gates.legacy_namespace_key = LU_FTEXT_GATE_ABSENT;
         CHECK(lu_package_decode_ftext_value(p.get(), with_keys.data(), with_keys.size(),
-                                            &explicit_gates, &standalone, &consumed, nullptr) ==
-              LU_OK && standalone != nullptr && consumed < with_keys.size());
+                                            &explicit_gates, &standalone, &consumed,
+                                            nullptr) == LU_OK &&
+              standalone != nullptr && consumed < with_keys.size());
         lu_property_value_release(standalone);
 
         /* Malformed trailing/truncated legacy layouts. */
         std::vector<uint8_t> trailing = source_only;
         trailing.insert(trailing.end(), {1, 2, 3});
-        CHECK(decode_tagged(p, trailing, swapped, &decoded) ==
-                  LU_ERROR_MALFORMED_PROPERTY && decoded == nullptr);
+        CHECK(decode_tagged(p, trailing, swapped, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+              decoded == nullptr);
         std::vector<uint8_t> truncated = source_only;
         truncated.pop_back();
-        CHECK(decode_tagged(p, truncated, swapped, &decoded) ==
-                  LU_ERROR_MALFORMED_PROPERTY && decoded == nullptr);
+        CHECK(decode_tagged(p, truncated, swapped, &decoded) == LU_ERROR_MALFORMED_PROPERTY &&
+              decoded == nullptr);
     }
 }
 
@@ -285,8 +295,7 @@ void test_format_argument_values() {
         if (value != nullptr) {
             lu_value_node_info info{};
             CHECK(lu_property_value_get_node(value, 2U, &info, nullptr) == LU_OK &&
-                  info.kind == LU_VALUE_UINT64 &&
-                  info.numeric.value.u64 == 0xffffffffffffffffULL);
+                  info.kind == LU_VALUE_UINT64 && info.numeric.value.u64 == 0xffffffffffffffffULL);
             lu_property_value_release(value);
             value = nullptr;
         }
@@ -354,9 +363,8 @@ void test_argument_data_gates() {
     Owner p = make_package(522, 1018, false);
     if (!p)
         return;
-    auto decode_data = [&](const std::vector<uint8_t>& bytes,
-                           const lu_ftext_decode_gates* g, lu_property_value** out,
-                           lu_error* error = nullptr) {
+    auto decode_data = [&](const std::vector<uint8_t>& bytes, const lu_ftext_decode_gates* g,
+                           lu_property_value** out, lu_error* error = nullptr) {
         size_t consumed = 0;
         return lu_package_decode_ftext_argument_data(p.get(), bytes.data(), bytes.size(), g, out,
                                                      &consumed, error);
@@ -433,9 +441,9 @@ void test_argument_data_gates() {
         no_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
         size_t consumed = 0;
         CHECK(lu_package_decode_ftext_argument_data(with_editor.get(), auto_bytes.data(),
-                                                    auto_bytes.size(), &no_gates, &value,
-                                                    &consumed, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
+                                                    auto_bytes.size(), &no_gates, &value, &consumed,
+                                                    nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+              value == nullptr);
     }
     /* Malformed type and truncated tail. */
     lu_ftext_decode_gates malformed_gates = gates();
@@ -470,9 +478,9 @@ void test_argument_format_history() {
         explicit_format_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
         explicit_format_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
         size_t consumed = 0;
-        const lu_status status = lu_package_decode_ftext_value(
-            p.get(), value.data(), value.size(), &explicit_format_gates, &decoded, &consumed,
-            &error);
+        const lu_status status =
+            lu_package_decode_ftext_value(p.get(), value.data(), value.size(),
+                                          &explicit_format_gates, &decoded, &consumed, &error);
         if (status != LU_OK)
             std::fprintf(stderr, "ArgumentFormat decode: %s\n", error.message);
         CHECK(status == LU_OK && decoded != nullptr && consumed == value.size());
@@ -550,9 +558,9 @@ void test_currency_and_options_gates() {
         gates_present.currency_code_present = LU_FTEXT_GATE_PRESENT;
         lu_property_value* value = nullptr;
         size_t consumed = 0;
-        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(),
-                                            with_currency.size(), &gates_present, &value,
-                                            &consumed, nullptr) == LU_OK && value != nullptr);
+        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
+                                            &gates_present, &value, &consumed, nullptr) == LU_OK &&
+              value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "CurrencyCode");
             lu_property_value_release(value);
@@ -569,15 +577,16 @@ void test_currency_and_options_gates() {
         fstring_ansi(without_currency, "en-US");
         CHECK(lu_package_decode_ftext_value(old.get(), without_currency.data(),
                                             without_currency.size(), &gates_absent, &value,
-                                            &consumed, nullptr) == LU_OK && value != nullptr);
+                                            &consumed, nullptr) == LU_OK &&
+              value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "SourceValue");
             lu_property_value_release(value);
             value = nullptr;
         }
         lu_ftext_decode_gates auto_gates = gates();
-        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(),
-                                            with_currency.size(), &auto_gates, &value, &consumed,
+        CHECK(lu_package_decode_ftext_value(old.get(), with_currency.data(), with_currency.size(),
+                                            &auto_gates, &value, &consumed,
                                             nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
               value == nullptr);
     }
@@ -590,9 +599,9 @@ void test_currency_and_options_gates() {
         bytes.push_back(4U); /* AsNumber */
         bytes.push_back(0U);
         u64(bytes, 5U);
-        word(bytes, 1U);   /* HasFormatOptions */
-        word(bytes, 1U);   /* AlwaysSign */
-        word(bytes, 1U);   /* UseGrouping */
+        word(bytes, 1U);     /* HasFormatOptions */
+        word(bytes, 1U);     /* AlwaysSign */
+        word(bytes, 1U);     /* UseGrouping */
         bytes.push_back(3U); /* RoundingMode */
         word(bytes, 1U);
         word(bytes, 2U);
@@ -604,8 +613,8 @@ void test_currency_and_options_gates() {
         lu_property_value* value = nullptr;
         size_t consumed = 0;
         CHECK(lu_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(),
-                                            &gates_present, &value, &consumed, nullptr) ==
-              LU_OK && value != nullptr);
+                                            &gates_present, &value, &consumed, nullptr) == LU_OK &&
+              value != nullptr);
         if (value != nullptr) {
             bool found_sign = false;
             for (uint32_t index = 0; index < lu_property_value_node_count(value); ++index) {
@@ -633,15 +642,16 @@ void test_currency_and_options_gates() {
         fstring_ansi(options_only, "en");
         lu_ftext_decode_gates absent_gate = gates();
         absent_gate.options_always_sign = LU_FTEXT_GATE_ABSENT;
-        CHECK(lu_package_decode_ftext_value(modern.get(), options_only.data(),
-                                            options_only.size(), &absent_gate, &value, &consumed,
-                                            nullptr) == LU_OK && value != nullptr);
+        CHECK(lu_package_decode_ftext_value(modern.get(), options_only.data(), options_only.size(),
+                                            &absent_gate, &value, &consumed, nullptr) == LU_OK &&
+              value != nullptr);
         lu_property_value_release(value);
         value = nullptr;
         lu_ftext_decode_gates auto_gate = gates();
         CHECK(lu_package_decode_ftext_value(modern.get(), bytes.data(), bytes.size(), &auto_gate,
-                                            &value, &consumed, nullptr) ==
-              LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
+                                            &value, &consumed,
+                                            nullptr) == LU_ERROR_SCHEMA_UNRESOLVED &&
+              value == nullptr);
     }
 }
 
@@ -675,8 +685,7 @@ void test_malformed_and_unknown_histories() {
     bytes.clear();
     word(bytes, 0x20U); /* unknown flag bit */
     bytes.push_back(0U);
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
-          value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
     snapshot = nullptr;
     CHECK(decode_tagged(p, bytes, false, &snapshot, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
           snapshot == nullptr);
@@ -684,13 +693,11 @@ void test_malformed_and_unknown_histories() {
     bytes.clear();
     word(bytes, 0x02U); /* CultureInvariant flag on serialized history */
     bytes.push_back(0U);
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
-          value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
 
     bytes.clear();
     bytes.push_back(0U); /* truncated flags */
-    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
-          value == nullptr);
+    CHECK(decode_value(bytes, &value, nullptr) == LU_ERROR_MALFORMED_PROPERTY && value == nullptr);
 
     /* NamedFormat count zero decodes; non-zero argument key encoding unresolved. */
     bytes.clear();
@@ -735,8 +742,8 @@ void test_date_time_styles() {
         lu_ftext_decode_gates g = gates();
         size_t consumed = 0;
         lu_property_value* value = nullptr;
-        CHECK(lu_package_decode_ftext_value(old.get(), bytes.data(), bytes.size(), &g,
-                                            &value, &consumed, nullptr) == LU_OK &&
+        CHECK(lu_package_decode_ftext_value(old.get(), bytes.data(), bytes.size(), &g, &value,
+                                            &consumed, nullptr) == LU_OK &&
               value != nullptr);
         if (value != nullptr) {
             CHECK(std::string(child_name(value, 1U)) == "SourceDateTime");

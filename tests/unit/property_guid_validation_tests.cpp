@@ -67,15 +67,14 @@ std::uint32_t ensure_name(libuasset::Package& package, std::string_view text) {
     return index;
 }
 
-std::int32_t add_import(libuasset::Package& package, uint32_t class_package,
-                        uint32_t class_name, uint32_t object_name, std::int32_t outer_index) {
+std::int32_t add_import(libuasset::Package& package, uint32_t class_package, uint32_t class_name,
+                        uint32_t object_name, std::int32_t outer_index) {
     libuasset::ImportEntry entry;
     entry.class_package = libuasset::NameRef{static_cast<std::int32_t>(class_package), 0};
     entry.class_name = libuasset::NameRef{static_cast<std::int32_t>(class_name), 0};
     entry.object_name = libuasset::NameRef{static_cast<std::int32_t>(object_name), 0};
     entry.outer_index = outer_index;
-    const std::int32_t reference =
-        -static_cast<std::int32_t>(package.imports.entries().size()) - 1;
+    const std::int32_t reference = -static_cast<std::int32_t>(package.imports.entries().size()) - 1;
     package.imports.entries().push_back(entry);
     return reference;
 }
@@ -122,8 +121,8 @@ std::size_t append_export(libuasset::Package& package, std::int32_t class_index,
 }
 
 void append_guid_tag(libuasset::Package& package, std::vector<std::uint8_t>& out,
-                     std::uint32_t name_index, std::uint32_t guid_seed,
-                     std::int32_t array_index, bool has_array_index) {
+                     std::uint32_t name_index, std::uint32_t guid_seed, std::int32_t array_index,
+                     bool has_array_index) {
     put_name(out, name_index);
     put_type(out, ensure_name(package, "IntProperty"), 0U);
     put_i32(out, 4);
@@ -139,9 +138,8 @@ void append_guid_tag(libuasset::Package& package, std::vector<std::uint8_t>& out
     put_i32(out, 1);
 }
 
-std::vector<std::uint8_t> make_guid_stream(libuasset::Package& package,
-                                           std::uint32_t name_index, std::uint32_t guid_seed,
-                                           std::int32_t array_index = 0,
+std::vector<std::uint8_t> make_guid_stream(libuasset::Package& package, std::uint32_t name_index,
+                                           std::uint32_t guid_seed, std::int32_t array_index = 0,
                                            bool has_array_index = false) {
     std::vector<std::uint8_t> out;
     out.push_back(0U);
@@ -186,8 +184,9 @@ make_schema_stream(libuasset::Package& package,
     return out;
 }
 
-std::size_t append_generated_class(libuasset::Package& package, std::int32_t bgc_class_index,
-                                   const std::vector<std::pair<std::string, std::uint32_t>>& entries) {
+std::size_t
+append_generated_class(libuasset::Package& package, std::int32_t bgc_class_index,
+                       const std::vector<std::pair<std::string, std::uint32_t>>& entries) {
     return append_export(package, bgc_class_index, make_schema_stream(package, entries), 0U);
 }
 
@@ -248,7 +247,8 @@ void test_generated_class_rename_redirection() {
     const std::uint32_t reuse_old_health = ensure_name(reuse_package, "OldHealth");
     const std::size_t reuse_class = append_generated_class(
         reuse_package, reuse_bgc_class, {{"Health", 0x350U}, {"OldHealth", 0x360U}});
-    append_instance_of(reuse_package, reuse_class, make_guid_stream(reuse_package, reuse_health, 0x350U),
+    append_instance_of(reuse_package, reuse_class,
+                       make_guid_stream(reuse_package, reuse_health, 0x350U),
                        kClassDefaultObjectFlag);
     append_instance_of(reuse_package, reuse_class,
                        make_guid_stream(reuse_package, reuse_old_health, 0x350U), 0U);

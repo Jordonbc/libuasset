@@ -20,8 +20,7 @@ struct ContainerField {
 /** Selects one exactly framed standard modern container and checks its entire value. */
 ValueResult<ContainerField> find_tagged_container(const Package& package,
                                                   const lu_tagged_stream_range& range,
-                                                  std::uint32_t ordinal,
-                                                  ContainerLeafMode mode);
+                                                  std::uint32_t ordinal, ContainerLeafMode mode);
 
 /** Returns one validated leaf span, or empty for an invalid/nonrepresentable range. */
 std::span<const std::uint8_t>

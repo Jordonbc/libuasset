@@ -25,8 +25,8 @@ bool has_source_layout(const Package& package) noexcept {
  * Appends one nonempty span to the output list.
  */
 void add_span(std::vector<AlignmentSpan>& spans, lu_alignment_span_kind kind,
-              lu_alignment_requirement requirement, std::uint32_t item_index,
-              std::uint64_t offset, std::uint64_t size) {
+              lu_alignment_requirement requirement, std::uint32_t item_index, std::uint64_t offset,
+              std::uint64_t size) {
     if (size == 0U) {
         return;
     }
@@ -108,8 +108,8 @@ void add_offset_table_spans(const Package& package, std::vector<AlignmentSpan>& 
     } else if (package.offset_table.end_offset > package.offset_table.offset) {
         has_primary = true;
         const std::uint64_t size = package.offset_table.end_offset - package.offset_table.offset;
-        add_span(spans, LU_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY,
-                 LU_ALIGNMENT_REQUIREMENT_4_BYTE, 0U, package.offset_table.offset, size);
+        add_span(spans, LU_ALIGNMENT_SPAN_OFFSET_TABLE_PRIMARY, LU_ALIGNMENT_REQUIREMENT_4_BYTE, 0U,
+                 package.offset_table.offset, size);
     }
     if (!has_primary || !package.summary_range.present ||
         package.summary_range.end >= primary_offset) {
@@ -213,9 +213,10 @@ AlignmentReport inspect_package_alignment(const Package& package) {
     }
     report.bulk_data_start_offset = package.summary.bulk_data_start_offset;
     report.file_size = static_cast<std::uint64_t>(package.original_bytes.size());
-    report.summary_end_offset = package.summary_range.present
-                                    ? package.summary_range.end
-                                    : static_cast<std::uint64_t>(package.summary.summary_end_offset);
+    report.summary_end_offset =
+        package.summary_range.present
+            ? package.summary_range.end
+            : static_cast<std::uint64_t>(package.summary.summary_end_offset);
     report.offset_table_present = package.offset_table.present;
     report.offset_table_offset = package.offset_table.offset;
     report.offset_table_end_offset = package.offset_table.end_offset;

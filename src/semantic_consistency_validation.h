@@ -192,9 +192,9 @@ Status collect_property_schema_map(Package& package, ValidationMode mode,
  * @param observations Observed PropertyGuid tags with owning class keys.
  * @return Empty Status, or strict rejection Error.
  */
-Status validate_property_guid_observations(
-    Package& package, ValidationMode mode,
-    const std::map<std::size_t, PropertySchemaEvidence>& schemas,
-    const std::vector<PropertyGuidObservation>& observations);
+Status
+validate_property_guid_observations(Package& package, ValidationMode mode,
+                                    const std::map<std::size_t, PropertySchemaEvidence>& schemas,
+                                    const std::vector<PropertyGuidObservation>& observations);
 
 } // namespace libuasset

@@ -81,8 +81,8 @@ void test_searchable_names_count_bounds() {
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     libuasset::SearchableNamesSection section;
-    check_malformed(section.read(reader, kSectionOffset, 1, 0, names, bytes.size(), limits,
-                                  diagnostics));
+    check_malformed(
+        section.read(reader, kSectionOffset, 1, 0, names, bytes.size(), limits, diagnostics));
 }
 
 void test_metadata_count_bounds() {
@@ -102,7 +102,7 @@ void test_metadata_count_bounds() {
         libuasset::BinaryReader reader(bytes);
         libuasset::MetadataSection section;
         check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions,
-                                      names, soft_paths, bytes.size(), limits, diagnostics));
+                                     names, soft_paths, bytes.size(), limits, diagnostics));
     }
     {
         std::vector<std::uint8_t> content;
@@ -112,7 +112,7 @@ void test_metadata_count_bounds() {
         libuasset::BinaryReader reader(bytes);
         libuasset::MetadataSection section;
         check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions,
-                                      names, soft_paths, bytes.size(), limits, diagnostics));
+                                     names, soft_paths, bytes.size(), limits, diagnostics));
     }
 }
 
@@ -127,8 +127,8 @@ void test_gatherable_text_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(std::vector<std::uint8_t>(16U, 0U));
         libuasset::BinaryReader reader(bytes);
         libuasset::GatherableTextSection section;
-        check_malformed(section.read(reader, 2, static_cast<std::int32_t>(kSectionOffset),
-                                      versions, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, 2, static_cast<std::int32_t>(kSectionOffset), versions,
+                                     bytes.size(), limits, diagnostics));
     }
     {
         std::vector<std::uint8_t> content;
@@ -139,8 +139,8 @@ void test_gatherable_text_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(content);
         libuasset::BinaryReader reader(bytes);
         libuasset::GatherableTextSection section;
-        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset),
-                                      versions, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                                     bytes.size(), limits, diagnostics));
     }
     {
         std::vector<std::uint8_t> content;
@@ -151,8 +151,8 @@ void test_gatherable_text_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(content);
         libuasset::BinaryReader reader(bytes);
         libuasset::GatherableTextSection section;
-        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset),
-                                      versions, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                                     bytes.size(), limits, diagnostics));
     }
     {
         std::vector<std::uint8_t> content;
@@ -165,8 +165,8 @@ void test_gatherable_text_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(content);
         libuasset::BinaryReader reader(bytes);
         libuasset::GatherableTextSection section;
-        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset),
-                                      versions, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                                     bytes.size(), limits, diagnostics));
     }
 }
 
@@ -181,7 +181,7 @@ void test_import_type_hierarchy_count_bounds() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ImportTypeHierarchySection section;
         check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), 2, 1, 0,
-                                      names, bytes.size(), limits, diagnostics));
+                                     names, bytes.size(), limits, diagnostics));
     }
     {
         std::vector<std::uint8_t> content;
@@ -192,7 +192,7 @@ void test_import_type_hierarchy_count_bounds() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ImportTypeHierarchySection section;
         check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), 1, 1, 0,
-                                      names, bytes.size(), limits, diagnostics));
+                                     names, bytes.size(), limits, diagnostics));
     }
 }
 
@@ -206,7 +206,7 @@ void test_thumbnail_and_registry_count_bounds() {
         libuasset::BinaryReader reader(bytes);
         libuasset::ThumbnailSection section;
         check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset),
-                                      bytes.size(), limits, diagnostics));
+                                     bytes.size(), limits, diagnostics));
     }
     {
         libuasset::PackageFileVersion versions;
@@ -219,8 +219,8 @@ void test_thumbnail_and_registry_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(content);
         libuasset::BinaryReader reader(bytes);
         libuasset::AssetRegistrySection section;
-        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions,
-                                      0, 0, names, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, 0,
+                                     0, names, bytes.size(), limits, diagnostics));
     }
     {
         libuasset::PackageFileVersion versions;
@@ -228,8 +228,8 @@ void test_thumbnail_and_registry_count_bounds() {
         versions.ue5 = libuasset::kCurrentUE5Version;
         libuasset::NameTable names;
         std::vector<std::uint8_t> content;
-        const std::int64_t dependency_offset = static_cast<std::int64_t>(
-            kSectionOffset + kRegistryMainFixedHeaderSize);
+        const std::int64_t dependency_offset =
+            static_cast<std::int64_t>(kSectionOffset + kRegistryMainFixedHeaderSize);
         append_i64(content, dependency_offset);
         append_i32(content, 0); // Object count.
         append_i32(content, 0); // ImportUsedInGame NumBits.
@@ -238,8 +238,8 @@ void test_thumbnail_and_registry_count_bounds() {
         const std::vector<std::uint8_t> bytes = section_bytes(content);
         libuasset::BinaryReader reader(bytes);
         libuasset::AssetRegistrySection section;
-        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions,
-                                      0, 0, names, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, 0,
+                                     0, names, bytes.size(), limits, diagnostics));
     }
 }
 
@@ -259,8 +259,8 @@ void test_reader_failure_preserves_previous_state() {
         section.references = {{1, 2}};
         std::uint64_t end = 777U;
         const libuasset::Status status =
-            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), names,
-                         bytes.size(), limits, diagnostics, end);
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), names, bytes.size(),
+                         limits, diagnostics, end);
         check_malformed(status);
         CHECK(section.present && section.offset == 99U && section.references.size() == 1U &&
               end == 777U);
@@ -345,8 +345,8 @@ void test_reader_failure_preserves_previous_state() {
         libuasset::RegistryObjectEntry entry;
         entry.object_path = libuasset::FString::from_ascii("/Game/A");
         section.objects.push_back(entry);
-        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions,
-                                     0, 0, names, bytes.size(), limits, diagnostics));
+        check_malformed(section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, 0,
+                                     0, names, bytes.size(), limits, diagnostics));
         CHECK(section.present && section.offset == 99U && section.end_offset == 111U &&
               section.objects.size() == 1U);
     }
@@ -356,8 +356,7 @@ bool open_memory_rejects_malformed(const std::vector<std::uint8_t>& bytes) {
     lu_open_options options{};
     lu_open_options_init(&options);
     lu_error error{};
-    lu_package* package =
-        lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), &options, &error);
     if (package != nullptr) {
         lu_package_release(package);
         return false;

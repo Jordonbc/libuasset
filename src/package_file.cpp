@@ -75,13 +75,12 @@ bool ends_with_ci(std::string_view text, std::string_view suffix) {
     if (suffix.size() > text.size()) {
         return false;
     }
-    return lowercase_ascii(text.substr(text.size() - suffix.size())) ==
-           lowercase_ascii(suffix);
+    return lowercase_ascii(text.substr(text.size() - suffix.size())) == lowercase_ascii(suffix);
 }
 
 /** RAII owner for one read-only memory-mapped file region. */
 class MappedFileRegion {
-public:
+  public:
     MappedFileRegion() = default;
     MappedFileRegion(const MappedFileRegion&) = delete;
     MappedFileRegion& operator=(const MappedFileRegion&) = delete;
@@ -117,15 +116,15 @@ public:
     }
 
     /** Creates a mapping for path; returns io_error Error on failure. */
-    static ValueResult<std::shared_ptr<MappedFileRegion>> create(
-        const std::filesystem::path& path) {
+    static ValueResult<std::shared_ptr<MappedFileRegion>>
+    create(const std::filesystem::path& path) {
         std::shared_ptr<MappedFileRegion> region = std::make_shared<MappedFileRegion>();
 #if defined(_WIN32)
         region->file_ = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                     OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (region->file_ == INVALID_HANDLE_VALUE) {
-            return std::unexpected(make_error(
-                ErrorCategory::io_error, "Unable to open package file for mapping"));
+            return std::unexpected(
+                make_error(ErrorCategory::io_error, "Unable to open package file for mapping"));
         }
         LARGE_INTEGER file_size{};
         if (!GetFileSizeEx(region->file_, &file_size) || file_size.QuadPart < 0) {
@@ -141,11 +140,11 @@ public:
         if (region->size_ == 0U) {
             return region;
         }
-        region->mapping_ = CreateFileMappingW(region->file_, nullptr, PAGE_READONLY, 0U, 0U,
-                                              nullptr);
+        region->mapping_ =
+            CreateFileMappingW(region->file_, nullptr, PAGE_READONLY, 0U, 0U, nullptr);
         if (region->mapping_ == nullptr || region->mapping_ == INVALID_HANDLE_VALUE) {
-            return std::unexpected(make_error(ErrorCategory::io_error,
-                                              "Unable to create package file mapping"));
+            return std::unexpected(
+                make_error(ErrorCategory::io_error, "Unable to create package file mapping"));
         }
         region->view_ = MapViewOfFile(region->mapping_, FILE_MAP_READ, 0U, 0U, 0U);
         if (region->view_ == nullptr) {
@@ -159,11 +158,11 @@ public:
             return std::unexpected(
                 make_error(ErrorCategory::io_error, "Unable to open package file for mapping"));
         }
-        struct stat status {};
+        struct stat status{};
         if (::fstat(fd, &status) != 0) {
             ::close(fd);
-            return std::unexpected(make_error(ErrorCategory::io_error,
-                                              "Unable to stat package file for mapping"));
+            return std::unexpected(
+                make_error(ErrorCategory::io_error, "Unable to stat package file for mapping"));
         }
         if (!S_ISREG(status.st_mode)) {
             ::close(fd);
@@ -193,7 +192,7 @@ public:
 #endif
     }
 
-private:
+  private:
 #if defined(_WIN32)
     HANDLE file_ = INVALID_HANDLE_VALUE;
     HANDLE mapping_ = nullptr;
@@ -211,11 +210,10 @@ Status classify_package_path(const std::filesystem::path& path) {
     const std::string source_path = path.string();
     for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
         if (ends_with_ci(filename, segment.suffix)) {
-            Error error = make_error(
-                ErrorCategory::unsupported_segment,
-                "Input extension " + std::string(segment.suffix) + " identifies a " +
-                    segment.description,
-                "path-classification");
+            Error error = make_error(ErrorCategory::unsupported_segment,
+                                     "Input extension " + std::string(segment.suffix) +
+                                         " identifies a " + segment.description,
+                                     "path-classification");
             error.path = source_path;
             error.limit = segment.suffix;
             return std::unexpected(std::move(error));
@@ -234,19 +232,19 @@ Status classify_package_path(const std::filesystem::path& path) {
         return std::unexpected(std::move(error));
     }
     if (extension == ".pak" || extension == ".utoc" || extension == ".ucas") {
-        Error error = make_error(
-            ErrorCategory::unsupported_container,
-            "Input extension " + extension + " identifies an unsupported packaged-game container",
-            "path-classification");
+        Error error = make_error(ErrorCategory::unsupported_container,
+                                 "Input extension " + extension +
+                                     " identifies an unsupported packaged-game container",
+                                 "path-classification");
         error.path = source_path;
         error.limit = extension;
         return std::unexpected(std::move(error));
     }
     if (extension == ".upayload") {
-        Error error = make_error(
-            ErrorCategory::unsupported_container,
-            "A standalone .upayload file is a payload sidecar, not a package file",
-            "path-classification");
+        Error error =
+            make_error(ErrorCategory::unsupported_container,
+                       "A standalone .upayload file is a payload sidecar, not a package file",
+                       "path-classification");
         error.path = source_path;
         error.limit = "requires-package-companion";
         return std::unexpected(std::move(error));
@@ -276,11 +274,11 @@ Status check_split_segments(const std::filesystem::path& path) {
         sibling += segment.suffix;
         std::error_code error;
         if (std::filesystem::exists(sibling, error) && !error) {
-            Error failure = make_error(
-                ErrorCategory::unsupported_segment,
-                "Package has companion cooked split segment '" + sibling.string() +
-                    "'; split cooked layouts are unsupported",
-                "split-segments");
+            Error failure =
+                make_error(ErrorCategory::unsupported_segment,
+                           "Package has companion cooked split segment '" + sibling.string() +
+                               "'; split cooked layouts are unsupported",
+                           "split-segments");
             failure.path = sibling.string();
             failure.limit = segment.suffix;
             return std::unexpected(std::move(failure));
@@ -307,8 +305,7 @@ ValueResult<Package> load_package_from_file(const std::filesystem::path& path,
     const std::uintmax_t file_size = std::filesystem::file_size(path, error);
     if (error) {
         return std::unexpected(add_source_context(
-            make_error(ErrorCategory::io_error,
-                       "Unable to stat package file: " + error.message()),
+            make_error(ErrorCategory::io_error, "Unable to stat package file: " + error.message()),
             effective.source_name));
     }
     if (file_size > static_cast<std::uintmax_t>(std::numeric_limits<std::size_t>::max())) {

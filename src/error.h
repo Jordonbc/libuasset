@@ -106,7 +106,9 @@ struct Error {
     CustomVersionContext custom_version;
 
     /** Returns true when no failure is recorded. */
-    bool empty() const noexcept { return category == ErrorCategory::none && message.empty(); }
+    bool empty() const noexcept {
+        return category == ErrorCategory::none && message.empty();
+    }
 };
 
 /** Success-or-Error result for operations that produce no value. */
@@ -195,8 +197,7 @@ inline Error make_error(ErrorCategory category, std::string message, std::string
  * @param error Error to propagate.
  * @return Unexpected Error copy suitable for returning from a ValueResult<T>.
  */
-template <typename T>
-inline std::unexpected<Error> propagate_error(const Error& error) {
+template <typename T> inline std::unexpected<Error> propagate_error(const Error& error) {
     return std::unexpected<Error>(error);
 }
 
@@ -245,7 +246,7 @@ struct Diagnostic {
  * demand. Methods do not throw except on allocation failure.
  */
 class Diagnostics {
-public:
+  public:
     /**
      * Appends a diagnostic with explicit fields.
      *
@@ -305,8 +306,8 @@ public:
                  bool has_offset = false, std::uint64_t offset = 0, std::string path = {},
                  std::string limit = {}, bool no_output = false,
                  CustomVersionContext custom_version = {}) {
-        add(Severity::warning, category, std::move(message), std::move(section), has_offset,
-            offset, std::move(path), std::move(limit), no_output, custom_version);
+        add(Severity::warning, category, std::move(message), std::move(section), has_offset, offset,
+            std::move(path), std::move(limit), no_output, custom_version);
     }
 
     /**
@@ -340,9 +341,13 @@ public:
     }
 
     /** Returns the diagnostics in insertion order. */
-    const std::vector<Diagnostic>& items() const noexcept { return items_; }
+    const std::vector<Diagnostic>& items() const noexcept {
+        return items_;
+    }
     /** Returns mutable access to the diagnostics in insertion order. */
-    std::vector<Diagnostic>& items() noexcept { return items_; }
+    std::vector<Diagnostic>& items() noexcept {
+        return items_;
+    }
     /** Returns true when any warning or error diagnostic is present. */
     bool has_warnings() const noexcept {
         for (const Diagnostic& diagnostic : items_) {
@@ -354,9 +359,11 @@ public:
         return false;
     }
     /** Removes all diagnostics. */
-    void clear() noexcept { items_.clear(); }
+    void clear() noexcept {
+        items_.clear();
+    }
 
-private:
+  private:
     std::vector<Diagnostic> items_;
 };
 

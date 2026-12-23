@@ -40,10 +40,8 @@ bool create_standard_package(std::uint32_t export_count, bool duplicate_names,
         return false;
     }
 
-    const char* names[7] = {
-        "None", "/Script/CoreUObject", "Package", "Class",
-        "Object", "TestAsset", "TestProp"
-    };
+    const char* names[7] = {"None",   "/Script/CoreUObject", "Package", "Class",
+                            "Object", "TestAsset",           "TestProp"};
     std::uint32_t name_indexes[7] = {0};
     for (std::uint32_t index = 0; index < 7U; ++index) {
         const lu_status status =
@@ -99,8 +97,8 @@ bool create_standard_package(std::uint32_t export_count, bool duplicate_names,
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 9;
         std::uint32_t export_index = 0;
-        const lu_status status = lu_package_add_export(
-            package, &export_info, kBasePayload, sizeof(kBasePayload), &export_index, error);
+        const lu_status status = lu_package_add_export(package, &export_info, kBasePayload,
+                                                       sizeof(kBasePayload), &export_index, error);
         if (status != LU_OK || export_index != index) {
             lu_package_release(package);
             return false;
@@ -177,10 +175,8 @@ void test_creation_queries_and_references() {
     CHECK(lu_package_soft_object_path_count(package) == 0U);
     CHECK(lu_package_diagnostic_count(package) == 0U);
 
-    const char* expected_names[7] = {
-        "None", "/Script/CoreUObject", "Package", "Class",
-        "Object", "TestAsset", "TestProp"
-    };
+    const char* expected_names[7] = {"None",   "/Script/CoreUObject", "Package", "Class",
+                                     "Object", "TestAsset",           "TestProp"};
     for (std::uint32_t index = 0; index < 7U; ++index) {
         lu_string value{};
         const lu_status status = lu_package_get_name(package, index, &value, &error);
@@ -208,8 +204,7 @@ void test_creation_queries_and_references() {
     CHECK(import_info.class_name.index == 3);
     CHECK(import_info.outer_index == -1);
     CHECK(import_info.object_name.index == 4);
-    CHECK(lu_package_get_import(package, 2U, &import_info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_import(package, 2U, &import_info, &error) == LU_ERROR_INVALID_ARGUMENT);
 
     lu_export_info export_info{};
     CHECK(lu_package_get_export(package, 0U, &export_info, &error) == LU_OK);
@@ -224,8 +219,7 @@ void test_creation_queries_and_references() {
     CHECK(lu_package_get_export(package, 1U, &export_info, &error) == LU_OK);
     CHECK(export_info.outer_index == 1);
     CHECK(export_info.object_name.index == 6);
-    CHECK(lu_package_get_export(package, 2U, &export_info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_export(package, 2U, &export_info, &error) == LU_ERROR_INVALID_ARGUMENT);
 
     for (std::uint32_t index = 0; index < 2U; ++index) {
         const std::uint8_t* payload = nullptr;
@@ -240,13 +234,12 @@ void test_creation_queries_and_references() {
     lu_reference_kind kind = LU_REFERENCE_NULL;
     std::int32_t resolved_index = -1;
     const std::int32_t indexes[6] = {0, 1, 2, -2, -3, 3};
-    const lu_reference_kind expected_kinds[6] = {
-        LU_REFERENCE_NULL, LU_REFERENCE_EXPORT, LU_REFERENCE_EXPORT,
-        LU_REFERENCE_IMPORT, LU_REFERENCE_INVALID, LU_REFERENCE_INVALID
-    };
+    const lu_reference_kind expected_kinds[6] = {LU_REFERENCE_NULL,    LU_REFERENCE_EXPORT,
+                                                 LU_REFERENCE_EXPORT,  LU_REFERENCE_IMPORT,
+                                                 LU_REFERENCE_INVALID, LU_REFERENCE_INVALID};
     for (std::size_t index = 0; index < 6U; ++index) {
-        const lu_status status = lu_package_classify_reference(
-            package, indexes[index], &kind, &resolved_index, &error);
+        const lu_status status =
+            lu_package_classify_reference(package, indexes[index], &kind, &resolved_index, &error);
         CHECK(status == LU_OK);
         CHECK(kind == expected_kinds[index]);
         if (index == 1U) {
@@ -258,14 +251,13 @@ void test_creation_queries_and_references() {
         }
     }
 
-    const char* expected_paths[4] = {
-        "", "TestAsset", "TestAsset:TestProp", "/Script/CoreUObject.Object"
-    };
+    const char* expected_paths[4] = {"", "TestAsset", "TestAsset:TestProp",
+                                     "/Script/CoreUObject.Object"};
     const std::int32_t path_indexes[4] = {0, 1, 2, -2};
     for (std::size_t index = 0; index < 4U; ++index) {
         lu_string path{};
-        const lu_status status = lu_package_resolve_reference(package, path_indexes[index],
-                                                              &path, &error);
+        const lu_status status =
+            lu_package_resolve_reference(package, path_indexes[index], &path, &error);
         CHECK(status == LU_OK);
         CHECK(read_lu_string(&path) == expected_paths[index]);
     }
@@ -324,16 +316,14 @@ void test_creation_queries_and_references() {
     CHECK(lu_package_get_info(package, &info, &error) == LU_OK);
     CHECK(info.package_flags == 0x00000080U);
 
-    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload,
-                                        sizeof(kModifiedPayload), 0, 9, &error) == LU_OK);
-    CHECK(lu_package_set_export_payload(package, 1U, kExpandedPayload,
-                                        sizeof(kExpandedPayload), 2, 15, &error) == LU_OK);
-    CHECK(lu_package_set_export_payload(package, 2U, kModifiedPayload,
-                                        sizeof(kModifiedPayload), 0, 9, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload,
-                                        sizeof(kModifiedPayload), -1, 9, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), 0,
+                                        9, &error) == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload), 2,
+                                        15, &error) == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 2U, kModifiedPayload, sizeof(kModifiedPayload), 0,
+                                        9, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), -1,
+                                        9, &error) == LU_ERROR_INVALID_ARGUMENT);
 
     CHECK(lu_package_validate(package, 0U, &error) == LU_OK);
     CHECK(lu_package_validate(package, 1U, &error) == LU_OK);
@@ -359,10 +349,10 @@ void test_roundtrip_and_file(const char* output_path) {
     }
 
     CHECK(lu_package_set_package_flags(package, 0x00000080U, &error) == LU_OK);
-    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload,
-                                        sizeof(kModifiedPayload), 0, 9, &error) == LU_OK);
-    CHECK(lu_package_set_export_payload(package, 1U, kExpandedPayload,
-                                        sizeof(kExpandedPayload), 2, 15, &error) == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 0U, kModifiedPayload, sizeof(kModifiedPayload), 0,
+                                        9, &error) == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 1U, kExpandedPayload, sizeof(kExpandedPayload), 2,
+                                        15, &error) == LU_OK);
 
     lu_write_options write_options;
     lu_write_options_init(&write_options);
@@ -445,13 +435,12 @@ void test_roundtrip_and_file(const char* output_path) {
     CHECK(lu_package_write_memory(reopened, &write_options, &second_bytes, &second_size, &error) ==
           LU_OK);
     if (second_bytes != nullptr) {
-        bool identical = first_size == second_size &&
-                         std::memcmp(first_bytes, second_bytes, first_size) == 0;
+        bool identical =
+            first_size == second_size && std::memcmp(first_bytes, second_bytes, first_size) == 0;
         if (!identical) {
             std::cerr << "byte-identical roundtrip mismatch: first size " << first_size
                       << ", second size " << second_size << "\n";
-            const std::size_t common =
-                first_size < second_size ? first_size : second_size;
+            const std::size_t common = first_size < second_size ? first_size : second_size;
             for (std::size_t index = 0; index < common; ++index) {
                 if (first_bytes[index] != second_bytes[index]) {
                     std::cerr << "first differing byte at offset " << index << ": "
@@ -492,9 +481,8 @@ void test_roundtrip_and_file(const char* output_path) {
         std::vector<std::uint8_t> tampered(first_bytes, first_bytes + first_size);
         tampered[static_cast<std::size_t>(payload_offset)] ^= 0xFFU;
         lu_error tampered_error;
-        lu_package* rejected =
-            lu_package_open_memory(tampered.data(), tampered.size(), &open_options,
-                                   &tampered_error);
+        lu_package* rejected = lu_package_open_memory(tampered.data(), tampered.size(),
+                                                      &open_options, &tampered_error);
         CHECK(rejected == nullptr);
         CHECK(tampered_error.code == LU_ERROR_HASH_MISMATCH);
         CHECK(tampered_error.category[0] != '\0');
@@ -502,8 +490,8 @@ void test_roundtrip_and_file(const char* output_path) {
 
         lu_open_options unchecked_options;
         lu_open_options_init(&unchecked_options);
-        lu_package* unchecked = lu_package_open_memory(tampered.data(), tampered.size(),
-                                                       &unchecked_options, &error);
+        lu_package* unchecked =
+            lu_package_open_memory(tampered.data(), tampered.size(), &unchecked_options, &error);
         CHECK(unchecked != nullptr);
         if (unchecked != nullptr) {
             CHECK(lu_package_validate(unchecked, 1U, &error) == LU_ERROR_HASH_MISMATCH);
@@ -623,23 +611,19 @@ void test_error_handling() {
     CHECK(lu_package_resolve_name(nullptr, lu_name_ref{0, 0}, &text, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_resolve_name(package, lu_name_ref{99, 0}, &text, &error) != LU_OK);
-    CHECK(lu_package_get_import(nullptr, 0U, &import_info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_export(nullptr, 0U, &export_info, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_import(nullptr, 0U, &import_info, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_export(nullptr, 0U, &export_info, &error) == LU_ERROR_INVALID_ARGUMENT);
     const std::uint8_t* payload = nullptr;
     CHECK(lu_package_get_export_payload(nullptr, 0U, &payload, &out_size, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_classify_reference(nullptr, 0, &kind, &resolved_index, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_resolve_reference(nullptr, 0, &text, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_resolve_reference(nullptr, 0, &text, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_depends(nullptr, 0U, 0U, &resolved_index, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_soft_package_reference(nullptr, 0U, &soft_name, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_get_soft_object_path(nullptr, 0U, &text, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_soft_object_path(nullptr, 0U, &text, &error) == LU_ERROR_INVALID_ARGUMENT);
     lu_severity severity = LU_SEVERITY_INFO;
     CHECK(lu_package_get_diagnostic(nullptr, 0U, &severity, &text, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
@@ -648,8 +632,7 @@ void test_error_handling() {
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_set_package_flags(nullptr, 0U, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_add_name(nullptr, "X", &name_index, &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_add_name(package, nullptr, &name_index, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_add_name(package, nullptr, &name_index, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_add_import(nullptr, &import_info, &name_index, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_add_export(nullptr, &export_info, garbage, sizeof(garbage), &name_index,

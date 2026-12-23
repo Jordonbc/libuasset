@@ -44,10 +44,16 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset", "StructProperty",
-    "MyStruct", "EnumProperty", "EState", "ArrayProperty", "IntProperty", "MapProperty",
-    "NameProperty", "BoolProperty", "FieldA", "FieldB", "FieldC", "FieldD", "FieldE"};
+const char* const GNames[N_NAME_COUNT] = {"None",           "/Script/CoreUObject",
+                                          "Package",        "Class",
+                                          "Object",         "Asset",
+                                          "StructProperty", "MyStruct",
+                                          "EnumProperty",   "EState",
+                                          "ArrayProperty",  "IntProperty",
+                                          "MapProperty",    "NameProperty",
+                                          "BoolProperty",   "FieldA",
+                                          "FieldB",         "FieldC",
+                                          "FieldD",         "FieldE"};
 
 constexpr std::uint32_t kUe4Version = 522U;
 constexpr std::uint32_t kLegacyExtUe5Version = 1011U;
@@ -82,8 +88,7 @@ void put_guid(std::vector<std::uint8_t>& out, const std::uint32_t words[4], bool
 void expected_guid_bytes(const std::uint32_t words[4], std::uint8_t out[16]) {
     for (std::uint32_t word = 0U; word < 4U; ++word) {
         for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
-            out[word * 4U + byte] =
-                static_cast<std::uint8_t>((words[word] >> (8U * byte)) & 0xFFU);
+            out[word * 4U + byte] = static_cast<std::uint8_t>((words[word] >> (8U * byte)) & 0xFFU);
         }
     }
 }
@@ -239,22 +244,21 @@ bool test_full_legacy_metadata(bool swapped) {
     CHECK(info.extension_payload_offset == info.extension_offset + 1U);
     const std::uint8_t* export_bytes = nullptr;
     size_t export_size = 0U;
-    CHECK(lu_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size,
-                                        nullptr) == LU_OK &&
+    CHECK(lu_package_get_export_payload(package.get(), 0U, &export_bytes, &export_size, nullptr) ==
+              LU_OK &&
           export_bytes != nullptr && export_size == stream.size() &&
           export_bytes[info.extension_offset] == 0x06U);
 
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_tagged_property_list_get(list, 1U, &info, nullptr) == LU_OK);
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_BOOL_TYPE));
-    CHECK(info.has_legacy_bool_value && info.legacy_bool_value == 1U &&
-          !info.has_value_bytes && info.value_size == 0U);
+    CHECK(info.has_legacy_bool_value && info.legacy_bool_value == 1U && !info.has_value_bytes &&
+          info.value_size == 0U);
     CHECK(!info.has_legacy_inner_type && !info.has_legacy_value_type &&
-          !info.has_legacy_struct_name && !info.has_legacy_enum_name &&
-          !info.has_property_guid);
-    CHECK(info.has_tag_extensions && info.extension_mask == 0U &&
-          info.extension_size == 1U && info.extension_payload_size == 0U &&
-          !info.has_overridable_information && !info.has_external_objects);
+          !info.has_legacy_struct_name && !info.has_legacy_enum_name && !info.has_property_guid);
+    CHECK(info.has_tag_extensions && info.extension_mask == 0U && info.extension_size == 1U &&
+          info.extension_payload_size == 0U && !info.has_overridable_information &&
+          !info.has_external_objects);
 
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_tagged_property_list_get(list, 2U, &info, nullptr) == LU_OK);
@@ -305,9 +309,9 @@ bool test_legacy_extension_gate(bool swapped) {
     CHECK(info.modern == 0U && info.root_type.index == static_cast<std::int32_t>(N_INT_TYPE) &&
           info.has_property_guid &&
           std::memcmp(info.property_guid, expected_property_guid, 16U) == 0);
-    CHECK(!info.has_tag_extensions && info.extension_mask == 0U &&
-          info.extension_offset == 0U && info.extension_size == 0U &&
-          info.extension_payload_offset == 0U && info.extension_payload_size == 0U);
+    CHECK(!info.has_tag_extensions && info.extension_mask == 0U && info.extension_offset == 0U &&
+          info.extension_size == 0U && info.extension_payload_offset == 0U &&
+          info.extension_payload_size == 0U);
     lu_tagged_property_list_release(list);
     return true;
 }

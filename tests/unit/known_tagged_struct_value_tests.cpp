@@ -110,9 +110,8 @@ ValueResult<TaggedPropertyTag> outer(const Package& package, std::span<const uin
     return parsed->properties.front();
 }
 
-ValueResult<TaggedPropertyTag> outer_with_path_depth(const Package& package,
-                                                     std::span<const uint8_t> bytes,
-                                                     uint32_t path_depth) {
+ValueResult<TaggedPropertyTag>
+outer_with_path_depth(const Package& package, std::span<const uint8_t> bytes, uint32_t path_depth) {
     const std::vector<uint8_t> wrapped = wrap_with_path_depth(bytes, path_depth);
     Diagnostics diagnostics;
     const VersionView versions(package.summary.versions, package.summary.custom_versions);

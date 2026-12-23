@@ -183,8 +183,7 @@ SummaryFieldOffsets compute_summary_field_offsets(const PackageSummary& summary)
         }
     }
     cursor += kUint32SizeBytes; // GenerationCount
-    cursor += static_cast<std::uint64_t>(summary.generations.size()) *
-              kGenerationRecordSizeBytes;
+    cursor += static_cast<std::uint64_t>(summary.generations.size()) * kGenerationRecordSizeBytes;
     if (versions.ue4 >= ue4_version::kEngineVersionObject) {
         cursor += engine_version_wire_size(summary.saved_by_engine_version);
         if (versions.ue4 >= ue4_version::kCompatibleEngineVersion) {
@@ -197,8 +196,8 @@ SummaryFieldOffsets compute_summary_field_offsets(const PackageSummary& summary)
     cursor += kUint32SizeBytes; // CompressionFlags
     offsets.compressed_chunks = cursor;
     cursor += kUint32SizeBytes; // CompressedChunks count
-    cursor += static_cast<std::uint64_t>(summary.compressed_chunks.size()) *
-              kCompressedChunkSizeBytes;
+    cursor +=
+        static_cast<std::uint64_t>(summary.compressed_chunks.size()) * kCompressedChunkSizeBytes;
     cursor += kUint32SizeBytes; // PackageSource
     cursor += kUint32SizeBytes; // AdditionalPackagesToCook count
     for (const FString& entry : summary.additional_packages_to_cook) {
@@ -265,19 +264,17 @@ Status validate_header_section_offset(const PackageSummary& summary, std::int32_
     const std::uint64_t value = static_cast<std::uint64_t>(offset);
     if (value < summary.summary_end_offset ||
         value > static_cast<std::uint64_t>(summary.total_header_size)) {
-        return std::unexpected(make_error(
-            ErrorCategory::malformed_structure,
-            std::string(field) + " " + std::to_string(offset) +
-                " is outside the header section bounds",
-            std::string(field), value));
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          std::string(field) + " " + std::to_string(offset) +
+                                              " is outside the header section bounds",
+                                          std::string(field), value));
     }
     return {};
 }
 
 /** Checks that a table count and offset pair is plausible for layout probing. */
 bool plausible_count_offset_pair(std::int32_t count, std::int32_t offset,
-                                 std::uint64_t minimum_offset,
-                                 const ParseLimits& limits) noexcept {
+                                 std::uint64_t minimum_offset, const ParseLimits& limits) noexcept {
     if (count < 0 || static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return false;
     }
@@ -291,9 +288,8 @@ bool plausible_count_offset_pair(std::int32_t count, std::int32_t offset,
  * Probes whether the summary fields following PackageFlags are present in the
  * layout that assumes PKG_FilterEditorOnly omitted its gated fields.
  */
-bool peek_summary_layout(BinaryReader reader, const PackageSummary& summary,
-                         bool fields_present, const ParseLimits& limits,
-                         std::uint64_t minimum_offset) {
+bool peek_summary_layout(BinaryReader reader, const PackageSummary& summary, bool fields_present,
+                         const ParseLimits& limits, std::uint64_t minimum_offset) {
     if (fields_present) {
         const ValueResult<FString> localization = reader.read_fstring(limits);
         if (!localization) {
@@ -325,8 +321,7 @@ bool peek_summary_layout(BinaryReader reader, const PackageSummary& summary,
 
 bool summary_filter_fields_present_after_flags(const PackageSummary& summary, BinaryReader& reader,
                                                const ParseLimits& limits) {
-    if (!summary.is_filter_editor_only() ||
-        summary.versions.ue4 < ue4_version::kLocalizationId) {
+    if (!summary.is_filter_editor_only() || summary.versions.ue4 < ue4_version::kLocalizationId) {
         return false;
     }
     const std::uint64_t minimum_offset = reader.position();
@@ -451,12 +446,10 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         }
     }
     if (summary.payload_toc_offset > 0) {
-        const std::uint64_t trailer_offset =
-            static_cast<std::uint64_t>(summary.payload_toc_offset);
+        const std::uint64_t trailer_offset = static_cast<std::uint64_t>(summary.payload_toc_offset);
         if (trailer_offset > file_size) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "PayloadTocOffset is beyond end of file",
-                                              "summary"));
+                                              "PayloadTocOffset is beyond end of file", "summary"));
         }
         const std::uint64_t minimum_trailer_offset =
             static_cast<std::uint64_t>(summary.total_header_size) + kPackageEndTagSize;
@@ -482,11 +475,10 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
             (unsupported_flags & package_flags::kUnversionedProperties) != 0U
                 ? ErrorCategory::unsupported_unversioned
                 : ErrorCategory::unsupported_cooked;
-        Error error =
-            make_error(category,
-                       "PackageFlags 0x" + format_hex_u32(summary.package_flags) +
-                           " contains unsupported flags: " + flag_names,
-                       "summary", offsets.package_flags);
+        Error error = make_error(category,
+                                 "PackageFlags 0x" + format_hex_u32(summary.package_flags) +
+                                     " contains unsupported flags: " + flag_names,
+                                 "summary", offsets.package_flags);
         error.path = "summary.PackageFlags";
         error.limit = flag_limit;
         return std::unexpected(std::move(error));
@@ -504,31 +496,29 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         return std::unexpected(std::move(error));
     }
     if (!summary.compressed_chunks.empty()) {
-        Error error = make_error(
-            ErrorCategory::unsupported_compression,
-            "Non-empty legacy CompressedChunks array is unsupported (count " +
-                std::to_string(summary.compressed_chunks.size()) + ")",
-            "summary", offsets.compressed_chunks);
+        Error error = make_error(ErrorCategory::unsupported_compression,
+                                 "Non-empty legacy CompressedChunks array is unsupported (count " +
+                                     std::to_string(summary.compressed_chunks.size()) + ")",
+                                 "summary", offsets.compressed_chunks);
         error.path = "summary.CompressedChunks";
         error.limit = "count=0";
         return std::unexpected(std::move(error));
     }
     if (summary.data_resource_offset < kAbsentOffsetSentinel) {
-        Error error = make_error(
-            ErrorCategory::malformed_structure,
-            "DataResourceOffset is below the -1 absent sentinel (" +
-                std::to_string(summary.data_resource_offset) + ")",
-            "summary", offsets.data_resource);
+        Error error = make_error(ErrorCategory::malformed_structure,
+                                 "DataResourceOffset is below the -1 absent sentinel (" +
+                                     std::to_string(summary.data_resource_offset) + ")",
+                                 "summary", offsets.data_resource);
         error.path = "summary.DataResourceOffset";
         error.limit = "absent-sentinel=-1|0";
         return std::unexpected(std::move(error));
     }
     if (summary.data_resource_offset > 0) {
-        Error error = make_error(
-            ErrorCategory::unsupported_cooked,
-            "DataResourceOffset is positive (" + std::to_string(summary.data_resource_offset) +
-                "), indicating a cooked-only data resource table",
-            "summary", offsets.data_resource);
+        Error error = make_error(ErrorCategory::unsupported_cooked,
+                                 "DataResourceOffset is positive (" +
+                                     std::to_string(summary.data_resource_offset) +
+                                     "), indicating a cooked-only data resource table",
+                                 "summary", offsets.data_resource);
         error.path = "summary.DataResourceOffset";
         error.limit = "absent-sentinel=-1|0";
         return std::unexpected(std::move(error));
@@ -538,11 +528,10 @@ Status validate_package_summary(const PackageSummary& summary, std::uint64_t fil
         Error error = make_error(
             ErrorCategory::unsupported_operation,
             "Non-empty Verse cell import/export tables are present (CellExportCount=" +
-                std::to_string(summary.cell_export_count) + ", CellImportCount=" +
-                std::to_string(summary.cell_import_count) +
+                std::to_string(summary.cell_export_count) +
+                ", CellImportCount=" + std::to_string(summary.cell_import_count) +
                 "); their payload layout is not specified by the supplied specification",
-            "summary",
-            export_nonempty ? offsets.cell_export_count : offsets.cell_import_count);
+            "summary", export_nonempty ? offsets.cell_export_count : offsets.cell_import_count);
         error.path = export_nonempty ? "summary.CellExportCount" : "summary.CellImportCount";
         error.limit = "count=0";
         return std::unexpected(std::move(error));

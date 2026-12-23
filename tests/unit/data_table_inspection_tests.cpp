@@ -47,27 +47,25 @@ enum NameIndex {
     N_COUNT = 19
 };
 
-constexpr const char* GNames[N_COUNT] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "/Script/Engine",
-    "DataTable",
-    "RowStruct",
-    "RowStructPathName",
-    "RowStructName_DEPRECATED",
-    "ImportOptions",
-    "CustomRaw",
-    "ObjectProperty",
-    "StrProperty",
-    "NameProperty",
-    "IntProperty",
-    "UnknownProperty",
-    "Row1",
-    "FieldUnknown",
-    "LegacyRowStruct"
-};
+constexpr const char* GNames[N_COUNT] = {"None",
+                                         "/Script/CoreUObject",
+                                         "Package",
+                                         "Class",
+                                         "/Script/Engine",
+                                         "DataTable",
+                                         "RowStruct",
+                                         "RowStructPathName",
+                                         "RowStructName_DEPRECATED",
+                                         "ImportOptions",
+                                         "CustomRaw",
+                                         "ObjectProperty",
+                                         "StrProperty",
+                                         "NameProperty",
+                                         "IntProperty",
+                                         "UnknownProperty",
+                                         "Row1",
+                                         "FieldUnknown",
+                                         "LegacyRowStruct"};
 constexpr std::uint32_t GUe4Version = 522U;
 constexpr std::uint32_t GUe5Version = 1012U;
 constexpr std::uint32_t GUnknownBytes[] = {0xDEADBEEFU};
@@ -90,7 +88,9 @@ struct Fixture {
     std::uint64_t script_end = 0U;
 };
 
-void put_u8(Bytes& out, std::uint8_t value) { out.push_back(value); }
+void put_u8(Bytes& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 void put_u32_order(Bytes& out, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -115,8 +115,8 @@ void put_fstring_order(Bytes& out, const char* text, bool swapped) {
     put_u8(out, 0U);
 }
 
-void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name,
-                    std::uint32_t type_name, const Bytes& value, std::uint8_t flags = 0U) {
+void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name, std::uint32_t type_name,
+                    const Bytes& value, std::uint8_t flags = 0U) {
     put_name_order(out, property_name, swapped);
     put_name_order(out, type_name, swapped);
     put_i32_order(out, 0, swapped);
@@ -125,7 +125,9 @@ void put_modern_tag(Bytes& out, bool swapped, std::uint32_t property_name,
     out.insert(out.end(), value.begin(), value.end());
 }
 
-void put_terminator(Bytes& out, bool swapped) { put_name_order(out, N_NONE, swapped); }
+void put_terminator(Bytes& out, bool swapped) {
+    put_name_order(out, N_NONE, swapped);
+}
 
 bool make_fixture(Fixture& fixture, bool swapped, FixtureMode mode) {
     fixture.payload.clear();
@@ -169,8 +171,7 @@ bool make_fixture(Fixture& fixture, bool swapped, FixtureMode mode) {
         put_modern_tag(tags, swapped, N_ROW_STRUCT, N_OBJECT_PROPERTY, object_value);
 
         put_fstring_order(fixture.path_value, "row/path", swapped);
-        put_modern_tag(tags, swapped, N_ROW_STRUCT_PATH_NAME, N_STR_PROPERTY,
-                       fixture.path_value);
+        put_modern_tag(tags, swapped, N_ROW_STRUCT_PATH_NAME, N_STR_PROPERTY, fixture.path_value);
 
         put_name_order(fixture.deprecated_value, N_LEGACY_ROW_STRUCT, swapped);
         put_modern_tag(tags, swapped, N_ROW_STRUCT_NAME_DEPRECATED, N_NAME_PROPERTY,
@@ -240,8 +241,8 @@ bool string_is(lu_string* text, const char* expected) {
 }
 
 bool bytes_are(const std::uint8_t* data, size_t size, const Bytes& expected) {
-    return size == expected.size() && (size == 0U || (data != nullptr &&
-                                                      std::memcmp(data, expected.data(), size) == 0));
+    return size == expected.size() &&
+           (size == 0U || (data != nullptr && std::memcmp(data, expected.data(), size) == 0));
 }
 
 void check_property_value(lu_data_table_inspection* report, std::uint32_t index,
@@ -312,47 +313,39 @@ void test_normal(bool swapped) {
         LU_DATA_TABLE_INSPECTION_RAW_PROPERTY_VALUES_PRESERVED |
         LU_DATA_TABLE_INSPECTION_UNCLASSIFIED_PROPERTIES_PRESENT |
         LU_DATA_TABLE_INSPECTION_DATA_SECTION_PRESENT |
-        LU_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID |
-        LU_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED;
+        LU_DATA_TABLE_INSPECTION_ROWS_FRAMING_VALID | LU_DATA_TABLE_INSPECTION_ROW_BYTES_PRESERVED;
     CHECK((info.flags & expected_flags) == expected_flags);
     CHECK((info.flags & LU_DATA_TABLE_INSPECTION_ROW_STRUCT_IS_NULL) == 0U);
 
     const std::uint32_t expected_roles[5] = {
         LU_DATA_TABLE_PROPERTY_ROW_STRUCT, LU_DATA_TABLE_PROPERTY_ROW_STRUCT_PATH_NAME,
         LU_DATA_TABLE_PROPERTY_ROW_STRUCT_NAME_DEPRECATED, LU_DATA_TABLE_PROPERTY_UNCLASSIFIED,
-        LU_DATA_TABLE_PROPERTY_UNCLASSIFIED
-    };
+        LU_DATA_TABLE_PROPERTY_UNCLASSIFIED};
     const char* const expected_names[5] = {
-        "RowStruct", "RowStructPathName", "RowStructName_DEPRECATED", "ImportOptions",
-        "CustomRaw"
-    };
-    const char* const expected_types[5] = {
-        "ObjectProperty", "StrProperty", "NameProperty", "StrProperty", "UnknownProperty"
-    };
-    const Bytes* const expected_raw[5] = {
-        nullptr, &fixture.path_value, &fixture.deprecated_value, &fixture.options_value,
-        &fixture.custom_value
-    };
+        "RowStruct", "RowStructPathName", "RowStructName_DEPRECATED", "ImportOptions", "CustomRaw"};
+    const char* const expected_types[5] = {"ObjectProperty", "StrProperty", "NameProperty",
+                                           "StrProperty", "UnknownProperty"};
+    const Bytes* const expected_raw[5] = {nullptr, &fixture.path_value, &fixture.deprecated_value,
+                                          &fixture.options_value, &fixture.custom_value};
     for (std::uint32_t index = 0U; index < 5U; ++index) {
         lu_data_table_property_info property;
         std::memset(&property, 0, sizeof(property));
         CHECK(lu_data_table_inspection_get_property(report, index, &property, nullptr) == LU_OK);
         CHECK(property.struct_size == sizeof(property) && property.ordinal == index &&
               property.role == expected_roles[index]);
-        CHECK(property.has_decoded_value == 1U && property.value_decode_status ==
-                                                       static_cast<std::uint32_t>(LU_OK));
+        CHECK(property.has_decoded_value == 1U &&
+              property.value_decode_status == static_cast<std::uint32_t>(LU_OK));
         lu_string name = {nullptr, 0U};
-        CHECK(lu_data_table_inspection_get_property_name(report, index, &name, nullptr) ==
-              LU_OK);
+        CHECK(lu_data_table_inspection_get_property_name(report, index, &name, nullptr) == LU_OK);
         CHECK(string_is(&name, expected_names[index]));
         lu_string type_name = {nullptr, 0U};
-        CHECK(lu_data_table_inspection_get_property_type_name(report, index, &type_name,
-                                                              nullptr) == LU_OK);
+        CHECK(lu_data_table_inspection_get_property_type_name(report, index, &type_name, nullptr) ==
+              LU_OK);
         CHECK(string_is(&type_name, expected_types[index]));
         const std::uint8_t* raw = nullptr;
         size_t raw_size = 0U;
         CHECK(lu_data_table_inspection_get_property_raw_value(report, index, &raw, &raw_size,
-                                                               nullptr) == LU_OK);
+                                                              nullptr) == LU_OK);
         if (expected_raw[index] != nullptr) {
             CHECK(bytes_are(raw, raw_size, *expected_raw[index]));
         } else {
@@ -369,8 +362,8 @@ void test_normal(bool swapped) {
 
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size,
-                                                         nullptr) == LU_OK);
+    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
+          LU_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
 
     CHECK(lu_data_table_inspection_row_count(report) == 1U);
@@ -386,8 +379,8 @@ void test_normal(bool swapped) {
     CHECK(string_is(&row_name, "Row1"));
     const std::uint8_t* row_data = nullptr;
     size_t row_size = 0U;
-    CHECK(lu_data_table_inspection_get_row_raw_bytes(report, 0U, &row_data, &row_size,
-                                                      nullptr) == LU_OK);
+    CHECK(lu_data_table_inspection_get_row_raw_bytes(report, 0U, &row_data, &row_size, nullptr) ==
+          LU_OK);
     CHECK(bytes_are(row_data, row_size, fixture.row_bytes));
 
     lu_data_table_property_info invalid_property;
@@ -395,8 +388,8 @@ void test_normal(bool swapped) {
     CHECK(lu_data_table_inspection_get_property(report, 5U, &invalid_property, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(invalid_property.struct_size == 0U);
-    lu_property_value* sentinel = reinterpret_cast<lu_property_value*>(
-        static_cast<std::uintptr_t>(1U));
+    lu_property_value* sentinel =
+        reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U));
     lu_property_value* unchanged = sentinel;
     CHECK(lu_data_table_inspection_get_property_value(report, 5U, &unchanged, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
@@ -425,8 +418,8 @@ void test_null_row_struct(bool swapped) {
     CHECK(info.num_rows == 0 && info.row_count == 0U && info.rows_framing_valid == 1U);
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size,
-                                                         nullptr) == LU_OK);
+    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
+          LU_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
     lu_data_table_inspection_release(report);
 }
@@ -454,8 +447,8 @@ void test_bad_row_struct(bool swapped) {
           info.data_section_size == fixture.data_section.size());
     const std::uint8_t* section = nullptr;
     size_t section_size = 0U;
-    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size,
-                                                         nullptr) == LU_OK);
+    CHECK(lu_data_table_inspection_get_data_section_raw(report, &section, &section_size, nullptr) ==
+          LU_OK);
     CHECK(bytes_are(section, section_size, fixture.data_section));
     check_property_value(report, 0U, LU_VALUE_INT32, "");
     lu_data_table_inspection_release(report);
@@ -470,8 +463,7 @@ void test_invalid_arguments() {
     CHECK(report == sentinel);
     lu_data_table_inspection_info info;
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_data_table_inspection_get_info(nullptr, &info, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_data_table_inspection_get_info(nullptr, &info, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(info.struct_size == 0U);
     const std::uint8_t* data = nullptr;
     size_t size = 0U;

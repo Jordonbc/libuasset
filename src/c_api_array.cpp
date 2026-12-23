@@ -124,7 +124,8 @@ lu_status lu_numeric_array_wire_size(uint32_t kind, uint32_t count, size_t* out_
             const auto* type = numeric_type(kind);
             size_t size = 0;
             if (!out_size || !type || !bytes_needed(*type, count, size))
-                return report(error, LU_ERROR_INVALID_ARGUMENT, "Invalid array kind, count or output");
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Invalid array kind, count or output");
             *out_size = size;
             return LU_OK;
         },
@@ -148,8 +149,8 @@ lu_status lu_numeric_array_decode(uint32_t kind, uint8_t swapped, const uint8_t*
                 return report(error, LU_ERROR_INVALID_ARGUMENT, "Array output is too small");
             if (values)
                 for (uint32_t i = 0; i < count; ++i)
-                    lu_numeric_decode(kind, swapped, data + kCountSize + i * type->width, type->width,
-                                      &values[i], nullptr);
+                    lu_numeric_decode(kind, swapped, data + kCountSize + i * type->width,
+                                      type->width, &values[i], nullptr);
             *out_count = count;
             return LU_OK;
         },

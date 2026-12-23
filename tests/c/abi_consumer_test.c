@@ -1,5 +1,5 @@
-#include <libuasset/libuasset_metadata.h>
 #include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata.h>
 
 #include <stdint.h>
 #include <stdio.h>
@@ -28,8 +28,7 @@ static int lu_string_equals(lu_string value, const char* expected) {
     if (value.length == expected_length) {
         if (expected_length == 0) {
             equal = 1;
-        } else if (value.data != NULL &&
-                   memcmp(value.data, expected, expected_length) == 0) {
+        } else if (value.data != NULL && memcmp(value.data, expected, expected_length) == 0) {
             equal = 1;
         }
     }
@@ -120,10 +119,8 @@ static void test_package_construction_and_queries(const char* output_path) {
     lu_status status;
     uint32_t name_indexes[7] = {0};
     uint32_t index = 0;
-    const char* names[7] = {
-        "None", "/Script/CoreUObject", "Package", "Class",
-        "Object", "TestAsset", "TestProp"
-    };
+    const char* names[7] = {"None",   "/Script/CoreUObject", "Package", "Class",
+                            "Object", "TestAsset",           "TestProp"};
     lu_import_info import_info;
     lu_export_info export_info;
     lu_package_info info;
@@ -498,8 +495,8 @@ static void test_package_construction_and_queries(const char* output_path) {
                 {
                     const uint8_t* payload = NULL;
                     size_t payload_size = 0;
-                    status = lu_package_get_export_payload(reopened, 0, &payload,
-                                                           &payload_size, &error);
+                    status =
+                        lu_package_get_export_payload(reopened, 0, &payload, &payload_size, &error);
                     CHECK(status == LU_OK);
                     CHECK(payload_size == sizeof(kExpandedPayload));
                     CHECK(memcmp(payload, kExpandedPayload, sizeof(kExpandedPayload)) == 0);
@@ -547,8 +544,8 @@ static void test_package_construction_and_queries(const char* output_path) {
                                                                        &payload_size, &error);
                                 CHECK(status == LU_OK);
                                 CHECK(payload_size == sizeof(kExpandedPayload));
-                                CHECK(memcmp(payload, kExpandedPayload,
-                                             sizeof(kExpandedPayload)) == 0);
+                                CHECK(memcmp(payload, kExpandedPayload, sizeof(kExpandedPayload)) ==
+                                      0);
                             }
                             lu_package_release(from_file);
                         }
@@ -632,8 +629,8 @@ static void test_null_package_queries(void) {
     CHECK(lu_package_add_name(NULL, "X", &out_index, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_add_import(NULL, &import_info, &out_index, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_add_export(NULL, &export_info, kBasePayload, sizeof(kBasePayload),
-                                &out_index, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_add_export(NULL, &export_info, kBasePayload, sizeof(kBasePayload), &out_index,
+                                &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_write_file(NULL, "x.uasset", NULL, &error) == LU_ERROR_INVALID_ARGUMENT);
 }
 
@@ -724,8 +721,8 @@ static void test_duplicate_name_diagnostics(void) {
 
                 message.data = NULL;
                 message.length = 0;
-                status = lu_package_get_diagnostic(reopened, diagnostic_count, &severity,
-                                                   &message, &error);
+                status = lu_package_get_diagnostic(reopened, diagnostic_count, &severity, &message,
+                                                   &error);
                 CHECK(status == LU_ERROR_INVALID_ARGUMENT);
                 lu_string_release(&message);
             }

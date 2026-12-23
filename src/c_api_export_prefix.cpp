@@ -36,8 +36,8 @@ libuasset::Error malformed(const char* message, std::uint64_t offset = 0U) {
 }
 
 /** Reads and validates a lazy-object GUID marker at a payload offset. */
-Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset,
-                        bool swapped, std::uint64_t& out_end, bool& out_has_guid,
+Status read_lazy_marker(std::span<const std::uint8_t> payload, std::uint64_t offset, bool swapped,
+                        std::uint64_t& out_end, bool& out_has_guid,
                         std::uint32_t (&out_words)[GGuidWordCount]) {
     if (offset > payload.size()) {
         return std::unexpected(malformed("Lazy GUID marker starts beyond export payload", offset));
@@ -108,9 +108,9 @@ void fill_common(const Package& package, const ExportEntry& entry, std::uint32_t
 }
 
 /** Builds a modern UE5 >= 1010 frame located by stored script offsets. */
-lu_status detect_modern(const Package& source, const ExportEntry& entry,
-                        std::uint32_t export_index, std::span<const std::uint8_t> payload,
-                        lu_export_prefix_info& result, lu_error* error) {
+lu_status detect_modern(const Package& source, const ExportEntry& entry, std::uint32_t export_index,
+                        std::span<const std::uint8_t> payload, lu_export_prefix_info& result,
+                        lu_error* error) {
     if (entry.class_index == 0 ||
         (entry.class_index < 0 &&
          libuasset::is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
@@ -130,14 +130,13 @@ lu_status detect_modern(const Package& source, const ExportEntry& entry,
             error, LU_ERROR_UNSUPPORTED_OPERATION,
             "Export has no authoritative tagged script range", GSection);
     }
-    if (start < 0 || end <= start ||
-        static_cast<std::uint64_t>(end) > payload.size()) {
+    if (start < 0 || end <= start || static_cast<std::uint64_t>(end) > payload.size()) {
         return libuasset::c_api_detail::tagged_error(
             error, LU_ERROR_MALFORMED_PROPERTY,
             "Export script offsets do not define a valid nonempty payload range", GSection);
     }
-    const std::span<const std::uint8_t> script_bytes = payload.subspan(
-        static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+    const std::span<const std::uint8_t> script_bytes =
+        payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
     ValueResult<TaggedPropertyStream> parsed = parse_script(source, script_bytes);
     if (!parsed) {
         return libuasset::c_api_detail::set_error(error, parsed.error());
@@ -189,8 +188,7 @@ lu_status detect_legacy_exact_object(const Package& source, const ExportEntry& e
                                      std::span<const std::uint8_t> payload,
                                      lu_export_prefix_info& result, lu_error* error) {
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
-    if (is_cdo || entry.has_script_offsets ||
-        entry.script_serialization_start_offset != 0 ||
+    if (is_cdo || entry.has_script_offsets || entry.script_serialization_start_offset != 0 ||
         entry.script_serialization_end_offset != 0 ||
         !libuasset::is_exact_core_uobject_class(source, entry.class_index, "Object")) {
         return libuasset::c_api_detail::tagged_error(
@@ -245,8 +243,8 @@ lu_status lu_package_detect_export_property_prefix(const lu_package* package,
         [&]() -> lu_status {
             if (package == nullptr || out_info == nullptr) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_INVALID_ARGUMENT,
-                    "Package and prefix info output are required", GSection);
+                    error, LU_ERROR_INVALID_ARGUMENT, "Package and prefix info output are required",
+                    GSection);
             }
             const Package& source = package->package;
             const std::vector<ExportEntry>& exports = source.exports.entries();
@@ -272,8 +270,7 @@ lu_status lu_package_detect_export_property_prefix(const lu_package* package,
             std::span<const std::uint8_t> payload;
             if (!source.get_export_payload(export_index, payload)) {
                 return libuasset::c_api_detail::tagged_error(
-                    error, LU_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable",
-                    GSection);
+                    error, LU_ERROR_MALFORMED_PROPERTY, "Export payload is unavailable", GSection);
             }
             lu_export_prefix_info result{};
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));

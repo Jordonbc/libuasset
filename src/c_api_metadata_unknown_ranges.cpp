@@ -5,8 +5,8 @@
 #include <new>
 #include <vector>
 
-#include "package.h"
 #include "c_api_internal.h"
+#include "package.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -30,15 +30,13 @@ lu_status lu_package_get_unknown_range(const lu_package* package, uint32_t index
         lu_error_clear(error);
     }
     if (package == nullptr || out_info == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output info must be non-NULL");
     }
     const std::vector<libuasset::UnknownByteRange> ranges =
         libuasset::collect_unknown_ranges(package->package);
     if (index >= ranges.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Unknown range index is out of range");
     }
     const libuasset::UnknownByteRange& range = ranges[index];

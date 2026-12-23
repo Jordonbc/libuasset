@@ -670,8 +670,7 @@ Status validate_semantic_property_constraints(Package& package, const ParseLimit
             }
         }
     }
-    return validate_property_guid_observations(package, mode, schema_by_owner,
-                                               guid_observations);
+    return validate_property_guid_observations(package, mode, schema_by_owner, guid_observations);
 }
 
 } // namespace libuasset

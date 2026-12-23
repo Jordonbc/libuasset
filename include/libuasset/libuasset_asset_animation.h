@@ -78,8 +78,8 @@ typedef struct lu_anim_compressed_header_info {
  * type-dependent curve payloads remain opaque; consumed reports header bytes
  * before the byte stream/bulk record.
  */
-LU_API lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data,
-                                                  size_t size, uint8_t ddc_curve_names,
+LU_API lu_status lu_anim_compressed_header_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                  uint8_t ddc_curve_names,
                                                   uint8_t has_bulk_flag_gate,
                                                   lu_anim_compressed_header_info* out,
                                                   size_t* out_consumed, lu_error* error);
@@ -108,10 +108,11 @@ typedef struct lu_anim_compressed_data lu_anim_compressed_data;
  * unchanged on failure. This decode entry point and its accessors are
  * ABI-affecting additions.
  */
-LU_API lu_status lu_anim_compressed_data_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t ddc_curve_names,
-    uint8_t has_bulk_flag_gate, lu_anim_compressed_header_info* out_header,
-    lu_anim_compressed_data** out_data, lu_error* error);
+LU_API lu_status lu_anim_compressed_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                uint8_t ddc_curve_names, uint8_t has_bulk_flag_gate,
+                                                lu_anim_compressed_header_info* out_header,
+                                                lu_anim_compressed_data** out_data,
+                                                lu_error* error);
 
 /** Returns the decoded track-pair count, or 0 for NULL. */
 LU_API uint32_t lu_anim_compressed_data_track_count(const lu_anim_compressed_data* data);
@@ -123,9 +124,9 @@ LU_API uint32_t lu_anim_compressed_data_track_count(const lu_anim_compressed_dat
  * index, or use after release. out_pair is unchanged on failure.
  */
 LU_API lu_status lu_anim_compressed_data_get_track(const lu_anim_compressed_data* data,
-                                                    uint32_t index,
-                                                    lu_anim_track_skeleton_pair* out_pair,
-                                                    lu_error* error);
+                                                   uint32_t index,
+                                                   lu_anim_track_skeleton_pair* out_pair,
+                                                   lu_error* error);
 
 /** Returns the decoded curve-name count, or 0 for NULL. */
 LU_API uint32_t lu_anim_compressed_data_curve_count(const lu_anim_compressed_data* data);
@@ -134,8 +135,7 @@ LU_API uint32_t lu_anim_compressed_data_curve_count(const lu_anim_compressed_dat
  * Returns the decoded curve-name storage form (lu_curve_name_storage), or 0
  * for NULL.
  */
-LU_API uint32_t lu_anim_compressed_data_curve_name_storage(
-    const lu_anim_compressed_data* data);
+LU_API uint32_t lu_anim_compressed_data_curve_name_storage(const lu_anim_compressed_data* data);
 
 /**
  * Copies one DDC curve name as an owned UTF-8 string.
@@ -146,8 +146,9 @@ LU_API uint32_t lu_anim_compressed_data_curve_name_storage(
  * unaffected by releasing the handle. Invalid handle/index or wrong storage
  * leaves out_name unchanged.
  */
-LU_API lu_status lu_anim_compressed_data_get_curve_string(
-    const lu_anim_compressed_data* data, uint32_t index, lu_string* out_name, lu_error* error);
+LU_API lu_status lu_anim_compressed_data_get_curve_string(const lu_anim_compressed_data* data,
+                                                          uint32_t index, lu_string* out_name,
+                                                          lu_error* error);
 
 /**
  * Copies one non-DDC indexed FName curve-name reference.
@@ -157,9 +158,9 @@ LU_API lu_status lu_anim_compressed_data_get_curve_string(
  * handle/output, out-of-range index or wrong storage leaves out_name
  * unchanged.
  */
-LU_API lu_status lu_anim_compressed_data_get_curve_name_ref(
-    const lu_anim_compressed_data* data, uint32_t index, lu_name_ref* out_name,
-    lu_error* error);
+LU_API lu_status lu_anim_compressed_data_get_curve_name_ref(const lu_anim_compressed_data* data,
+                                                            uint32_t index, lu_name_ref* out_name,
+                                                            lu_error* error);
 
 /**
  * Releases a decoded animation handle and all data it owns.

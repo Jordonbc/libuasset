@@ -45,8 +45,7 @@ void test_nested_and_empty_containers() {
             if (decoded) {
                 CHECK(decoded->nodes.size() == 5U);
                 CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
-                      decoded->nodes[0].element_count == 1U &&
-                      decoded->nodes[0].child_count == 1U);
+                      decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
                 CHECK(decoded->nodes[1].kind == LU_VALUE_OPTIONAL &&
                       (decoded->nodes[1].flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
                       decoded->nodes[1].child_count == 1U);
@@ -94,8 +93,7 @@ void test_nested_and_empty_containers() {
                 CHECK(map_decoded->nodes[0].kind == LU_VALUE_MAP &&
                       map_decoded->nodes[0].element_count == 0U &&
                       map_decoded->nodes[0].child_count == 0U &&
-                      map_decoded->nodes[0].flags == 0U &&
-                      map_decoded->nodes[0].value_size == 8U);
+                      map_decoded->nodes[0].flags == 0U && map_decoded->nodes[0].value_size == 8U);
             }
         }
         {
@@ -123,8 +121,7 @@ void test_nested_and_empty_containers() {
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_OPTIONAL &&
-                      decoded->nodes[0].flags == 0U &&
-                      decoded->nodes[0].child_count == 0U &&
+                      decoded->nodes[0].flags == 0U && decoded->nodes[0].child_count == 0U &&
                       decoded->nodes[0].value_size == 4U);
             }
         }
@@ -168,8 +165,7 @@ void test_removal_entries() {
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_SET &&
-                      decoded->nodes[0].element_count == 1U &&
-                      decoded->nodes[0].child_count == 2U);
+                      decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 2U);
                 CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_SET_REMOVAL &&
                       decoded->nodes[1].numeric.value.i32 == 5);
                 CHECK(decoded->nodes[2].role == LU_VALUE_ROLE_SET_ELEMENT &&
@@ -190,8 +186,7 @@ void test_removal_entries() {
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
-                      decoded->nodes[0].element_count == 1U &&
-                      decoded->nodes[0].child_count == 2U);
+                      decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 2U);
                 CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_MAP_REMOVAL &&
                       decoded->nodes[1].numeric.value.i32 == 1);
                 CHECK(decoded->nodes[2].kind == LU_VALUE_MAP_PAIR &&
@@ -217,8 +212,7 @@ void test_removal_entries() {
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
                       (decoded->nodes[0].flags & LU_VALUE_FLAG_MAP_REPLACES_DEFAULTS) != 0U &&
-                      decoded->nodes[0].element_count == 1U &&
-                      decoded->nodes[0].child_count == 1U);
+                      decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
                 CHECK(decoded->nodes[1].kind == LU_VALUE_MAP_PAIR &&
                       decoded->nodes[2].numeric.value.i32 == 4 &&
                       decoded->nodes[3].numeric.value.i32 == 5);
@@ -276,8 +270,7 @@ void test_override_records() {
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
                       (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-                      decoded->nodes[0].child_count == 1U &&
-                      decoded->nodes[0].value_size == 12U);
+                      decoded->nodes[0].child_count == 1U && decoded->nodes[0].value_size == 12U);
                 CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REPLACED &&
                       decoded->nodes[1].element_count == 2U);
                 CHECK(decoded->nodes[2].numeric.value.i32 == 5);
@@ -296,8 +289,8 @@ void test_override_records() {
             append_i32(value, 1, swapped);
             append_i32(value, 3, swapped);
             append_i32(value, 30, swapped);
-            const libuasset::TaggedPropertyTag tag = enable_override(
-                make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size()));
+            const libuasset::TaggedPropertyTag tag =
+                enable_override(make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size()));
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());
@@ -324,16 +317,15 @@ void test_override_records() {
             append_i32(value, 1, swapped);
             append_i32(value, 7, swapped);
             append_i32(value, 8, swapped);
-            const libuasset::TaggedPropertyTag tag = enable_override(
-                make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size()));
+            const libuasset::TaggedPropertyTag tag =
+                enable_override(make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size()));
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_MAP &&
                       (decoded->nodes[0].flags & LU_VALUE_FLAG_OVERRIDE_RECORD) != 0U &&
-                      decoded->nodes[0].child_count == 1U &&
-                      decoded->nodes[0].value_size == 12U);
+                      decoded->nodes[0].child_count == 1U && decoded->nodes[0].value_size == 12U);
                 CHECK(decoded->nodes[1].role == LU_VALUE_ROLE_OVERRIDE_REPLACED &&
                       decoded->nodes[1].element_count == 1U);
                 CHECK(decoded->nodes[3].numeric.value.i32 == 7 &&
@@ -472,7 +464,8 @@ void test_malformed_diagnostics() {
             std::vector<std::uint8_t> value;
             TypeNode array_without_child;
             array_without_child.name = N_ARRAY;
-            const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, array_without_child, 0U);
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, array_without_child, 0U);
             const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 decode(package, tag, value);
             CHECK(!decoded.has_value());
@@ -545,8 +538,7 @@ void test_legacy_container_forms() {
             CHECK(decoded.has_value());
             if (decoded) {
                 CHECK(decoded->nodes[0].kind == LU_VALUE_ARRAY &&
-                      decoded->nodes[0].element_count == 1U &&
-                      decoded->nodes[0].child_count == 1U);
+                      decoded->nodes[0].element_count == 1U && decoded->nodes[0].child_count == 1U);
                 CHECK(decoded->nodes[1].kind == LU_VALUE_STRUCT &&
                       decoded->nodes[1].role == LU_VALUE_ROLE_ELEMENT &&
                       decoded->nodes[1].child_count == 3U);

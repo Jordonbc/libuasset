@@ -182,8 +182,7 @@ bool read_sample(const std::vector<std::uint8_t>& bytes, bool swapped, Primitive
         return false;
     }
     out.ansi_compact = *compact;
-    libuasset::ValueResult<libuasset::EngineVersion> version =
-        reader.read_engine_version(limits);
+    libuasset::ValueResult<libuasset::EngineVersion> version = reader.read_engine_version(limits);
     if (!version) {
         return false;
     }
@@ -219,8 +218,7 @@ void test_primitive_and_string_parity() {
     CHECK(swapped[0] == 0x12U && swapped[1] == 0x34U);
     CHECK(canonical[4] == 0xEFU && canonical[5] == 0xCDU && canonical[6] == 0xABU &&
           canonical[7] == 0x89U);
-    CHECK(swapped[4] == 0x89U && swapped[5] == 0xABU && swapped[6] == 0xCDU &&
-          swapped[7] == 0xEFU);
+    CHECK(swapped[4] == 0x89U && swapped[5] == 0xABU && swapped[6] == 0xCDU && swapped[7] == 0xEFU);
 
     PrimitiveSample wrong_u16{};
     libuasset::BinaryReader wrong_reader(canonical, true);
@@ -344,8 +342,8 @@ bool compare_packages(lu_package* left, lu_package* right, bool expect_right_swa
         lu_string_release(&right_section_name);
     }
 
-    for (std::uint32_t object_index = 0U;
-         object_index < left_details.metadata_object_entry_count; ++object_index) {
+    for (std::uint32_t object_index = 0U; object_index < left_details.metadata_object_entry_count;
+         ++object_index) {
         lu_string left_path{};
         lu_string right_path{};
         std::uint32_t left_tags = 0U;
@@ -402,15 +400,14 @@ bool compare_packages(lu_package* left, lu_package* right, bool expect_right_swa
     lu_string right_parent{};
     CHECK(lu_package_get_world_tile_info(left, &left_tile, &left_layer, &left_parent, &error) ==
           LU_OK);
-    CHECK(lu_package_get_world_tile_info(right, &right_tile, &right_layer, &right_parent,
-                                         &error) == LU_OK);
-    compare_strings(left_tile.present == right_tile.present &&
-                        left_tile.position_x == right_tile.position_x &&
-                        left_tile.position_y == right_tile.position_y &&
-                        left_tile.position_z == right_tile.position_z &&
-                        left_tile.lod_count == right_tile.lod_count &&
-                        left_tile.z_order == right_tile.z_order,
-                    "world tile scalar fields");
+    CHECK(lu_package_get_world_tile_info(right, &right_tile, &right_layer, &right_parent, &error) ==
+          LU_OK);
+    compare_strings(
+        left_tile.present == right_tile.present && left_tile.position_x == right_tile.position_x &&
+            left_tile.position_y == right_tile.position_y &&
+            left_tile.position_z == right_tile.position_z &&
+            left_tile.lod_count == right_tile.lod_count && left_tile.z_order == right_tile.z_order,
+        "world tile scalar fields");
     compare_strings(compare_optional_strings(left_layer, right_layer), "world tile layer");
     compare_strings(compare_optional_strings(left_parent, right_parent), "world tile parent");
     lu_string_release(&left_layer);
@@ -423,7 +420,7 @@ bool compare_packages(lu_package* left, lu_package* right, bool expect_right_swa
         CHECK(lu_package_get_world_tile_lod(left, lod_index, &left_lod, &error) == LU_OK);
         CHECK(lu_package_get_world_tile_lod(right, lod_index, &right_lod, &error) == LU_OK);
         compare_strings(left_lod.relative_streaming_distance ==
-                            right_lod.relative_streaming_distance &&
+                                right_lod.relative_streaming_distance &&
                             left_lod.reserved0 == right_lod.reserved0 &&
                             left_lod.reserved1 == right_lod.reserved1 &&
                             left_lod.reserved2 == right_lod.reserved2 &&
@@ -431,8 +428,8 @@ bool compare_packages(lu_package* left, lu_package* right, bool expect_right_swa
                         "world tile LOD");
     }
 
-    for (std::uint32_t object_index = 0U;
-         object_index < left_details.asset_registry_object_count; ++object_index) {
+    for (std::uint32_t object_index = 0U; object_index < left_details.asset_registry_object_count;
+         ++object_index) {
         lu_string left_path{};
         lu_string left_class{};
         lu_string right_path{};
@@ -441,12 +438,10 @@ bool compare_packages(lu_package* left, lu_package* right, bool expect_right_swa
         std::uint32_t right_tags = 0U;
         CHECK(lu_package_get_asset_registry_object(left, object_index, &left_path, &left_class,
                                                    &left_tags, &error) == LU_OK);
-        CHECK(lu_package_get_asset_registry_object(right, object_index, &right_path,
-                                                   &right_class, &right_tags, &error) == LU_OK);
-        compare_strings(compare_optional_strings(left_path, right_path),
-                        "asset registry path");
-        compare_strings(compare_optional_strings(left_class, right_class),
-                        "asset registry class");
+        CHECK(lu_package_get_asset_registry_object(right, object_index, &right_path, &right_class,
+                                                   &right_tags, &error) == LU_OK);
+        compare_strings(compare_optional_strings(left_path, right_path), "asset registry path");
+        compare_strings(compare_optional_strings(left_class, right_class), "asset registry class");
         compare_strings(left_tags == right_tags, "asset registry tag count");
         lu_string_release(&left_path);
         lu_string_release(&left_class);
@@ -494,8 +489,7 @@ bool write_and_reopen(lu_package* package, std::vector<std::uint8_t>& bytes) {
     lu_write_options_init(&options);
     std::uint8_t* raw = nullptr;
     std::size_t size = 0U;
-    const lu_status status =
-        lu_package_write_memory(package, &options, &raw, &size, &error);
+    const lu_status status = lu_package_write_memory(package, &options, &raw, &size, &error);
     CHECK(status == LU_OK);
     if (status != LU_OK || raw == nullptr) {
         lu_buffer_release(raw);
@@ -513,12 +507,12 @@ void test_metadata_sections_parity() {
     CHECK(canonical_bytes.size() == swapped_bytes.size());
 
     lu_error error{};
-    PackageOwner canonical(lu_package_open_memory(canonical_bytes.data(), canonical_bytes.size(),
-                                                  nullptr, &error),
-                           lu_package_release);
-    PackageOwner swapped(lu_package_open_memory(swapped_bytes.data(), swapped_bytes.size(),
-                                                nullptr, &error),
-                         lu_package_release);
+    PackageOwner canonical(
+        lu_package_open_memory(canonical_bytes.data(), canonical_bytes.size(), nullptr, &error),
+        lu_package_release);
+    PackageOwner swapped(
+        lu_package_open_memory(swapped_bytes.data(), swapped_bytes.size(), nullptr, &error),
+        lu_package_release);
     CHECK(canonical != nullptr && swapped != nullptr);
     if (canonical == nullptr || swapped == nullptr) {
         return;
@@ -534,32 +528,30 @@ void test_metadata_sections_parity() {
     lu_open_options open_options{};
     lu_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
-    PackageOwner canonical_reopened(
-        lu_package_open_memory(canonical_written.data(), canonical_written.size(), &open_options,
-                               &error),
-        lu_package_release);
-    PackageOwner swapped_reopened(
-        lu_package_open_memory(swapped_written.data(), swapped_written.size(), &open_options,
-                               &error),
-        lu_package_release);
+    PackageOwner canonical_reopened(lu_package_open_memory(canonical_written.data(),
+                                                           canonical_written.size(), &open_options,
+                                                           &error),
+                                    lu_package_release);
+    PackageOwner swapped_reopened(lu_package_open_memory(swapped_written.data(),
+                                                         swapped_written.size(), &open_options,
+                                                         &error),
+                                  lu_package_release);
     CHECK(canonical_reopened != nullptr && swapped_reopened != nullptr);
     if (canonical_reopened != nullptr && swapped_reopened != nullptr) {
         compare_packages(canonical_reopened.get(), swapped_reopened.get(), true);
     }
 }
 
-bool property_info_equal(const lu_tagged_property_info& left, const lu_tagged_property_info& right) {
+bool property_info_equal(const lu_tagged_property_info& left,
+                         const lu_tagged_property_info& right) {
     return left.name.index == right.name.index && left.name.number == right.name.number &&
            left.root_type.index == right.root_type.index &&
-           left.root_type.number == right.root_type.number &&
-           left.tag_offset == right.tag_offset && left.tag_size == right.tag_size &&
-           left.value_offset == right.value_offset && left.value_size == right.value_size &&
-           left.declared_size == right.declared_size &&
-           left.array_index == right.array_index &&
-           left.has_array_index == right.has_array_index &&
+           left.root_type.number == right.root_type.number && left.tag_offset == right.tag_offset &&
+           left.tag_size == right.tag_size && left.value_offset == right.value_offset &&
+           left.value_size == right.value_size && left.declared_size == right.declared_size &&
+           left.array_index == right.array_index && left.has_array_index == right.has_array_index &&
            left.has_value_bytes == right.has_value_bytes && left.modern == right.modern &&
-           left.flags == right.flags &&
-           left.skipped_serialize == right.skipped_serialize &&
+           left.flags == right.flags && left.skipped_serialize == right.skipped_serialize &&
            left.has_property_guid == right.has_property_guid &&
            left.has_tag_extensions == right.has_tag_extensions;
 }
@@ -569,8 +561,7 @@ bool read_property_signature(lu_package* package, std::uint32_t& count,
     lu_object_property_frame frame{};
     lu_tagged_property_list* raw = nullptr;
     lu_error error{};
-    const lu_status status =
-        lu_package_read_export_properties(package, 0U, &frame, &raw, &error);
+    const lu_status status = lu_package_read_export_properties(package, 0U, &frame, &raw, &error);
     CHECK(status == LU_OK && raw != nullptr);
     if (status != LU_OK || raw == nullptr) {
         return false;
@@ -601,8 +592,7 @@ bool property_probe(bool swapped, std::vector<std::uint8_t>& serialized, std::ui
         return false;
     }
     lu_tagged_value_edit* raw_edit = nullptr;
-    CHECK(lu_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &raw_edit, &error) ==
-          LU_OK);
+    CHECK(lu_package_prepare_tagged_value_edit(package.get(), 0U, 0U, &raw_edit, &error) == LU_OK);
     if (raw_edit == nullptr) {
         return false;
     }
@@ -615,9 +605,9 @@ bool property_probe(bool swapped, std::vector<std::uint8_t>& serialized, std::ui
     lu_open_options open_options{};
     lu_open_options_init(&open_options);
     open_options.verify_saved_hash = 1U;
-    PackageOwner reopened(lu_package_open_memory(serialized.data(), serialized.size(),
-                                                 &open_options, &error),
-                          lu_package_release);
+    PackageOwner reopened(
+        lu_package_open_memory(serialized.data(), serialized.size(), &open_options, &error),
+        lu_package_release);
     CHECK(reopened != nullptr);
     if (reopened == nullptr) {
         return false;

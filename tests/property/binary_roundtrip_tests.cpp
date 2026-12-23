@@ -84,9 +84,9 @@ int main() {
                                        *rc::gen::arbitrary<std::uint32_t>().as("guid b"),
                                        *rc::gen::arbitrary<std::uint32_t>().as("guid c"),
                                        *rc::gen::arbitrary<std::uint32_t>().as("guid d")};
-            const libuasset::NameRef name_ref{*rc::gen::arbitrary<std::int32_t>().as("name index"),
-                                              *rc::gen::arbitrary<std::int32_t>().as(
-                                                  "name number")};
+            const libuasset::NameRef name_ref{
+                *rc::gen::arbitrary<std::int32_t>().as("name index"),
+                *rc::gen::arbitrary<std::int32_t>().as("name number")};
 
             const std::string utf8_text = generate_valid_utf8_string();
             const libuasset::ValueResult<libuasset::FString> parsed_fstring =
@@ -269,7 +269,8 @@ int main() {
             }
 
             libuasset::BinaryWriter fstring_source(false);
-            RC_ASSERT(fstring_source.write_fstring(libuasset::FString::from_ascii("abc")).has_value());
+            RC_ASSERT(
+                fstring_source.write_fstring(libuasset::FString::from_ascii("abc")).has_value());
             std::vector<std::uint8_t> missing_nul = fstring_source.bytes();
             missing_nul.pop_back();
             libuasset::BinaryReader missing_nul_reader(missing_nul, false);

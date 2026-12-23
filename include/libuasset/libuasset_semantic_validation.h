@@ -30,8 +30,7 @@ LU_API lu_status lu_package_validate_semantic_consistency(
     const lu_package* package, lu_semantic_validation_report** out_report, lu_error* error);
 
 /** Returns the number of semantic consistency warnings, or 0 for NULL. */
-LU_API uint32_t
-lu_semantic_validation_report_count(const lu_semantic_validation_report* report);
+LU_API uint32_t lu_semantic_validation_report_count(const lu_semantic_validation_report* report);
 
 /**
  * Copies one semantic consistency warning.
@@ -41,9 +40,10 @@ lu_semantic_validation_report_count(const lu_semantic_validation_report* report)
  * lu_string_release. On failure outputs are unchanged or empty as documented
  * by lu_string allocation failure semantics. error may be NULL.
  */
-LU_API lu_status lu_semantic_validation_report_get(
-    const lu_semantic_validation_report* report, uint32_t index, lu_severity* out_severity,
-    lu_string* out_section, lu_string* out_message, lu_error* error);
+LU_API lu_status lu_semantic_validation_report_get(const lu_semantic_validation_report* report,
+                                                   uint32_t index, lu_severity* out_severity,
+                                                   lu_string* out_section, lu_string* out_message,
+                                                   lu_error* error);
 
 /** Releases a report created by lu_package_validate_semantic_consistency. */
 LU_API void lu_semantic_validation_report_release(lu_semantic_validation_report* report);

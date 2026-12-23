@@ -27,10 +27,9 @@ constexpr const char* GSection = "schema-list";
 
 extern "C" {
 
-lu_status lu_package_decode_schema_list(const lu_package* package, const uint8_t* data,
-                                        size_t size, uint8_t editor_metadata,
-                                        lu_schema_list** out_list, size_t* out_consumed,
-                                        lu_error* error) {
+lu_status lu_package_decode_schema_list(const lu_package* package, const uint8_t* data, size_t size,
+                                        uint8_t editor_metadata, lu_schema_list** out_list,
+                                        size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -111,6 +110,8 @@ lu_status lu_schema_list_get_metadata_value(const lu_schema_list* list, uint32_t
         GSection);
 }
 
-void lu_schema_list_release(lu_schema_list* list) { delete list; }
+void lu_schema_list_release(lu_schema_list* list) {
+    delete list;
+}
 
 } // extern "C"

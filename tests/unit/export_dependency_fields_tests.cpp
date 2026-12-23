@@ -127,8 +127,8 @@ bool add_object_class_import(libuasset::Package& package, std::int32_t& out_clas
     std::uint32_t class_name = 0U;
     std::uint32_t object_name = 0U;
     if (!package.add_name("/Script/CoreUObject", core_name) ||
-        !package.add_name("Package", package_name) ||
-        !package.add_name("Class", class_name) || !package.add_name("Object", object_name)) {
+        !package.add_name("Package", package_name) || !package.add_name("Class", class_name) ||
+        !package.add_name("Object", object_name)) {
         return false;
     }
     libuasset::ImportEntry package_import;
@@ -164,8 +164,7 @@ libuasset::NameTable make_export_names() {
 void test_export_dependency_fields_wire_gate() {
     for (const bool swapped : {false, true}) {
         for (const bool include_preload : {false, true}) {
-            const std::int32_t ue4 =
-                include_preload ? kPreloadGateUe4 : kBeforePreloadGateUe4;
+            const std::int32_t ue4 = include_preload ? kPreloadGateUe4 : kBeforePreloadGateUe4;
             std::vector<std::uint8_t> bytes(kExportTableOffset, 0U);
             append_export_entry(bytes, swapped, include_preload);
 
@@ -180,8 +179,8 @@ void test_export_dependency_fields_wire_gate() {
             std::uint64_t end_offset = 0U;
             const libuasset::Status status =
                 table.read(reader, 1, static_cast<std::int32_t>(kExportTableOffset), versions,
-                           make_export_names(), bytes.size(), libuasset::ParseLimits{},
-                           diagnostics, end_offset);
+                           make_export_names(), bytes.size(), libuasset::ParseLimits{}, diagnostics,
+                           end_offset);
             CHECK(status.has_value());
             if (!status) {
                 continue;
@@ -259,8 +258,7 @@ void test_summary_preload_fields_gate() {
         CHECK(after_bytes.size() == before_bytes.size() + kSummaryPreloadFieldsSize);
 
         for (const bool after_gate : {false, true}) {
-            const std::vector<std::uint8_t>& bytes =
-                after_gate ? after_bytes : before_bytes;
+            const std::vector<std::uint8_t>& bytes = after_gate ? after_bytes : before_bytes;
             libuasset::BinaryReader reader(bytes, swapped);
             libuasset::ValueResult<libuasset::PackageSummary> parsed =
                 libuasset::read_package_summary(reader, libuasset::ParseLimits{},
@@ -269,11 +267,9 @@ void test_summary_preload_fields_gate() {
             if (!parsed) {
                 continue;
             }
-            CHECK(parsed->versions.ue4 ==
-                  (after_gate ? kPreloadGateUe4 : kBeforePreloadGateUe4));
+            CHECK(parsed->versions.ue4 == (after_gate ? kPreloadGateUe4 : kBeforePreloadGateUe4));
             CHECK(parsed->preload_dependency_count == -1);
-            CHECK(parsed->preload_dependency_offset ==
-                  (after_gate ? kIgnoredPreloadOffset : 0));
+            CHECK(parsed->preload_dependency_offset == (after_gate ? kIgnoredPreloadOffset : 0));
             libuasset::BinaryWriter writer(swapped);
             CHECK(libuasset::write_package_summary(writer, *parsed).has_value());
             CHECK(writer.bytes() == bytes);
@@ -304,8 +300,7 @@ std::vector<std::uint8_t> build_gate_package(bool swapped, std::int32_t ue4) {
     entry.first_export_dependency = -1;
     std::uint32_t export_index = 0U;
     CHECK(created->add_export(entry, {}, export_index).has_value());
-    libuasset::ValueResult<libuasset::WriteResult> written =
-        libuasset::serialize_package(*created);
+    libuasset::ValueResult<libuasset::WriteResult> written = libuasset::serialize_package(*created);
     CHECK(written.has_value());
     if (!written) {
         return {};
@@ -318,14 +313,12 @@ void test_full_package_preload_fields_gate() {
     for (const bool swapped : {false, true}) {
         const std::vector<std::uint8_t> before_bytes =
             build_gate_package(swapped, kBeforePreloadGateUe4);
-        const std::vector<std::uint8_t> after_bytes =
-            build_gate_package(swapped, kPreloadGateUe4);
+        const std::vector<std::uint8_t> after_bytes = build_gate_package(swapped, kPreloadGateUe4);
         CHECK(!before_bytes.empty() && !after_bytes.empty());
         CHECK(after_bytes.size() == before_bytes.size() + kExpectedGateByteDelta);
 
         for (const bool after_gate : {false, true}) {
-            const std::vector<std::uint8_t>& bytes =
-                after_gate ? after_bytes : before_bytes;
+            const std::vector<std::uint8_t>& bytes = after_gate ? after_bytes : before_bytes;
             libuasset::ValueResult<libuasset::Package> loaded =
                 libuasset::load_package_from_memory(bytes, libuasset::OpenOptions{});
             CHECK(loaded.has_value());
@@ -431,8 +424,8 @@ void test_public_export_package_guid() {
         libuasset::ExportEntry entry;
         entry.class_index = class_index;
         entry.object_name.index = static_cast<std::int32_t>(name_index);
-        entry.package_guid = libuasset::Guid{kExportGuidA, kExportGuidB, kExportGuidC,
-                                             kExportGuidD};
+        entry.package_guid =
+            libuasset::Guid{kExportGuidA, kExportGuidB, kExportGuidC, kExportGuidD};
         entry.has_package_guid = true;
         entry.first_export_dependency = -1;
         std::uint32_t export_index = 0U;

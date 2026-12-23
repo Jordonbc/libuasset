@@ -77,8 +77,8 @@ typedef struct lu_editor_bulk_placement_info {
  */
 LU_API lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t size,
                                          uint64_t stream_position_after_record,
-                                         lu_editor_bulk_placement_info* out,
-                                         size_t* out_consumed, lu_error* error);
+                                         lu_editor_bulk_placement_info* out, size_t* out_consumed,
+                                         lu_error* error);
 
 /** Resolution outcome for a persisted FEditorBulkData record. */
 typedef enum lu_editor_bulk_resolution {
@@ -188,10 +188,11 @@ typedef struct lu_editor_bulk_validation_info {
  *         records, LU_ERROR_INVALID_ARGUMENT, LU_ERROR_UNSUPPORTED_COMPRESSION,
  *         LU_ERROR_HASH_MISMATCH, or LU_ERROR_MALFORMED_STRUCTURE.
  */
-LU_API lu_status lu_package_validate_editor_bulk_data(
-    const lu_package* package, uint8_t swapped, const uint8_t* data, size_t size,
-    uint64_t stream_position_after_record, lu_editor_bulk_validation_info* out,
-    size_t* out_consumed, lu_error* error);
+LU_API lu_status lu_package_validate_editor_bulk_data(const lu_package* package, uint8_t swapped,
+                                                      const uint8_t* data, size_t size,
+                                                      uint64_t stream_position_after_record,
+                                                      lu_editor_bulk_validation_info* out,
+                                                      size_t* out_consumed, lu_error* error);
 
 /**
  * Validates placement/form support for one generic FBulkData record.

@@ -48,8 +48,7 @@ lu_trailer_payload_entry_info to_public_entry(const TrailerLookupEntry& entry) {
 
 } // namespace
 
-lu_status lu_package_get_trailer_payload_entry(const lu_package* package,
-                                               uint32_t entry_index,
+lu_status lu_package_get_trailer_payload_entry(const lu_package* package, uint32_t entry_index,
                                                lu_trailer_payload_entry_info* out,
                                                lu_error* error) {
     return guard_tagged_operation(
@@ -97,8 +96,7 @@ lu_status lu_package_find_trailer_payload_by_id(const lu_package* package,
         GSection, "Unexpected trailer identifier lookup failure");
 }
 
-lu_status lu_package_validate_trailer_payloads(const lu_package* package,
-                                               uint32_t* out_entry_count,
+lu_status lu_package_validate_trailer_payloads(const lu_package* package, uint32_t* out_entry_count,
                                                uint32_t* out_local_count,
                                                uint32_t* out_referenced_count,
                                                uint32_t* out_virtualized_count, lu_error* error) {
@@ -113,8 +111,8 @@ lu_status lu_package_validate_trailer_payloads(const lu_package* package,
             const libuasset::Package& source = package->package;
             const libuasset::PackageTrailerInfo& trailer = source.trailer;
             if (!trailer.present) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package has no trailer", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package has no trailer",
+                                    GSection);
             }
             std::vector<std::pair<std::uint64_t, std::uint64_t>> local_ranges;
             std::uint32_t local_count = 0U;
@@ -128,8 +126,7 @@ lu_status lu_package_validate_trailer_payloads(const lu_package* package,
                         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                             "Local trailer payload offset is negative", GSection);
                     }
-                    const std::uint64_t offset =
-                        static_cast<std::uint64_t>(entry.offset_in_file);
+                    const std::uint64_t offset = static_cast<std::uint64_t>(entry.offset_in_file);
                     if (offset > trailer.payloads_data_length ||
                         entry.compressed_size > trailer.payloads_data_length - offset) {
                         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -165,8 +162,7 @@ lu_status lu_package_validate_trailer_payloads(const lu_package* package,
                     }
                 } else if (entry.access_mode == GAccessVirtualized) {
                     ++virtualized_count;
-                    if (entry.offset_in_file != GIndexNone ||
-                        entry.compressed_size != GSizeNone) {
+                    if (entry.offset_in_file != GIndexNone || entry.compressed_size != GSizeNone) {
                         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                             "Virtualized trailer entry lacks INDEX_NONE sentinels",
                                             GSection);

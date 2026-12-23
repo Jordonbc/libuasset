@@ -19,8 +19,7 @@
  * @return LU_OK when both imports were added, otherwise the failing status.
  */
 static inline lu_status lu_test_add_object_class_import(lu_package* package,
-                                                        int32_t* out_class_index,
-                                                        lu_error* error) {
+                                                        int32_t* out_class_index, lu_error* error) {
     const char* names[4] = {"/Script/CoreUObject", "Package", "Class", "Object"};
     uint32_t name_indices[4] = {0U, 0U, 0U, 0U};
     for (uint32_t position = 0U; position < 4U; ++position) {

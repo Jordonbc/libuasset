@@ -42,10 +42,13 @@ enum {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-    "Value", "IntProperty", "Int64Property", "UInt16Property", "UInt32Property",
-    "FloatProperty", "EState"};
+const char* const GNames[N_COUNT] = {"None",           "/Script/CoreUObject",
+                                     "Package",        "Class",
+                                     "Object",         "Asset",
+                                     "Value",          "IntProperty",
+                                     "Int64Property",  "UInt16Property",
+                                     "UInt32Property", "FloatProperty",
+                                     "EState"};
 
 void put32(std::vector<uint8_t>& out, uint32_t value, bool swapped) {
     for (uint32_t index = 0U; index < 4U; ++index) {
@@ -184,26 +187,24 @@ void test_valid_and_fallback_conversion(bool swapped, int32_t version) {
         if (!package) {
             continue;
         }
-        const lu_enum_schema schema = make_schema(
-            test_case.members, test_case.member_count, test_case.is_flags,
-            test_case.dest_width, test_case.dest_unsigned);
+        const lu_enum_schema schema =
+            make_schema(test_case.members, test_case.member_count, test_case.is_flags,
+                        test_case.dest_width, test_case.dest_unsigned);
         lu_numeric_enum_raw_value raw{};
         lu_enum_numeric_conversion_result result{};
         std::memset(&raw, 0x11, sizeof(raw));
         std::memset(&result, 0x22, sizeof(result));
-        CHECK(lu_package_get_numeric_enum_property_converted(
-                  package.get(), &range, 0U, &schema, &raw, &result, nullptr) == LU_OK);
-        CHECK(raw.struct_size == sizeof(raw) && raw.stored_type.index ==
-                                                    static_cast<int32_t>(test_case.type_name));
+        CHECK(lu_package_get_numeric_enum_property_converted(package.get(), &range, 0U, &schema,
+                                                             &raw, &result, nullptr) == LU_OK);
+        CHECK(raw.struct_size == sizeof(raw) &&
+              raw.stored_type.index == static_cast<int32_t>(test_case.type_name));
         CHECK(raw.stored_width == test_case.width);
         CHECK(raw.raw_bits == test_case.raw);
-        CHECK(raw.stored_numeric_kind ==
-              (test_case.type_name == N_INT  ? LU_NUMERIC_INT32
-               : test_case.type_name == N_INT64 ? LU_NUMERIC_INT64
-               : test_case.type_name == N_UINT16 ? LU_NUMERIC_UINT16
-                                                 : LU_NUMERIC_UINT32));
-        CHECK(result.struct_size == sizeof(result) &&
-              result.resolution == test_case.resolution &&
+        CHECK(raw.stored_numeric_kind == (test_case.type_name == N_INT      ? LU_NUMERIC_INT32
+                                          : test_case.type_name == N_INT64  ? LU_NUMERIC_INT64
+                                          : test_case.type_name == N_UINT16 ? LU_NUMERIC_UINT16
+                                                                            : LU_NUMERIC_UINT32));
+        CHECK(result.struct_size == sizeof(result) && result.resolution == test_case.resolution &&
               result.warning == test_case.warning &&
               result.destination_width == test_case.dest_width &&
               result.value == test_case.expected);
@@ -214,8 +215,8 @@ void test_valid_and_fallback_conversion(bool swapped, int32_t version) {
         }
         const uint8_t* current = nullptr;
         size_t current_size = 0U;
-        CHECK(lu_package_get_export_payload(package.get(), 0U, &current, &current_size,
-                                            nullptr) == LU_OK &&
+        CHECK(lu_package_get_export_payload(package.get(), 0U, &current, &current_size, nullptr) ==
+                  LU_OK &&
               current != nullptr && current_size == payload.size() &&
               std::memcmp(current, payload.data(), payload.size()) == 0);
     }
@@ -236,8 +237,8 @@ void test_negative_range_and_schema_rejections() {
     const lu_enum_schema negative = make_schema(GNegativeMembers, 2U, 0U, 1U, 0U);
     lu_numeric_enum_raw_value raw{};
     lu_enum_numeric_conversion_result result{};
-    CHECK(lu_package_get_numeric_enum_property_converted(
-              package.get(), &range, 0U, &negative, &raw, &result, nullptr) == LU_OK);
+    CHECK(lu_package_get_numeric_enum_property_converted(package.get(), &range, 0U, &negative, &raw,
+                                                         &result, nullptr) == LU_OK);
     CHECK(raw.stored_value == -3 && raw.raw_bits == 0xFFFFFFFDU);
     CHECK(result.resolution == LU_ENUM_RESOLUTION_MEMBER &&
           result.warning == LU_ENUM_CONVERSION_WARNING_NONE && result.value == -3);
@@ -252,21 +253,21 @@ void test_negative_range_and_schema_rejections() {
     std::memset(&sentinel_result, 0x42, sizeof(sentinel_result));
     const lu_numeric_enum_raw_value before_raw = sentinel_raw;
     const lu_enum_numeric_conversion_result before_result = sentinel_result;
-    CHECK(lu_package_get_numeric_enum_property_converted(
-              package.get(), &range, 0U, &invalid, &sentinel_raw, &sentinel_result, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_numeric_enum_property_converted(package.get(), &range, 0U, &invalid,
+                                                         &sentinel_raw, &sentinel_result,
+                                                         nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&sentinel_raw, &before_raw, sizeof(sentinel_raw)) == 0 &&
           std::memcmp(&sentinel_result, &before_result, sizeof(sentinel_result)) == 0);
 
     invalid = make_schema(GFlagMembers, 3U, 1U, 3U, 1U);
-    CHECK(lu_package_get_numeric_enum_property_converted(
-              package.get(), &range, 0U, &invalid, &sentinel_raw, &sentinel_result, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_numeric_enum_property_converted(package.get(), &range, 0U, &invalid,
+                                                         &sentinel_raw, &sentinel_result,
+                                                         nullptr) == LU_ERROR_INVALID_ARGUMENT);
     invalid = make_schema(GFlagMembers, 3U, 1U, 1U, 1U);
     invalid.reserved2[1] = 1U;
-    CHECK(lu_package_get_numeric_enum_property_converted(
-              package.get(), &range, 0U, &invalid, &sentinel_raw, &sentinel_result, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_numeric_enum_property_converted(package.get(), &range, 0U, &invalid,
+                                                         &sentinel_raw, &sentinel_result,
+                                                         nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 void test_unsupported_and_malformed_rejections() {
@@ -281,8 +282,8 @@ void test_unsupported_and_malformed_rejections() {
         const lu_enum_schema schema = make_schema(GStateMembers, 2U, 0U, 4U, 0U);
         lu_numeric_enum_raw_value raw{};
         lu_enum_numeric_conversion_result result{};
-        CHECK(lu_package_get_numeric_enum_property_converted(
-                  float_package.get(), &float_range, 0U, &schema, &raw, &result, nullptr) ==
+        CHECK(lu_package_get_numeric_enum_property_converted(float_package.get(), &float_range, 0U,
+                                                             &schema, &raw, &result, nullptr) ==
               LU_ERROR_UNSUPPORTED_OPERATION);
     }
 
@@ -302,8 +303,8 @@ void test_unsupported_and_malformed_rejections() {
         const lu_enum_schema schema = make_schema(GStateMembers, 2U, 0U, 4U, 0U);
         lu_numeric_enum_raw_value raw{};
         lu_enum_numeric_conversion_result result{};
-        CHECK(lu_package_get_numeric_enum_property_converted(
-                  bad_package.get(), &bad_range, 0U, &schema, &raw, &result, nullptr) ==
+        CHECK(lu_package_get_numeric_enum_property_converted(bad_package.get(), &bad_range, 0U,
+                                                             &schema, &raw, &result, nullptr) ==
               LU_ERROR_MALFORMED_PROPERTY);
     }
 }

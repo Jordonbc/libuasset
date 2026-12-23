@@ -10,7 +10,9 @@ typedef struct wire {
     size_t pos;
 } wire;
 
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_u16(wire* w, uint16_t value) {
     w->bytes[w->pos++] = (uint8_t)(value & 0xFFU);
     w->bytes[w->pos++] = (uint8_t)((value >> 8U) & 0xFFU);
@@ -69,13 +71,33 @@ static void put_tag(wire* w, uint32_t name, uint32_t type, uint8_t flags, int32_
 
 static int test_delta(void) {
     enum {
-        N_NONE = 0, N_CORE, N_PACKAGE, N_CLASS, N_OBJECT, N_INT, N_STR, N_ASSET,
-        N_FIELDA, N_FIELDB, N_OLD, N_NEW, N_FIELDC, N_FIELDD, N_FIELDE, N_FIELDS,
-        N_FIELDF, N_COUNT
+        N_NONE = 0,
+        N_CORE,
+        N_PACKAGE,
+        N_CLASS,
+        N_OBJECT,
+        N_INT,
+        N_STR,
+        N_ASSET,
+        N_FIELDA,
+        N_FIELDB,
+        N_OLD,
+        N_NEW,
+        N_FIELDC,
+        N_FIELDD,
+        N_FIELDE,
+        N_FIELDS,
+        N_FIELDF,
+        N_COUNT
     };
-    const char* names[N_COUNT] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                                  "IntProperty", "StrProperty", "Asset", "FieldA", "FieldB",
-                                  "OldName", "NewName", "FieldC", "FieldD", "FieldE", "FieldS",
+    const char* names[N_COUNT] = {"None",        "/Script/CoreUObject",
+                                  "Package",     "Class",
+                                  "Object",      "IntProperty",
+                                  "StrProperty", "Asset",
+                                  "FieldA",      "FieldB",
+                                  "OldName",     "NewName",
+                                  "FieldC",      "FieldD",
+                                  "FieldE",      "FieldS",
                                   "FieldF"};
     uint32_t ni[N_COUNT];
     size_t i = 0U;
@@ -173,8 +195,7 @@ static int test_delta(void) {
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
-        LU_OK) {
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK) {
         goto fail;
     }
 
@@ -242,12 +263,13 @@ static int test_delta(void) {
         summary.duplicate_tag_count != 1U || summary.skipped_tag_count != 1U ||
         summary.unresolved_count != 2U || summary.ambiguous_count != 0U ||
         summary.unmatched_tag_count != 0U || !summary.has_script_block) {
-        fprintf(stderr, "summary mismatch present=%u defaults=%u redirect=%u dup=%u skip=%u "
-                        "unres=%u ambiguous=%u unmatched=%u\n",
+        fprintf(stderr,
+                "summary mismatch present=%u defaults=%u redirect=%u dup=%u skip=%u "
+                "unres=%u ambiguous=%u unmatched=%u\n",
                 summary.present_count, summary.reconstructed_default_count,
                 summary.guid_redirected_count, summary.duplicate_tag_count,
-                summary.skipped_tag_count, summary.unresolved_count,
-                summary.ambiguous_count, summary.unmatched_tag_count);
+                summary.skipped_tag_count, summary.unresolved_count, summary.ambiguous_count,
+                summary.unmatched_tag_count);
         goto fail;
     }
     if (lu_property_delta_result_field_count(result) != 9U) {
@@ -257,10 +279,8 @@ static int test_delta(void) {
     memset(&field_result, 0, sizeof(field_result));
     if (lu_property_delta_result_get_field(result, 0U, &field_result, &error) != LU_OK ||
         !(field_result.flags & LU_PROPERTY_DELTA_DEFAULT_RECONSTRUCTED) ||
-        field_result.flags & LU_PROPERTY_DELTA_PRESENT ||
-        field_result.has_tag_identity ||
-        lu_property_delta_result_get_value(result, 0U, &value, &error) != LU_OK ||
-        value == NULL) {
+        field_result.flags & LU_PROPERTY_DELTA_PRESENT || field_result.has_tag_identity ||
+        lu_property_delta_result_get_value(result, 0U, &value, &error) != LU_OK || value == NULL) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
@@ -314,8 +334,8 @@ static int test_delta(void) {
     /* Field 5: duplicate tags; first tag value 10 used. */
     if (lu_property_delta_result_get_field(result, 5U, &field_result, &error) != LU_OK ||
         !(field_result.flags & LU_PROPERTY_DELTA_DUPLICATE_TAGS) ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) ||
-        field_result.matched_tag_count != 2U || field_result.tag_ordinal != 3U ||
+        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) || field_result.matched_tag_count != 2U ||
+        field_result.tag_ordinal != 3U ||
         lu_property_delta_result_get_value(result, 5U, &value, &error) != LU_OK || value == NULL ||
         lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
         node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 10) {
@@ -333,10 +353,9 @@ static int test_delta(void) {
     }
     /* Field 7: ArrayIndex 3 matches only the tag with stored index 3. */
     if (lu_property_delta_result_get_field(result, 7U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) ||
-        !field_result.has_tag_identity || field_result.tag_name.index != ni[N_FIELDF] ||
-        field_result.tag_array_index != 3 || !field_result.tag_has_array_index ||
-        field_result.array_index != 3 ||
+        !(field_result.flags & LU_PROPERTY_DELTA_PRESENT) || !field_result.has_tag_identity ||
+        field_result.tag_name.index != ni[N_FIELDF] || field_result.tag_array_index != 3 ||
+        !field_result.tag_has_array_index || field_result.array_index != 3 ||
         lu_property_delta_result_get_value(result, 7U, &value, &error) != LU_OK || value == NULL ||
         lu_property_value_get_node(value, 0U, &node, &error) != LU_OK ||
         node.kind != LU_VALUE_INT32 || node.numeric.value.i32 != 11) {
@@ -345,8 +364,7 @@ static int test_delta(void) {
     }
     /* Field 8: same name but ArrayIndex 4 has no matching tag or default. */
     if (lu_property_delta_result_get_field(result, 8U, &field_result, &error) != LU_OK ||
-        !(field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) ||
-        field_result.has_tag_identity ||
+        !(field_result.flags & LU_PROPERTY_DELTA_UNRESOLVED) || field_result.has_tag_identity ||
         lu_property_delta_result_get_value(result, 8U, &value, &error) != LU_OK || value != NULL) {
         goto fail;
     }

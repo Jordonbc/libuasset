@@ -502,8 +502,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_actor_registry_discovery_release),
 };
 
-constexpr std::size_t GPublicFunctionCount =
-    sizeof(GPublicFunctions) / sizeof(GPublicFunctions[0]);
+constexpr std::size_t GPublicFunctionCount = sizeof(GPublicFunctions) / sizeof(GPublicFunctions[0]);
 
 } // namespace
 

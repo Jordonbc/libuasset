@@ -287,9 +287,9 @@ typedef struct lu_value_wire_view {
  * conversion call returns. The callback must not throw. On failure it returns
  * a non-LU_OK status and may fill error; error may be NULL.
  */
-typedef lu_status (*lu_value_enum_schema_resolver)(
-    void* user_data, const char* enum_path, const lu_enum_schema** out_schema,
-    lu_error* error);
+typedef lu_status (*lu_value_enum_schema_resolver)(void* user_data, const char* enum_path,
+                                                   const lu_enum_schema** out_schema,
+                                                   lu_error* error);
 
 /**
  * Options controlling tagged property value decoding and conversion.
@@ -325,10 +325,9 @@ typedef struct lu_value_decode_options {
  * LU_VALUE_UNKNOWN with exact wire bytes preserved. error may be NULL.
  */
 LU_API lu_status lu_package_decode_property_value(const lu_package* package,
-                                                   const lu_tagged_stream_range* range,
-                                                   uint32_t property_ordinal,
-                                                   lu_property_value** out_value,
-                                                   lu_error* error);
+                                                  const lu_tagged_stream_range* range,
+                                                  uint32_t property_ordinal,
+                                                  lu_property_value** out_value, lu_error* error);
 
 /**
  * Decode one tagged property with optional caller-supplied enum schemas.
@@ -354,8 +353,7 @@ LU_API lu_status lu_package_decode_property_value_with_options(
  * selected ordinal into an owned snapshot. It applies the same frame and value
  * limits, error invariants and output ownership as the two explicit calls.
  */
-LU_API lu_status lu_package_decode_export_property_value(lu_package* package,
-                                                         uint32_t export_index,
+LU_API lu_status lu_package_decode_export_property_value(lu_package* package, uint32_t export_index,
                                                          uint32_t property_ordinal,
                                                          lu_property_value** out_value,
                                                          lu_error* error);
@@ -376,7 +374,7 @@ LU_API uint32_t lu_property_value_node_count(const lu_property_value* value);
 
 /** Copy one node record. out is unchanged on error. error may be NULL. */
 LU_API lu_status lu_property_value_get_node(const lu_property_value* value, uint32_t node_index,
-                                             lu_value_node_info* out, lu_error* error);
+                                            lu_value_node_info* out, lu_error* error);
 
 /**
  * Borrow the exact serialized value bytes of one node. The view is valid until
@@ -384,32 +382,31 @@ LU_API lu_status lu_property_value_get_node(const lu_property_value* value, uint
  * view (data may be NULL). out is unchanged on error. error may be NULL.
  */
 LU_API lu_status lu_property_value_get_wire(const lu_property_value* value, uint32_t node_index,
-                                             lu_value_wire_view* out, lu_error* error);
+                                            lu_value_wire_view* out, lu_error* error);
 
 /** Copy the resolved property/field name text of a node. */
 LU_API lu_status lu_property_value_get_property_name(const lu_property_value* value,
-                                                      uint32_t node_index, lu_string* out,
-                                                      lu_error* error);
+                                                     uint32_t node_index, lu_string* out,
+                                                     lu_error* error);
 
 /** Copy the stored type descriptor text of a node (for example StructProperty or Vector). */
 LU_API lu_status lu_property_value_get_type_name(const lu_property_value* value,
-                                                  uint32_t node_index, lu_string* out,
-                                                  lu_error* error);
+                                                 uint32_t node_index, lu_string* out,
+                                                 lu_error* error);
 
 /** Copy the resolved FName/enum value text of a node. */
 LU_API lu_status lu_property_value_get_name_text(const lu_property_value* value,
-                                                  uint32_t node_index, lu_string* out,
-                                                  lu_error* error);
+                                                 uint32_t node_index, lu_string* out,
+                                                 lu_error* error);
 
 /** Copy the resolved object path for a reference-bearing node. */
 LU_API lu_status lu_property_value_get_reference_path(const lu_property_value* value,
-                                                       uint32_t node_index, lu_string* out,
-                                                       lu_error* error);
+                                                      uint32_t node_index, lu_string* out,
+                                                      lu_error* error);
 
 /** Copy the decoded UTF-8 sub-path of a soft path node. */
-LU_API lu_status lu_property_value_get_sub_path(const lu_property_value* value,
-                                                 uint32_t node_index, lu_string* out,
-                                                 lu_error* error);
+LU_API lu_status lu_property_value_get_sub_path(const lu_property_value* value, uint32_t node_index,
+                                                lu_string* out, lu_error* error);
 
 /**
  * Copy the decoded string bytes of a string node as a NUL-terminated buffer.
@@ -421,9 +418,8 @@ LU_API lu_status lu_property_value_get_sub_path(const lu_property_value* value,
  * UNSUPPORTED_OPERATION. The output is unchanged on error; release success
  * with lu_string_release.
  */
-LU_API lu_status lu_property_value_get_string(const lu_property_value* value,
-                                               uint32_t node_index, lu_string* out,
-                                               lu_error* error);
+LU_API lu_status lu_property_value_get_string(const lu_property_value* value, uint32_t node_index,
+                                              lu_string* out, lu_error* error);
 
 /**
  * Copy struct tag identity metadata (legacy StructGuid and modern GUID-child
@@ -433,9 +429,9 @@ LU_API lu_status lu_property_value_get_string(const lu_property_value* value,
  * unchanged on error. error may be NULL.
  */
 LU_API lu_status lu_property_value_get_struct_identity(const lu_property_value* value,
-                                                        uint32_t node_index,
-                                                        lu_value_struct_identity* out,
-                                                        lu_error* error);
+                                                       uint32_t node_index,
+                                                       lu_value_struct_identity* out,
+                                                       lu_error* error);
 
 /**
  * Copy the modern StructProperty type-tree GUID child FName text.
@@ -447,9 +443,8 @@ LU_API lu_status lu_property_value_get_struct_identity(const lu_property_value* 
  * unchanged on error; release success with lu_string_release.
  */
 LU_API lu_status lu_property_value_get_struct_type_guid_name(const lu_property_value* value,
-                                                              uint32_t node_index,
-                                                              lu_string* out,
-                                                              lu_error* error);
+                                                             uint32_t node_index, lu_string* out,
+                                                             lu_error* error);
 
 /** Number of non-fatal diagnostics recorded while decoding this value. */
 LU_API uint32_t lu_property_value_diagnostic_count(const lu_property_value* value);
@@ -459,17 +454,16 @@ LU_API uint32_t lu_property_value_diagnostic_count(const lu_property_value* valu
  * diagnostic accessor. out_severity and out_message are required; release
  * out_message with lu_string_release on success. error may be NULL.
  */
-LU_API lu_status lu_property_value_get_diagnostic(const lu_property_value* value,
-                                                   uint32_t index, lu_severity* out_severity,
-                                                   lu_string* out_message, lu_error* error);
+LU_API lu_status lu_property_value_get_diagnostic(const lu_property_value* value, uint32_t index,
+                                                  lu_severity* out_severity, lu_string* out_message,
+                                                  lu_error* error);
 
 /**
  * Decode an FString node into the existing lossless FString ABI. Use
  * lu_fstring_release on success. Other kinds return UNSUPPORTED_OPERATION.
  */
-LU_API lu_status lu_property_value_get_fstring(const lu_property_value* value,
-                                                uint32_t node_index, lu_fstring_value** out,
-                                                lu_error* error);
+LU_API lu_status lu_property_value_get_fstring(const lu_property_value* value, uint32_t node_index,
+                                               lu_fstring_value** out, lu_error* error);
 
 /** Release a decoded property value snapshot. NULL is accepted. */
 LU_API void lu_property_value_release(lu_property_value* value);

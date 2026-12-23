@@ -156,9 +156,9 @@ typedef struct lu_tagged_root_control_info {
  * payload, matching tag and value offsets in lu_tagged_property_info. Outputs
  * are unchanged on error. error may be NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_root_control(
-    const lu_tagged_property_list* list, lu_tagged_root_control_info* out,
-    lu_error* error);
+LU_API lu_status lu_tagged_property_list_get_root_control(const lu_tagged_property_list* list,
+                                                          lu_tagged_root_control_info* out,
+                                                          lu_error* error);
 
 /** Index sentinel for an absent parent, first child or next sibling type node. */
 #define LU_TAGGED_TYPE_NO_INDEX UINT32_MAX
@@ -185,8 +185,8 @@ typedef struct lu_tagged_type_node_info {
  * Returns the number of preorder nodes in one tag's decoded complete type-name
  * tree. Legacy tags and invalid/NULL list or ordinal inputs return zero.
  */
-LU_API uint32_t lu_tagged_property_list_type_node_count(
-    const lu_tagged_property_list* list, uint32_t ordinal);
+LU_API uint32_t lu_tagged_property_list_type_node_count(const lu_tagged_property_list* list,
+                                                        uint32_t ordinal);
 
 /**
  * Copies one preorder type-name node for a decoded modern tag.
@@ -197,9 +197,10 @@ LU_API uint32_t lu_tagged_property_list_type_node_count(
  * tree and have zero nodes. Invalid arguments or indices leave out unchanged
  * and return LU_ERROR_INVALID_ARGUMENT; error may be NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_type_node(
-    const lu_tagged_property_list* list, uint32_t ordinal, uint32_t node_index,
-    lu_tagged_type_node_info* out, lu_error* error);
+LU_API lu_status lu_tagged_property_list_get_type_node(const lu_tagged_property_list* list,
+                                                       uint32_t ordinal, uint32_t node_index,
+                                                       lu_tagged_type_node_info* out,
+                                                       lu_error* error);
 
 /** Release a list created by the library. NULL is accepted. */
 LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
@@ -210,8 +211,7 @@ LU_API void lu_tagged_property_list_release(lu_tagged_property_list* list);
  * duplicate stored PropertyGuid values, unknown tag flag bits or negative
  * ArrayIndex validation errors. Zero for NULL.
  */
-LU_API uint32_t lu_tagged_property_list_diagnostic_count(
-    const lu_tagged_property_list* list);
+LU_API uint32_t lu_tagged_property_list_diagnostic_count(const lu_tagged_property_list* list);
 
 /**
  * Copy one property-list diagnostic, mirroring the package diagnostic
@@ -220,9 +220,9 @@ LU_API uint32_t lu_tagged_property_list_diagnostic_count(
  * (for example negative ArrayIndex); out is unchanged on error. error may be
  * NULL.
  */
-LU_API lu_status lu_tagged_property_list_get_diagnostic(
-    const lu_tagged_property_list* list, uint32_t index, lu_severity* out_severity,
-    lu_string* out_message, lu_error* error);
+LU_API lu_status lu_tagged_property_list_get_diagnostic(const lu_tagged_property_list* list,
+                                                        uint32_t index, lu_severity* out_severity,
+                                                        lu_string* out_message, lu_error* error);
 
 #ifdef __cplusplus
 }

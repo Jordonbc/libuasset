@@ -6,9 +6,13 @@
 #include <string.h>
 
 static unsigned failures;
-#define CHECK(e) do { if (!(e)) { \
-    fprintf(stderr, "line %d: %s\n", __LINE__, #e); ++failures; \
-} } while (0)
+#define CHECK(e)                                                                                   \
+    do {                                                                                           \
+        if (!(e)) {                                                                                \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #e);                                        \
+            ++failures;                                                                            \
+        }                                                                                          \
+    } while (0)
 
 static const uint8_t original[16] = {[13] = 1, 2, 3};
 static const uint8_t edited[16] = {[13] = 4, 5, 6};
@@ -76,7 +80,10 @@ static lu_package* make_fixture(lu_export_info* info) {
 int main(void) {
     lu_export_info info = {0};
     lu_error error = {0};
-    const struct { int64_t start, end; const char* expected; } invalid[] = {
+    const struct {
+        int64_t start, end;
+        const char* expected;
+    } invalid[] = {
         {1, 1, "empty"},
         {-1, 2, "negative"},
         {2, -1, "negative"},
@@ -106,15 +113,15 @@ int main(void) {
     info.script_serialization_start_offset = 0;
     info.script_serialization_end_offset = SCRIPT_END;
     CHECK(lu_package_add_export(package, &info, original, sizeof(original), &index, &error) ==
-              LU_OK && index == 0 && payload_is(package, original, 0, SCRIPT_END));
+              LU_OK &&
+          index == 0 && payload_is(package, original, 0, SCRIPT_END));
     uint8_t* initial = NULL;
     size_t initial_size = 0;
     CHECK(lu_package_write_memory(package, NULL, &initial, &initial_size, &error) == LU_OK);
 
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); ++i) {
-        CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited),
-                                           invalid[i].start, invalid[i].end,
-                                           &error) == LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited), invalid[i].start,
+                                            invalid[i].end, &error) == LU_ERROR_INVALID_ARGUMENT &&
               strstr(error.message, invalid[i].expected) != NULL &&
               payload_is(package, original, 0, SCRIPT_END));
     }
@@ -148,17 +155,19 @@ int main(void) {
     }
     lu_buffer_release(initial);
 
-    CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited), 0, SCRIPT_END, &error)
-              == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited), 0, SCRIPT_END,
+                                        &error) == LU_OK);
     uint8_t* new_bytes = NULL;
     size_t new_size = 0;
     CHECK(lu_package_write_memory(package, NULL, &new_bytes, &new_size, &error) == LU_OK);
-    lu_package* reopened = new_bytes ? lu_package_open_memory(new_bytes, new_size, NULL, &error) : NULL;
+    lu_package* reopened =
+        new_bytes ? lu_package_open_memory(new_bytes, new_size, NULL, &error) : NULL;
     CHECK(reopened && payload_is(reopened, edited, 0, SCRIPT_END));
     lu_package_release(reopened);
     lu_buffer_release(new_bytes);
 
-    CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited), 0, 0, &error) == LU_OK &&
+    CHECK(lu_package_set_export_payload(package, 0, edited, sizeof(edited), 0, 0, &error) ==
+              LU_OK &&
           payload_is(package, edited, 0, 0)); /* explicit absent sentinel is still valid */
     lu_package_release(package);
     return failures ? EXIT_FAILURE : EXIT_SUCCESS;

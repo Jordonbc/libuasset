@@ -64,17 +64,56 @@ enum property_vector_name {
     N_VFV3D
 };
 
-static const char* const GNames[] = {
-    "IntProperty", "BoolProperty", "ArrayProperty", "SetProperty", "MapProperty",
-    "OptionalProperty", "StructProperty", "NameProperty", "UInt32Property", "ClassProperty",
-    "AssetObjectProperty", "SoftObjectProperty", "Plane4f", "Sphere3f", "Ray3f", "FrameRate",
-    "Timecode", "TopLevelAssetPath", "PackageName", "AssetName", "EmptyIntArray", "IntArray12",
-    "BoolArray", "EmptyIntSet", "IntSet7", "EmptyIntMap", "ReplaceEmptyIntMap", "IntBoolMap",
-    "UnsetOptionalInt", "SetOptionalInt", "SetOptionalBool", "VClass", "VAssetObj",
-    "VPlane", "VSphere", "VRay", "VFrameRate", "VTimecode", "VTopLevel", "Numerator",
-    "Denominator", "Hours", "Minutes", "Seconds", "Frames", "bDropFrame",
-    "Vector3d", "FVector3d", "VV3D", "VFV3D"
-};
+static const char* const GNames[] = {"IntProperty",
+                                     "BoolProperty",
+                                     "ArrayProperty",
+                                     "SetProperty",
+                                     "MapProperty",
+                                     "OptionalProperty",
+                                     "StructProperty",
+                                     "NameProperty",
+                                     "UInt32Property",
+                                     "ClassProperty",
+                                     "AssetObjectProperty",
+                                     "SoftObjectProperty",
+                                     "Plane4f",
+                                     "Sphere3f",
+                                     "Ray3f",
+                                     "FrameRate",
+                                     "Timecode",
+                                     "TopLevelAssetPath",
+                                     "PackageName",
+                                     "AssetName",
+                                     "EmptyIntArray",
+                                     "IntArray12",
+                                     "BoolArray",
+                                     "EmptyIntSet",
+                                     "IntSet7",
+                                     "EmptyIntMap",
+                                     "ReplaceEmptyIntMap",
+                                     "IntBoolMap",
+                                     "UnsetOptionalInt",
+                                     "SetOptionalInt",
+                                     "SetOptionalBool",
+                                     "VClass",
+                                     "VAssetObj",
+                                     "VPlane",
+                                     "VSphere",
+                                     "VRay",
+                                     "VFrameRate",
+                                     "VTimecode",
+                                     "VTopLevel",
+                                     "Numerator",
+                                     "Denominator",
+                                     "Hours",
+                                     "Minutes",
+                                     "Seconds",
+                                     "Frames",
+                                     "bDropFrame",
+                                     "Vector3d",
+                                     "FVector3d",
+                                     "VV3D",
+                                     "VFV3D"};
 
 static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
     lu_value_node_info info;
@@ -149,8 +188,8 @@ static void test_tv10_exact_semantic_vectors(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -199,8 +238,7 @@ static void test_tv10_exact_semantic_vectors(void) {
         lu_value_node_info info = node_at(decoded, 0U);
         CHECK(info.kind == LU_VALUE_SET && info.element_count == 1U && info.value_size == 12U);
         lu_value_node_info element = node_at(decoded, child_at(decoded, info, 0U));
-        CHECK(element.numeric.value.i32 == 7 &&
-              element.role == LU_VALUE_ROLE_SET_ELEMENT);
+        CHECK(element.numeric.value.i32 == 7 && element.role == LU_VALUE_ROLE_SET_ELEMENT);
         lu_property_value_release(decoded);
         decoded = NULL;
     }
@@ -239,8 +277,9 @@ static void test_tv10_exact_semantic_vectors(void) {
     CHECK(pv_child(&fixture, 8U, &decoded) == LU_OK && decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U &&
-              info.child_count == 0U && info.value_size == 4U);
+        CHECK(info.kind == LU_VALUE_OPTIONAL &&
+              (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) == 0U && info.child_count == 0U &&
+              info.value_size == 4U);
         lu_property_value_release(decoded);
         decoded = NULL;
     }
@@ -248,8 +287,9 @@ static void test_tv10_exact_semantic_vectors(void) {
     CHECK(pv_child(&fixture, 9U, &decoded) == LU_OK && decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info info = node_at(decoded, 0U);
-        CHECK(info.kind == LU_VALUE_OPTIONAL && (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U &&
-              info.child_count == 1U && info.value_size == 8U);
+        CHECK(info.kind == LU_VALUE_OPTIONAL &&
+              (info.flags & LU_VALUE_FLAG_OPTIONAL_PRESENT) != 0U && info.child_count == 1U &&
+              info.value_size == 8U);
         CHECK(node_at(decoded, child_at(decoded, info, 0U)).numeric.value.i32 == 42);
         lu_property_value_release(decoded);
         decoded = NULL;
@@ -376,8 +416,8 @@ static void test_aliases_and_tagged_core_structs(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

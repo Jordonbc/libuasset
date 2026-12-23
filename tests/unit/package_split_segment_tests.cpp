@@ -84,9 +84,8 @@ void check_path_classification() {
     }
 
     for (const bool upper : {false, true}) {
-        const std::filesystem::path payload_path =
-            upper ? std::filesystem::path("ASSET.UPAYLOAD")
-                  : std::filesystem::path("asset.upayload");
+        const std::filesystem::path payload_path = upper ? std::filesystem::path("ASSET.UPAYLOAD")
+                                                         : std::filesystem::path("asset.upayload");
         const libuasset::Status status = libuasset::classify_package_path(payload_path);
         CHECK(!status.has_value());
         if (!status) {

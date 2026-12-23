@@ -80,8 +80,8 @@ typedef struct lu_world_partition_versions {
  * this helper. out_complete reports 1 when all six streams are present.
  */
 LU_API lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadata,
-                                                        lu_world_partition_versions* out_versions,
-                                                        uint8_t* out_complete, lu_error* error);
+                                                       lu_world_partition_versions* out_versions,
+                                                       uint8_t* out_complete, lu_error* error);
 
 /** Read-side validation report for one ActorMetaData/ActorMetaDataClass tag pair. */
 typedef struct lu_actor_registry_metadata_validation {
@@ -132,8 +132,7 @@ typedef struct lu_actor_registry_metadata_validation {
  * unchanged on error.
  */
 LU_API lu_status lu_package_validate_actor_registry_metadata(
-    const lu_package* package, uint32_t object_index,
-    const lu_world_partition_versions* versions,
+    const lu_package* package, uint32_t object_index, const lu_world_partition_versions* versions,
     lu_actor_registry_metadata_validation* out, lu_error* error);
 
 /** Named FName or FTopLevelAssetPath reference components. */
@@ -400,8 +399,7 @@ LU_API lu_status lu_package_decode_world_partition_actor_descriptor(
 
 /** Copies fixed descriptor info. */
 LU_API lu_status lu_wp_actor_descriptor_get_info(const lu_wp_actor_descriptor* descriptor,
-                                                 lu_wp_actor_descriptor_info* out,
-                                                 lu_error* error);
+                                                 lu_wp_actor_descriptor_info* out, lu_error* error);
 
 /** Copies one References GUID (8 words? four uint32) by index. */
 LU_API lu_status lu_wp_actor_descriptor_get_reference(const lu_wp_actor_descriptor* descriptor,
@@ -419,9 +417,9 @@ LU_API lu_status lu_wp_actor_descriptor_get_tag(const lu_wp_actor_descriptor* de
                                                 lu_error* error);
 
 /** Copies one deprecated/discarded Layers FName reference by index. */
-LU_API lu_status lu_wp_actor_descriptor_get_deprecated_layer(
-    const lu_wp_actor_descriptor* descriptor, uint32_t index, lu_name_ref* out_name,
-    lu_error* error);
+LU_API lu_status
+lu_wp_actor_descriptor_get_deprecated_layer(const lu_wp_actor_descriptor* descriptor,
+                                            uint32_t index, lu_name_ref* out_name, lu_error* error);
 
 /** Copies one delta DataLayers FName reference by index. */
 LU_API lu_status lu_wp_actor_descriptor_get_data_layer(const lu_wp_actor_descriptor* descriptor,
@@ -431,9 +429,11 @@ LU_API lu_status lu_wp_actor_descriptor_get_data_layer(const lu_wp_actor_descrip
 /**
  * Copies one component descriptor init entry.
  */
-LU_API lu_status lu_wp_actor_descriptor_get_component_init(
-    const lu_wp_actor_descriptor* descriptor, uint32_t index, lu_name_ref* out_type_package,
-    lu_name_ref* out_type_asset, lu_name_ref* out_name, lu_error* error);
+LU_API lu_status lu_wp_actor_descriptor_get_component_init(const lu_wp_actor_descriptor* descriptor,
+                                                           uint32_t index,
+                                                           lu_name_ref* out_type_package,
+                                                           lu_name_ref* out_type_asset,
+                                                           lu_name_ref* out_name, lu_error* error);
 
 /** Copies one soft-path UTF-8 subpath for field 0=actor path 1=HLOD 2=external EDL. */
 LU_API lu_status lu_wp_actor_descriptor_get_soft_path_subpath(

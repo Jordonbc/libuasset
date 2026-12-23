@@ -22,9 +22,11 @@ extern "C" {
  * expose stored words. On failure out_used_in_game is unchanged. error may be
  * NULL.
  */
-LU_API lu_status lu_package_get_asset_registry_effective_used_in_game(
-    const lu_package* package, lu_asset_registry_bitset kind, uint32_t entry_index,
-    uint8_t* out_used_in_game, lu_error* error);
+LU_API lu_status lu_package_get_asset_registry_effective_used_in_game(const lu_package* package,
+                                                                      lu_asset_registry_bitset kind,
+                                                                      uint32_t entry_index,
+                                                                      uint8_t* out_used_in_game,
+                                                                      lu_error* error);
 
 #ifdef __cplusplus
 }

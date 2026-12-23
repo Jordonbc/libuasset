@@ -8,10 +8,12 @@
 enum { NONE, CORE, PACKAGE, CLASS, ENGINE, BGC, FUNCTION, OBJECT, HEALTH, INT_PROP, LOCAL, ASSET };
 enum { ROOT = 1, TAG = 25, VALUE = 4, TERMINATOR = 8, MARKER = 4 };
 enum { SCRIPT_END = ROOT + TAG + VALUE + TERMINATOR };
-static const char* const names[] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "/Script/Engine",
-    "BlueprintGeneratedClass", "Function", "Object", "Health", "IntProperty", "LocalClass", "Asset"
-};
+static const char* const names[] = {"None",           "/Script/CoreUObject",
+                                    "Package",        "Class",
+                                    "/Script/Engine", "BlueprintGeneratedClass",
+                                    "Function",       "Object",
+                                    "Health",         "IntProperty",
+                                    "LocalClass",     "Asset"};
 
 struct test_case {
     const char* label;
@@ -58,7 +60,8 @@ static lu_package* fixture(const struct test_case* test, uint32_t* export_index,
         cls.class_index = -2;
         cls.object_name.index = LOCAL;
         cls.first_export_dependency = -1;
-        if (lu_package_add_export(fresh, &cls, opaque, sizeof(opaque), &i, NULL) != LU_OK || i != 0) {
+        if (lu_package_add_export(fresh, &cls, opaque, sizeof(opaque), &i, NULL) != LU_OK ||
+            i != 0) {
             goto done;
         }
     }
@@ -68,7 +71,10 @@ static lu_package* fixture(const struct test_case* test, uint32_t* export_index,
     asset.first_export_dependency = -1;
     asset.script_serialization_end_offset = SCRIPT_END;
     const uint8_t wire[SCRIPT_END + MARKER] = {
-        [ROOT] = HEALTH, [ROOT + 8] = INT_PROP, [ROOT + 20] = VALUE, [ROOT + TAG] = 42,
+        [ROOT] = HEALTH,
+        [ROOT + 8] = INT_PROP,
+        [ROOT + 20] = VALUE,
+        [ROOT + TAG] = 42,
     };
     if (lu_package_add_export(fresh, &asset, wire, sizeof(wire), export_index, NULL) != LU_OK ||
         *export_index != (test->local_type ? 1U : 0U)) {
@@ -101,13 +107,14 @@ static int verify_with_outer(const struct test_case* test, int outer_class_name)
     memset(&frame, 0xbe, sizeof(frame));
     memcpy(unchanged, &frame, sizeof(frame));
     lu_tagged_property_list* tags = NULL;
-    const lu_status actual = lu_package_read_export_properties(loaded, export_index, &frame,
-                                                               &tags, &e);
+    const lu_status actual =
+        lu_package_read_export_properties(loaded, export_index, &frame, &tags, &e);
     int pass = actual == test->expected;
     if (pass && actual == LU_OK) {
         lu_numeric_value v = {0};
         pass = tags && lu_tagged_property_list_count(tags) == 1 &&
-               frame.stream.length == SCRIPT_END && frame.native_tail_offset == SCRIPT_END + MARKER &&
+               frame.stream.length == SCRIPT_END &&
+               frame.native_tail_offset == SCRIPT_END + MARKER &&
                lu_package_get_numeric_property(loaded, &frame.stream, 0, &v, &e) == LU_OK &&
                v.kind == LU_NUMERIC_INT32 && v.value.i32 == 42;
     } else if (pass) {
@@ -115,8 +122,8 @@ static int verify_with_outer(const struct test_case* test, int outer_class_name)
                strstr(e.message, "class cannot be proven") != NULL;
     }
     if (!pass) {
-        fprintf(stderr, "%s: got %d (%s), expected %d with correct outputs\n",
-                test->label, (int)actual, e.message, (int)test->expected);
+        fprintf(stderr, "%s: got %d (%s), expected %d with correct outputs\n", test->label,
+                (int)actual, e.message, (int)test->expected);
     }
     lu_tagged_property_list_release(tags);
     lu_package_release(loaded);
@@ -133,8 +140,8 @@ int main(void) {
         {"local type via Core Class", CORE, CLASS, CORE, CLASS, 0, 1, LU_OK},
         {"local type via native BGC", ENGINE, BGC, CORE, CLASS, 0, 1, LU_OK},
         {"local type via explicitly packaged native BGC", ENGINE, BGC, CORE, CLASS, 1, 1, LU_OK},
-        {"ordinary imported Object with explicit package and no outer", CORE, OBJECT, CORE, CLASS, 2,
-         0, LU_OK},
+        {"ordinary imported Object with explicit package and no outer", CORE, OBJECT, CORE, CLASS,
+         2, 0, LU_OK},
         {"local type via path-identical Function", CORE, CLASS, CORE, FUNCTION, 0, 1,
          LU_ERROR_UNSUPPORTED_OPERATION},
         {"local type via path-identical Package", ENGINE, BGC, CORE, PACKAGE, 1, 1,
@@ -150,9 +157,14 @@ int main(void) {
             ok = 0;
         }
     }
-    const struct test_case wrong_outer = {
-        "local type via BGC with wrong outer class identity", ENGINE, BGC, CORE, CLASS, 0, 1,
-        LU_ERROR_UNSUPPORTED_OPERATION};
+    const struct test_case wrong_outer = {"local type via BGC with wrong outer class identity",
+                                          ENGINE,
+                                          BGC,
+                                          CORE,
+                                          CLASS,
+                                          0,
+                                          1,
+                                          LU_ERROR_UNSUPPORTED_OPERATION};
     if (!verify_with_outer(&wrong_outer, FUNCTION)) {
         ok = 0;
     }

@@ -39,7 +39,8 @@ bool resolve_asset_path(const libuasset::Package& package, const lu_wp_asset_pat
                         std::string& out) {
     out.clear();
     const libuasset::NameRef asset_name{ref.asset_name.index, ref.asset_name.number};
-    const libuasset::ValueResult<std::string> asset = libuasset::resolve_name_ref(package, asset_name);
+    const libuasset::ValueResult<std::string> asset =
+        libuasset::resolve_name_ref(package, asset_name);
     if (!asset) {
         return false;
     }
@@ -77,13 +78,11 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             for (const libuasset::ActorMetaDataVersion& entry : metadata->versions) {
-                if (same_guid(entry.key,
-                              libuasset::kFortniteMainBranchObjectVersionKey)) {
+                if (same_guid(entry.key, libuasset::kFortniteMainBranchObjectVersionKey)) {
                     result.fortnite_main = entry.version;
                     result.has_fortnite_main = 1U;
-                } else if (same_guid(
-                               entry.key,
-                               libuasset::kFortniteReleaseBranchCustomObjectVersionKey)) {
+                } else if (same_guid(entry.key,
+                                     libuasset::kFortniteReleaseBranchCustomObjectVersionKey)) {
                     result.fortnite_release = entry.version;
                     result.has_fortnite_release = 1U;
                 } else if (same_guid(entry.key, libuasset::kReleaseObjectVersionKey)) {
@@ -103,9 +102,9 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
                     result.has_world_setting = 1U;
                 }
             }
-            const std::uint8_t present =
-                result.has_fortnite_main + result.has_fortnite_season + result.has_ue5_release +
-                result.has_ue5_main + result.has_ue5_special + result.has_fortnite_release;
+            const std::uint8_t present = result.has_fortnite_main + result.has_fortnite_season +
+                                         result.has_ue5_release + result.has_ue5_main +
+                                         result.has_ue5_special + result.has_fortnite_release;
             *out_versions = result;
             *out_complete = present == GStreamCount ? 1U : 0U;
             return LU_OK;
@@ -113,10 +112,11 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
         GSection, "Unexpected WP version resolution failure");
 }
 
-lu_status lu_package_validate_actor_registry_metadata(
-    const lu_package* package, uint32_t object_index,
-    const lu_world_partition_versions* versions,
-    lu_actor_registry_metadata_validation* out, lu_error* error) {
+lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
+                                                      uint32_t object_index,
+                                                      const lu_world_partition_versions* versions,
+                                                      lu_actor_registry_metadata_validation* out,
+                                                      lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -151,9 +151,9 @@ lu_status lu_package_validate_actor_registry_metadata(
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "ActorMetaData custom version key is duplicated", GSection);
             }
-            const std::string class_text =
-                class_path.data == nullptr ? std::string()
-                                           : std::string(class_path.data, class_path.length);
+            const std::string class_text = class_path.data == nullptr
+                                               ? std::string()
+                                               : std::string(class_path.data, class_path.length);
             lu_string_release(&class_path);
             lu_actor_registry_metadata_validation result{};
             result.struct_size = static_cast<uint32_t>(sizeof(result));
@@ -165,14 +165,12 @@ lu_status lu_package_validate_actor_registry_metadata(
             result.has_class_path = class_text.empty() ? 0U : 1U;
             result.has_descriptor_payload = metadata->descriptor.empty() ? 0U : 1U;
             result.opaque_required = 1U;
-            const bool gates_current = report.total_count != 0U &&
-                                       report.unknown_count == 0U &&
-                                       report.missing_count == 0U &&
-                                       report.historical_count == 0U;
-            const bool streams_present =
-                versions != nullptr && versions->has_fortnite_main != 0U &&
-                versions->has_fortnite_season != 0U && versions->has_ue5_release != 0U &&
-                versions->has_ue5_main != 0U;
+            const bool gates_current = report.total_count != 0U && report.unknown_count == 0U &&
+                                       report.missing_count == 0U && report.historical_count == 0U;
+            const bool streams_present = versions != nullptr && versions->has_fortnite_main != 0U &&
+                                         versions->has_fortnite_season != 0U &&
+                                         versions->has_ue5_release != 0U &&
+                                         versions->has_ue5_main != 0U;
             if (versions != nullptr) {
                 const libuasset::Status gate_status =
                     libuasset::validate_world_partition_gate_versions(*versions, true);
@@ -182,8 +180,8 @@ lu_status lu_package_validate_actor_registry_metadata(
                 }
             }
             if (gates_current && streams_present && result.has_class_path != 0U) {
-                const std::span<const std::uint8_t> descriptor(
-                    metadata->descriptor.data(), metadata->descriptor.size());
+                const std::span<const std::uint8_t> descriptor(metadata->descriptor.data(),
+                                                               metadata->descriptor.size());
                 const libuasset::ValueResult<WpActorDescriptorState> decoded =
                     libuasset::decode_wp_actor_descriptor(package->package, descriptor, *versions);
                 if (!decoded) {
@@ -223,8 +221,7 @@ lu_status lu_package_decode_world_partition_actor_descriptor(
             if (package == nullptr || out_descriptor == nullptr || out_consumed == nullptr ||
                 versions == nullptr || (data == nullptr && size != 0U)) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package, inputs, versions and outputs are required",
-                                    GSection);
+                                    "Package, inputs, versions and outputs are required", GSection);
             }
             if (versions->struct_size != 0U &&
                 versions->struct_size < sizeof(lu_world_partition_versions)) {
@@ -247,7 +244,7 @@ lu_status lu_package_decode_world_partition_actor_descriptor(
             lu_wp_actor_descriptor* handle = new lu_wp_actor_descriptor();
             handle->state = std::move(*decoded);
             *out_consumed = static_cast<size_t>(handle->state.info.consumed_offset +
-                                                 handle->state.info.opaque_tail_size);
+                                                handle->state.info.opaque_tail_size);
             *out_descriptor = handle;
             return LU_OK;
         },
@@ -289,9 +286,9 @@ lu_status lu_wp_actor_descriptor_get_reference(const lu_wp_actor_descriptor* des
         GSection, "Unexpected WP reference read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_editor_only_reference(
-    const lu_wp_actor_descriptor* descriptor, uint32_t index, uint32_t out_words[4],
-    lu_error* error) {
+lu_status lu_wp_actor_descriptor_get_editor_only_reference(const lu_wp_actor_descriptor* descriptor,
+                                                           uint32_t index, uint32_t out_words[4],
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -308,8 +305,8 @@ lu_status lu_wp_actor_descriptor_get_editor_only_reference(
         GSection, "Unexpected WP editor-only reference read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_tag(const lu_wp_actor_descriptor* descriptor,
-                                         uint32_t index, lu_name_ref* out_name, lu_error* error) {
+lu_status lu_wp_actor_descriptor_get_tag(const lu_wp_actor_descriptor* descriptor, uint32_t index,
+                                         lu_name_ref* out_name, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -364,15 +361,15 @@ lu_status lu_wp_actor_descriptor_get_data_layer(const lu_wp_actor_descriptor* de
         GSection, "Unexpected WP data layer read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_component_init(
-    const lu_wp_actor_descriptor* descriptor, uint32_t index, lu_name_ref* out_type_package,
-    lu_name_ref* out_type_asset, lu_name_ref* out_name, lu_error* error) {
+lu_status lu_wp_actor_descriptor_get_component_init(const lu_wp_actor_descriptor* descriptor,
+                                                    uint32_t index, lu_name_ref* out_type_package,
+                                                    lu_name_ref* out_type_asset,
+                                                    lu_name_ref* out_name, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (descriptor == nullptr || out_type_package == nullptr ||
-                out_type_asset == nullptr || out_name == nullptr ||
-                index >= descriptor->state.components.size()) {
+            if (descriptor == nullptr || out_type_package == nullptr || out_type_asset == nullptr ||
+                out_name == nullptr || index >= descriptor->state.components.size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Descriptor, index and outputs are required", GSection);
             }
@@ -388,9 +385,9 @@ lu_status lu_wp_actor_descriptor_get_component_init(
         GSection, "Unexpected WP component init read failure");
 }
 
-lu_status lu_wp_actor_descriptor_get_soft_path_subpath(
-    const lu_wp_actor_descriptor* descriptor, uint32_t field, lu_string* out_subpath,
-    lu_error* error) {
+lu_status lu_wp_actor_descriptor_get_soft_path_subpath(const lu_wp_actor_descriptor* descriptor,
+                                                       uint32_t field, lu_string* out_subpath,
+                                                       lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

@@ -65,8 +65,8 @@ lu_status lu_static_mesh_native_decode(uint8_t swapped, const uint8_t* data, siz
             result.class_strip_flags = prefix.class_strip_flags;
             classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
                                  result.audio_visual_strip_flag,
-                                 result.needed_for_cooking_strip_flag,
-                                 result.unknown_global_bits, result.has_unknown_global_bits);
+                                 result.needed_for_cooking_strip_flag, result.unknown_global_bits,
+                                 result.has_unknown_global_bits);
             result.b_cooked = prefix.b_cooked;
             result.has_nav_collision_ref = prefix.has_nav_collision_ref;
             result.body_setup_ref = prefix.body_setup_ref;
@@ -90,8 +90,7 @@ lu_status lu_static_mesh_native_validate_uncooked(const lu_static_mesh_native_in
         error,
         [&]() -> lu_status {
             if (info == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info is required",
-                                    GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info is required", GSection);
             }
             if (info->opaque_tail_offset != info->prefix_size ||
                 (info->has_opaque_tail != 0U) != (info->opaque_tail_size != 0U)) {
@@ -108,9 +107,10 @@ lu_status lu_static_mesh_native_validate_uncooked(const lu_static_mesh_native_in
         GSection, "Unexpected static mesh uncooked validation failure");
 }
 
-lu_status lu_package_inspect_static_mesh_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_nav_collision_ref,
-    lu_static_mesh_export_inspection* out, lu_error* error) {
+lu_status lu_package_inspect_static_mesh_export(const lu_package* package, uint32_t export_index,
+                                                uint8_t has_nav_collision_ref,
+                                                lu_static_mesh_export_inspection* out,
+                                                lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

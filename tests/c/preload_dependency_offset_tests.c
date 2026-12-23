@@ -8,7 +8,13 @@
 
 #include "support/class_import_fixture.h"
 
-#define REQUIRE(x) do { if (!(x)) { fprintf(stderr, "%d: %s\n", __LINE__, #x); return 1; } } while (0)
+#define REQUIRE(x)                                                                                 \
+    do {                                                                                           \
+        if (!(x)) {                                                                                \
+            fprintf(stderr, "%d: %s\n", __LINE__, #x);                                             \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
 
 enum {
     kSummaryFieldSize = 4,
@@ -193,13 +199,8 @@ int main(void) {
         return 1;
     }
     static const struct preload_offset_case cases[] = {
-        {-1, -1, 1},
-        {-1, INT32_MIN, 1},
-        {-1, INT32_MAX, 1},
-        {0, -1234567, 1},
-        {0, 1234567, 1},
-        {1, -1, 0},
-        {1, INT32_MAX, 0},
+        {-1, -1, 1},     {-1, INT32_MIN, 1}, {-1, INT32_MAX, 1}, {0, -1234567, 1},
+        {0, 1234567, 1}, {1, -1, 0},         {1, INT32_MAX, 0},
     };
     int ok = 1;
     for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); ++index) {

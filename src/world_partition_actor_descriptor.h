@@ -6,8 +6,8 @@
 #include <vector>
 
 #include "error.h"
-#include "package.h"
 #include "libuasset/libuasset_world_partition_descriptor.h"
+#include "package.h"
 
 namespace libuasset {
 
@@ -48,8 +48,8 @@ struct WpActorDescriptorState {
  * @param versions Explicit logical gate values.
  * @return Decoded state or structural error.
  */
-ValueResult<WpActorDescriptorState> decode_wp_actor_descriptor(
-    const Package& package, std::span<const std::uint8_t> data,
-    const lu_world_partition_versions& versions);
+ValueResult<WpActorDescriptorState>
+decode_wp_actor_descriptor(const Package& package, std::span<const std::uint8_t> data,
+                           const lu_world_partition_versions& versions);
 
 } // namespace libuasset

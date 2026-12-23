@@ -133,9 +133,9 @@ lu_status lu_class_schema_registry_register_layout(lu_class_schema_registry* reg
         GSection, "Unexpected class layout registration failure");
 }
 
-lu_status lu_class_schema_registry_register_class(
-    lu_class_schema_registry* registry, const lu_class_layout_registration* registration,
-    lu_error* error) {
+lu_status lu_class_schema_registry_register_class(lu_class_schema_registry* registry,
+                                                  const lu_class_layout_registration* registration,
+                                                  lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -143,10 +143,8 @@ lu_status lu_class_schema_registry_register_class(
             if (required != LU_OK) {
                 return required;
             }
-            if (registration == nullptr ||
-                registration->struct_size != sizeof(*registration) ||
-                !valid_text(registration->class_path) ||
-                !valid_text(registration->layout_name)) {
+            if (registration == nullptr || registration->struct_size != sizeof(*registration) ||
+                !valid_text(registration->class_path) || !valid_text(registration->layout_name)) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Invalid class layout registration", GSection);
             }
@@ -171,12 +169,12 @@ lu_status lu_class_schema_registry_register_class(
                 if (existing.class_path != class_path) {
                     continue;
                 }
-                const std::int32_t existing_lower =
-                    existing.min_ue5 > 0 ? existing.min_ue5
-                                         : std::numeric_limits<std::int32_t>::min();
-                const std::int32_t existing_upper =
-                    existing.max_ue5 > 0 ? existing.max_ue5
-                                         : std::numeric_limits<std::int32_t>::max();
+                const std::int32_t existing_lower = existing.min_ue5 > 0
+                                                        ? existing.min_ue5
+                                                        : std::numeric_limits<std::int32_t>::min();
+                const std::int32_t existing_upper = existing.max_ue5 > 0
+                                                        ? existing.max_ue5
+                                                        : std::numeric_limits<std::int32_t>::max();
                 if (lower <= existing_upper && existing_lower <= upper) {
                     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                         "Class layout version ranges overlap", GSection);
@@ -195,12 +193,14 @@ lu_status lu_class_schema_registry_register_class(
         GSection, "Unexpected class registration failure");
 }
 
-void lu_class_schema_registry_release(lu_class_schema_registry* registry) { delete registry; }
+void lu_class_schema_registry_release(lu_class_schema_registry* registry) {
+    delete registry;
+}
 
 lu_status lu_package_decode_class_layout(const lu_package* package,
                                          const lu_class_schema_registry* registry,
-                                         uint32_t export_index,
-                                         lu_class_object_decode** out_decode, lu_error* error) {
+                                         uint32_t export_index, lu_class_object_decode** out_decode,
+                                         lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -209,12 +209,12 @@ lu_status lu_package_decode_class_layout(const lu_package* package,
                                     "Package, registry and output are required", GSection);
             }
             libuasset::ValueResult<libuasset::ClassDecodeSnapshot> decoded =
-                libuasset::decode_class_layout(package->package, registry->registry,
-                                               export_index);
+                libuasset::decode_class_layout(package->package, registry->registry, export_index);
             if (!decoded) {
                 return set_error(error, decoded.error());
             }
-            std::unique_ptr<lu_class_object_decode> result = std::make_unique<lu_class_object_decode>();
+            std::unique_ptr<lu_class_object_decode> result =
+                std::make_unique<lu_class_object_decode>();
             result->snapshot = std::move(*decoded);
             *out_decode = result.release();
             return LU_OK;
@@ -223,21 +223,21 @@ lu_status lu_package_decode_class_layout(const lu_package* package,
 }
 
 lu_status lu_class_object_decode_get_info(const lu_class_object_decode* decode,
-                                          lu_class_object_decode_info* out_info,
-                                          lu_error* error) {
+                                          lu_class_object_decode_info* out_info, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_decode(decode, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out_info == nullptr) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info output is required", GSection);
-    }
-    *out_info = decode->snapshot.info;
-    out_info->struct_size = sizeof(*out_info);
-    return LU_OK;
+            const lu_status required = require_decode(decode, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_info == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Info output is required",
+                                    GSection);
+            }
+            *out_info = decode->snapshot.info;
+            out_info->struct_size = sizeof(*out_info);
+            return LU_OK;
         },
         GSection, "Unexpected decoded class info read failure");
 }
@@ -252,8 +252,8 @@ lu_status lu_class_object_decode_get_class_path(const lu_class_object_decode* de
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "String output is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
+                                    GSection);
             }
             return make_lu_string(decode->snapshot.class_path, out, error);
         },
@@ -270,8 +270,8 @@ lu_status lu_class_object_decode_get_layout_name(const lu_class_object_decode* d
                 return required;
             }
             if (out == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "String output is required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "String output is required",
+                                    GSection);
             }
             return make_lu_string(decode->snapshot.layout_name, out, error);
         },
@@ -283,22 +283,22 @@ uint32_t lu_class_object_decode_field_count(const lu_class_object_decode* decode
 }
 
 lu_status lu_class_object_decode_get_field(const lu_class_object_decode* decode,
-                                           uint32_t field_ordinal,
-                                           lu_class_decoded_field_info* out, lu_error* error) {
+                                           uint32_t field_ordinal, lu_class_decoded_field_info* out,
+                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-    const lu_status required = require_decode(decode, error);
-    if (required != LU_OK) {
-        return required;
-    }
-    if (out == nullptr || field_ordinal >= decode->snapshot.fields.size()) {
-        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Invalid decoded field ordinal or output", GSection);
-    }
-    *out = decode->snapshot.fields[field_ordinal];
-    out->struct_size = sizeof(*out);
-    return LU_OK;
+            const lu_status required = require_decode(decode, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out == nullptr || field_ordinal >= decode->snapshot.fields.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid decoded field ordinal or output", GSection);
+            }
+            *out = decode->snapshot.fields[field_ordinal];
+            out->struct_size = sizeof(*out);
+            return LU_OK;
         },
         GSection, "Unexpected decoded class field read failure");
 }
@@ -345,4 +345,6 @@ lu_status lu_class_object_decode_get_field_string(const lu_class_object_decode* 
         GSection, "Unexpected field string conversion failure");
 }
 
-void lu_class_object_decode_release(lu_class_object_decode* decode) { delete decode; }
+void lu_class_object_decode_release(lu_class_object_decode* decode) {
+    delete decode;
+}

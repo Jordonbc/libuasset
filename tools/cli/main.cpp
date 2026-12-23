@@ -58,7 +58,9 @@ void print_usage(std::ostream& out) {
            "API.\n";
 }
 
-void print_error(const lu_error& error) { cli::print_lu_error(error, std::cerr); }
+void print_error(const lu_error& error) {
+    cli::print_lu_error(error, std::cerr);
+}
 
 bool resolve_name(lu_package* package, lu_name_ref name, std::string& out) {
     lu_string string;
@@ -174,11 +176,11 @@ int cmd_imports(const std::string& path, bool json, bool verify_hash) {
                       << "\",\"package_name\":\"" << json_escape(package_name)
                       << "\",\"has_package_name\":"
                       << (info.has_package_name != 0U ? "true" : "false")
-                      << ",\"import_optional\":"
-                      << (info.import_optional != 0U ? "true" : "false") << "}";
+                      << ",\"import_optional\":" << (info.import_optional != 0U ? "true" : "false")
+                      << "}";
         } else {
-            std::cout << index << ": " << class_package << "." << class_name << " "
-                      << object_name << " outer=" << info.outer_index;
+            std::cout << index << ": " << class_package << "." << class_name << " " << object_name
+                      << " outer=" << info.outer_index;
             if (info.has_package_name != 0U) {
                 std::cout << " package=" << package_name;
             }
@@ -222,8 +224,8 @@ int cmd_exports(const std::string& path, bool json, bool verify_hash) {
             if (index > 0) {
                 std::cout << ",";
             }
-            std::cout << "{\"index\":" << index << ",\"object_name\":\""
-                      << json_escape(object_name) << "\",\"class_index\":" << info.class_index
+            std::cout << "{\"index\":" << index << ",\"object_name\":\"" << json_escape(object_name)
+                      << "\",\"class_index\":" << info.class_index
                       << ",\"super_index\":" << info.super_index
                       << ",\"template_index\":" << info.template_index
                       << ",\"outer_index\":" << info.outer_index
@@ -276,8 +278,8 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         }
         for (uint32_t dep_index = 0; dep_index < count; ++dep_index) {
             int32_t dependency = 0;
-            const lu_status status = lu_package_get_depends(
-                package, export_index, dep_index, &dependency, &error);
+            const lu_status status =
+                lu_package_get_depends(package, export_index, dep_index, &dependency, &error);
             if (status != LU_OK) {
                 print_error(error);
                 lu_package_release(package);
@@ -338,8 +340,7 @@ int cmd_dependencies(const std::string& path, bool json, bool verify_hash) {
         value.data = nullptr;
         value.length = 0;
         lu_error error;
-        const lu_status status =
-            lu_package_get_soft_object_path(package, index, &value, &error);
+        const lu_status status = lu_package_get_soft_object_path(package, index, &value, &error);
         if (status != LU_OK) {
             print_error(error);
             lu_package_release(package);
@@ -372,8 +373,8 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
     const lu_status validation = lu_package_validate(package, verify_hash ? 1U : 0U, &error);
     if (json) {
         std::cout << "{\"status\":\"" << (validation == LU_OK ? "ok" : "error")
-                  << "\",\"verify_hash\":"
-                  << (verify_hash ? "true" : "false") << ",\"diagnostics\":[";
+                  << "\",\"verify_hash\":" << (verify_hash ? "true" : "false")
+                  << ",\"diagnostics\":[";
     }
     const uint32_t diagnostic_count = lu_package_diagnostic_count(package);
     bool diagnostics_ok = true;
@@ -399,8 +400,8 @@ int cmd_validate(const std::string& path, bool json, bool verify_hash) {
             if (index > 0) {
                 std::cout << ",";
             }
-            std::cout << "{\"severity\":\"" << label << "\",\"message\":\""
-                      << json_escape(text) << "\"}";
+            std::cout << "{\"severity\":\"" << label << "\",\"message\":\"" << json_escape(text)
+                      << "\"}";
         } else {
             std::cout << label << ": " << text << "\n";
         }
@@ -436,7 +437,8 @@ bool same_path(const std::filesystem::path& left, const std::filesystem::path& r
     }
     std::error_code left_error;
     std::error_code right_error;
-    const std::filesystem::path canonical_left = std::filesystem::weakly_canonical(left, left_error);
+    const std::filesystem::path canonical_left =
+        std::filesystem::weakly_canonical(left, left_error);
     const std::filesystem::path canonical_right =
         std::filesystem::weakly_canonical(right, right_error);
     if (!left_error && !right_error) {
@@ -507,8 +509,7 @@ int cmd_roundtrip(const std::string& input, const std::string& output, bool json
     const bool identical = input_read && output_read && input_bytes == output_bytes;
 
     if (json) {
-        std::cout << "{\"read\":true,\"write\":true,\"reopen\":"
-                  << (reopen_ok ? "true" : "false")
+        std::cout << "{\"read\":true,\"write\":true,\"reopen\":" << (reopen_ok ? "true" : "false")
                   << ",\"byte_identical\":" << (identical ? "true" : "false")
                   << ",\"verify_hash\":" << (verify_hash ? "true" : "false") << "}\n";
     } else {
@@ -631,8 +632,7 @@ int run(int argc, char** argv) {
         if (positionals.size() != kRoundtripPositionalCount) {
             return finish_usage_error("roundtrip requires <input> <output>");
         }
-        return cmd_roundtrip(positionals[1], positionals[2], json, verify_hash,
-                             require_identical);
+        return cmd_roundtrip(positionals[1], positionals[2], json, verify_hash, require_identical);
     }
     if (looks_like_package_path(command)) {
         if (positionals.size() != 1U) {
@@ -652,8 +652,8 @@ int wmain(int argc, wchar_t** argv) {
     std::vector<std::string> utf8_arguments;
     utf8_arguments.reserve(static_cast<std::size_t>(argc));
     for (int index = 0; index < argc; ++index) {
-        const int length = WideCharToMultiByte(CP_UTF8, 0, argv[index], -1, nullptr, 0, nullptr,
-                                               nullptr);
+        const int length =
+            WideCharToMultiByte(CP_UTF8, 0, argv[index], -1, nullptr, 0, nullptr, nullptr);
         if (length <= 0) {
             return kExitUsageError;
         }
@@ -669,5 +669,7 @@ int wmain(int argc, wchar_t** argv) {
     return run(argc, pointers.data());
 }
 #else
-int main(int argc, char** argv) { return run(argc, argv); }
+int main(int argc, char** argv) {
+    return run(argc, argv);
+}
 #endif

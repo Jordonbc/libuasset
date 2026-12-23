@@ -68,12 +68,10 @@ ValueResult<std::string> materialize_text_node(const DecodedPropertyValue& docum
 
 /** Decodes and materializes one standalone FText record from exact wire bytes. */
 ValueResult<std::string> materialize_ftext_bytes(const Package& package,
-                                                 std::span<const std::uint8_t> bytes,
-                                                 bool swapped);
+                                                 std::span<const std::uint8_t> bytes, bool swapped);
 
 /** Decodes one standalone FText record into a full decoded value document. */
-ValueResult<DecodedPropertyValue> decode_ftext_document(const Package& package,
-                                                        std::span<const std::uint8_t> bytes,
-                                                        bool swapped);
+ValueResult<DecodedPropertyValue>
+decode_ftext_document(const Package& package, std::span<const std::uint8_t> bytes, bool swapped);
 
 } // namespace libuasset::blueprint_value

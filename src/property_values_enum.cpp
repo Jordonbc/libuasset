@@ -16,8 +16,7 @@ constexpr std::string_view GByteType = "ByteProperty";
 bool enum_property_gate_open(const DecodeState& state) noexcept {
     const std::optional<std::int32_t> core_version =
         state.versions.custom_version(kCoreObjectVersionKey);
-    return !core_version.has_value() ||
-           *core_version >= custom_version::kCoreEnumProperties;
+    return !core_version.has_value() || *core_version >= custom_version::kCoreEnumProperties;
 }
 
 /** Normalizes a structural read into a property-value diagnostic. */
@@ -83,24 +82,23 @@ Status attach_enum_resolution(DecodeState& state, std::uint32_t node_index,
                                           offset));
     }
     const std::string enum_path = render_property_type(type.children.front());
-    const ValueResult<std::optional<EnumUnderlyingStorage>> storage =
-        enum_underlying_storage(type);
+    const ValueResult<std::optional<EnumUnderlyingStorage>> storage = enum_underlying_storage(type);
     if (!storage) {
         state.enum_resolution_failed = true;
         return std::unexpected(storage.error());
     }
-    if (byte_backed && (!storage->has_value() || (*storage)->width != 1U ||
-                        !(*storage)->is_unsigned)) {
+    if (byte_backed &&
+        (!storage->has_value() || (*storage)->width != 1U || !(*storage)->is_unsigned)) {
         state.enum_resolution_failed = true;
         return std::unexpected(enum_storage_mismatch(offset));
     }
     if (!state.enum_resolver.present()) {
         if (!storage->has_value()) {
             state.enum_resolution_failed = true;
-            return std::unexpected(make_error(
-                ErrorCategory::schema_unresolved,
-                "Legacy EnumProperty underlying storage requires a caller enum schema",
-                GEnumSection, offset));
+            return std::unexpected(
+                make_error(ErrorCategory::schema_unresolved,
+                           "Legacy EnumProperty underlying storage requires a caller enum schema",
+                           GEnumSection, offset));
         }
         state.diagnostics.warning(
             ErrorCategory::schema_unresolved,
@@ -117,10 +115,10 @@ Status attach_enum_resolution(DecodeState& state, std::uint32_t node_index,
     if (!resolved_schema->has_value()) {
         if (!storage->has_value()) {
             state.enum_resolution_failed = true;
-            return std::unexpected(make_error(
-                ErrorCategory::schema_unresolved,
-                "Legacy EnumProperty requires a matching caller enum schema", GEnumSection,
-                offset));
+            return std::unexpected(
+                make_error(ErrorCategory::schema_unresolved,
+                           "Legacy EnumProperty requires a matching caller enum schema",
+                           GEnumSection, offset));
         }
         state.diagnostics.warning(
             ErrorCategory::schema_unresolved,
@@ -129,9 +127,8 @@ Status attach_enum_resolution(DecodeState& state, std::uint32_t node_index,
         return {};
     }
     const EnumSchemaIndex& index = **resolved_schema;
-    if (storage->has_value() &&
-        (index.storage_width != (*storage)->width ||
-         index.storage_unsigned != (*storage)->is_unsigned)) {
+    if (storage->has_value() && (index.storage_width != (*storage)->width ||
+                                 index.storage_unsigned != (*storage)->is_unsigned)) {
         state.enum_resolution_failed = true;
         return std::unexpected(enum_storage_mismatch(offset));
     }
@@ -163,8 +160,7 @@ Status attach_enum_resolution(DecodeState& state, std::uint32_t node_index,
 Status validate_enum_type_path(const PropertyTypeSpec& path, std::uint64_t offset) {
     if (path.name.empty() || path.name == GNoneName) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Enum type path is empty or None", GEnumSection,
-                                          offset));
+                                          "Enum type path is empty or None", GEnumSection, offset));
     }
     return {};
 }
@@ -178,7 +174,7 @@ bool is_enum_underlying_type(const PropertyTypeSpec& type) noexcept {
         return true;
     }
     static constexpr std::string_view GIntegralTypes[] = {
-        "Int8Property", "Int16Property", "IntProperty", "Int64Property",
+        "Int8Property",   "Int16Property",  "IntProperty",   "Int64Property",
         "UInt16Property", "UInt32Property", "UInt64Property"};
     for (const std::string_view name : GIntegralTypes) {
         if (type.name == name) {
@@ -243,12 +239,12 @@ enum_underlying_storage(const PropertyTypeSpec& type) {
 
 ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role) {
+                                             const PropertyTypeSpec& type, std::uint32_t parent,
+                                             std::uint32_t role) {
     const std::uint64_t offset = base_offset + reader.position();
     if (type.children.size() > 1U) {
-        return std::unexpected(state.malformed("ByteProperty type tree has too many children",
-                                                offset));
+        return std::unexpected(
+            state.malformed("ByteProperty type tree has too many children", offset));
     }
     if (type.children.empty()) {
         std::uint8_t byte = 0U;
@@ -272,8 +268,7 @@ ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& r
     if (!reference) {
         return std::unexpected(reference.error());
     }
-    const ValueResult<std::uint32_t> created =
-        state.create_node(parent, LU_VALUE_ENUM, role, 0);
+    const ValueResult<std::uint32_t> created = state.create_node(parent, LU_VALUE_ENUM, role, 0);
     if (!created) {
         return std::unexpected(created.error());
     }
@@ -290,8 +285,8 @@ ValueResult<std::uint32_t> decode_byte_value(DecodeState& state, BinaryReader& r
 
 ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& reader,
                                              std::uint64_t base_offset,
-                                             const PropertyTypeSpec& type,
-                                             std::uint32_t parent, std::uint32_t role) {
+                                             const PropertyTypeSpec& type, std::uint32_t parent,
+                                             std::uint32_t role) {
     const std::uint64_t offset = base_offset + reader.position();
     if (!enum_property_gate_open(state)) {
         return std::unexpected(make_error(
@@ -300,28 +295,28 @@ ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& r
     }
     if (!type.legacy) {
         if (type.children.size() != 2U) {
-            return std::unexpected(state.malformed(
-                "EnumProperty type tree does not have two children", offset));
+            return std::unexpected(
+                state.malformed("EnumProperty type tree does not have two children", offset));
         }
         const Status path = validate_enum_type_path(type.children[0], offset);
         if (!path) {
             return std::unexpected(path.error());
         }
         if (!is_enum_underlying_type(type.children[1])) {
-            return std::unexpected(make_error(
-                ErrorCategory::malformed_property,
-                "EnumProperty underlying type tree child is not an integral type", GEnumSection,
-                offset));
+            return std::unexpected(
+                make_error(ErrorCategory::malformed_property,
+                           "EnumProperty underlying type tree child is not an integral type",
+                           GEnumSection, offset));
         }
     } else {
         if (type.children.size() > 2U) {
-            return std::unexpected(state.malformed(
-                "Legacy EnumProperty has too many type children", offset));
+            return std::unexpected(
+                state.malformed("Legacy EnumProperty has too many type children", offset));
         }
         if (type.children.empty()) {
-            return std::unexpected(make_error(
-                ErrorCategory::schema_unresolved, "Legacy EnumProperty has no enum type path",
-                GEnumSection, offset));
+            return std::unexpected(make_error(ErrorCategory::schema_unresolved,
+                                              "Legacy EnumProperty has no enum type path",
+                                              GEnumSection, offset));
         }
         const Status path = validate_enum_type_path(type.children[0], offset);
         if (!path) {
@@ -340,7 +335,8 @@ ValueResult<std::uint32_t> decode_enum_value(DecodeState& state, BinaryReader& r
     if (!text) {
         return std::unexpected(text.error());
     }
-    const Status resolved = attach_enum_resolution(state, *created, *reference, type, false, offset);
+    const Status resolved =
+        attach_enum_resolution(state, *created, *reference, type, false, offset);
     if (!resolved) {
         return std::unexpected(resolved.error());
     }

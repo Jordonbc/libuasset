@@ -173,7 +173,7 @@ std::string name_text(const libuasset::NameTable& names, std::uint32_t index) {
 }
 
 libuasset::PropertyTypeSpec descriptor_from_type(const libuasset::NameTable& names,
-                                                const TypeNode& type) {
+                                                 const TypeNode& type) {
     libuasset::PropertyTypeSpec result;
     result.name = name_text(names, type.name);
     for (const TypeNode& child : type.children) {
@@ -246,8 +246,7 @@ void test_qualified_enum_container_depth_decode_and_conversion() {
                 append_name_ref(value, enum_member_name, swapped);
             }
             const libuasset::TaggedPropertyTag tag =
-                custom_modern_tag(names, N_VALUE, type,
-                                  static_cast<std::uint32_t>(value.size()));
+                custom_modern_tag(names, N_VALUE, type, static_cast<std::uint32_t>(value.size()));
             libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
                 libuasset::decode_tagged_property_value(package, tag, value, package.limits);
             CHECK(decoded.has_value());
@@ -273,9 +272,8 @@ libuasset::TypeNameNode schema_type(const char* name,
 }
 
 void test_container_layout_value_depth_limit() {
-    libuasset::TypeNameNode schema =
-        schema_type("OptionalProperty",
-                    {schema_type("ArrayProperty", {schema_type("IntProperty")})});
+    libuasset::TypeNameNode schema = schema_type(
+        "OptionalProperty", {schema_type("ArrayProperty", {schema_type("IntProperty")})});
     std::vector<std::uint8_t> value;
     append_i32(value, 1, false);
     append_i32(value, 1, false);
@@ -348,8 +346,7 @@ void test_semantic_validation_synthetic_container_depth() {
         append_i32(value, 10, swapped);
         append_i32(value, 5, swapped);
         append_i32(value, 11, swapped);
-        const libuasset::TaggedPropertyTag tag =
-            make_modern_tag(N_VALUE, root, value.size());
+        const libuasset::TaggedPropertyTag tag = make_modern_tag(N_VALUE, root, value.size());
         const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
             libuasset::decode_tagged_property_value(package, tag, value, package.limits);
         CHECK(decoded.has_value());

@@ -52,8 +52,8 @@ bool parse_public_parse_limits(const lu_parse_limits* limits, ParseLimits& out) 
                                 out.max_type_tree_nodes) &&
            convert_public_limit(limits->max_nesting_depth, defaults.max_nesting_depth,
                                 out.max_nesting_depth) &&
-           convert_public_limit(limits->max_container_elements,
-                                defaults.max_container_elements, out.max_container_elements) &&
+           convert_public_limit(limits->max_container_elements, defaults.max_container_elements,
+                                out.max_container_elements) &&
            convert_public_limit(limits->max_property_tags, defaults.max_property_tags,
                                 out.max_property_tags) &&
            convert_public_limit(limits->max_section_entries, defaults.max_section_entries,

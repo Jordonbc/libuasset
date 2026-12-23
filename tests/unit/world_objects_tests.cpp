@@ -1,6 +1,6 @@
+#include <libuasset/libuasset_values.h>
 #include <libuasset/libuasset_world_levels.h>
 #include <libuasset/libuasset_world_partition.h>
-#include <libuasset/libuasset_values.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -70,8 +70,8 @@ void stag_object(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32
     sput32(tags, static_cast<uint32_t>(ref));
 }
 
-void stag_array(std::vector<uint8_t>& tags, uint32_t name, uint32_t array_type,
-                uint32_t child_type, const std::vector<uint8_t>& value) {
+void stag_array(std::vector<uint8_t>& tags, uint32_t name, uint32_t array_type, uint32_t child_type,
+                const std::vector<uint8_t>& value) {
     sput_name(tags, name);
     sput_name(tags, array_type);
     sput32(tags, 1U);
@@ -140,8 +140,7 @@ void test_world_members_cases() {
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
     PackageOwner package = make_swapped_package(
         "/Script/Engine", "World", payload, static_cast<std::int64_t>(script_end),
-        {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty",
-         "Layers"});
+        {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty", "Layers"});
     CHECK(package != nullptr);
     lu_world_members* valid = nullptr;
     if (package) {
@@ -158,8 +157,7 @@ void test_world_members_cases() {
             int32_t ref = 0;
             CHECK(lu_world_members_get_streaming_level(valid, 1U, &ref, nullptr) == LU_OK &&
                   ref == 0);
-            CHECK(lu_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) ==
-                      LU_OK &&
+            CHECK(lu_world_members_get_extra_referenced_object(valid, 0U, &ref, nullptr) == LU_OK &&
                   ref == -1);
             CHECK(lu_world_members_get_layer(valid, 0U, &ref, nullptr) == LU_OK && ref == -1);
             CHECK(lu_world_members_get_layer(valid, 1U, &ref, nullptr) ==
@@ -171,9 +169,8 @@ void test_world_members_cases() {
     // Absent fields.
     std::vector<uint8_t> empty_tags;
     const std::vector<uint8_t> empty_payload = sbuild_payload(empty_tags, empty_tail, script_end);
-    PackageOwner empty =
-        make_swapped_package("/Script/Engine", "World", empty_payload,
-                             static_cast<std::int64_t>(script_end), {});
+    PackageOwner empty = make_swapped_package("/Script/Engine", "World", empty_payload,
+                                              static_cast<std::int64_t>(script_end), {});
     CHECK(empty != nullptr);
     if (empty) {
         lu_world_members* members = nullptr;
@@ -196,11 +193,9 @@ void test_world_members_cases() {
     }
     // Wrong identity: actor export carrying world property names is refused.
     const std::vector<uint8_t> wrong_payload = sbuild_payload(tags, empty_tail, script_end);
-    PackageOwner wrong =
-        make_swapped_package("/Script/Engine", "Actor", wrong_payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty",
-                              "ObjectProperty"});
+    PackageOwner wrong = make_swapped_package(
+        "/Script/Engine", "Actor", wrong_payload, static_cast<std::int64_t>(script_end),
+        {"StreamingLevels", "ExtraReferencedObjects", "ArrayProperty", "ObjectProperty"});
     CHECK(wrong != nullptr);
     if (wrong) {
         lu_world_members* sentinel = valid;
@@ -212,10 +207,9 @@ void test_world_members_cases() {
     std::vector<uint8_t> bad_tags;
     stag_int(bad_tags, 5U, 6U, 1);
     const std::vector<uint8_t> bad_payload = sbuild_payload(bad_tags, empty_tail, script_end);
-    PackageOwner bad =
-        make_swapped_package("/Script/Engine", "World", bad_payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"StreamingLevels", "IntProperty"});
+    PackageOwner bad = make_swapped_package("/Script/Engine", "World", bad_payload,
+                                            static_cast<std::int64_t>(script_end),
+                                            {"StreamingLevels", "IntProperty"});
     CHECK(bad != nullptr);
     if (bad) {
         lu_world_members* sentinel = valid;
@@ -276,15 +270,32 @@ void test_level_reflected_cases() {
     stag_leaf(tags, 21U, 23U, static_cast<uint32_t>(soft_value.size()), 0U);
     tags.insert(tags.end(), soft_value.begin(), soft_value.end());
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-    PackageOwner package = make_swapped_package(
-        "/Script/Engine", "Level", payload, static_cast<std::int64_t>(script_end),
-        {"LevelScriptActor", "WorldSettings", "WorldDataLayers", "LevelBuildDataId",
-         "LightBuildLevelOffset", "LightmapTotalSize", "ShadowmapTotalSize", "ObjectProperty",
-         "StructProperty", "Guid", "IntVector", "CoreUObject", "FloatProperty", "MapBuildData",
-         "StaticNavigableGeometry", "NavDataChunks", "WorldPartitionRuntimeCell",
-         "ByteProperty", "SoftObjectProperty", "ArrayProperty", "/Game/CellPkg", "CellAsset",
-         "IntProperty"},
-        true, 192U);
+    PackageOwner package = make_swapped_package("/Script/Engine", "Level", payload,
+                                                static_cast<std::int64_t>(script_end),
+                                                {"LevelScriptActor",
+                                                 "WorldSettings",
+                                                 "WorldDataLayers",
+                                                 "LevelBuildDataId",
+                                                 "LightBuildLevelOffset",
+                                                 "LightmapTotalSize",
+                                                 "ShadowmapTotalSize",
+                                                 "ObjectProperty",
+                                                 "StructProperty",
+                                                 "Guid",
+                                                 "IntVector",
+                                                 "CoreUObject",
+                                                 "FloatProperty",
+                                                 "MapBuildData",
+                                                 "StaticNavigableGeometry",
+                                                 "NavDataChunks",
+                                                 "WorldPartitionRuntimeCell",
+                                                 "ByteProperty",
+                                                 "SoftObjectProperty",
+                                                 "ArrayProperty",
+                                                 "/Game/CellPkg",
+                                                 "CellAsset",
+                                                 "IntProperty"},
+                                                true, 192U);
     CHECK(package != nullptr);
     if (package) {
         lu_level_reflected_info info;
@@ -295,17 +306,15 @@ void test_level_reflected_cases() {
               info.has_world_data_layers == 1U && info.world_data_layers_ref == -1 &&
               info.has_level_build_data_id == 1U && info.level_build_data_id_words[0] == 0x11U &&
               info.level_build_data_id_words[3] == 0x44U &&
-              info.has_light_build_level_offset == 1U &&
-              info.light_build_level_offset[0] == 7 &&
+              info.has_light_build_level_offset == 1U && info.light_build_level_offset[0] == 7 &&
               info.light_build_level_offset[2] == 9 && info.has_lightmap_total_size == 1U &&
               info.lightmap_total_size == 12.5 && info.has_shadowmap_total_size == 1U &&
               info.shadowmap_total_size == 34.0 && info.has_map_build_data == 1U &&
               info.map_build_data_ref == -1 && info.has_static_navigable_geometry == 1U &&
               info.static_navigable_geometry_decoded == 1U &&
               info.static_navigable_geometry_size == 3U && info.has_nav_data_chunks == 1U &&
-              info.nav_data_chunks_kind == LU_VALUE_ARRAY &&
-              info.nav_data_chunks_count == 2U && info.nav_data_chunks_value_size > 0U &&
-              info.has_world_partition_runtime_cell == 1U &&
+              info.nav_data_chunks_kind == LU_VALUE_ARRAY && info.nav_data_chunks_count == 2U &&
+              info.nav_data_chunks_value_size > 0U && info.has_world_partition_runtime_cell == 1U &&
               info.world_partition_runtime_cell_decoded == 1U &&
               info.world_partition_runtime_cell_has_soft_path_names == 1U &&
               info.world_partition_runtime_cell_package_name.index == 25 &&
@@ -320,8 +329,8 @@ void test_level_reflected_cases() {
             CHECK(lu_level_reflected_extras_get_nav_data_chunks_raw(extras, &raw, &raw_size,
                                                                     nullptr) == LU_OK &&
                   raw != nullptr && raw_size > 0U);
-            CHECK(lu_level_reflected_extras_get_static_navigable_geometry(
-                      extras, &raw, &raw_size, nullptr) == LU_OK &&
+            CHECK(lu_level_reflected_extras_get_static_navigable_geometry(extras, &raw, &raw_size,
+                                                                          nullptr) == LU_OK &&
                   raw != nullptr && raw_size == 3U && raw[0] == 1U && raw[2] == 3U);
             lu_string path = {0};
             CHECK(lu_level_reflected_extras_get_world_partition_runtime_cell_path(
@@ -335,9 +344,8 @@ void test_level_reflected_cases() {
     // Absent fields.
     std::vector<uint8_t> empty_tags;
     const std::vector<uint8_t> empty_payload = sbuild_payload(empty_tags, empty_tail, script_end);
-    PackageOwner empty =
-        make_swapped_package("/Script/Engine", "Level", empty_payload,
-                             static_cast<std::int64_t>(script_end), {});
+    PackageOwner empty = make_swapped_package("/Script/Engine", "Level", empty_payload,
+                                              static_cast<std::int64_t>(script_end), {});
     if (empty) {
         lu_level_reflected_info info;
         std::memset(&info, 0x5A, sizeof(info));
@@ -352,10 +360,9 @@ void test_level_reflected_cases() {
     std::vector<uint8_t> short_guid(8U, 0U);
     stag_struct(bad_tags, 5U, 6U, 7U, 8U, short_guid);
     const std::vector<uint8_t> bad_payload = sbuild_payload(bad_tags, empty_tail, script_end);
-    PackageOwner bad =
-        make_swapped_package("/Script/Engine", "Level", bad_payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"LevelBuildDataId", "StructProperty", "Guid", "CoreUObject"});
+    PackageOwner bad = make_swapped_package(
+        "/Script/Engine", "Level", bad_payload, static_cast<std::int64_t>(script_end),
+        {"LevelBuildDataId", "StructProperty", "Guid", "CoreUObject"});
     if (bad) {
         lu_level_reflected_info sentinel;
         std::memset(&sentinel, 0x5A, sizeof(sentinel));
@@ -379,16 +386,15 @@ void test_partition_discovery_cases() {
         std::size_t script_end = 0U;
         std::vector<uint8_t> tags;
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Level", payload,
-                                 static_cast<std::int64_t>(script_end), {});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Level", payload,
+                                                    static_cast<std::int64_t>(script_end), {});
         if (package) {
             uint8_t has_settings = 9U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 9, partition_ref = 9;
             uint32_t settings_export = 9U;
             CHECK(lu_package_discover_world_partition(
-                      package.get(), 0U, &has_settings, &settings_ref, &is_local,
-                      &settings_export, &has_partition, &partition_ref, nullptr) == LU_OK);
+                      package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
+                      &has_partition, &partition_ref, nullptr) == LU_OK);
             CHECK(has_settings == 0U && settings_ref == 0 && is_local == 0U &&
                   settings_export == 0U && has_partition == 0U && partition_ref == 0);
         }
@@ -399,17 +405,16 @@ void test_partition_discovery_cases() {
         std::vector<uint8_t> tags;
         stag_object(tags, 5U, 6U, -1);
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Level", payload,
-                                 static_cast<std::int64_t>(script_end),
-                                 {"WorldSettings", "ObjectProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Level", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"WorldSettings", "ObjectProperty"});
         if (package) {
             uint8_t has_settings = 0U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 0, partition_ref = 9;
             uint32_t settings_export = 9U;
             CHECK(lu_package_discover_world_partition(
-                      package.get(), 0U, &has_settings, &settings_ref, &is_local,
-                      &settings_export, &has_partition, &partition_ref, nullptr) == LU_OK);
+                      package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
+                      &has_partition, &partition_ref, nullptr) == LU_OK);
             CHECK(has_settings == 1U && settings_ref == -1 && is_local == 0U &&
                   settings_export == 0U && has_partition == 0U && partition_ref == 0);
         }
@@ -420,18 +425,16 @@ void test_partition_discovery_cases() {
         std::vector<uint8_t> tags;
         stag_object(tags, 5U, 6U, 999);
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Level", payload,
-                                 static_cast<std::int64_t>(script_end),
-                                 {"WorldSettings", "ObjectProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Level", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"WorldSettings", "ObjectProperty"});
         if (package) {
             uint8_t has_settings = 9U, is_local = 9U, has_partition = 9U;
             int32_t settings_ref = 9, partition_ref = 9;
             uint32_t settings_export = 9U;
             CHECK(lu_package_discover_world_partition(
-                      package.get(), 0U, &has_settings, &settings_ref, &is_local,
-                      &settings_export, &has_partition, &partition_ref, nullptr) ==
-                      LU_ERROR_MALFORMED_PROPERTY &&
+                      package.get(), 0U, &has_settings, &settings_ref, &is_local, &settings_export,
+                      &has_partition, &partition_ref, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
                   has_settings == 9U && settings_ref == 9 && is_local == 9U &&
                   settings_export == 9U && has_partition == 9U && partition_ref == 9);
             CHECK(lu_package_discover_world_partition(
@@ -444,10 +447,10 @@ void test_partition_discovery_cases() {
         PackageOwner package(lu_package_create(nullptr), lu_package_release);
         CHECK(package != nullptr);
         if (package) {
-            const char* names[] = {"None", "/Script/CoreUObject", "Class",
-                                   "/Script/Engine", "Level", "WorldSettings",
-                                   "WorldPartition", "ObjectProperty", "LevelExport",
-                                   "SettingsExport"};
+            const char* names[] = {
+                "None",        "/Script/CoreUObject", "Class",          "/Script/Engine",
+                "Level",       "WorldSettings",       "WorldPartition", "ObjectProperty",
+                "LevelExport", "SettingsExport"};
             for (const char* name : names) {
                 CHECK(add_name(package.get(), name) != 0xFFFFFFFFU);
             }
@@ -490,9 +493,9 @@ void test_partition_discovery_cases() {
             settings_export.script_serialization_start_offset = 0;
             settings_export.script_serialization_end_offset = static_cast<int64_t>(settings_end);
             uint32_t settings_index = 0U;
-            CHECK(lu_package_add_export(package.get(), &settings_export,
-                                        settings_payload.data(), settings_payload.size(),
-                                        &settings_index, nullptr) == LU_OK);
+            CHECK(lu_package_add_export(package.get(), &settings_export, settings_payload.data(),
+                                        settings_payload.size(), &settings_index,
+                                        nullptr) == LU_OK);
             package->package.byte_swapped = true;
             uint8_t has_settings = 0U, is_local = 0U, has_partition = 0U;
             int32_t settings_ref = 0, partition_ref = 0;
@@ -532,12 +535,11 @@ void test_actor_fields_cases() {
     sput_name(names, 4U, 1U);
     stag_array(tags, 10U, 16U, 12U, names);
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-    PackageOwner package =
-        make_swapped_package("/Script/Engine", "Actor", payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"RootComponent", "ParentComponent", "FolderPath", "ActorGuid",
-                              "ContentBundleGuid", "Tags", "ObjectProperty", "NameProperty",
-                              "StructProperty", "Guid", "CoreUObject", "ArrayProperty"});
+    PackageOwner package = make_swapped_package(
+        "/Script/Engine", "Actor", payload, static_cast<std::int64_t>(script_end),
+        {"RootComponent", "ParentComponent", "FolderPath", "ActorGuid", "ContentBundleGuid", "Tags",
+         "ObjectProperty", "NameProperty", "StructProperty", "Guid", "CoreUObject",
+         "ArrayProperty"});
     CHECK(package != nullptr);
     lu_actor_fields* valid = nullptr;
     if (package) {
@@ -557,16 +559,14 @@ void test_actor_fields_cases() {
             lu_name_ref tag;
             CHECK(lu_actor_fields_get_tag(valid, 1U, &tag, nullptr) == LU_OK && tag.index == 4 &&
                   tag.number == 1);
-            CHECK(lu_actor_fields_get_tag(valid, 2U, &tag, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(lu_actor_fields_get_tag(valid, 2U, &tag, nullptr) == LU_ERROR_INVALID_ARGUMENT);
         }
     }
     // Absent fields.
     std::vector<uint8_t> empty_tags;
     const std::vector<uint8_t> empty_payload = sbuild_payload(empty_tags, empty_tail, script_end);
-    PackageOwner empty =
-        make_swapped_package("/Script/Engine", "Actor", empty_payload,
-                             static_cast<std::int64_t>(script_end), {});
+    PackageOwner empty = make_swapped_package("/Script/Engine", "Actor", empty_payload,
+                                              static_cast<std::int64_t>(script_end), {});
     if (empty) {
         lu_actor_fields* actor = nullptr;
         CHECK(lu_package_decode_actor_fields(empty.get(), 0U, &actor, nullptr) == LU_OK);
@@ -586,10 +586,9 @@ void test_actor_fields_cases() {
     std::vector<uint8_t> bad_tags;
     stag_int(bad_tags, 5U, 6U, 1);
     const std::vector<uint8_t> bad_payload = sbuild_payload(bad_tags, empty_tail, script_end);
-    PackageOwner bad =
-        make_swapped_package("/Script/Engine", "Actor", bad_payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"RootComponent", "IntProperty"});
+    PackageOwner bad = make_swapped_package("/Script/Engine", "Actor", bad_payload,
+                                            static_cast<std::int64_t>(script_end),
+                                            {"RootComponent", "IntProperty"});
     if (bad) {
         lu_actor_fields* sentinel = valid;
         CHECK(lu_package_decode_actor_fields(bad.get(), 0U, &sentinel, nullptr) ==
@@ -612,10 +611,9 @@ void test_main_package_actor_cases() {
         std::size_t script_end = 0U;
         std::vector<uint8_t> tags;
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Actor", payload,
-                                 static_cast<std::int64_t>(script_end), {"ParentComponent",
-                                                                         "ObjectProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Actor", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
             CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
@@ -632,10 +630,9 @@ void test_main_package_actor_cases() {
         std::vector<uint8_t> tags;
         stag_object(tags, 5U, 6U, 0);
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Actor", payload,
-                                 static_cast<std::int64_t>(script_end),
-                                 {"ParentComponent", "ObjectProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Actor", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
             CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
@@ -649,10 +646,9 @@ void test_main_package_actor_cases() {
         std::vector<uint8_t> tags;
         stag_object(tags, 5U, 6U, -1);
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Actor", payload,
-                                 static_cast<std::int64_t>(script_end),
-                                 {"ParentComponent", "ObjectProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Actor", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"ParentComponent", "ObjectProperty"});
         if (package) {
             uint8_t result = 9U;
             CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
@@ -669,10 +665,9 @@ void test_main_package_actor_cases() {
         std::vector<uint8_t> tags;
         stag_int(tags, 5U, 6U, 1);
         const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-        PackageOwner package =
-            make_swapped_package("/Script/Engine", "Actor", payload,
-                                 static_cast<std::int64_t>(script_end),
-                                 {"ParentComponent", "IntProperty"});
+        PackageOwner package = make_swapped_package("/Script/Engine", "Actor", payload,
+                                                    static_cast<std::int64_t>(script_end),
+                                                    {"ParentComponent", "IntProperty"});
         if (package) {
             uint8_t result = 9U;
             CHECK(lu_actor_is_main_package_actor(package.get(), 0U, 1U, &result, nullptr) ==
@@ -693,17 +688,14 @@ void test_actor_component_cases() {
     stag_name(tags, 5U, 7U, 3);
     stag_bool(tags, 6U, 8U, true);
     const std::vector<uint8_t> payload = sbuild_payload(tags, empty_tail, script_end);
-    PackageOwner package =
-        make_swapped_package("/Script/Engine", "ActorComponent", payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"CreationMethod", "bIsEditorOnly", "NameProperty",
-                              "BoolProperty"});
+    PackageOwner package = make_swapped_package(
+        "/Script/Engine", "ActorComponent", payload, static_cast<std::int64_t>(script_end),
+        {"CreationMethod", "bIsEditorOnly", "NameProperty", "BoolProperty"});
     CHECK(package != nullptr);
     if (package) {
         lu_actor_component_fields_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_actor_component_fields(package.get(), 0U, &info, nullptr) == LU_OK);
         CHECK(info.has_creation_method == 1U && info.has_creation_method_name == 1U &&
               info.creation_method_name.index == 3 && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 1U && info.is_editor_only == 1U);
@@ -711,14 +703,12 @@ void test_actor_component_cases() {
     // Absent fields.
     std::vector<uint8_t> empty_tags;
     const std::vector<uint8_t> empty_payload = sbuild_payload(empty_tags, empty_tail, script_end);
-    PackageOwner empty =
-        make_swapped_package("/Script/Engine", "ActorComponent", empty_payload,
-                             static_cast<std::int64_t>(script_end), {});
+    PackageOwner empty = make_swapped_package("/Script/Engine", "ActorComponent", empty_payload,
+                                              static_cast<std::int64_t>(script_end), {});
     if (empty) {
         lu_actor_component_fields_info info;
         std::memset(&info, 0x5A, sizeof(info));
-        CHECK(lu_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_decode_actor_component_fields(empty.get(), 0U, &info, nullptr) == LU_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_creation_method == 0U &&
               info.has_creation_method_name == 0U && info.has_creation_method_numeric == 0U &&
               info.has_is_editor_only == 0U && info.is_editor_only == 0U);
@@ -727,10 +717,9 @@ void test_actor_component_cases() {
     std::vector<uint8_t> bad_tags;
     stag_bool(bad_tags, 5U, 6U, true);
     const std::vector<uint8_t> bad_payload = sbuild_payload(bad_tags, empty_tail, script_end);
-    PackageOwner bad =
-        make_swapped_package("/Script/Engine", "ActorComponent", bad_payload,
-                             static_cast<std::int64_t>(script_end),
-                             {"CreationMethod", "BoolProperty"});
+    PackageOwner bad = make_swapped_package("/Script/Engine", "ActorComponent", bad_payload,
+                                            static_cast<std::int64_t>(script_end),
+                                            {"CreationMethod", "BoolProperty"});
     if (bad) {
         lu_actor_component_fields_info sentinel;
         std::memset(&sentinel, 0x5A, sizeof(sentinel));

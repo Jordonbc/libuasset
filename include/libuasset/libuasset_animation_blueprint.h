@@ -127,9 +127,10 @@ LU_API lu_status lu_animation_blueprint_read(lu_package* package, uint32_t expor
  * @param error Optional structured error output.
  * @return LU_OK or an argument/reference-resolution error.
  */
-LU_API lu_status lu_animation_blueprint_get_target_skeleton(
-    const lu_package* package, const lu_blueprint_object* object, uint8_t* out_present,
-    int32_t* out_ref, lu_string* out_path, lu_error* error);
+LU_API lu_status lu_animation_blueprint_get_target_skeleton(const lu_package* package,
+                                                            const lu_blueprint_object* object,
+                                                            uint8_t* out_present, int32_t* out_ref,
+                                                            lu_string* out_path, lu_error* error);
 
 #ifdef __cplusplus
 }

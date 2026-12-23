@@ -63,38 +63,22 @@ enum NameIndex : std::uint32_t {
 };
 
 const char* const GNames[] = {
-    "None",
-    "/Script/CoreUObject",
-    "Package",
-    "Class",
-    "Object",
-    "Asset",
-    "Value",
-    "ArrayValue",
-    "StructValue",
-    "Prop0",
-    "Prop1",
-    "Prop2",
-    "Prop3",
-    "Prop4",
-    "Prop5",
-    "Prop6",
-    "Prop7",
-    "Prop8",
-    "MyStruct",
-    "MyGame",
-    "Int8Property",
-    "Int16Property",
-    "IntProperty",
-    "Int64Property",
-    "UInt16Property",
-    "UInt32Property",
-    "UInt64Property",
-    "FloatProperty",
-    "DoubleProperty",
-    "ArrayProperty",
-    "StructProperty",
-    "Vector",
+    "None",           "/Script/CoreUObject",
+    "Package",        "Class",
+    "Object",         "Asset",
+    "Value",          "ArrayValue",
+    "StructValue",    "Prop0",
+    "Prop1",          "Prop2",
+    "Prop3",          "Prop4",
+    "Prop5",          "Prop6",
+    "Prop7",          "Prop8",
+    "MyStruct",       "MyGame",
+    "Int8Property",   "Int16Property",
+    "IntProperty",    "Int64Property",
+    "UInt16Property", "UInt32Property",
+    "UInt64Property", "FloatProperty",
+    "DoubleProperty", "ArrayProperty",
+    "StructProperty", "Vector",
     "IntPoint",
 };
 
@@ -110,17 +94,16 @@ const Sample GSamples[] = {
     {LU_NUMERIC_INT8, N_INT8, LU_VALUE_INT8, 1U, {0x80U}},
     {LU_NUMERIC_INT16, N_INT16, LU_VALUE_INT16, 2U, {0x34U, 0x80U}},
     {LU_NUMERIC_INT32, N_INT32, LU_VALUE_INT32, 4U, {0xFEU, 0xFFU, 0xFFU, 0xFFU}},
-    {LU_NUMERIC_INT64, N_INT64, LU_VALUE_INT64, 8U,
-     {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
+    {LU_NUMERIC_INT64, N_INT64, LU_VALUE_INT64, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
     {LU_NUMERIC_UINT16, N_UINT16, LU_VALUE_UINT16, 2U, {0xCDU, 0xABU}},
-    {LU_NUMERIC_UINT32, N_UINT32, LU_VALUE_UINT32, 4U,
-     {0x78U, 0x56U, 0x34U, 0xF2U}},
-    {LU_NUMERIC_UINT64, N_UINT64, LU_VALUE_UINT64, 8U,
+    {LU_NUMERIC_UINT32, N_UINT32, LU_VALUE_UINT32, 4U, {0x78U, 0x56U, 0x34U, 0xF2U}},
+    {LU_NUMERIC_UINT64,
+     N_UINT64,
+     LU_VALUE_UINT64,
+     8U,
      {0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U, 0x77U, 0xF8U}},
-    {LU_NUMERIC_FLOAT, N_FLOAT, LU_VALUE_FLOAT, 4U,
-     {0x45U, 0x23U, 0xC1U, 0x7FU}},
-    {LU_NUMERIC_DOUBLE, N_DOUBLE, LU_VALUE_DOUBLE, 8U,
-     {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
+    {LU_NUMERIC_FLOAT, N_FLOAT, LU_VALUE_FLOAT, 4U, {0x45U, 0x23U, 0xC1U, 0x7FU}},
+    {LU_NUMERIC_DOUBLE, N_DOUBLE, LU_VALUE_DOUBLE, 8U, {0U, 0U, 0U, 0U, 0U, 0U, 0U, 0x80U}},
 };
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
@@ -225,8 +208,8 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream, bool swapped) {
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
-    CHECK(lu_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(),
-                                &index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(), &index,
+                                nullptr) == LU_OK);
     fixture.range = {0U, stream.size(), 0U, 0U};
     return fixture;
 }
@@ -293,8 +276,8 @@ void test_raw_scalar_all_widths_both_endian() {
             lu_numeric_value sentinel{};
             sentinel.kind = UINT32_MAX;
             CHECK(lu_numeric_decode(sample.kind, swapped ? 1U : 0U, too_long.data(),
-                                    too_long.size(), &sentinel, nullptr) ==
-                      LU_ERROR_MALFORMED_PROPERTY &&
+                                    too_long.size(), &sentinel,
+                                    nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
                   sentinel.kind == UINT32_MAX);
         }
     }
@@ -338,24 +321,20 @@ void test_top_level_tagged_scalars_both_endian() {
     }
 
     std::vector<std::uint8_t> malformed;
-    put_modern_leaf_tag(malformed, N_VALUE, N_INT32,
-                        {0x01U, 0x02U, 0x03U, 0x04U, 0x05U}, false);
+    put_modern_leaf_tag(malformed, N_VALUE, N_INT32, {0x01U, 0x02U, 0x03U, 0x04U, 0x05U}, false);
     put_terminator(malformed, false);
     Fixture fixture = make_fixture(malformed, false);
     if (fixture.owner != nullptr) {
         lu_numeric_value sentinel{};
         sentinel.kind = UINT32_MAX;
-        CHECK(lu_package_get_numeric_property(fixture.owner.get(), &fixture.range, 0U,
-                                              &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(lu_package_get_numeric_property(fixture.owner.get(), &fixture.range, 0U, &sentinel,
+                                              nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               sentinel.kind == UINT32_MAX);
         lu_property_value* value =
             reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U));
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U,
-                                               &value, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
-              value ==
-                  reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U)));
+        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
+              value == reinterpret_cast<lu_property_value*>(static_cast<std::uintptr_t>(1U)));
     }
 }
 
@@ -379,9 +358,9 @@ void test_container_elements_all_widths_both_endian() {
         for (std::size_t index = 0U; index < std::size(GSamples); ++index) {
             const Sample& sample = GSamples[index];
             lu_property_value* value = nullptr;
-            CHECK(lu_package_decode_property_value(
-                      fixture.owner.get(), &fixture.range,
-                      static_cast<std::uint32_t>(index), &value, nullptr) == LU_OK &&
+            CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range,
+                                                   static_cast<std::uint32_t>(index), &value,
+                                                   nullptr) == LU_OK &&
                   value != nullptr);
             if (value == nullptr) {
                 continue;
@@ -394,8 +373,7 @@ void test_container_elements_all_widths_both_endian() {
             check_node_matches(first, sample);
             CHECK(first.value_size == sample.width);
             lu_value_node_info second{};
-            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) ==
-                      LU_OK);
+            CHECK(lu_property_value_get_node(value, first.next_sibling, &second, nullptr) == LU_OK);
             check_node_matches(second, sample);
             CHECK(second.value_size == sample.width);
             lu_property_value_release(value);
@@ -415,8 +393,7 @@ void test_tagged_struct_fields_all_widths_both_endian() {
         put_terminator(nested, swapped);
 
         std::vector<std::uint8_t> stream;
-        put_modern_struct_tag(stream, N_STRUCT_VALUE, N_MY_STRUCT, N_MY_GAME, nested, 0U,
-                              swapped);
+        put_modern_struct_tag(stream, N_STRUCT_VALUE, N_MY_STRUCT, N_MY_GAME, nested, 0U, swapped);
         put_terminator(stream, swapped);
         Fixture fixture = make_fixture(stream, swapped);
         if (fixture.owner == nullptr) {
@@ -448,9 +425,9 @@ void test_tagged_struct_fields_all_widths_both_endian() {
 
 void test_native_struct_direct_fields_both_endian() {
     for (const bool swapped : {false, true}) {
-        const std::uint64_t vector_bits[3] = {
-            UINT64_C(0x8000000000000000), UINT64_C(0x7FF8000012345678),
-            UINT64_C(0x3FF8000000000000)};
+        const std::uint64_t vector_bits[3] = {UINT64_C(0x8000000000000000),
+                                              UINT64_C(0x7FF8000012345678),
+                                              UINT64_C(0x3FF8000000000000)};
         std::vector<std::uint8_t> vector_value;
         for (const std::uint64_t bits : vector_bits) {
             put_u64(vector_value, bits, swapped);
@@ -483,8 +460,8 @@ void test_native_struct_direct_fields_both_endian() {
                 lu_value_node_info field{};
                 CHECK(child != LU_VALUE_NO_INDEX &&
                       lu_property_value_get_node(vector, child, &field, nullptr) == LU_OK &&
-                      field.kind == LU_VALUE_DOUBLE &&
-                      field.numeric.kind == LU_NUMERIC_DOUBLE && field.value_size == 8U);
+                      field.kind == LU_VALUE_DOUBLE && field.numeric.kind == LU_NUMERIC_DOUBLE &&
+                      field.value_size == 8U);
                 std::uint64_t actual = 0U;
                 std::memcpy(&actual, &field.numeric.value.f64, sizeof(actual));
                 CHECK(actual == bits);

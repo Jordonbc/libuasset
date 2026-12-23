@@ -23,8 +23,8 @@ PackageOwner make_engine_class_package(const char* class_name,
     if (!package) {
         return package;
     }
-    const char* const names[] = {
-        "None", "/Script/CoreUObject", "Class", "Package", "/Script/Engine", class_name};
+    const char* const names[] = {"None",    "/Script/CoreUObject", "Class",
+                                 "Package", "/Script/Engine",      class_name};
     for (const char* name : names) {
         if (add_name(package.get(), name) == 0xFFFFFFFFU) {
             return PackageOwner(nullptr, lu_package_release);
@@ -68,8 +68,8 @@ PackageOwner make_engine_class_package(const char* class_name,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK) {
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package;
@@ -131,8 +131,8 @@ void test_force_nanite_usage_decode() {
     CHECK(info.force_nanite_usage == 1U && info.opaque_tail_offset == 4U);
     const std::uint8_t little_false[4] = {0U, 0U, 0U, 0U};
     std::memset(&info, 0, sizeof(info));
-    CHECK(lu_material_force_nanite_usage_decode(0U, little_false, sizeof(little_false), 1U,
-                                                &info, &consumed, nullptr) == LU_OK);
+    CHECK(lu_material_force_nanite_usage_decode(0U, little_false, sizeof(little_false), 1U, &info,
+                                                &consumed, nullptr) == LU_OK);
     CHECK(info.has_field == 1U && info.force_nanite_usage == 0U);
 
     const std::uint8_t untouched[4] = {0xAAU, 0xBBU, 0xCCU, 0xDDU};
@@ -145,12 +145,12 @@ void test_force_nanite_usage_decode() {
 
     const std::uint8_t truncated[3] = {0U, 0U, 0U};
     CHECK(lu_material_force_nanite_usage_decode(0U, truncated, sizeof(truncated), 1U, &info,
-                                                &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                                &consumed,
+                                                nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     const std::uint8_t invalid_bool[4] = {2U, 0U, 0U, 0U};
     CHECK(lu_material_force_nanite_usage_decode(0U, invalid_bool, sizeof(invalid_bool), 1U, &info,
-                                                &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                                &consumed,
+                                                nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_material_force_nanite_usage_decode(0U, nullptr, 1U, 1U, &info, &consumed, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
 }
@@ -174,12 +174,12 @@ void test_legacy_color_decode() {
     consumed = 77U;
     CHECK(lu_material_expression_legacy_color_decode(0U, little_word, sizeof(little_word), 0U,
                                                      &info, &consumed, nullptr) == LU_OK);
-    CHECK(info.has_color_constant == 0U && info.color_word == 0U &&
-          info.opaque_tail_offset == 0U && consumed == 0U);
+    CHECK(info.has_color_constant == 0U && info.color_word == 0U && info.opaque_tail_offset == 0U &&
+          consumed == 0U);
     const std::uint8_t truncated[3] = {0U, 0U, 0U};
     CHECK(lu_material_expression_legacy_color_decode(0U, truncated, sizeof(truncated), 1U, &info,
-                                                     &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+                                                     &consumed,
+                                                     nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
     CHECK(lu_material_expression_legacy_color_decode(0U, nullptr, 1U, 1U, &info, &consumed,
                                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
@@ -195,8 +195,7 @@ void test_material_shader_maps_package() {
     tail.push_back(0x80U);
     size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = build_payload({}, tail, &script_end);
-    PackageOwner package =
-        make_engine_class_package("Material", payload, script_end);
+    PackageOwner package = make_engine_class_package("Material", payload, script_end);
     CHECK(package != nullptr);
     if (package == nullptr) {
         return;
@@ -234,8 +233,7 @@ void test_material_shader_maps_package() {
           LU_ERROR_INVALID_ARGUMENT);
 
     size_t other_script_end = 0U;
-    const std::vector<std::uint8_t> other_payload =
-        build_payload({}, tail, &other_script_end);
+    const std::vector<std::uint8_t> other_payload = build_payload({}, tail, &other_script_end);
     PackageOwner other_package =
         make_engine_class_package("MaterialInstanceConstant", other_payload, other_script_end);
     CHECK(other_package != nullptr);
@@ -257,8 +255,7 @@ void test_asset_import_data_record() {
     CHECK(lu_asset_import_data_record_decode(0U, little_record.data(), little_record.size(), 1U,
                                              &info, &json, nullptr) == LU_OK);
     CHECK(info.struct_size == sizeof(info) && info.has_json_blob == 1U &&
-          info.json_blob_offset == 0U &&
-          info.json_blob_wire_size == little_json.size() &&
+          info.json_blob_offset == 0U && info.json_blob_wire_size == little_json.size() &&
           info.tagged_properties_offset == little_json.size() &&
           info.tagged_properties_size == 3U && info.has_tagged_properties_tail == 1U);
     CHECK(json.data != nullptr && std::string(json.data, json.length) == json_text);
@@ -310,7 +307,8 @@ void test_asset_import_data_package() {
         std::memset(&info, 0, sizeof(info));
         CHECK(lu_package_decode_asset_import_data_export(package.get(), 0U, 1U, &info, &json,
                                                          nullptr) == LU_OK);
-        CHECK(info.struct_size == sizeof(info) && info.family == LU_ASSET_FAMILY_ASSET_IMPORT_DATA &&
+        CHECK(info.struct_size == sizeof(info) &&
+              info.family == LU_ASSET_FAMILY_ASSET_IMPORT_DATA &&
               info.payload_size == export_payload.size() && info.has_json_blob == 1U &&
               info.json_blob_wire_size == json_wire_size &&
               info.tagged_properties_offset == json_wire_size &&
@@ -329,14 +327,13 @@ void test_asset_import_data_package() {
 
     size_t other_script_end = 0U;
     const std::vector<std::uint8_t> other_payload = build_payload({}, {}, &other_script_end);
-    PackageOwner other = make_engine_class_package("Material", other_payload,
-                                                   other_script_end);
+    PackageOwner other = make_engine_class_package("Material", other_payload, other_script_end);
     CHECK(other != nullptr);
     if (other != nullptr) {
         lu_package_asset_import_data_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_asset_import_data_export(other.get(), 0U, 1U, &info, nullptr,
-                                                         nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        CHECK(lu_package_decode_asset_import_data_export(
+                  other.get(), 0U, 1U, &info, nullptr, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
     }
 }
 

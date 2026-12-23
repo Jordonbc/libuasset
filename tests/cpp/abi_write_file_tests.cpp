@@ -70,10 +70,8 @@ bool create_package(lu_package** out_package, lu_error* error) {
     if (package == nullptr) {
         return false;
     }
-    const char* names[kNameCount] = {
-        "None", "/Script/CoreUObject", "Package", "Class",
-        "Object", "TestAsset", "TestProp"
-    };
+    const char* names[kNameCount] = {"None",   "/Script/CoreUObject", "Package", "Class",
+                                     "Object", "TestAsset",           "TestProp"};
     std::uint32_t name_indexes[kNameCount] = {0};
     for (std::uint32_t index = 0; index < kNameCount; ++index) {
         if (lu_package_add_name(package, names[index], &name_indexes[index], error) != LU_OK) {
@@ -116,8 +114,8 @@ bool create_package(lu_package** out_package, lu_error* error) {
         export_info.script_serialization_start_offset = 0;
         export_info.script_serialization_end_offset = 1;
         std::uint32_t export_index = 0;
-        if (lu_package_add_export(package, &export_info, payload, sizeof(payload),
-                                  &export_index, error) != LU_OK ||
+        if (lu_package_add_export(package, &export_info, payload, sizeof(payload), &export_index,
+                                  error) != LU_OK ||
             export_index != index) {
             lu_package_release(package);
             return false;
@@ -143,10 +141,9 @@ std::vector<std::uint8_t> serialize_to_memory(lu_package* package, lu_error* err
 
 void test_preserves_unrelated_predictable_temp_and_replaces_destination(
     const std::filesystem::path& work_directory) {
-    const std::filesystem::path destination =
-        work_directory / "abi_write_file_dest.uasset";
-    const std::filesystem::path sentinel = work_directory /
-        (destination.filename().string() + kPredictableTempSuffix);
+    const std::filesystem::path destination = work_directory / "abi_write_file_dest.uasset";
+    const std::filesystem::path sentinel =
+        work_directory / (destination.filename().string() + kPredictableTempSuffix);
 
     std::error_code remove_error;
     std::filesystem::remove(destination, remove_error);
@@ -178,8 +175,8 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
 
     /* A second write with different payload content atomically replaces the file. */
     const std::uint8_t modified_payload[1] = {0x7EU};
-    CHECK(lu_package_set_export_payload(package, 0U, modified_payload,
-                                        sizeof(modified_payload), 0, 1, &error) == LU_OK);
+    CHECK(lu_package_set_export_payload(package, 0U, modified_payload, sizeof(modified_payload), 0,
+                                        1, &error) == LU_OK);
     CHECK(lu_package_write_file(package, destination.string().c_str(), nullptr, &error) == LU_OK);
     CHECK(error.code == LU_OK);
     const std::vector<std::uint8_t> expected_second = serialize_to_memory(package, &error);
@@ -196,8 +193,7 @@ void test_preserves_unrelated_predictable_temp_and_replaces_destination(
     std::filesystem::remove(sentinel, remove_error);
 }
 
-void test_failed_writes_leave_no_unique_temp_files(
-    const std::filesystem::path& work_directory) {
+void test_failed_writes_leave_no_unique_temp_files(const std::filesystem::path& work_directory) {
     lu_error error;
     lu_package* package = nullptr;
     CHECK(create_package(&package, &error));
@@ -206,27 +202,25 @@ void test_failed_writes_leave_no_unique_temp_files(
     }
 
     /* Missing destination directory: staging cannot create a file there. */
-    const std::filesystem::path missing_directory =
-        work_directory / "abi_write_file_missing_dir";
+    const std::filesystem::path missing_directory = work_directory / "abi_write_file_missing_dir";
     const std::filesystem::path missing_destination = missing_directory / "out.uasset";
     std::error_code remove_error;
     std::filesystem::remove_all(missing_directory, remove_error);
-    CHECK(lu_package_write_file(package, missing_destination.string().c_str(), nullptr,
-                                &error) == LU_ERROR_IO);
+    CHECK(lu_package_write_file(package, missing_destination.string().c_str(), nullptr, &error) ==
+          LU_ERROR_IO);
     CHECK(error.code == LU_ERROR_IO);
     CHECK(error.message[0] != '\0');
     CHECK(!std::filesystem::exists(missing_destination));
     CHECK(count_unique_temp_files(work_directory, missing_destination) == 0U);
 
     /* Rename onto a directory fails after staging; the staged temp must be removed. */
-    const std::filesystem::path directory_target =
-        work_directory / "abi_write_file_dir_target";
+    const std::filesystem::path directory_target = work_directory / "abi_write_file_dir_target";
     std::filesystem::remove_all(directory_target, remove_error);
     std::filesystem::create_directories(directory_target);
     const std::size_t temp_before = count_unique_temp_files(work_directory, directory_target);
     CHECK(temp_before == 0U);
-    CHECK(lu_package_write_file(package, directory_target.string().c_str(), nullptr,
-                                &error) == LU_ERROR_IO);
+    CHECK(lu_package_write_file(package, directory_target.string().c_str(), nullptr, &error) ==
+          LU_ERROR_IO);
     CHECK(error.code == LU_ERROR_IO);
     CHECK(error.message[0] != '\0');
     CHECK(count_unique_temp_files(work_directory, directory_target) == 0U);
@@ -239,9 +233,9 @@ void test_failed_writes_leave_no_unique_temp_files(
 } // namespace
 
 int main(int argc, char** argv) {
-    std::filesystem::path output_path =
-        argc > 1 && argv[1] != nullptr ? std::filesystem::path(argv[1])
-                                       : std::filesystem::path("abi_write_file_output.out");
+    std::filesystem::path output_path = argc > 1 && argv[1] != nullptr
+                                            ? std::filesystem::path(argv[1])
+                                            : std::filesystem::path("abi_write_file_output.out");
     std::filesystem::path work_directory = output_path.parent_path();
     std::error_code directory_error;
     std::filesystem::create_directories(work_directory, directory_error);

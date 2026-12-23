@@ -38,13 +38,14 @@ enum recursive_name {
     N_MYGAME
 };
 
-static const char* const GNames[] = {
-    "ArrayProperty", "MapProperty", "OptionalProperty", "ByteProperty", "EnumProperty",
-    "IntProperty", "UInt64Property", "FloatProperty", "EState", "Running", "Stopped",
-    "ArrByteEnum", "ArrPlainByte", "ArrEnum", "MapEnum", "OptEnum", "OptUnset",
-    "BadArrByteNone", "BadArrEnumNone", "BadMapEnumFloat", "BadOptByteNone", "EmptyEnumArr",
-    "MyGame"
-};
+static const char* const GNames[] = {"ArrayProperty",  "MapProperty",     "OptionalProperty",
+                                     "ByteProperty",   "EnumProperty",    "IntProperty",
+                                     "UInt64Property", "FloatProperty",   "EState",
+                                     "Running",        "Stopped",         "ArrByteEnum",
+                                     "ArrPlainByte",   "ArrEnum",         "MapEnum",
+                                     "OptEnum",        "OptUnset",        "BadArrByteNone",
+                                     "BadArrEnumNone", "BadMapEnumFloat", "BadOptByteNone",
+                                     "EmptyEnumArr",   "MyGame"};
 
 static uint32_t node_info_kind(const lu_property_value* value, uint32_t index,
                                lu_value_node_info* out) {
@@ -55,8 +56,7 @@ static uint32_t node_info_kind(const lu_property_value* value, uint32_t index,
     return out->kind;
 }
 
-static int type_name_equals(const lu_property_value* value, uint32_t index,
-                            const char* expected) {
+static int type_name_equals(const lu_property_value* value, uint32_t index, const char* expected) {
     lu_string text = {0};
     const int equal = lu_property_value_get_type_name(value, index, &text, NULL) == LU_OK &&
                       pv_text_equals(&text, expected);
@@ -72,8 +72,7 @@ static void test_nested_enum_and_byte_values(void) {
 
     /* ArrayProperty(ByteProperty(EState(MyGame))) */
     const pv_type_node byte_enum_owner_type[] = {
-        {N_ARRAY, 1}, {N_BYTE, 1}, {N_ESTATE, 1}, {N_MYGAME, 0}
-    };
+        {N_ARRAY, 1}, {N_BYTE, 1}, {N_ESTATE, 1}, {N_MYGAME, 0}};
     v = pv_word(value, 0U, 2U);
     v = pv_name(value, v, N_RUNNING);
     v = pv_name(value, v, N_STOPPED);
@@ -89,18 +88,15 @@ static void test_nested_enum_and_byte_values(void) {
 
     /* ArrayProperty(EnumProperty(EState(MyGame), ByteProperty)) */
     const pv_type_node enum_array_type[] = {
-        {N_ARRAY, 1}, {N_ENUM, 2}, {N_ESTATE, 1}, {N_MYGAME, 0}, {N_BYTE, 0}
-    };
+        {N_ARRAY, 1}, {N_ENUM, 2}, {N_ESTATE, 1}, {N_MYGAME, 0}, {N_BYTE, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 1U);
     v = pv_name(value, v, N_RUNNING);
     n = pv_tag(payload, n, N_ARR_ENUM_PROP, enum_array_type, 5U, 0U, value, v);
 
     /* MapProperty(ByteProperty(EState), EnumProperty(EState, IntProperty)) */
-    const pv_type_node enum_map_type[] = {
-        {N_MAP, 2}, {N_BYTE, 1}, {N_ESTATE, 0},
-        {N_ENUM, 2}, {N_ESTATE, 0}, {N_INT, 0}
-    };
+    const pv_type_node enum_map_type[] = {{N_MAP, 2},  {N_BYTE, 1},   {N_ESTATE, 0},
+                                          {N_ENUM, 2}, {N_ESTATE, 0}, {N_INT, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
     v = pv_word(value, v, 1U);
@@ -109,9 +105,7 @@ static void test_nested_enum_and_byte_values(void) {
     n = pv_tag(payload, n, N_MAP_ENUM_PROP, enum_map_type, 6U, 0U, value, v);
 
     /* OptionalProperty(ByteProperty(EState)) = Running */
-    const pv_type_node optional_byte_enum_type[] = {
-        {N_OPTIONAL, 1}, {N_BYTE, 1}, {N_ESTATE, 0}
-    };
+    const pv_type_node optional_byte_enum_type[] = {{N_OPTIONAL, 1}, {N_BYTE, 1}, {N_ESTATE, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 1U);
     v = pv_name(value, v, N_RUNNING);
@@ -119,54 +113,43 @@ static void test_nested_enum_and_byte_values(void) {
 
     /* OptionalProperty(EnumProperty(EState, ByteProperty)) unset */
     const pv_type_node optional_enum_unset_type[] = {
-        {N_OPTIONAL, 1}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_BYTE, 0}
-    };
+        {N_OPTIONAL, 1}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_BYTE, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
     n = pv_tag(payload, n, N_OPT_UNSET_PROP, optional_enum_unset_type, 4U, 0U, value, v);
 
     /* Empty ArrayProperty(EnumProperty(EState, UInt64Property)) */
     const pv_type_node empty_enum_array_type[] = {
-        {N_ARRAY, 1}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_UINT64, 0}
-    };
+        {N_ARRAY, 1}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_UINT64, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
     n = pv_tag(payload, n, N_EMPTY_ENUM_ARR_PROP, empty_enum_array_type, 4U, 0U, value, v);
 
     /* Malformed nested enum/byte type trees with empty or unset values. */
-    const pv_type_node bad_byte_none_array_type[] = {
-        {N_ARRAY, 1}, {N_BYTE, 1}, {PV_NONE, 0}
-    };
+    const pv_type_node bad_byte_none_array_type[] = {{N_ARRAY, 1}, {N_BYTE, 1}, {PV_NONE, 0}};
     const pv_type_node bad_enum_none_array_type[] = {
-        {N_ARRAY, 1}, {N_ENUM, 2}, {PV_NONE, 0}, {N_BYTE, 0}
-    };
+        {N_ARRAY, 1}, {N_ENUM, 2}, {PV_NONE, 0}, {N_BYTE, 0}};
     const pv_type_node bad_enum_underlying_map_type[] = {
-        {N_MAP, 2}, {N_INT, 0}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_FLOAT, 0}
-    };
-    const pv_type_node bad_byte_none_optional_type[] = {
-        {N_OPTIONAL, 1}, {N_BYTE, 1}, {PV_NONE, 0}
-    };
+        {N_MAP, 2}, {N_INT, 0}, {N_ENUM, 2}, {N_ESTATE, 0}, {N_FLOAT, 0}};
+    const pv_type_node bad_byte_none_optional_type[] = {{N_OPTIONAL, 1}, {N_BYTE, 1}, {PV_NONE, 0}};
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
-    n = pv_tag(payload, n, N_BAD_ARR_BYTE_NONE_PROP, bad_byte_none_array_type, 3U, 0U,
-               value, v);
-    n = pv_tag(payload, n, N_BAD_ARR_ENUM_NONE_PROP, bad_enum_none_array_type, 4U, 0U,
-               value, v);
+    n = pv_tag(payload, n, N_BAD_ARR_BYTE_NONE_PROP, bad_byte_none_array_type, 3U, 0U, value, v);
+    n = pv_tag(payload, n, N_BAD_ARR_ENUM_NONE_PROP, bad_enum_none_array_type, 4U, 0U, value, v);
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
     v = pv_word(value, v, 0U);
-    n = pv_tag(payload, n, N_BAD_MAP_ENUM_FLOAT_PROP, bad_enum_underlying_map_type, 5U, 0U,
-               value, v);
+    n = pv_tag(payload, n, N_BAD_MAP_ENUM_FLOAT_PROP, bad_enum_underlying_map_type, 5U, 0U, value,
+               v);
     memset(value, 0, sizeof(value));
     v = pv_word(value, 0U, 0U);
-    n = pv_tag(payload, n, N_BAD_OPT_BYTE_NONE_PROP, bad_byte_none_optional_type, 3U, 0U,
-               value, v);
+    n = pv_tag(payload, n, N_BAD_OPT_BYTE_NONE_PROP, bad_byte_none_optional_type, 3U, 0U, value, v);
 
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

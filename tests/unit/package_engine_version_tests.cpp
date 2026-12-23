@@ -67,7 +67,9 @@ constexpr const char16_t kFallbackBranchWide[] = u"+++UE5+Release-5.6-\u00E9";
 constexpr const char* kFallbackBranchUtf8 = "+++UE5+Release-5.6-\xC3\xA9";
 
 /** Appends one byte to a synthetic wire buffer. */
-void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) { out.push_back(value); }
+void append_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 /** Appends a 16-bit integer in the requested package byte order. */
 void append_u16(std::vector<std::uint8_t>& out, std::uint16_t value, bool swapped = false) {
@@ -195,50 +197,50 @@ std::vector<std::uint8_t> build_summary_bytes(bool swapped, std::int32_t ue4,
     append_i32(out, kLegacyUe3Version, swapped);
     append_i32(out, ue4, swapped);
     append_i32(out, kCurrentUe5Version, swapped);
-    append_i32(out, 0, swapped); // FileVersionLicenseeUE
-    append_zeros(out, kSavedHashSize); // SavedHash placeholder
+    append_i32(out, 0, swapped);                       // FileVersionLicenseeUE
+    append_zeros(out, kSavedHashSize);                 // SavedHash placeholder
     append_i32(out, kDefaultTotalHeaderSize, swapped); // TotalHeaderSize
-    append_i32(out, 0, swapped); // CustomVersions.Count
-    append_i32(out, 0, swapped); // PackageName (empty FString)
-    append_u32(out, 0U, swapped); // PackageFlags
-    append_i32(out, 0, swapped); // NameCount
-    append_i32(out, 0, swapped); // NameOffset
-    append_i32(out, 0, swapped); // SoftObjectPathsCount
-    append_i32(out, 0, swapped); // SoftObjectPathsOffset
-    append_i32(out, 0, swapped); // LocalizationId (empty FString)
-    append_i32(out, 0, swapped); // GatherableTextDataCount
-    append_i32(out, 0, swapped); // GatherableTextDataOffset
-    append_i32(out, 0, swapped); // ExportCount
-    append_i32(out, 0, swapped); // ExportOffset
-    append_i32(out, 0, swapped); // ImportCount
-    append_i32(out, 0, swapped); // ImportOffset
-    append_i32(out, 0, swapped); // CellExportCount
-    append_i32(out, 0, swapped); // CellExportOffset
-    append_i32(out, 0, swapped); // CellImportCount
-    append_i32(out, 0, swapped); // CellImportOffset
-    append_i32(out, 0, swapped); // MetaDataOffset
-    append_i32(out, 0, swapped); // DependsOffset
-    append_i32(out, 0, swapped); // SoftPackageReferencesCount
-    append_i32(out, 0, swapped); // SoftPackageReferencesOffset
-    append_i32(out, 0, swapped); // SearchableNamesOffset
-    append_i32(out, 0, swapped); // ThumbnailTableOffset
-    append_i32(out, 0, swapped); // ImportTypeHierarchiesCount
-    append_i32(out, 0, swapped); // ImportTypeHierarchiesOffset
-    append_zeros(out, kGuidSize); // PersistentGuid
-    append_i32(out, 0, swapped); // GenerationCount
+    append_i32(out, 0, swapped);                       // CustomVersions.Count
+    append_i32(out, 0, swapped);                       // PackageName (empty FString)
+    append_u32(out, 0U, swapped);                      // PackageFlags
+    append_i32(out, 0, swapped);                       // NameCount
+    append_i32(out, 0, swapped);                       // NameOffset
+    append_i32(out, 0, swapped);                       // SoftObjectPathsCount
+    append_i32(out, 0, swapped);                       // SoftObjectPathsOffset
+    append_i32(out, 0, swapped);                       // LocalizationId (empty FString)
+    append_i32(out, 0, swapped);                       // GatherableTextDataCount
+    append_i32(out, 0, swapped);                       // GatherableTextDataOffset
+    append_i32(out, 0, swapped);                       // ExportCount
+    append_i32(out, 0, swapped);                       // ExportOffset
+    append_i32(out, 0, swapped);                       // ImportCount
+    append_i32(out, 0, swapped);                       // ImportOffset
+    append_i32(out, 0, swapped);                       // CellExportCount
+    append_i32(out, 0, swapped);                       // CellExportOffset
+    append_i32(out, 0, swapped);                       // CellImportCount
+    append_i32(out, 0, swapped);                       // CellImportOffset
+    append_i32(out, 0, swapped);                       // MetaDataOffset
+    append_i32(out, 0, swapped);                       // DependsOffset
+    append_i32(out, 0, swapped);                       // SoftPackageReferencesCount
+    append_i32(out, 0, swapped);                       // SoftPackageReferencesOffset
+    append_i32(out, 0, swapped);                       // SearchableNamesOffset
+    append_i32(out, 0, swapped);                       // ThumbnailTableOffset
+    append_i32(out, 0, swapped);                       // ImportTypeHierarchiesCount
+    append_i32(out, 0, swapped);                       // ImportTypeHierarchiesOffset
+    append_zeros(out, kGuidSize);                      // PersistentGuid
+    append_i32(out, 0, swapped);                       // GenerationCount
     append_engine_version(out, saved, swapped);
     append_engine_version(out, compatible, swapped);
-    append_u32(out, 0U, swapped); // CompressionFlags
-    append_i32(out, 0, swapped); // CompressedChunks count
-    append_u32(out, 0U, swapped); // PackageSource
-    append_i32(out, 0, swapped); // AdditionalPackagesToCook count
-    append_i32(out, 0, swapped); // AssetRegistryDataOffset
-    append_i64(out, 0, swapped); // BulkDataStartOffset
-    append_i32(out, 0, swapped); // WorldTileInfoDataOffset
-    append_i32(out, 0, swapped); // ChunkIDs count
+    append_u32(out, 0U, swapped);              // CompressionFlags
+    append_i32(out, 0, swapped);               // CompressedChunks count
+    append_u32(out, 0U, swapped);              // PackageSource
+    append_i32(out, 0, swapped);               // AdditionalPackagesToCook count
+    append_i32(out, 0, swapped);               // AssetRegistryDataOffset
+    append_i64(out, 0, swapped);               // BulkDataStartOffset
+    append_i32(out, 0, swapped);               // WorldTileInfoDataOffset
+    append_i32(out, 0, swapped);               // ChunkIDs count
     append_i32(out, kAbsentSentinel, swapped); // PreloadDependencyCount
-    append_i32(out, 0, swapped); // PreloadDependencyOffset
-    append_i32(out, 0, swapped); // NamesReferencedFromExportDataCount
+    append_i32(out, 0, swapped);               // PreloadDependencyOffset
+    append_i32(out, 0, swapped);               // NamesReferencedFromExportDataCount
     append_i64(out, kAbsentSentinel, swapped); // PayloadTocOffset
     append_i32(out, kAbsentSentinel, swapped); // DataResourceOffset
     return out;
@@ -391,8 +393,8 @@ void test_raw_engine_version_exposure() {
     handle.package.summary = *parsed;
 
     for (const lu_engine_version_kind kind :
-         {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_RAW_SAVED,
-          LU_ENGINE_VERSION_COMPATIBLE, LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
+         {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_RAW_SAVED, LU_ENGINE_VERSION_COMPATIBLE,
+          LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
         lu_engine_version_info info{};
         lu_string branch{};
         lu_error error{};
@@ -477,10 +479,8 @@ void test_correction_boundaries_and_branch_preservation() {
             CHECK(parsed->raw_saved_by_engine_version.changelist == test_case.changelist);
             CHECK(parsed->raw_saved_by_engine_version.branch.to_utf8() == kWideBranchUtf8);
             CHECK(parsed->has_raw_compatible_with_engine_version);
-            CHECK(parsed->raw_compatible_with_engine_version.changelist ==
-                  test_case.changelist);
-            CHECK(parsed->raw_compatible_with_engine_version.branch.to_utf8() ==
-                  kWideBranchUtf8);
+            CHECK(parsed->raw_compatible_with_engine_version.changelist == test_case.changelist);
+            CHECK(parsed->raw_compatible_with_engine_version.branch.to_utf8() == kWideBranchUtf8);
             CHECK(write_summary_bytes(*parsed) == original);
 
             lu_package handle{};
@@ -576,8 +576,8 @@ std::vector<std::uint8_t> serialize_synthetic_package(bool swapped, Configure co
 /** Verifies pre-444 compatible fallback and branch views for both byte orders. */
 void test_pre_444_compatible_fallback_preserves_bytes() {
     for (const bool swapped : {false, true}) {
-        const std::vector<std::uint8_t> original = serialize_synthetic_package(
-            swapped, [](libuasset::PackageSummary& summary) {
+        const std::vector<std::uint8_t> original =
+            serialize_synthetic_package(swapped, [](libuasset::PackageSummary& summary) {
                 summary.versions.ue4 = kPreCompatibleGateUe4;
                 summary.saved_by_engine_version.major = kFallbackMajor;
                 summary.saved_by_engine_version.minor = kFallbackMinor;
@@ -629,8 +629,8 @@ void test_pre_444_compatible_fallback_preserves_bytes() {
 void test_legacy_changelist_public_views() {
     const std::uint32_t expected_changelist = kChangelistHighBit | kLegacyChangelist;
     for (const bool swapped : {false, true}) {
-        const std::vector<std::uint8_t> original = serialize_synthetic_package(
-            swapped, [](libuasset::PackageSummary& summary) {
+        const std::vector<std::uint8_t> original =
+            serialize_synthetic_package(swapped, [](libuasset::PackageSummary& summary) {
                 summary.versions.ue4 = kPreEngineVersionGateUe4;
                 summary.engine_changelist =
                     std::bit_cast<std::int32_t>(kChangelistHighBit | kLegacyChangelist);
@@ -660,8 +660,8 @@ void test_legacy_changelist_public_views() {
         check_absent_raw_engine_version(package, LU_ENGINE_VERSION_RAW_SAVED);
         check_absent_raw_engine_version(package, LU_ENGINE_VERSION_RAW_COMPATIBLE);
         for (const lu_engine_version_kind kind :
-             {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE,
-              LU_ENGINE_VERSION_RAW_SAVED, LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
+             {LU_ENGINE_VERSION_SAVED, LU_ENGINE_VERSION_COMPATIBLE, LU_ENGINE_VERSION_RAW_SAVED,
+              LU_ENGINE_VERSION_RAW_COMPATIBLE}) {
             check_empty_branch_view(package, kind);
         }
 

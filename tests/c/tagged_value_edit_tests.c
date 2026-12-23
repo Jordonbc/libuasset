@@ -5,7 +5,13 @@
 
 #include "../support/tagged_reconstruction_fixture.h"
 
-#define CHECK(condition) do {     if (!(condition)) { fprintf(stderr, "line %d: %s\n", __LINE__, #condition); ++GFailures; } } while (0)
+#define CHECK(condition)                                                                           \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "line %d: %s\n", __LINE__, #condition);                                \
+            ++GFailures;                                                                           \
+        }                                                                                          \
+    } while (0)
 
 enum { TARGET_EXPORT = 0, LATER_EXPORT = 1, TARGET_ORDINAL = 0, BOTH_TAGS = 2 };
 static int GFailures;
@@ -53,7 +59,8 @@ static void check_target(lu_package* p, const recon_bytes* expected) {
     CHECK(lu_package_read_export_properties(p, TARGET_EXPORT, &frame, &tags, NULL) == LU_OK);
     CHECK(frame.stream.offset == 0 && frame.stream.length == expected->script_end &&
           frame.has_lazy_guid_marker && frame.has_lazy_guid &&
-          frame.native_tail_offset == expected->size && lu_tagged_property_list_count(tags) == BOTH_TAGS);
+          frame.native_tail_offset == expected->size &&
+          lu_tagged_property_list_count(tags) == BOTH_TAGS);
     lu_export_info meta = {0};
     CHECK(lu_package_get_export(p, TARGET_EXPORT, &meta, NULL) == LU_OK);
     CHECK(meta.script_serialization_start_offset == 0 &&
@@ -66,7 +73,8 @@ static void check_target(lu_package* p, const recon_bytes* expected) {
 static void check_origin(lu_tagged_value_edit* edit, const recon_bytes* old_body,
                          const recon_bytes* new_value) {
     lu_package* different = fresh(old_body, 0);
-    if (different == NULL) return;
+    if (different == NULL)
+        return;
     CHECK(lu_package_apply_tagged_value_edit(different, edit, new_value->data, new_value->size,
                                              NULL) == LU_ERROR_INVALID_ARGUMENT);
     check_target(different, old_body);
@@ -85,10 +93,12 @@ static void roundtrip(const char* path) {
     const recon_bytes large_body = re_export(&large_value, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const recon_bytes small_body = re_export(&small_value, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* package = fresh(&old_body, 0);
-    if (package == NULL) return;
+    if (package == NULL)
+        return;
     lu_tagged_value_edit* stale = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &stale,
-                                               NULL) == LU_OK && stale != NULL);
+                                               NULL) == LU_OK &&
+          stale != NULL);
     const uint8_t* actual = NULL;
     size_t size = 0;
     CHECK(lu_tagged_value_edit_get_original_value(stale, &actual, &size, NULL) == LU_OK &&
@@ -96,8 +106,8 @@ static void roundtrip(const char* path) {
     check_origin(stale, &old_body, &large_value);
 
     CHECK(lu_package_set_export_payload(package, TARGET_EXPORT, replacement_body.data,
-                                         replacement_body.size, 0,
-                                         (int64_t)replacement_body.script_end, NULL) == LU_OK);
+                                        replacement_body.size, 0,
+                                        (int64_t)replacement_body.script_end, NULL) == LU_OK);
     lu_error error = {0};
     CHECK(lu_package_apply_tagged_value_edit(package, stale, large_value.data, large_value.size,
                                              &error) == LU_ERROR_INVALID_ARGUMENT);
@@ -107,7 +117,8 @@ static void roundtrip(const char* path) {
 
     lu_tagged_value_edit* current = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &current,
-                                               &error) == LU_OK && current != NULL);
+                                               &error) == LU_OK &&
+          current != NULL);
     recon_bytes malformed = large_value;
     malformed.data[malformed.size++] = 0x4a;
     CHECK(lu_package_apply_tagged_value_edit(package, current, malformed.data, malformed.size,
@@ -130,7 +141,8 @@ static void roundtrip(const char* path) {
     lu_tagged_value_edit_release(current);
     current = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &current,
-                                               &error) == LU_OK && current != NULL);
+                                               &error) == LU_OK &&
+          current != NULL);
     CHECK(lu_package_apply_tagged_value_edit(package, current, small_value.data, small_value.size,
                                              &error) == LU_OK);
     check_target(package, &small_body);
@@ -138,7 +150,8 @@ static void roundtrip(const char* path) {
     lu_tagged_value_edit_release(current);
     lu_package_release(package);
     package = reopen(path);
-    if (package != NULL) check_target(package, &small_body);
+    if (package != NULL)
+        check_target(package, &small_body);
     lu_package_release(package);
 }
 
@@ -149,13 +162,13 @@ static void check_disk_bytes(const char* path, const uint8_t* expected, size_t s
     FILE* file = fopen(path, "rb");
     CHECK(file != NULL && expected != NULL);
     if (file == NULL || expected == NULL) {
-        if (file != NULL) fclose(file);
+        if (file != NULL)
+            fclose(file);
         return;
     }
     while (size != 0U) {
         const size_t count = size < sizeof chunk ? size : sizeof chunk;
-        if (fread(chunk, 1U, count, file) != count ||
-            memcmp(expected, chunk, count) != 0) {
+        if (fread(chunk, 1U, count, file) != count || memcmp(expected, chunk, count) != 0) {
             CHECK(0);
             fclose(file);
             return;
@@ -175,7 +188,8 @@ static void check_geometry(const char* path) {
     const recon_bytes original = re_export(&old, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const recon_bytes expected = re_export(&small, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* package = fresh(&original, 1);
-    if (package == NULL) return;
+    if (package == NULL)
+        return;
     lu_export_info before = {0};
     CHECK(lu_package_get_export(package, LATER_EXPORT, &before, NULL) == LU_OK);
     CHECK(lu_package_write_file(package, path, NULL, NULL) == LU_OK);
@@ -184,7 +198,8 @@ static void check_geometry(const char* path) {
     CHECK(lu_package_write_memory(package, NULL, &baseline, &baseline_size, NULL) == LU_OK);
     lu_tagged_value_edit* edit = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == LU_OK && edit != NULL);
+                                               NULL) == LU_OK &&
+          edit != NULL);
     CHECK(lu_package_apply_tagged_value_edit(package, edit, large.data, large.size, NULL) ==
           LU_ERROR_PRESERVATION);
     uint8_t* memory = NULL;
@@ -200,7 +215,8 @@ static void check_geometry(const char* path) {
     lu_tagged_value_edit_release(edit);
     lu_package_release(package);
     package = reopen(path);
-    if (package == NULL) return;
+    if (package == NULL)
+        return;
     check_target(package, &expected);
     lu_export_info after = {0};
     CHECK(lu_package_get_export(package, LATER_EXPORT, &after, NULL) == LU_OK &&
@@ -212,7 +228,8 @@ static void check_geometry(const char* path) {
     lu_package_release(package);
 }
 
-/** The published detached encoder composes with this real package edit, not just handbuilt bytes. */
+/** The published detached encoder composes with this real package edit, not just handbuilt bytes.
+ */
 static void check_detached_encoder(const char* path) {
     static const uint8_t text[] = "authored through the public detached encoder";
     const recon_bytes previous = re_nested_value("before", 0);
@@ -220,11 +237,12 @@ static void check_detached_encoder(const char* path) {
     const recon_bytes before = re_export(&previous, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const recon_bytes after = re_export(&expected, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* package = fresh(&before, 0);
-    if (package == NULL) return;
-    const lu_container_write_schema_step schema[] = {
-        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_FIXED_CONTAINER_OPTIONAL, 0},
-        {LU_FIXED_CONTAINER_ARRAY, 0}, {LU_STRING_CONTAINER_FSTRING, 0}
-    };
+    if (package == NULL)
+        return;
+    const lu_container_write_schema_step schema[] = {{LU_FIXED_CONTAINER_ARRAY, 0},
+                                                     {LU_FIXED_CONTAINER_OPTIONAL, 0},
+                                                     {LU_FIXED_CONTAINER_ARRAY, 0},
+                                                     {LU_STRING_CONTAINER_FSTRING, 0}};
     const lu_fstring_view in = {LU_FSTRING_ANSI, sizeof(text) - 1U, text, NULL};
     lu_fstring_value* leaf = NULL;
     CHECK(lu_fstring_create(&in, &leaf, NULL) == LU_OK);
@@ -233,14 +251,14 @@ static void check_detached_encoder(const char* path) {
         {.kind = LU_FIXED_CONTAINER_OPTIONAL, .child_count = 1},
         {.kind = LU_FIXED_CONTAINER_ARRAY, .child_count = 1},
         {.kind = LU_STRING_CONTAINER_FSTRING, .value.fstring = leaf},
-        {.kind = LU_FIXED_CONTAINER_OPTIONAL}
-    };
+        {.kind = LU_FIXED_CONTAINER_OPTIONAL}};
     uint8_t* encoded = NULL;
     size_t length = 0;
-    CHECK(lu_encode_container_value(schema, sizeof schema / sizeof *schema,
-                                     nodes, sizeof nodes / sizeof *nodes, 0, NULL,
-                                     &encoded, &length, NULL) == LU_OK &&
-          encoded != NULL && length == expected.size && memcmp(encoded, expected.data, length) == 0);
+    CHECK(lu_encode_container_value(schema, sizeof schema / sizeof *schema, nodes,
+                                    sizeof nodes / sizeof *nodes, 0, NULL, &encoded, &length,
+                                    NULL) == LU_OK &&
+          encoded != NULL && length == expected.size &&
+          memcmp(encoded, expected.data, length) == 0);
     lu_tagged_value_edit* edit = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
                                                NULL) == LU_OK);
@@ -251,7 +269,8 @@ static void check_detached_encoder(const char* path) {
     lu_fstring_release(leaf);
     lu_package_release(package);
     package = reopen(path);
-    if (package != NULL) check_target(package, &after);
+    if (package != NULL)
+        check_target(package, &after);
     lu_package_release(package);
 }
 
@@ -261,7 +280,8 @@ static void check_reopened_owner(const char* path) {
     const recon_bytes new_value = re_nested_value("a different value", 0);
     const recon_bytes body = re_export(&old, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* owner = fresh(&body, 0);
-    if (owner == NULL) return;
+    if (owner == NULL)
+        return;
     CHECK(lu_package_write_file(owner, path, NULL, NULL) == LU_OK);
     lu_tagged_value_edit* old_edit = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(owner, TARGET_EXPORT, TARGET_ORDINAL, &old_edit,
@@ -292,12 +312,13 @@ static void check_retyped_tag(void) {
     const recon_bytes before = re_export(&old, 0, 0, RE_INT, RE_FLAG_STANDARD, 0);
     const recon_bytes changed = re_export(&names, 0, 1, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* package = fresh(&before, 0);
-    if (package == NULL) return;
+    if (package == NULL)
+        return;
     lu_tagged_value_edit* edit = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
                                                NULL) == LU_OK);
     CHECK(lu_package_set_export_payload(package, TARGET_EXPORT, changed.data, changed.size, 0,
-                                         (int64_t)changed.script_end, NULL) == LU_OK);
+                                        (int64_t)changed.script_end, NULL) == LU_OK);
     CHECK(lu_package_apply_tagged_value_edit(package, edit, old.data, old.size, NULL) ==
           LU_ERROR_INVALID_ARGUMENT);
     check_target(package, &changed);
@@ -311,10 +332,12 @@ static void refusals(void) {
     const recon_bytes wrong = re_name_value(RE_NAME + 1U, 0);
     const recon_bytes body = re_export(&original, 0, 1, RE_INT, RE_FLAG_STANDARD, 0);
     lu_package* package = fresh(&body, 0);
-    if (package == NULL) return;
+    if (package == NULL)
+        return;
     lu_tagged_value_edit* edit = NULL;
     CHECK(lu_package_prepare_tagged_value_edit(package, TARGET_EXPORT, TARGET_ORDINAL, &edit,
-                                               NULL) == LU_OK && edit != NULL);
+                                               NULL) == LU_OK &&
+          edit != NULL);
     CHECK(lu_package_apply_tagged_value_edit(package, edit, wrong.data, wrong.size, NULL) ==
           LU_ERROR_MALFORMED_PROPERTY);
     check_target(package, &body);
@@ -324,17 +347,18 @@ static void refusals(void) {
     const recon_bytes* invalid[] = {&unknown, &extension, &opaque};
     for (size_t index = 0; index < sizeof invalid / sizeof *invalid; ++index) {
         lu_package* unsupported = fresh(invalid[index], 0);
-        if (unsupported == NULL) continue;
+        if (unsupported == NULL)
+            continue;
         lu_tagged_value_edit* untouched = edit;
-        const lu_status status =
-            lu_package_prepare_tagged_value_edit(unsupported, TARGET_EXPORT, TARGET_ORDINAL,
-                                                  &untouched, NULL);
+        const lu_status status = lu_package_prepare_tagged_value_edit(
+            unsupported, TARGET_EXPORT, TARGET_ORDINAL, &untouched, NULL);
         CHECK((status == LU_ERROR_UNSUPPORTED_OPERATION || status == LU_ERROR_PRESERVATION) &&
               untouched == edit);
         const uint8_t* bytes = NULL;
         size_t size = 0;
         CHECK(lu_package_get_export_payload(unsupported, TARGET_EXPORT, &bytes, &size, NULL) ==
-                 LU_OK && bytes != NULL && size == invalid[index]->size &&
+                  LU_OK &&
+              bytes != NULL && size == invalid[index]->size &&
               memcmp(bytes, invalid[index]->data, size) == 0);
         lu_package_release(unsupported);
     }
@@ -343,7 +367,8 @@ static void refusals(void) {
 }
 
 int main(int argc, char** argv) {
-    if (argc != 2) return 1;
+    if (argc != 2)
+        return 1;
     roundtrip(argv[1]);
     check_geometry(argv[1]);
     check_detached_encoder(argv[1]);

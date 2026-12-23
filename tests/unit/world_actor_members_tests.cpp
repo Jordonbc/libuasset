@@ -54,12 +54,31 @@ enum NameIndex : std::uint32_t {
     N_COUNT
 };
 
-const char* const GNames[N_COUNT] = {
-    "None", "/Script/CoreUObject", "Package", "Class", "Object", "/Script/Engine",
-    "Actor", "ActorComponent", "Export", "Target", "Children", "InstanceComponents",
-    "BlueprintCreatedComponents", "Layers", "DataLayerAssets", "AssetUserData",
-    "ObjectProperty", "ArrayProperty", "NameProperty", "SoftObjectProperty", "IntProperty",
-    "DataLayerPkg", "DataLayerAsset", "LayerA", "LayerB"};
+const char* const GNames[N_COUNT] = {"None",
+                                     "/Script/CoreUObject",
+                                     "Package",
+                                     "Class",
+                                     "Object",
+                                     "/Script/Engine",
+                                     "Actor",
+                                     "ActorComponent",
+                                     "Export",
+                                     "Target",
+                                     "Children",
+                                     "InstanceComponents",
+                                     "BlueprintCreatedComponents",
+                                     "Layers",
+                                     "DataLayerAssets",
+                                     "AssetUserData",
+                                     "ObjectProperty",
+                                     "ArrayProperty",
+                                     "NameProperty",
+                                     "SoftObjectProperty",
+                                     "IntProperty",
+                                     "DataLayerPkg",
+                                     "DataLayerAsset",
+                                     "LayerA",
+                                     "LayerB"};
 
 constexpr std::uint8_t GSkippedFlag = 0x20U;
 
@@ -88,7 +107,9 @@ void put_type_node(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint
     put_word(out, children, swapped);
 }
 
-void put_none(std::vector<std::uint8_t>& out, bool swapped) { put_name(out, N_NONE, swapped); }
+void put_none(std::vector<std::uint8_t>& out, bool swapped) {
+    put_name(out, N_NONE, swapped);
+}
 
 void put_array_property(std::vector<std::uint8_t>& out, std::uint32_t field,
                         std::uint32_t child_type, const std::vector<std::uint8_t>& value,
@@ -103,8 +124,7 @@ void put_array_property(std::vector<std::uint8_t>& out, std::uint32_t field,
     }
 }
 
-std::vector<std::uint8_t> object_array(const std::int32_t* refs, std::size_t count,
-                                       bool swapped) {
+std::vector<std::uint8_t> object_array(const std::int32_t* refs, std::size_t count, bool swapped) {
     std::vector<std::uint8_t> value;
     put_word(value, static_cast<std::uint32_t>(count), swapped);
     for (std::size_t index = 0U; index < count; ++index) {
@@ -113,8 +133,8 @@ std::vector<std::uint8_t> object_array(const std::int32_t* refs, std::size_t cou
     return value;
 }
 
-std::vector<std::uint8_t> name_array(
-    const std::vector<std::pair<std::uint32_t, std::uint32_t>>& names, bool swapped) {
+std::vector<std::uint8_t>
+name_array(const std::vector<std::pair<std::uint32_t, std::uint32_t>>& names, bool swapped) {
     std::vector<std::uint8_t> value;
     put_word(value, static_cast<std::uint32_t>(names.size()), swapped);
     for (const std::pair<std::uint32_t, std::uint32_t>& entry : names) {
@@ -207,8 +227,8 @@ void test_actor_member_arrays(bool swapped) {
     const std::int32_t blueprint_components[] = {2};
     std::vector<std::uint8_t> stream;
     stream.push_back(0U);
-    put_array_property(stream, N_CHILDREN, N_OBJECT_PROPERTY,
-                       object_array(children, 2U, swapped), swapped);
+    put_array_property(stream, N_CHILDREN, N_OBJECT_PROPERTY, object_array(children, 2U, swapped),
+                       swapped);
     put_array_property(stream, N_INSTANCE_COMPONENTS, N_OBJECT_PROPERTY,
                        object_array(instance_components, 3U, swapped), swapped);
     put_array_property(stream, N_BLUEPRINT_CREATED_COMPONENTS, N_OBJECT_PROPERTY,
@@ -233,8 +253,7 @@ void test_actor_member_arrays(bool swapped) {
         CHECK(lu_actor_member_arrays_get_info(arrays, &info, nullptr) == LU_OK);
         CHECK(info.struct_size == sizeof(info) && info.has_children == 1U &&
               info.children_count == 2U && info.has_instance_components == 1U &&
-              info.instance_components_count == 3U &&
-              info.has_blueprint_created_components == 1U &&
+              info.instance_components_count == 3U && info.has_blueprint_created_components == 1U &&
               info.blueprint_created_components_count == 1U && info.has_layers == 1U &&
               info.layers_count == 2U && info.has_data_layer_assets == 1U &&
               info.data_layer_assets_count == 2U);
@@ -248,8 +267,8 @@ void test_actor_member_arrays(bool swapped) {
               ref == 0);
         CHECK(lu_actor_member_arrays_get_instance_component(arrays, 2U, &ref, nullptr) == LU_OK &&
               ref == -1);
-        CHECK(lu_actor_member_arrays_get_blueprint_created_component(arrays, 0U, &ref,
-                                                                     nullptr) == LU_OK &&
+        CHECK(lu_actor_member_arrays_get_blueprint_created_component(arrays, 0U, &ref, nullptr) ==
+                  LU_OK &&
               ref == 2);
         lu_name_ref layer;
         CHECK(lu_actor_member_arrays_get_layer(arrays, 1U, &layer, nullptr) == LU_OK &&
@@ -373,8 +392,7 @@ void test_actor_member_errors(bool swapped) {
               handle == nullptr);
     }
 
-    CHECK(lu_actor_member_arrays_get_info(nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_actor_member_arrays_get_info(nullptr, nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_actor_member_arrays_get_layer(nullptr, 0U, nullptr, nullptr) ==
           LU_ERROR_INVALID_ARGUMENT);
 }
@@ -400,14 +418,13 @@ void test_component_member_arrays(bool swapped) {
             CHECK(info.struct_size == sizeof(info) && info.has_asset_user_data == 1U &&
                   info.asset_user_data_count == 3U);
             std::int32_t ref = -99;
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 0U, &ref,
-                                                                       nullptr) == LU_OK &&
+            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 0U, &ref, nullptr) ==
+                      LU_OK &&
                   ref == 1);
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 2U, &ref,
-                                                                       nullptr) == LU_OK &&
+            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 2U, &ref, nullptr) ==
+                      LU_OK &&
                   ref == 0);
-            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 3U, &ref,
-                                                                       nullptr) ==
+            CHECK(lu_actor_component_member_arrays_get_asset_user_data(arrays, 3U, &ref, nullptr) ==
                       LU_ERROR_INVALID_ARGUMENT &&
                   ref == 0);
             lu_actor_component_member_arrays_release(arrays);
@@ -442,9 +459,8 @@ void test_component_member_arrays(bool swapped) {
     Fixture wrong = make_fixture(N_ACTOR_COMPONENT, std::move(wrong_stream), swapped);
     if (wrong.package != nullptr) {
         lu_actor_component_member_arrays* handle = nullptr;
-        CHECK(lu_package_decode_actor_component_member_arrays(wrong.package.get(), 0U, &handle,
-                                                              nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(lu_package_decode_actor_component_member_arrays(
+                  wrong.package.get(), 0U, &handle, nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               handle == nullptr);
     }
 }

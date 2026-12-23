@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-#include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset.h>
+#include <libuasset/libuasset_custom_versions.h>
 
 namespace world_asset_fixture {
 
@@ -157,18 +157,16 @@ inline std::vector<uint8_t> build_payload(const std::vector<uint8_t>& tags,
  */
 inline PackageOwner make_package(const std::vector<std::string>& names,
                                  uint32_t class_package_index, uint32_t class_name_index,
-                                 uint32_t object_name_index,
-                                 const std::vector<uint8_t>& payload, int64_t script_end,
-                                 uint32_t fortnite_main_version = 0xFFFFFFFFU,
+                                 uint32_t object_name_index, const std::vector<uint8_t>& payload,
+                                 int64_t script_end, uint32_t fortnite_main_version = 0xFFFFFFFFU,
                                  bool has_fortnite_main = false) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package)
         return package;
     if (has_fortnite_main) {
         const lu_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (lu_package_declare_custom_version(package.get(), key,
-                                              static_cast<int32_t>(fortnite_main_version),
-                                              nullptr) != LU_OK)
+        if (lu_package_declare_custom_version(
+                package.get(), key, static_cast<int32_t>(fortnite_main_version), nullptr) != LU_OK)
             return PackageOwner(nullptr, lu_package_release);
     }
     for (const std::string& name : names) {
@@ -194,17 +192,18 @@ inline PackageOwner make_package(const std::vector<std::string>& names,
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK)
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK)
         return PackageOwner(nullptr, lu_package_release);
     return package;
 }
 
 /** Creates a package with class path /Script/<pkg>.<Class> using import metadata. */
-inline PackageOwner make_class_package(const std::string& package_path, const std::string& class_name,
+inline PackageOwner make_class_package(const std::string& package_path,
+                                       const std::string& class_name,
                                        const std::vector<uint8_t>& payload, int64_t script_end,
                                        const std::vector<std::string>& extra_names = {},
-                                       bool fortnite= false, uint32_t fmb_version = 0U) {
+                                       bool fortnite = false, uint32_t fmb_version = 0U) {
     std::vector<std::string> names = {"None", "/Script/CoreUObject", "Class", package_path,
                                       class_name};
     names.insert(names.end(), extra_names.begin(), extra_names.end());
@@ -213,9 +212,8 @@ inline PackageOwner make_class_package(const std::string& package_path, const st
         return package;
     if (fortnite) {
         const lu_custom_version_key key{0x601D1886U, 0xAC644F84U, 0xAA16D3DEU, 0x0DEAC7D6U};
-        if (lu_package_declare_custom_version(package.get(), key,
-                                              static_cast<int32_t>(fmb_version), nullptr) !=
-            LU_OK)
+        if (lu_package_declare_custom_version(package.get(), key, static_cast<int32_t>(fmb_version),
+                                              nullptr) != LU_OK)
             return PackageOwner(nullptr, lu_package_release);
     }
     for (const std::string& name : names) {
@@ -243,8 +241,8 @@ inline PackageOwner make_class_package(const std::string& package_path, const st
         entry.script_serialization_end_offset = script_end;
     }
     uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK)
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK)
         return PackageOwner(nullptr, lu_package_release);
     return package;
 }

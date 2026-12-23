@@ -69,7 +69,8 @@ typedef struct blueprint_fixture_pkg {
     uint32_t n_ed_graph_schema;
 } blueprint_fixture_pkg;
 
-static inline void blueprint_fixture_put_bytes(blueprint_fixture_buf* buf, const void* bytes, size_t size) {
+static inline void blueprint_fixture_put_bytes(blueprint_fixture_buf* buf, const void* bytes,
+                                               size_t size) {
     if (buf->size + size > BLUEPRINT_FIXTURE_BUF_CAPACITY) {
         buf->size = BLUEPRINT_FIXTURE_BUF_CAPACITY + 1U;
         return;
@@ -115,7 +116,8 @@ static inline void blueprint_fixture_put_fstring(blueprint_fixture_buf* buf, con
     blueprint_fixture_put_u8(buf, 0U);
 }
 
-static inline void blueprint_fixture_put_guid(blueprint_fixture_buf* buf, uint32_t a, uint32_t b, uint32_t c, uint32_t d) {
+static inline void blueprint_fixture_put_guid(blueprint_fixture_buf* buf, uint32_t a, uint32_t b,
+                                              uint32_t c, uint32_t d) {
     blueprint_fixture_put_u32(buf, a);
     blueprint_fixture_put_u32(buf, b);
     blueprint_fixture_put_u32(buf, c);
@@ -123,8 +125,9 @@ static inline void blueprint_fixture_put_guid(blueprint_fixture_buf* buf, uint32
 }
 
 /* Base FText history (flags=0, history=0, Namespace, Key, SourceString). */
-static inline void blueprint_fixture_put_ftext_base(blueprint_fixture_buf* buf, const char* namespace_text, const char* key_text,
-                                     const char* source_text) {
+static inline void blueprint_fixture_put_ftext_base(blueprint_fixture_buf* buf,
+                                                    const char* namespace_text,
+                                                    const char* key_text, const char* source_text) {
     blueprint_fixture_put_u32(buf, 0U);
     blueprint_fixture_put_u8(buf, 0U);
     blueprint_fixture_put_fstring(buf, namespace_text);
@@ -133,7 +136,8 @@ static inline void blueprint_fixture_put_ftext_base(blueprint_fixture_buf* buf, 
 }
 
 /* None FText: flags, history=-1, culture-invariant bool, optional string. */
-static inline void blueprint_fixture_put_ftext_none(blueprint_fixture_buf* buf, const char* invariant) {
+static inline void blueprint_fixture_put_ftext_none(blueprint_fixture_buf* buf,
+                                                    const char* invariant) {
     blueprint_fixture_put_u32(buf, 0U);
     blueprint_fixture_put_u8(buf, 0xFFU);
     if (invariant == NULL) {
@@ -146,9 +150,11 @@ static inline void blueprint_fixture_put_ftext_none(blueprint_fixture_buf* buf, 
 
 /* Modern property tag. flags bits: 0x01 ArrayIndex, 0x02 PropertyGuid,
  * 0x04 Extensions (unsupported here), 0x10 BoolTrue, 0x20 SkippedSerialize. */
-static inline void blueprint_fixture_put_tag(blueprint_fixture_buf* buf, uint32_t property_name, const blueprint_fixture_type_node* nodes,
-                              size_t node_count, uint8_t flags, const uint8_t* property_guid,
-                              const uint8_t* value, size_t value_size) {
+static inline void blueprint_fixture_put_tag(blueprint_fixture_buf* buf, uint32_t property_name,
+                                             const blueprint_fixture_type_node* nodes,
+                                             size_t node_count, uint8_t flags,
+                                             const uint8_t* property_guid, const uint8_t* value,
+                                             size_t value_size) {
     blueprint_fixture_put_name(buf, property_name);
     for (size_t index = 0; index < node_count; ++index) {
         blueprint_fixture_put_name(buf, nodes[index].name);
@@ -173,13 +179,17 @@ static inline void blueprint_fixture_put_tag(blueprint_fixture_buf* buf, uint32_
 }
 
 /* Simple single-node property tag value helper. */
-static inline void blueprint_fixture_put_tag_simple(blueprint_fixture_buf* buf, uint32_t property_name, uint32_t type_name,
-                                     uint8_t flags, const uint8_t* value, size_t value_size) {
+static inline void blueprint_fixture_put_tag_simple(blueprint_fixture_buf* buf,
+                                                    uint32_t property_name, uint32_t type_name,
+                                                    uint8_t flags, const uint8_t* value,
+                                                    size_t value_size) {
     const blueprint_fixture_type_node nodes[1] = {{type_name, 0}};
     blueprint_fixture_put_tag(buf, property_name, nodes, 1U, flags, NULL, value, value_size);
 }
 
-static inline void blueprint_fixture_put_terminator(blueprint_fixture_buf* buf) { blueprint_fixture_put_name(buf, 0U); }
+static inline void blueprint_fixture_put_terminator(blueprint_fixture_buf* buf) {
+    blueprint_fixture_put_name(buf, 0U);
+}
 
 static inline uint32_t blueprint_fixture_add_name(lu_package* package, const char* text) {
     uint32_t index = 0U;
@@ -191,7 +201,8 @@ static inline uint32_t blueprint_fixture_add_name(lu_package* package, const cha
 }
 
 static inline int32_t blueprint_fixture_add_import(lu_package* package, uint32_t class_package,
-                                    uint32_t class_name, uint32_t object_name, int32_t outer_index) {
+                                                   uint32_t class_name, uint32_t object_name,
+                                                   int32_t outer_index) {
     lu_import_info import;
     memset(&import, 0, sizeof(import));
     import.class_package.index = (int32_t)class_package;
@@ -206,11 +217,12 @@ static inline int32_t blueprint_fixture_add_import(lu_package* package, uint32_t
     return -(int32_t)(index + 1U);
 }
 
-static inline int32_t blueprint_fixture_add_object_import(blueprint_fixture_pkg* fixture, int32_t package_top_ref,
-                                           const char* object_name) {
+static inline int32_t blueprint_fixture_add_object_import(blueprint_fixture_pkg* fixture,
+                                                          int32_t package_top_ref,
+                                                          const char* object_name) {
     const uint32_t name = blueprint_fixture_add_name(fixture->package, object_name);
     return blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class, name,
-                         package_top_ref);
+                                        package_top_ref);
 }
 
 static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture) {
@@ -234,8 +246,10 @@ static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture
     fixture->n_blueprint = blueprint_fixture_add_name(fixture->package, "Blueprint");
     fixture->n_blueprint_core = blueprint_fixture_add_name(fixture->package, "BlueprintCore");
     fixture->n_bgc = blueprint_fixture_add_name(fixture->package, "BlueprintGeneratedClass");
-    fixture->n_anim_bgc = blueprint_fixture_add_name(fixture->package, "AnimBlueprintGeneratedClass");
-    fixture->n_widget_bgc = blueprint_fixture_add_name(fixture->package, "WidgetBlueprintGeneratedClass");
+    fixture->n_anim_bgc =
+        blueprint_fixture_add_name(fixture->package, "AnimBlueprintGeneratedClass");
+    fixture->n_widget_bgc =
+        blueprint_fixture_add_name(fixture->package, "WidgetBlueprintGeneratedClass");
     fixture->n_anim_blueprint = blueprint_fixture_add_name(fixture->package, "AnimBlueprint");
     fixture->n_widget_blueprint = blueprint_fixture_add_name(fixture->package, "WidgetBlueprint");
     fixture->n_user_enum = blueprint_fixture_add_name(fixture->package, "UserDefinedEnum");
@@ -244,59 +258,64 @@ static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture
     fixture->n_ed_graph = blueprint_fixture_add_name(fixture->package, "EdGraph");
     fixture->n_ed_graph_node = blueprint_fixture_add_name(fixture->package, "EdGraphNode");
     fixture->n_interface = blueprint_fixture_add_name(fixture->package, "Interface");
-    fixture->n_function_library = blueprint_fixture_add_name(fixture->package, "BlueprintFunctionLibrary");
+    fixture->n_function_library =
+        blueprint_fixture_add_name(fixture->package, "BlueprintFunctionLibrary");
     fixture->n_ed_graph_schema = blueprint_fixture_add_name(fixture->package, "EdGraphSchema");
 
-    fixture->core_top_ref =
-        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_package, fixture->n_core, 0);
-    fixture->engine_top_ref =
-        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_package, fixture->n_engine, 0);
-    fixture->umg_top_ref =
-        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_package, fixture->n_umg, 0);
-    fixture->class_core_class_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core,
-                                                  fixture->n_class, fixture->n_class,
-                                                  fixture->core_top_ref);
-    fixture->class_blueprint_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core,
-                                                 fixture->n_class, fixture->n_blueprint,
-                                                 fixture->engine_top_ref);
-    fixture->class_blueprint_core_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core,
-                                                      fixture->n_class, fixture->n_blueprint_core,
-                                                      fixture->engine_top_ref);
-    fixture->class_bgc_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                                           fixture->n_bgc, fixture->engine_top_ref);
+    fixture->core_top_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core,
+                                                         fixture->n_package, fixture->n_core, 0);
+    fixture->engine_top_ref = blueprint_fixture_add_import(
+        fixture->package, fixture->n_core, fixture->n_package, fixture->n_engine, 0);
+    fixture->umg_top_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core,
+                                                        fixture->n_package, fixture->n_umg, 0);
+    fixture->class_core_class_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_class, fixture->core_top_ref);
+    fixture->class_blueprint_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_blueprint, fixture->engine_top_ref);
+    fixture->class_blueprint_core_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_blueprint_core, fixture->engine_top_ref);
+    fixture->class_bgc_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_bgc, fixture->engine_top_ref);
     fixture->class_anim_blueprint_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_anim_blueprint, fixture->engine_top_ref);
+                                     fixture->n_anim_blueprint, fixture->engine_top_ref);
     fixture->class_widget_blueprint_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_widget_blueprint, fixture->umg_top_ref);
-    fixture->class_user_enum_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                                                 fixture->n_user_enum, fixture->engine_top_ref);
+                                     fixture->n_widget_blueprint, fixture->umg_top_ref);
+    fixture->class_user_enum_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_user_enum, fixture->engine_top_ref);
     fixture->class_user_struct_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_user_struct, fixture->engine_top_ref);
+                                     fixture->n_user_struct, fixture->engine_top_ref);
     fixture->class_extension_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_extension, fixture->engine_top_ref);
-    fixture->class_ed_graph_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                                                fixture->n_ed_graph, fixture->engine_top_ref);
+                                     fixture->n_extension, fixture->engine_top_ref);
+    fixture->class_ed_graph_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_ed_graph, fixture->engine_top_ref);
     fixture->class_ed_graph_node_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_ed_graph_node, fixture->engine_top_ref);
-    fixture->obj_interface_ref = blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                                               fixture->n_interface, fixture->core_top_ref);
+                                     fixture->n_ed_graph_node, fixture->engine_top_ref);
+    fixture->obj_interface_ref =
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_interface, fixture->core_top_ref);
     fixture->obj_function_library_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_function_library, fixture->engine_top_ref);
+                                     fixture->n_function_library, fixture->engine_top_ref);
     fixture->obj_ed_graph_schema_ref =
         blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
-                      fixture->n_ed_graph_schema, fixture->engine_top_ref);
+                                     fixture->n_ed_graph_schema, fixture->engine_top_ref);
     fixture->class_anim_bgc_ref =
-        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class, fixture->n_anim_bgc,
-                      fixture->engine_top_ref);
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_anim_bgc, fixture->engine_top_ref);
     fixture->class_widget_bgc_ref =
-        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class, fixture->n_widget_bgc,
-                      fixture->umg_top_ref);
+        blueprint_fixture_add_import(fixture->package, fixture->n_core, fixture->n_class,
+                                     fixture->n_widget_bgc, fixture->umg_top_ref);
     return fixture->package != NULL;
 }
 
@@ -308,9 +327,10 @@ static inline void blueprint_fixture_release_package(blueprint_fixture_pkg* fixt
 }
 
 /* Adds one export whose payload starts at script offset 0 and ends at script_end. */
-static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, int32_t class_ref, uint32_t object_name,
-                                const uint8_t* payload, size_t payload_size, int64_t script_end,
-                                uint32_t object_flags) {
+static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, int32_t class_ref,
+                                               uint32_t object_name, const uint8_t* payload,
+                                               size_t payload_size, int64_t script_end,
+                                               uint32_t object_flags) {
     uint32_t name = object_name;
     if (name == 0U) {
         name = blueprint_fixture_add_name(fixture->package, "Asset");
@@ -332,14 +352,17 @@ static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, i
     return (int)index;
 }
 
-static inline uint32_t blueprint_fixture_tag_name(blueprint_fixture_pkg* fixture, const char* name) {
+static inline uint32_t blueprint_fixture_tag_name(blueprint_fixture_pkg* fixture,
+                                                  const char* name) {
     return blueprint_fixture_add_name(fixture->package, name);
 }
 
-static inline size_t blueprint_fixture_add_bool_tag(blueprint_fixture_buf* buf, uint32_t property_name, uint32_t bool_type_name,
-                                     int value) {
+static inline size_t blueprint_fixture_add_bool_tag(blueprint_fixture_buf* buf,
+                                                    uint32_t property_name, uint32_t bool_type_name,
+                                                    int value) {
     const size_t before = buf->size;
-    blueprint_fixture_put_tag_simple(buf, property_name, bool_type_name, value ? 0x10U : 0U, NULL, 0U);
+    blueprint_fixture_put_tag_simple(buf, property_name, bool_type_name, value ? 0x10U : 0U, NULL,
+                                     0U);
     return buf->size - before;
 }
 

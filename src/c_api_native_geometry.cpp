@@ -92,8 +92,7 @@ Pointer lanes_at(Value& value, const Layout& layout, size_t row) noexcept {
 lu_status lu_native_geometry_wire_size(const lu_native_geometry_format* format, size_t* out_size,
                                        lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native geometry size failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected native geometry size failure", [&]() -> lu_status {
             if (out_size == nullptr)
                 return geometry_error(error, LU_ERROR_INVALID_ARGUMENT, "Missing size output");
             Layout layout;
@@ -107,8 +106,7 @@ lu_status lu_native_geometry_wire_size(const lu_native_geometry_format* format, 
 lu_status lu_native_geometry_decode(const lu_native_geometry_format* format, const uint8_t* data,
                                     size_t size, lu_native_geometry_value* out, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native geometry decode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected native geometry decode failure", [&]() -> lu_status {
             if (data == nullptr || out == nullptr)
                 return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
                                       "Missing geometry input or output");
@@ -129,9 +127,9 @@ lu_status lu_native_geometry_decode(const lu_native_geometry_format* format, con
             }
             for (size_t row = 0; row < layout.rows; ++row) {
                 lu_float_struct_value words{};
-                const lu_status decoded = lu_float_struct_decode(
-                    &layout.row_format, data + row * layout.row_size, layout.row_size, &words,
-                    error);
+                const lu_status decoded =
+                    lu_float_struct_decode(&layout.row_format, data + row * layout.row_size,
+                                           layout.row_size, &words, error);
                 if (decoded != LU_OK)
                     return decoded;
                 std::copy_n(words.component_bits, layout.lanes,
@@ -146,8 +144,7 @@ lu_status lu_native_geometry_encode(const lu_native_geometry_format* format,
                                     const lu_native_geometry_value* value, uint8_t* out,
                                     size_t size, lu_error* error) {
     return libuasset::c_api_detail::guard_c_api_operation(
-        error, GSection, "Unexpected native geometry encode failure",
-        [&]() -> lu_status {
+        error, GSection, "Unexpected native geometry encode failure", [&]() -> lu_status {
             if (value == nullptr || out == nullptr)
                 return geometry_error(error, LU_ERROR_INVALID_ARGUMENT,
                                       "Missing geometry input or output");

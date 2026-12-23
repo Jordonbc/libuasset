@@ -62,8 +62,7 @@ ValueResult<std::string> ofpa_actor_package_path(std::string_view actor_path,
                                                  std::string_view mount_point,
                                                  std::string_view package_path,
                                                  std::string_view short_name,
-                                                 OfpaPackagingScheme scheme,
-                                                 bool external_objects);
+                                                 OfpaPackagingScheme scheme, bool external_objects);
 
 /**
  * Infers packaging scheme from a base filename length.
@@ -82,9 +81,10 @@ std::string format_spatial_cell_name(std::string_view world_short_name, std::str
 /**
  * Derives a spatial-hash cell GUID words A, B, C, D.
  */
-ValueResult<std::array<std::uint32_t, 4>> spatial_cell_guid(
-    std::string_view grid_name, std::int64_t x, std::int64_t y, std::int64_t z,
-    std::uint32_t data_layer_id, std::uint32_t content_bundle_hash, std::int32_t cell_size);
+ValueResult<std::array<std::uint32_t, 4>>
+spatial_cell_guid(std::string_view grid_name, std::int64_t x, std::int64_t y, std::int64_t z,
+                  std::uint32_t data_layer_id, std::uint32_t content_bundle_hash,
+                  std::int32_t cell_size);
 
 /**
  * Computes CityHash64 over FGuid serialized words.

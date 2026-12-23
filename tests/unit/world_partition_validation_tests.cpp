@@ -44,8 +44,7 @@ PackageOwner make_package(bool swapped, const char* package_name,
         return PackageOwner(nullptr, lu_package_release);
     for (std::size_t class_index = 0U; class_index < classes.size(); ++class_index) {
         std::uint32_t object_name = 0U;
-        if (lu_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) !=
-            LU_OK)
+        if (lu_package_add_name(owner.get(), classes[class_index], &object_name, nullptr) != LU_OK)
             return PackageOwner(nullptr, lu_package_release);
         lu_import_info imported;
         std::memset(&imported, 0, sizeof(imported));
@@ -60,8 +59,7 @@ PackageOwner make_package(bool swapped, const char* package_name,
             return PackageOwner(nullptr, lu_package_release);
         std::uint32_t export_object = 0U;
         const std::string export_name = std::string("Export") + std::to_string(class_index);
-        if (lu_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) !=
-            LU_OK)
+        if (lu_package_add_name(owner.get(), export_name.c_str(), &export_object, nullptr) != LU_OK)
             return PackageOwner(nullptr, lu_package_release);
         lu_export_info entry;
         std::memset(&entry, 0, sizeof(entry));
@@ -131,13 +129,11 @@ bool set_registry_metadata(lu_package* package, const std::string& class_path,
 
 void test_marker_consistency(bool swapped) {
     {
-        PackageOwner package =
-            make_package(swapped, "/Game/Map", {"World", "WorldPartition"});
+        PackageOwner package = make_package(swapped, "/Game/Map", {"World", "WorldPartition"});
         CHECK(package != nullptr);
         if (package != nullptr) {
             package->package.summary.package_flags =
-                libuasset::package_flags::kContainsMap |
-                libuasset::package_flags::kContainsMapData;
+                libuasset::package_flags::kContainsMap | libuasset::package_flags::kContainsMapData;
             package->package.world_tile_info.present = true;
             lu_ofpa_package_validation report;
             std::memset(&report, 0x5A, sizeof(report));
@@ -148,8 +144,7 @@ void test_marker_consistency(bool swapped) {
                   report.world_partition_export_count == 1U && report.contains_map == 1U &&
                   report.contains_map_data == 1U && report.has_world_tile == 1U &&
                   report.has_world_export == 1U && report.has_world_partition_export == 1U);
-            CHECK(report.has_actor_registry_metadata == 0U &&
-                  report.package_path_is_ofpa == 0U &&
+            CHECK(report.has_actor_registry_metadata == 0U && report.package_path_is_ofpa == 0U &&
                   report.external_package_existence_unverified == 1U);
         }
     }
@@ -163,15 +158,13 @@ void test_marker_consistency(bool swapped) {
             std::memset(&report, 0, sizeof(report));
             CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
                                                             nullptr) == LU_OK);
-            CHECK(report.issue_flags ==
-                  LU_OFPA_VALIDATION_ISSUE_MAP_FLAG_WITHOUT_WORLD_EXPORT);
+            CHECK(report.issue_flags == LU_OFPA_VALIDATION_ISSUE_MAP_FLAG_WITHOUT_WORLD_EXPORT);
             CHECK(report.contains_map == 1U && report.world_export_count == 0U &&
                   report.has_world_tile == 1U);
         }
     }
     {
-        PackageOwner package =
-            make_package(swapped, "/Game/Map", {"World", "WorldPartition"});
+        PackageOwner package = make_package(swapped, "/Game/Map", {"World", "WorldPartition"});
         CHECK(package != nullptr);
         if (package != nullptr) {
             package->package.summary.package_flags = 0U;
@@ -230,8 +223,7 @@ void test_ofpa_package_and_registry(bool swapped) {
                   report.actor_metadata_known_version_count == 1U &&
                   report.actor_metadata_unknown_version_count == 0U &&
                   report.actor_metadata_historical_gate_count == 0U &&
-                  report.descriptor_size == 2U &&
-                  report.actor_registry_opaque_required == 1U &&
+                  report.descriptor_size == 2U && report.actor_registry_opaque_required == 1U &&
                   report.actor_registry_consistency_checked == 0U);
         }
     }
@@ -270,16 +262,15 @@ void test_ofpa_package_and_registry(bool swapped) {
             std::memset(&report, 0, sizeof(report));
             CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
                                                             nullptr) == LU_OK);
-            CHECK(report.issue_flags ==
-                  LU_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH);
+            CHECK(report.issue_flags == LU_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH);
         }
     }
     {
         PackageOwner package = make_package(swapped, "/Game/Map", {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            const std::string metadata = encode_metadata(
-                {libuasset::kFortniteMainBranchObjectVersionKey}, {272}, {0xCCU});
+            const std::string metadata =
+                encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey}, {272}, {0xCCU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
             lu_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
@@ -297,17 +288,14 @@ void test_ofpa_package_and_registry(bool swapped) {
         CHECK(package != nullptr);
         if (package != nullptr) {
             const libuasset::Guid unknown{1U, 2U, 3U, 4U};
-            const std::string metadata =
-                encode_metadata({unknown}, {1}, {0xDDU, 0xEEU, 0xFFU});
+            const std::string metadata = encode_metadata({unknown}, {1}, {0xDDU, 0xEEU, 0xFFU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
             lu_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
             CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
                                                             nullptr) == LU_OK);
-            CHECK(report.issue_flags == 0U &&
-                  report.actor_metadata_unknown_version_count == 1U &&
-                  report.actor_registry_opaque_required == 1U &&
-                  report.descriptor_size == 3U);
+            CHECK(report.issue_flags == 0U && report.actor_metadata_unknown_version_count == 1U &&
+                  report.actor_registry_opaque_required == 1U && report.descriptor_size == 3U);
         }
     }
     {
@@ -318,21 +306,18 @@ void test_ofpa_package_and_registry(bool swapped) {
             lu_ofpa_package_validation report;
             std::memset(&report, 0x5A, sizeof(report));
             const lu_ofpa_package_validation sentinel = report;
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report,
-                                                            nullptr) ==
-                      LU_ERROR_MALFORMED_STRUCTURE &&
+            CHECK(lu_package_validate_ofpa_package_metadata(
+                      package.get(), nullptr, &report, nullptr) == LU_ERROR_MALFORMED_STRUCTURE &&
                   std::memcmp(&report, &sentinel, sizeof(report)) == 0);
             CHECK(lu_package_validate_ofpa_package_metadata(nullptr, nullptr, &report, nullptr) ==
                   LU_ERROR_INVALID_ARGUMENT);
             CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, nullptr,
-                                                            nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+                                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
             lu_world_partition_versions bad_versions;
             std::memset(&bad_versions, 0, sizeof(bad_versions));
             bad_versions.struct_size = 4U;
-            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), &bad_versions,
-                                                            &report, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT);
+            CHECK(lu_package_validate_ofpa_package_metadata(package.get(), &bad_versions, &report,
+                                                            nullptr) == LU_ERROR_INVALID_ARGUMENT);
         }
     }
 }

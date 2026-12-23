@@ -175,8 +175,7 @@ lu_status lu_package_decode_data_asset(const lu_package* package, uint32_t expor
             if (export_index >=
                 static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max())) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "DataAsset export index exceeds package-index range",
-                                    kSection);
+                                    "DataAsset export index exceeds package-index range", kSection);
             }
             ValueResult<std::string> object_path = libuasset::resolve_object_path(
                 source, static_cast<std::int32_t>(export_index) + 1, {});
@@ -226,8 +225,7 @@ lu_status lu_package_decode_data_asset(const lu_package* package, uint32_t expor
             result->info.object_name.number = entry.object_name.number;
             result->info.has_asset_bundle_data = has_asset_bundle_data ? 1U : 0U;
             result->info.asset_bundle_data_opaque = has_asset_bundle_data ? 1U : 0U;
-            result->info.has_native_payload =
-                frame.native_tail_offset < payload.size() ? 1U : 0U;
+            result->info.has_native_payload = frame.native_tail_offset < payload.size() ? 1U : 0U;
             result->info.is_class_default_object = frame.is_class_default_object;
             result->info.has_lazy_guid_marker = frame.has_lazy_guid_marker;
             result->info.has_lazy_guid = frame.has_lazy_guid;
@@ -247,7 +245,9 @@ lu_status lu_package_decode_data_asset(const lu_package* package, uint32_t expor
         kSection, "Unexpected DataAsset decode failure");
 }
 
-void lu_data_asset_release(lu_data_asset* asset) { delete asset; }
+void lu_data_asset_release(lu_data_asset* asset) {
+    delete asset;
+}
 
 lu_status lu_data_asset_get_info(const lu_data_asset* asset, lu_data_asset_info* out,
                                  lu_error* error) {
@@ -431,8 +431,8 @@ lu_status lu_data_asset_get_property_value_bytes(const lu_data_asset* asset, uin
             }
             const std::uint8_t* data = nullptr;
             std::size_t size = 0U;
-            const lu_status status = read_tag_value_bytes(*asset, asset->tags[ordinal].info,
-                                                          &data, &size, error);
+            const lu_status status =
+                read_tag_value_bytes(*asset, asset->tags[ordinal].info, &data, &size, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -458,10 +458,11 @@ lu_status lu_data_asset_decode_property_value(const lu_data_asset* asset, uint32
         kSection, "Unexpected DataAsset property value decode failure");
 }
 
-lu_status lu_data_asset_get_asset_bundle_data(
-    const lu_data_asset* asset, uint8_t* out_present, uint32_t* out_ordinal,
-    lu_tagged_property_info* out_info, const std::uint8_t** out_data, std::size_t* out_size,
-    lu_error* error) {
+lu_status lu_data_asset_get_asset_bundle_data(const lu_data_asset* asset, uint8_t* out_present,
+                                              uint32_t* out_ordinal,
+                                              lu_tagged_property_info* out_info,
+                                              const std::uint8_t** out_data, std::size_t* out_size,
+                                              lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

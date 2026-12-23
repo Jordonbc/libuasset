@@ -113,12 +113,9 @@ LU_API void lu_numeric_container_release(lu_numeric_container* container);
  * unchanged. A changed-size container or type conversion requires an API other
  * than this one; numeric union storage is not coerced.
  */
-LU_API lu_status lu_package_set_numeric_container_leaf(lu_package* package,
-                                                       const lu_tagged_stream_range* range,
-                                                       uint32_t property_ordinal,
-                                                       uint32_t node_index,
-                                                       const lu_numeric_value* replacement,
-                                                       lu_error* error);
+LU_API lu_status lu_package_set_numeric_container_leaf(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    uint32_t node_index, const lu_numeric_value* replacement, lu_error* error);
 
 #ifdef __cplusplus
 }

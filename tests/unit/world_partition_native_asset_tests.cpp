@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include <libuasset/libuasset_values.h>
 #include "c_api_internal.h"
 #include "unit/world_asset_fixture.h"
+#include <libuasset/libuasset_values.h>
 
 namespace {
 using namespace world_asset_fixture;
@@ -63,14 +63,13 @@ void test_actor_registry_selection() {
         CHECK(set_fstring(second.tags[0].key, "ActorMetaDataClass"));
         CHECK(set_fstring(second.tags[0].value, "/Script/Engine.Actor"));
         CHECK(set_fstring(second.tags[1].key, "ActorMetaData"));
-        CHECK(set_fstring(second.tags[1].value,
-                          "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw=="));
+        CHECK(set_fstring(second.tags[1].value, "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw=="));
         uint8_t found = 0U;
         uint32_t object_index = 77U;
         lu_string class_path = {nullptr, 0U};
         lu_actor_metadata* metadata = nullptr;
-        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
-                                                      &class_path, &metadata, nullptr) == LU_OK);
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index, &class_path,
+                                                      &metadata, nullptr) == LU_OK);
         CHECK(found == 1U && object_index == 1U && metadata != nullptr &&
               text_of(class_path) == "/Script/Engine.Actor");
         if (metadata != nullptr) {
@@ -85,8 +84,8 @@ void test_actor_registry_selection() {
         uint32_t object_index = 77U;
         lu_string class_path = {nullptr, 0U};
         lu_actor_metadata* metadata = nullptr;
-        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
-                                                      &class_path, &metadata, nullptr) == LU_OK);
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index, &class_path,
+                                                      &metadata, nullptr) == LU_OK);
         CHECK(found == 0U && object_index == 77U && class_path.data == nullptr &&
               metadata == nullptr);
     }
@@ -103,9 +102,9 @@ void test_actor_registry_selection() {
         uint32_t object_index = 77U;
         lu_string class_path = {nullptr, 0U};
         lu_actor_metadata* metadata = nullptr;
-        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index,
-                                                      &class_path, &metadata, nullptr) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+        CHECK(lu_package_find_actor_registry_metadata(&package, &found, &object_index, &class_path,
+                                                      &metadata,
+                                                      nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
         CHECK(found == 9U && object_index == 77U && class_path.data == nullptr &&
               metadata == nullptr);
     }
@@ -115,33 +114,32 @@ void test_wp_native_export_both_endian() {
     for (int endian = 0; endian < 2; ++endian) {
         const bool swapped = endian != 0;
         std::vector<uint8_t> payload;
-        payload.push_back(0U); /* root class control */
+        payload.push_back(0U);             /* root class control */
         put32_order(payload, 0U, swapped); /* None name index */
         put32_order(payload, 0U, swapped); /* None name number */
         const std::size_t script_end = payload.size();
         put_bool32_order(payload, false, swapped); /* lazy marker without GUID */
         const std::size_t native_offset = payload.size();
-        put_bool32_order(payload, true, swapped); /* bCooked */
+        put_bool32_order(payload, true, swapped);                 /* bCooked */
         put32_order(payload, static_cast<uint32_t>(-1), swapped); /* StreamingPolicy ref */
-        payload.push_back(0xA5U); /* opaque trailing byte */
+        payload.push_back(0xA5U);                                 /* opaque trailing byte */
         PackageOwner package = make_class_package("/Script/Engine", "WorldPartition", payload,
                                                   static_cast<int64_t>(script_end));
         CHECK(package != nullptr);
-        if (!package) return;
+        if (!package)
+            return;
         package->package.byte_swapped = swapped;
         package->package.summary.byte_swapped = swapped;
         lu_wp_native_state* state = nullptr;
         lu_wp_native_export_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_decode_world_partition_native_export(
-                  package.get(), 0U, LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state, &info,
-                  nullptr) == LU_OK);
-        CHECK(state != nullptr && info.struct_size == sizeof(info) &&
-              info.export_index == 0U && info.native_tail_offset == native_offset &&
-              info.native_tail_size == payload.size() - native_offset &&
-              info.consumed_size == 8U &&
-              info.opaque_tail_offset == native_offset + 8U &&
-              info.opaque_tail_size == 1U);
+        CHECK(lu_package_decode_world_partition_native_export(package.get(), 0U,
+                                                              LU_WP_NATIVE_ARCHIVE_NORMAL, 1U,
+                                                              &state, &info, nullptr) == LU_OK);
+        CHECK(state != nullptr && info.struct_size == sizeof(info) && info.export_index == 0U &&
+              info.native_tail_offset == native_offset &&
+              info.native_tail_size == payload.size() - native_offset && info.consumed_size == 8U &&
+              info.opaque_tail_offset == native_offset + 8U && info.opaque_tail_size == 1U);
         if (state != nullptr) {
             lu_wp_native_info native_info;
             std::memset(&native_info, 0, sizeof(native_info));
@@ -152,17 +150,17 @@ void test_wp_native_export_both_endian() {
             lu_wp_native_state_release(state);
         }
         CHECK(lu_package_decode_world_partition_native_export(
-                  package.get(), 9U, LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state, &info,
-                  nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                  package.get(), 9U, LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state, &info, nullptr) ==
+              LU_ERROR_INVALID_ARGUMENT);
     }
 }
 
 void test_wp_native() {
     std::vector<uint8_t> empty_payload;
-    PackageOwner package =
-        make_class_package("/Script/Engine", "WorldPartition", empty_payload, 0);
+    PackageOwner package = make_class_package("/Script/Engine", "WorldPartition", empty_payload, 0);
     CHECK(package != nullptr);
-    if (!package) return;
+    if (!package)
+        return;
     lu_wp_native_state* state = nullptr;
     size_t consumed = 0U;
     // Normal cooked with gate: bCooked=true + StreamingPolicy=-1.
@@ -189,9 +187,8 @@ void test_wp_native() {
     std::vector<uint8_t> cooked_only;
     put_bool32(cooked_only, true);
     CHECK(lu_package_decode_world_partition_native(package.get(), cooked_only.data(),
-                                                   cooked_only.size(),
-                                                   LU_WP_NATIVE_ARCHIVE_NORMAL, 0U, &state,
-                                                   &consumed, nullptr) == LU_OK);
+                                                   cooked_only.size(), LU_WP_NATIVE_ARCHIVE_NORMAL,
+                                                   0U, &state, &consumed, nullptr) == LU_OK);
     CHECK(state != nullptr && consumed == 4U);
     if (state != nullptr) {
         lu_wp_native_info info;
@@ -210,8 +207,8 @@ void test_wp_native() {
     put_bool32(pie, true);
     state = nullptr;
     CHECK(lu_package_decode_world_partition_native(package.get(), pie.data(), pie.size(),
-                                                   LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
-                                                   &state, &consumed, nullptr) == LU_OK);
+                                                   LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U, &state,
+                                                   &consumed, nullptr) == LU_OK);
     CHECK(state != nullptr && consumed == pie.size());
     if (state != nullptr) {
         lu_wp_native_info info;
@@ -233,19 +230,17 @@ void test_wp_native() {
     // Invalid mode, out-of-range reference, truncation.
     state = nullptr;
     CHECK(lu_package_decode_world_partition_native(package.get(), pie.data(), pie.size(), 9U, 0U,
-                                                   &state, &consumed, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                   &state, &consumed,
+                                                   nullptr) == LU_ERROR_INVALID_ARGUMENT);
     std::vector<uint8_t> bad_ref;
     put_bool32(bad_ref, true);
     put32(bad_ref, 999U);
-    CHECK(lu_package_decode_world_partition_native(package.get(), bad_ref.data(), bad_ref.size(),
-                                                   LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &state,
-                                                   &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
-    CHECK(lu_package_decode_world_partition_native(package.get(), cooked_only.data(), 2U,
-                                                   LU_WP_NATIVE_ARCHIVE_NORMAL, 0U, &state,
-                                                   &consumed, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_package_decode_world_partition_native(
+              package.get(), bad_ref.data(), bad_ref.size(), LU_WP_NATIVE_ARCHIVE_NORMAL, 1U,
+              &state, &consumed, nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
+    CHECK(lu_package_decode_world_partition_native(
+              package.get(), cooked_only.data(), 2U, LU_WP_NATIVE_ARCHIVE_NORMAL, 0U, &state,
+              &consumed, nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
 }
 
 void test_ofpa_helpers() {
@@ -305,8 +300,8 @@ void test_ofpa_helpers() {
           matches == 0U);
     CHECK(lu_ofpa_validate_external_package_name(
               "/Game/__ExternalObjects__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7",
-              "/Game/Map.Map:PersistentLevel.Actor_1", &matches, nullptr) ==
-          LU_ERROR_MALFORMED_STRUCTURE);
+              "/Game/Map.Map:PersistentLevel.Actor_1", &matches,
+              nullptr) == LU_ERROR_MALFORMED_STRUCTURE);
 
     uint8_t allow_objects = 0U, allow_folders = 0U;
     CHECK(lu_ofpa_loading_tags_allow_external(nullptr, 0U, &allow_objects, &allow_folders,
@@ -317,8 +312,8 @@ void test_ofpa_helpers() {
           LU_OK);
     CHECK(allow_objects == 0U && allow_folders == 1U);
     const char* tags2[] = {"DontLoadExternalFoldersTag"};
-    CHECK(lu_ofpa_loading_tags_allow_external(tags2, 1U, &allow_objects, &allow_folders,
-                                              nullptr) == LU_OK);
+    CHECK(lu_ofpa_loading_tags_allow_external(tags2, 1U, &allow_objects, &allow_folders, nullptr) ==
+          LU_OK);
     CHECK(allow_objects == 1U && allow_folders == 0U);
 }
 
@@ -361,16 +356,14 @@ void test_asset_fields_and_prefixes() {
     tag_name(tags, 5U, 6U, 7);
     const std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
     {
-        PackageOwner package =
-            make_class_package("/Script/Engine", "DataAsset", payload, script_end,
-                               data_asset_names);
+        PackageOwner package = make_class_package("/Script/Engine", "DataAsset", payload,
+                                                  script_end, data_asset_names);
         uint8_t present = 0U;
         uint32_t ordinal = 0U;
         lu_tagged_property_info info;
         std::memset(&info, 0, sizeof(info));
-        CHECK(lu_package_find_asset_tagged_property(package.get(), 0U, "AssetBundleData",
-                                                    &present, &ordinal, &info, nullptr) ==
-              LU_OK);
+        CHECK(lu_package_find_asset_tagged_property(package.get(), 0U, "AssetBundleData", &present,
+                                                    &ordinal, &info, nullptr) == LU_OK);
         CHECK(present == 1U && ordinal == 0U && info.name.index == 5);
         lu_property_value* value = nullptr;
         CHECK(lu_package_decode_export_property_value(package.get(), 0U, ordinal, &value,
@@ -393,8 +386,8 @@ void test_asset_fields_and_prefixes() {
     }
     tags.clear();
     {
-        std::vector<std::string> names = {"RootWidget", "AllWidgets", "ObjectProperty",
-                                          "ArrayProperty", "WidgetA", "WidgetB"};
+        std::vector<std::string> names = {"RootWidget",    "AllWidgets", "ObjectProperty",
+                                          "ArrayProperty", "WidgetA",    "WidgetB"};
         tag_object(tags, 5U, 7U, -1);
         std::vector<uint8_t> widgets;
         put32(widgets, 2U);
@@ -432,8 +425,7 @@ void test_asset_fields_and_prefixes() {
         // Reuse payload with a BehaviorTree class; names indices start at 5.
         const std::vector<uint8_t> tree_payload = build_payload(tags, empty_tail, &script_end);
         PackageOwner package =
-            make_class_package("/Script/AIModule", "BehaviorTree", tree_payload, script_end,
-                               names);
+            make_class_package("/Script/AIModule", "BehaviorTree", tree_payload, script_end, names);
         uint8_t present = 0U;
         uint32_t ordinal = 0U;
         lu_tagged_property_info info;
@@ -457,9 +449,8 @@ void test_asset_fields_and_prefixes() {
         put32(two, static_cast<uint32_t>(-1));
         tag_array(tags, 6U, 8U, 7U, two);
         const std::vector<uint8_t> action_payload = build_payload(tags, empty_tail, &script_end);
-        PackageOwner package =
-            make_class_package("/Script/EnhancedInput", "InputAction", action_payload, script_end,
-                               names);
+        PackageOwner package = make_class_package("/Script/EnhancedInput", "InputAction",
+                                                  action_payload, script_end, names);
         uint8_t present = 0U;
         uint32_t ordinal = 0U;
         lu_tagged_property_info info;

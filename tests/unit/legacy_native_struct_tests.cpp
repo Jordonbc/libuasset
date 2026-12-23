@@ -74,18 +74,49 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",           "/Script/CoreUObject", "Package",      "Class",
-    "Object",         "Asset",                "StructProperty", "FloatProperty",
-    "IntProperty",    "ArrayProperty",        "FrameTime",    "FrameNumber",
-    "SubFrame",       "Transform",            "Transform3f",  "Quat",
-    "Quat4f",         "Vector",               "Vector3f",     "Rotation",
-    "Translation",    "Scale3D",              "WorldTransform", "ArrayValue",
-    "Inner",          "FrameRate",            "Numerator",    "Denominator",
-    "QualifiedFrameTime", "Time",             "Rate",         "Timecode",
-    "Hours",          "Minutes",              "Seconds",      "Frames",
-    "bDropFrame",     "UInt32Property",       "BoolProperty", "Rotator",
-    "Rotator3f",      "DateTime",             "Timespan"};
+const char* const GNames[N_NAME_COUNT] = {"None",
+                                          "/Script/CoreUObject",
+                                          "Package",
+                                          "Class",
+                                          "Object",
+                                          "Asset",
+                                          "StructProperty",
+                                          "FloatProperty",
+                                          "IntProperty",
+                                          "ArrayProperty",
+                                          "FrameTime",
+                                          "FrameNumber",
+                                          "SubFrame",
+                                          "Transform",
+                                          "Transform3f",
+                                          "Quat",
+                                          "Quat4f",
+                                          "Vector",
+                                          "Vector3f",
+                                          "Rotation",
+                                          "Translation",
+                                          "Scale3D",
+                                          "WorldTransform",
+                                          "ArrayValue",
+                                          "Inner",
+                                          "FrameRate",
+                                          "Numerator",
+                                          "Denominator",
+                                          "QualifiedFrameTime",
+                                          "Time",
+                                          "Rate",
+                                          "Timecode",
+                                          "Hours",
+                                          "Minutes",
+                                          "Seconds",
+                                          "Frames",
+                                          "bDropFrame",
+                                          "UInt32Property",
+                                          "BoolProperty",
+                                          "Rotator",
+                                          "Rotator3f",
+                                          "DateTime",
+                                          "Timespan"};
 
 void put_word(std::vector<std::uint8_t>& out, std::uint32_t word, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
@@ -257,8 +288,7 @@ bool test_legacy_transform_double() {
                                     0x4024000000000000ULL};
     std::vector<std::uint8_t> nested;
     append_transform_member(nested, N_ROTATION, N_QUAT, rotation, 4U, 8U, swapped, true);
-    append_transform_member(nested, N_TRANSLATION, N_VECTOR, translation, 3U, 8U, swapped,
-                            true);
+    append_transform_member(nested, N_TRANSLATION, N_VECTOR, translation, 3U, 8U, swapped, true);
     append_transform_member(nested, N_SCALE3D, N_VECTOR, scale, 3U, 8U, swapped, true);
     put_name(nested, N_NONE, swapped);
 
@@ -293,8 +323,7 @@ bool test_legacy_transform_float() {
     const std::uint64_t scale[3] = {0x41000000ULL, 0x41100000ULL, 0x41200000ULL};
     std::vector<std::uint8_t> nested;
     append_transform_member(nested, N_ROTATION, N_QUAT4F, rotation, 4U, 4U, swapped, true);
-    append_transform_member(nested, N_TRANSLATION, N_VECTOR3F, translation, 3U, 4U, swapped,
-                            true);
+    append_transform_member(nested, N_TRANSLATION, N_VECTOR3F, translation, 3U, 4U, swapped, true);
     append_transform_member(nested, N_SCALE3D, N_VECTOR3F, scale, 3U, 4U, swapped, true);
     put_name(nested, N_NONE, swapped);
 
@@ -328,18 +357,15 @@ bool test_pre_lwc_legacy_transform() {
     const std::uint64_t translation[3] = {0x40a00000ULL, 0x40c00000ULL, 0x40e00000ULL};
     std::vector<std::uint8_t> nested;
     append_transform_member(nested, N_ROTATION, N_QUAT, rotation, 4U, 4U, swapped, false);
-    append_transform_member(nested, N_TRANSLATION, N_VECTOR, translation, 3U, 4U, swapped,
-                            false);
+    append_transform_member(nested, N_TRANSLATION, N_VECTOR, translation, 3U, 4U, swapped, false);
     put_name(nested, N_NONE, swapped);
 
     std::vector<std::uint8_t> stream;
     put_legacy_tag(stream, N_WORLD_TRANSFORM, N_STRUCT_PROPERTY,
-                   static_cast<std::uint32_t>(nested.size()), swapped, 2U, N_TRANSFORM,
-                   false);
+                   static_cast<std::uint32_t>(nested.size()), swapped, 2U, N_TRANSFORM, false);
     stream.insert(stream.end(), nested.begin(), nested.end());
     put_name(stream, N_NONE, swapped);
-    Fixture fixture =
-        make_fixture(std::move(stream), swapped, GPrelwcUe5Version);
+    Fixture fixture = make_fixture(std::move(stream), swapped, GPrelwcUe5Version);
     CHECK(fixture.owner != nullptr);
 
     lu_tagged_transform_value decoded{};
@@ -390,8 +416,7 @@ bool test_legacy_frame_rate_and_timecode() {
     CHECK(lu_package_get_timecode_property(timecode_fixture.owner.get(), &timecode_fixture.range,
                                            0U, &timecode, nullptr) == LU_OK);
     CHECK(timecode.present ==
-          (LU_TIMECODE_HOURS | LU_TIMECODE_MINUTES | LU_TIMECODE_FRAMES |
-           LU_TIMECODE_DROP_FRAME));
+          (LU_TIMECODE_HOURS | LU_TIMECODE_MINUTES | LU_TIMECODE_FRAMES | LU_TIMECODE_DROP_FRAME));
     CHECK(timecode.hours == 1 && timecode.minutes == 2 && timecode.seconds == 0 &&
           timecode.frames == 24 && timecode.drop_frame == 1U);
     return true;
@@ -403,8 +428,8 @@ bool test_legacy_qualified_frame_time() {
     put_legacy_tag(frame_time_stream, N_FRAME_NUMBER, N_STRUCT_PROPERTY, 4U, swapped, 2U,
                    N_FRAME_NUMBER);
     put_word(frame_time_stream, static_cast<std::uint32_t>(-42), swapped);
-    put_legacy_word_member(frame_time_stream, N_SUB_FRAME, N_FLOAT_PROPERTY, 0x3e800000U,
-                           swapped, true);
+    put_legacy_word_member(frame_time_stream, N_SUB_FRAME, N_FLOAT_PROPERTY, 0x3e800000U, swapped,
+                           true);
     put_name(frame_time_stream, N_NONE, swapped);
     std::vector<std::uint8_t> rate_stream;
     put_legacy_word_member(rate_stream, N_NUMERATOR, N_UINT32_PROPERTY, 30U, swapped, true);
@@ -413,8 +438,7 @@ bool test_legacy_qualified_frame_time() {
 
     std::vector<std::uint8_t> qualified_stream;
     put_legacy_tag(qualified_stream, N_TIME, N_STRUCT_PROPERTY,
-                   static_cast<std::uint32_t>(frame_time_stream.size()), swapped, 2U,
-                   N_FRAME_TIME);
+                   static_cast<std::uint32_t>(frame_time_stream.size()), swapped, 2U, N_FRAME_TIME);
     qualified_stream.insert(qualified_stream.end(), frame_time_stream.begin(),
                             frame_time_stream.end());
     put_legacy_tag(qualified_stream, N_RATE, N_STRUCT_PROPERTY,
@@ -432,14 +456,11 @@ bool test_legacy_qualified_frame_time() {
     CHECK(fixture.owner != nullptr);
     lu_qualified_frame_time_value qualified{};
     CHECK(lu_package_get_qualified_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
-                                                        &qualified, nullptr) == LU_OK);
-    CHECK(qualified.present ==
-          (LU_QUALIFIED_FRAME_TIME_TIME | LU_QUALIFIED_FRAME_TIME_RATE));
-    CHECK(qualified.time.present ==
-          (LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME));
+                                                       &qualified, nullptr) == LU_OK);
+    CHECK(qualified.present == (LU_QUALIFIED_FRAME_TIME_TIME | LU_QUALIFIED_FRAME_TIME_RATE));
+    CHECK(qualified.time.present == (LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME));
     CHECK(qualified.time.frame_number == -42 && qualified.time.sub_frame_bits == 0x3e800000U);
-    CHECK(qualified.rate.present ==
-          (LU_FRAME_RATE_NUMERATOR | LU_FRAME_RATE_DENOMINATOR));
+    CHECK(qualified.rate.present == (LU_FRAME_RATE_NUMERATOR | LU_FRAME_RATE_DENOMINATOR));
     CHECK(qualified.rate.numerator == 30U && qualified.rate.denominator == 1U);
     return true;
 }
@@ -457,8 +478,7 @@ bool test_legacy_native_structure_reads() {
     put_u64(stream, 0x0102030405060708ULL, swapped);
     put_legacy_tag(stream, N_WORLD_TRANSFORM, N_STRUCT_PROPERTY, 8U, swapped, 2U, N_TIMESPAN);
     put_u64(stream, 0x1122334455667788ULL, swapped);
-    put_legacy_tag(stream, N_WORLD_TRANSFORM, N_STRUCT_PROPERTY, 4U, swapped, 2U,
-                   N_FRAME_NUMBER);
+    put_legacy_tag(stream, N_WORLD_TRANSFORM, N_STRUCT_PROPERTY, 4U, swapped, 2U, N_FRAME_NUMBER);
     put_word(stream, static_cast<std::uint32_t>(-42), swapped);
     put_name(stream, N_NONE, swapped);
     Fixture fixture = make_fixture(std::move(stream), swapped);
@@ -466,26 +486,23 @@ bool test_legacy_native_structure_reads() {
 
     lu_float_struct_value rotator{};
     CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &rotator, nullptr) == LU_OK);
+                                                      &rotator, nullptr) == LU_OK);
     CHECK(rotator.kind == LU_FLOAT_STRUCT_ROTATOR &&
           rotator.component_width == LU_FLOAT_STRUCT_BINARY64 &&
-          rotator.component_bits[0] == rotation[0] &&
-          rotator.component_bits[1] == rotation[1] &&
+          rotator.component_bits[0] == rotation[0] && rotator.component_bits[1] == rotation[1] &&
           rotator.component_bits[2] == rotation[2]);
 
     lu_core_struct_value datetime{};
     CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 1U,
-                                                      &datetime, nullptr) == LU_OK);
-    CHECK(datetime.kind == LU_CORE_DATETIME &&
-          datetime.value.ticks == INT64_C(0x0102030405060708));
+                                                     &datetime, nullptr) == LU_OK);
+    CHECK(datetime.kind == LU_CORE_DATETIME && datetime.value.ticks == INT64_C(0x0102030405060708));
     lu_core_struct_value timespan{};
     CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 2U,
-                                                      &timespan, nullptr) == LU_OK);
-    CHECK(timespan.kind == LU_CORE_TIMESPAN &&
-          timespan.value.ticks == INT64_C(0x1122334455667788));
+                                                     &timespan, nullptr) == LU_OK);
+    CHECK(timespan.kind == LU_CORE_TIMESPAN && timespan.value.ticks == INT64_C(0x1122334455667788));
     lu_core_struct_value frame_number{};
     CHECK(lu_package_get_native_core_struct_property(fixture.owner.get(), &fixture.range, 3U,
-                                                      &frame_number, nullptr) == LU_OK);
+                                                     &frame_number, nullptr) == LU_OK);
     CHECK(frame_number.kind == LU_CORE_FRAME_NUMBER && frame_number.value.frame_number == -42);
     return true;
 }
@@ -504,12 +521,11 @@ bool test_pre_lwc_legacy_rotator() {
 
     lu_float_struct_value rotator{};
     CHECK(lu_package_get_native_float_struct_property(fixture.owner.get(), &fixture.range, 0U,
-                                                       &rotator, nullptr) == LU_OK);
+                                                      &rotator, nullptr) == LU_OK);
     CHECK(rotator.kind == LU_FLOAT_STRUCT_ROTATOR &&
           rotator.component_width == LU_FLOAT_STRUCT_BINARY32 &&
           rotator.component_bits[0] == 0x3f800000ULL &&
-          rotator.component_bits[1] == 0xbf800000ULL &&
-          rotator.component_bits[2] == 0x40400000ULL);
+          rotator.component_bits[1] == 0xbf800000ULL && rotator.component_bits[2] == 0x40400000ULL);
     return true;
 }
 

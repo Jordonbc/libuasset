@@ -44,19 +44,23 @@ static void test_generated_class_variants(void) {
     blueprint_fixture_put_u8(&payload, 0U);
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_i32(&value, pkg.obj_ed_graph_schema_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_widget_tree, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_widget_tree, n_object_property, 0U, value.data,
+                                     value.size);
     int64_t script_end = 0;
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_widget_bgc_ref, blueprint_fixture_tag_name(&pkg, "WidgetBGC"),
-                        payload.data, payload.size, script_end, 0U) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_widget_bgc_ref,
+                                       blueprint_fixture_tag_name(&pkg, "WidgetBGC"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
     payload.size = 0U;
     blueprint_fixture_put_u8(&payload, 0U);
     value.size = 0U;
     blueprint_fixture_put_i32(&value, pkg.class_extension_ref);
-    blueprint_fixture_put_tag_simple(&payload, n_target, n_object_property, 0U, value.data, value.size);
+    blueprint_fixture_put_tag_simple(&payload, n_target, n_object_property, 0U, value.data,
+                                     value.size);
     finish_export_payload(&payload, &script_end);
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_anim_bgc_ref, blueprint_fixture_tag_name(&pkg, "AnimBGC"), payload.data,
-                        payload.size, script_end, 0U) == 1);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_anim_bgc_ref,
+                                       blueprint_fixture_tag_name(&pkg, "AnimBGC"), payload.data,
+                                       payload.size, script_end, 0U) == 1);
 
     lu_blueprint_format format = make_format();
     lu_error error = {0};
@@ -73,8 +77,7 @@ static void test_generated_class_variants(void) {
     CHECK(lu_blueprint_decode_object(pkg.package, 1U, &format, NULL, &object, &error) == LU_OK);
     CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
     CHECK(info.kind == LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS &&
-          info.has_target_skeleton == 1U &&
-          info.target_skeleton_ref == pkg.class_extension_ref);
+          info.has_target_skeleton == 1U && info.target_skeleton_ref == pkg.class_extension_ref);
     lu_blueprint_object_release(object);
     blueprint_fixture_release_package(&pkg);
 }

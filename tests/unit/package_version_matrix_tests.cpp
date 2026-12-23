@@ -55,11 +55,10 @@ libuasset::NameTable make_names() {
 }
 
 void test_name_table_hash_gate() {
-    const std::vector<std::uint8_t> no_hash_entry = {
-        0x06, 0x00, 0x00, 0x00, 0x41, 0x6C, 0x70, 0x68, 0x61, 0x00};
-    const std::vector<std::uint8_t> hashed_entry = {
-        0x06, 0x00, 0x00, 0x00, 0x41, 0x6C, 0x70, 0x68, 0x61, 0x00,
-        0x34, 0x12, 0x78, 0x56};
+    const std::vector<std::uint8_t> no_hash_entry = {0x06, 0x00, 0x00, 0x00, 0x41,
+                                                     0x6C, 0x70, 0x68, 0x61, 0x00};
+    const std::vector<std::uint8_t> hashed_entry = {0x06, 0x00, 0x00, 0x00, 0x41, 0x6C, 0x70,
+                                                    0x68, 0x61, 0x00, 0x34, 0x12, 0x78, 0x56};
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     {
@@ -70,8 +69,8 @@ void test_name_table_hash_gate() {
         libuasset::BinaryReader reader(bytes);
         libuasset::NameTable table;
         std::uint64_t end = 0U;
-        CHECK(table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end)
-                  .has_value());
+        CHECK(
+            table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end).has_value());
         CHECK(table.size() == 1U);
         if (table.size() == 1U) {
             CHECK(!table.entries()[0].has_hashes);
@@ -89,8 +88,8 @@ void test_name_table_hash_gate() {
         libuasset::BinaryReader reader(bytes);
         libuasset::NameTable table;
         std::uint64_t end = 0U;
-        CHECK(table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end)
-                  .has_value());
+        CHECK(
+            table.read(reader, 1, 8, versions, bytes.size(), limits, diagnostics, end).has_value());
         CHECK(table.size() == 1U);
         if (table.size() == 1U) {
             CHECK(table.entries()[0].has_hashes);
@@ -108,8 +107,9 @@ void test_name_table_hash_gate() {
         CHECK(table.write(swapped_writer, versions).has_value());
         libuasset::BinaryReader swapped_reader(swapped_writer.bytes(), true);
         libuasset::NameTable swapped_table;
-        CHECK(swapped_table.read(swapped_reader, 1, 8, versions,
-                                 swapped_writer.bytes().size(), limits, diagnostics, end)
+        CHECK(swapped_table
+                  .read(swapped_reader, 1, 8, versions, swapped_writer.bytes().size(), limits,
+                        diagnostics, end)
                   .has_value());
         CHECK(swapped_table.size() == 1U);
         if (swapped_table.size() == 1U) {
@@ -150,9 +150,9 @@ libuasset::ImportEntry roundtrip_import_entry(const libuasset::PackageFileVersio
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     std::uint64_t end = 0U;
-    ok = ok && parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits,
-                           diagnostics, end)
-                   .has_value();
+    ok = ok &&
+         parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
+             .has_value();
     return parsed.size() == 1U ? parsed.entries()[0] : libuasset::ImportEntry{};
 }
 
@@ -229,9 +229,9 @@ libuasset::ExportEntry roundtrip_export_entry(const libuasset::PackageFileVersio
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     std::uint64_t end = 0U;
-    ok = ok && parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits,
-                           diagnostics, end)
-                   .has_value();
+    ok = ok &&
+         parsed.read(reader, 1, 8, versions, names, writer.bytes().size(), limits, diagnostics, end)
+             .has_value();
     return parsed.size() == 1U ? parsed.entries()[0] : libuasset::ExportEntry{};
 }
 
@@ -248,15 +248,14 @@ void test_export_table_version_matrix() {
     versions.legacy_file_version = -9;
     versions.ue4 = 214;
     versions.ue5 = 0;
-    libuasset::ExportEntry entry =
-        roundtrip_export_entry(versions, false, make_export(false), ok);
+    libuasset::ExportEntry entry = roundtrip_export_entry(versions, false, make_export(false), ok);
     CHECK(ok);
     expect_export_common(entry);
     CHECK(entry.template_index == 0); // UE4 < 508.
     CHECK(entry.serial_size == 0x1234 && entry.serial_offset == 0x80);
-    CHECK(entry.has_package_guid); // UE5 < 1005.
+    CHECK(entry.has_package_guid);                                      // UE5 < 1005.
     CHECK(!entry.not_always_loaded_for_editor_game && !entry.is_asset); // UE4 < 365/485.
-    CHECK(entry.first_export_dependency == -1); // UE4 < 507.
+    CHECK(entry.first_export_dependency == -1);                         // UE4 < 507.
     CHECK(!entry.has_script_offsets);
 
     versions.ue4 = 507;
@@ -296,8 +295,7 @@ void test_export_table_version_matrix() {
     versions.ue5 = 1006;
     entry = roundtrip_export_entry(versions, false, make_export(true), ok);
     CHECK(ok);
-    CHECK(!entry.has_package_guid && entry.is_inherited_instance &&
-          entry.generate_public_hash);
+    CHECK(!entry.has_package_guid && entry.is_inherited_instance && entry.generate_public_hash);
     CHECK(!entry.has_script_offsets);
 
     versions.ue5 = 1010;
@@ -311,8 +309,7 @@ void test_export_table_version_matrix() {
     // Byte-swapped export table at the full current layout.
     entry = roundtrip_export_entry(versions, true, make_export(true), ok);
     CHECK(ok);
-    CHECK(entry.template_index == 3 && entry.is_inherited_instance &&
-          entry.has_script_offsets);
+    CHECK(entry.template_index == 3 && entry.is_inherited_instance && entry.has_script_offsets);
     CHECK(entry.serial_size == 0x100000000LL && entry.serial_offset == 0x100000010LL);
 }
 

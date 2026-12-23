@@ -86,8 +86,8 @@ void take_string(const OwnedLuString& source, std::string& destination) {
 }
 
 /** Classifies one stored package index using the public reference classifier. */
-lu_status classify_index(lu_package* package, std::int32_t package_index,
-                         std::uint32_t* out_kind, lu_error* error) {
+lu_status classify_index(lu_package* package, std::int32_t package_index, std::uint32_t* out_kind,
+                         lu_error* error) {
     lu_reference_kind kind = LU_REFERENCE_NULL;
     std::int32_t resolved = 0;
     const lu_status status =
@@ -123,15 +123,13 @@ lu_status copy_custom_versions(lu_package* package, lu_asset_preservation_report
         take_string(registered_name, entry.registered_name);
         report.custom_versions.push_back(std::move(entry));
     }
-    report.info.custom_version_count =
-        static_cast<std::uint32_t>(report.custom_versions.size());
+    report.info.custom_version_count = static_cast<std::uint32_t>(report.custom_versions.size());
     report.info.flags |= LU_ASSET_PRESERVATION_FLAG_CUSTOM_VERSIONS_PRESERVED;
     return LU_OK;
 }
 
 /** Counts special tag metadata forms without interpreting unknown values. */
-void collect_tag_counts(const lu_tagged_property_list* list,
-                        lu_asset_preservation_report& report) {
+void collect_tag_counts(const lu_tagged_property_list* list, lu_asset_preservation_report& report) {
     const std::uint32_t count = lu_tagged_property_list_count(list);
     report.info.tagged_property_count = count;
     for (std::uint32_t ordinal = 0U; ordinal < count; ++ordinal) {
@@ -192,8 +190,7 @@ lu_status inspect_impl(const lu_package* package, std::uint32_t export_index,
                 return export_status;
             }
             lu_package_summary_metadata summary_metadata{};
-            summary_metadata.struct_size =
-                static_cast<std::uint32_t>(sizeof(summary_metadata));
+            summary_metadata.struct_size = static_cast<std::uint32_t>(sizeof(summary_metadata));
             const lu_status summary_status =
                 lu_package_get_summary_metadata(package, &summary_metadata, error);
             if (summary_status != LU_OK) {
@@ -208,17 +205,15 @@ lu_status inspect_impl(const lu_package* package, std::uint32_t export_index,
             }
             const std::uint8_t* payload_data = nullptr;
             std::size_t payload_size = 0U;
-            const lu_status payload_status =
-                lu_package_get_export_payload(mutable_package, export_index, &payload_data,
-                                              &payload_size, error);
+            const lu_status payload_status = lu_package_get_export_payload(
+                mutable_package, export_index, &payload_data, &payload_size, error);
             if (payload_status != LU_OK) {
                 return payload_status;
             }
 
             std::unique_ptr<lu_asset_preservation_report> report =
                 std::make_unique<lu_asset_preservation_report>();
-            report->info.struct_size =
-                static_cast<std::uint32_t>(sizeof(report->info));
+            report->info.struct_size = static_cast<std::uint32_t>(sizeof(report->info));
             report->info.export_index = export_index;
             report->info.asset_family = inspection.family;
             report->info.package_flags = package_info.package_flags;
@@ -237,21 +232,21 @@ lu_status inspect_impl(const lu_package* package, std::uint32_t export_index,
             report->info.template_index = export_info.template_index;
             report->info.serial_offset = export_info.serial_offset;
             report->info.serial_size = export_info.serial_size;
-            const lu_status outer_status = classify_index(
-                mutable_package, export_info.outer_index, &report->info.outer_reference_kind,
-                error);
+            const lu_status outer_status =
+                classify_index(mutable_package, export_info.outer_index,
+                               &report->info.outer_reference_kind, error);
             if (outer_status != LU_OK) {
                 return outer_status;
             }
-            const lu_status class_status = classify_index(
-                mutable_package, export_info.class_index, &report->info.class_reference_kind,
-                error);
+            const lu_status class_status =
+                classify_index(mutable_package, export_info.class_index,
+                               &report->info.class_reference_kind, error);
             if (class_status != LU_OK) {
                 return class_status;
             }
-            const lu_status super_status = classify_index(
-                mutable_package, export_info.super_index, &report->info.super_reference_kind,
-                error);
+            const lu_status super_status =
+                classify_index(mutable_package, export_info.super_index,
+                               &report->info.super_reference_kind, error);
             if (super_status != LU_OK) {
                 return super_status;
             }
@@ -300,15 +295,13 @@ lu_status inspect_impl(const lu_package* package, std::uint32_t export_index,
             }
             if (inspection.has_property_frame != 0U &&
                 inspection.tagged_stream_offset <= payload_size &&
-                inspection.tagged_stream_length <=
-                    payload_size - inspection.tagged_stream_offset) {
+                inspection.tagged_stream_length <= payload_size - inspection.tagged_stream_offset) {
                 report->info.flags |= LU_ASSET_PRESERVATION_FLAG_TAGGED_STREAM_PRESERVED;
             }
             lu_error cooked_error{};
             const lu_status cooked_status =
                 lu_asset_export_validate_uncooked(&inspection, &cooked_error);
-            report->info.cooked_validation_status =
-                static_cast<std::uint32_t>(cooked_status);
+            report->info.cooked_validation_status = static_cast<std::uint32_t>(cooked_status);
             if (cooked_status == LU_ERROR_UNSUPPORTED_COOKED) {
                 report->info.flags |= LU_ASSET_PRESERVATION_FLAG_COOKED_REJECTED;
             }
@@ -332,8 +325,7 @@ lu_status inspect_impl(const lu_package* package, std::uint32_t export_index,
                 mutable_package, export_index, &frame, &list, &frame_error);
             if (frame_status == LU_OK && list != nullptr) {
                 collect_tag_counts(list, *report);
-                if (report->info.has_property_frame == 0U &&
-                    frame.stream.offset <= payload_size &&
+                if (report->info.has_property_frame == 0U && frame.stream.offset <= payload_size &&
                     frame.stream.length <= payload_size - frame.stream.offset) {
                     report->info.has_property_frame = 1U;
                     report->info.tagged_stream_offset = frame.stream.offset;
@@ -367,9 +359,7 @@ lu_status lu_package_inspect_asset_preservation(const lu_package* package,
                                                 lu_error* error) {
     return guard_tagged_operation(
         error,
-        [&]() -> lu_status {
-            return inspect_impl(package, export_index, out_report, error);
-        },
+        [&]() -> lu_status { return inspect_impl(package, export_index, out_report, error); },
         GSection, "Unexpected preserved asset inspection failure");
 }
 
@@ -389,9 +379,9 @@ lu_status lu_asset_preservation_get_info(const lu_asset_preservation_report* rep
         GSection, "Unexpected preservation info read failure");
 }
 
-lu_status lu_asset_preservation_get_summary_metadata(
-    const lu_asset_preservation_report* report, lu_package_summary_metadata* out,
-    lu_error* error) {
+lu_status lu_asset_preservation_get_summary_metadata(const lu_asset_preservation_report* report,
+                                                     lu_package_summary_metadata* out,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -407,9 +397,9 @@ lu_status lu_asset_preservation_get_summary_metadata(
         GSection, "Unexpected preservation summary metadata read failure");
 }
 
-lu_status lu_asset_preservation_get_asset_inspection(
-    const lu_asset_preservation_report* report, lu_asset_export_inspection* out,
-    lu_error* error) {
+lu_status lu_asset_preservation_get_asset_inspection(const lu_asset_preservation_report* report,
+                                                     lu_asset_export_inspection* out,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -425,9 +415,9 @@ lu_status lu_asset_preservation_get_asset_inspection(
         GSection, "Unexpected preservation asset inspection read failure");
 }
 
-lu_status lu_asset_preservation_get_export_payload(
-    const lu_asset_preservation_report* report, const std::uint8_t** out_data,
-    std::size_t* out_size, lu_error* error) {
+lu_status lu_asset_preservation_get_export_payload(const lu_asset_preservation_report* report,
+                                                   const std::uint8_t** out_data,
+                                                   std::size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -442,9 +432,9 @@ lu_status lu_asset_preservation_get_export_payload(
         GSection, "Unexpected preservation export payload read failure");
 }
 
-lu_status lu_asset_preservation_get_tagged_stream(
-    const lu_asset_preservation_report* report, const std::uint8_t** out_data,
-    std::size_t* out_size, lu_error* error) {
+lu_status lu_asset_preservation_get_tagged_stream(const lu_asset_preservation_report* report,
+                                                  const std::uint8_t** out_data,
+                                                  std::size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -462,8 +452,7 @@ lu_status lu_asset_preservation_get_tagged_stream(
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "Tagged stream span exceeds retained payload", GSection);
             }
-            const std::size_t offset =
-                static_cast<std::size_t>(report->info.tagged_stream_offset);
+            const std::size_t offset = static_cast<std::size_t>(report->info.tagged_stream_offset);
             const std::size_t size = static_cast<std::size_t>(report->info.tagged_stream_length);
             *out_data = size == 0U ? nullptr : report->payload.data() + offset;
             *out_size = size;
@@ -472,9 +461,9 @@ lu_status lu_asset_preservation_get_tagged_stream(
         GSection, "Unexpected preservation tagged stream read failure");
 }
 
-lu_status lu_asset_preservation_get_opaque_native(
-    const lu_asset_preservation_report* report, const std::uint8_t** out_data,
-    std::size_t* out_size, lu_error* error) {
+lu_status lu_asset_preservation_get_opaque_native(const lu_asset_preservation_report* report,
+                                                  const std::uint8_t** out_data,
+                                                  std::size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -492,8 +481,7 @@ lu_status lu_asset_preservation_get_opaque_native(
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "Opaque native span exceeds retained payload", GSection);
             }
-            const std::size_t offset =
-                static_cast<std::size_t>(report->info.opaque_native_offset);
+            const std::size_t offset = static_cast<std::size_t>(report->info.opaque_native_offset);
             const std::size_t size = static_cast<std::size_t>(report->info.opaque_native_size);
             *out_data = size == 0U ? nullptr : report->payload.data() + offset;
             *out_size = size;
@@ -502,18 +490,20 @@ lu_status lu_asset_preservation_get_opaque_native(
         GSection, "Unexpected preservation opaque native read failure");
 }
 
-std::uint32_t lu_asset_preservation_custom_version_count(
-    const lu_asset_preservation_report* report) {
+std::uint32_t
+lu_asset_preservation_custom_version_count(const lu_asset_preservation_report* report) {
     if (report == nullptr || report->custom_versions.size() > UINT32_MAX) {
         return 0U;
     }
     return static_cast<std::uint32_t>(report->custom_versions.size());
 }
 
-lu_status lu_asset_preservation_get_custom_version(
-    const lu_asset_preservation_report* report, std::uint32_t index,
-    lu_custom_version_info* out_info, lu_string* out_key, lu_string* out_friendly_name,
-    lu_string* out_registered_name, lu_error* error) {
+lu_status lu_asset_preservation_get_custom_version(const lu_asset_preservation_report* report,
+                                                   std::uint32_t index,
+                                                   lu_custom_version_info* out_info,
+                                                   lu_string* out_key, lu_string* out_friendly_name,
+                                                   lu_string* out_registered_name,
+                                                   lu_error* error) {
     if (report == nullptr || out_info == nullptr || index >= report->custom_versions.size()) {
         return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                             "Preservation report, version index and info output are required",

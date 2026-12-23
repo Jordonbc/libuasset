@@ -33,8 +33,8 @@ lu_status require_export_class(const lu_package* package, std::uint32_t export_i
                                const char* expected_path, lu_error* error) {
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    lu_status status = lu_package_get_export(const_cast<lu_package*>(package), export_index,
-                                             &entry, error);
+    lu_status status =
+        lu_package_get_export(const_cast<lu_package*>(package), export_index, &entry, error);
     if (status != LU_OK)
         return status;
     lu_string resolved = {nullptr, 0U};
@@ -65,8 +65,8 @@ lu_status classify_reference(const lu_package* package, std::int32_t reference,
 
 } // namespace
 
-lu_status lu_data_layer_runtime_state_from_cvar(std::int32_t cvar_value,
-                                                std::uint32_t* out_state, lu_error* error) {
+lu_status lu_data_layer_runtime_state_from_cvar(std::int32_t cvar_value, std::uint32_t* out_state,
+                                                lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -88,22 +88,21 @@ lu_status lu_data_layer_runtime_state_from_cvar(std::int32_t cvar_value,
         GSection, "Unexpected data-layer CVar state mapping failure");
 }
 
-lu_status lu_package_validate_world_data_layers_membership(
-    const lu_package* package, std::uint32_t export_index,
-    lu_world_data_layers_validation* out, lu_error* error) {
+lu_status lu_package_validate_world_data_layers_membership(const lu_package* package,
+                                                           std::uint32_t export_index,
+                                                           lu_world_data_layers_validation* out,
+                                                           lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
-            lu_status status = require_export_class(package, export_index, GWorldDataLayersClass,
-                                                    error);
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
+            lu_status status =
+                require_export_class(package, export_index, GWorldDataLayersClass, error);
             if (status != LU_OK)
                 return status;
             lu_world_data_layers_fields* raw_fields = nullptr;
-            status = lu_package_decode_world_data_layers(package, export_index, &raw_fields,
-                                                         error);
+            status = lu_package_decode_world_data_layers(package, export_index, &raw_fields, error);
             if (status != LU_OK)
                 return status;
             const WorldDataLayersOwner fields(raw_fields, &lu_world_data_layers_release);
@@ -151,20 +150,20 @@ lu_status lu_package_validate_world_data_layers_membership(
             if (info.has_root_external_data_layer) {
                 result.root_external_data_layer_ref = info.root_external_data_layer_ref;
                 lu_reference_kind root_kind = LU_REFERENCE_INVALID;
-                status = classify_reference(package, info.root_external_data_layer_ref,
-                                            root_kind, error);
+                status = classify_reference(package, info.root_external_data_layer_ref, root_kind,
+                                            error);
                 if (status != LU_OK)
                     return status;
                 result.root_reference_kind = static_cast<std::uint32_t>(root_kind);
                 if (root_kind == LU_REFERENCE_INVALID)
-                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
-                                "RootExternalDataLayerInstance reference is outside the package tables");
+                    return fail(
+                        error, LU_ERROR_MALFORMED_PROPERTY,
+                        "RootExternalDataLayerInstance reference is outside the package tables");
                 result.root_is_valid = 1U;
                 result.root_is_null = root_kind == LU_REFERENCE_NULL ? 1U : 0U;
                 result.root_in_instances =
-                    unique_refs.find(info.root_external_data_layer_ref) != unique_refs.end()
-                        ? 1U
-                        : 0U;
+                    unique_refs.find(info.root_external_data_layer_ref) != unique_refs.end() ? 1U
+                                                                                             : 0U;
                 if (result.root_is_null == 0U && result.root_in_instances == 0U)
                     result.issue_flags |= LU_WORLD_DATA_LAYERS_ISSUE_ROOT_NOT_IN_INSTANCES;
             }

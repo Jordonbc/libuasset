@@ -52,14 +52,42 @@ enum property_value_access_name {
     N_FD
 };
 
-static const char* const GNames[] = {
-    "StrProperty", "Utf8StrProperty", "AnsiStrProperty", "TextProperty", "StructProperty",
-    "Vector", "Text", "MysteryProperty", "VString", "VUtf8", "VAnsi", "VUnknown",
-    "VStructGuid", "VFTextStruct", "TypeGuid", "SourceString", "Namespace", "Key", "DevNotes",
-    "StructVal", "StructBad", "StructUnknown", "StructEmpty", "Immutable", "ImmutableBad",
-    "ImmutableUnknown", "ImmutableEmpty", "Int8Property", "DoubleProperty", "BoolProperty",
-    "Int16Property", "MysteryType", "A", "B", "C", "D"
-};
+static const char* const GNames[] = {"StrProperty",
+                                     "Utf8StrProperty",
+                                     "AnsiStrProperty",
+                                     "TextProperty",
+                                     "StructProperty",
+                                     "Vector",
+                                     "Text",
+                                     "MysteryProperty",
+                                     "VString",
+                                     "VUtf8",
+                                     "VAnsi",
+                                     "VUnknown",
+                                     "VStructGuid",
+                                     "VFTextStruct",
+                                     "TypeGuid",
+                                     "SourceString",
+                                     "Namespace",
+                                     "Key",
+                                     "DevNotes",
+                                     "StructVal",
+                                     "StructBad",
+                                     "StructUnknown",
+                                     "StructEmpty",
+                                     "Immutable",
+                                     "ImmutableBad",
+                                     "ImmutableUnknown",
+                                     "ImmutableEmpty",
+                                     "Int8Property",
+                                     "DoubleProperty",
+                                     "BoolProperty",
+                                     "Int16Property",
+                                     "MysteryType",
+                                     "A",
+                                     "B",
+                                     "C",
+                                     "D"};
 
 static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
     lu_value_node_info info;
@@ -123,8 +151,8 @@ static void test_string_access_and_diagnostics(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -154,8 +182,7 @@ static void test_string_access_and_diagnostics(void) {
     if (decoded != NULL) {
         lu_string text = {0};
         CHECK(lu_property_value_get_string(decoded, 0U, &text, NULL) == LU_OK &&
-              text.length == 2U && text.data[0] == 'O' &&
-              (unsigned char)text.data[1] == 0xFFU);
+              text.length == 2U && text.data[0] == 'O' && (unsigned char)text.data[1] == 0xFFU);
         lu_string_release(&text);
         lu_property_value_release(decoded);
         decoded = NULL;
@@ -183,16 +210,13 @@ static void test_struct_identity_and_ftext_struct(void) {
     size_t n = 0U;
     uint8_t value[64] = {0};
     const pv_type_node vector_guid_type[] = {
-        {N_STRUCT, 2U}, {N_VECTOR, 1U}, {PV_CORE, 0U}, {N_GUIDNAME, 0U}
-    };
+        {N_STRUCT, 2U}, {N_VECTOR, 1U}, {PV_CORE, 0U}, {N_GUIDNAME, 0U}};
     size_t v = 0U;
     v = pv_double(value, v, 1.0);
     v = pv_double(value, v, 2.0);
     v = pv_double(value, v, 3.0);
     n = pv_tag(payload, n, N_V_STRUCT_GUID, vector_guid_type, 4U, 0x08U, value, v);
-    const pv_type_node ftext_struct_type[] = {
-        {N_STRUCT, 1U}, {N_FTEXT, 1U}, {PV_CORE, 0U}
-    };
+    const pv_type_node ftext_struct_type[] = {{N_STRUCT, 1U}, {N_FTEXT, 1U}, {PV_CORE, 0U}};
     uint8_t text[64] = {0};
     size_t tv = 0U;
     tv = pv_word(text, tv, 0U);
@@ -205,8 +229,8 @@ static void test_struct_identity_and_ftext_struct(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -220,8 +244,8 @@ static void test_struct_identity_and_ftext_struct(void) {
         lu_value_struct_identity identity;
         memset(&identity, 0, sizeof(identity));
         CHECK(lu_property_value_get_struct_identity(decoded, 0U, &identity, NULL) == LU_OK);
-        CHECK(identity.struct_size == sizeof(identity) &&
-              identity.has_type_tree_guid == 1U && identity.has_legacy_struct_guid == 0U);
+        CHECK(identity.struct_size == sizeof(identity) && identity.has_type_tree_guid == 1U &&
+              identity.has_legacy_struct_guid == 0U);
         lu_string guid_name = {0};
         CHECK(lu_property_value_get_struct_type_guid_name(decoded, 0U, &guid_name, NULL) == LU_OK);
         CHECK(pv_text_equals(&guid_name, GNames[N_GUIDNAME - PV_FIRST]));
@@ -265,7 +289,7 @@ static lu_value_type_desc leaf_desc(const char* name) {
 }
 
 static lu_struct_field_desc field_desc(const char* name, const lu_value_type_desc* type,
-                                      uint32_t array_dim) {
+                                       uint32_t array_dim) {
     lu_struct_field_desc descriptor;
     memset(&descriptor, 0, sizeof(descriptor));
     descriptor.struct_size = sizeof(descriptor);
@@ -298,8 +322,8 @@ static void test_immutable_struct_schema_decode(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -327,8 +351,7 @@ static void test_immutable_struct_schema_decode(void) {
     CHECK(status == LU_OK && decoded != NULL);
     if (decoded != NULL) {
         lu_value_node_info root = node_at(decoded, 0U);
-        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 5U &&
-              root.value_size == 14U &&
+        CHECK(root.kind == LU_VALUE_STRUCT && root.child_count == 5U && root.value_size == 14U &&
               (root.flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U);
         lu_value_node_info field = node_at(decoded, child_at(decoded, root, 0U));
         CHECK(field.kind == LU_VALUE_INT8 && field.numeric.value.i8 == 5);
@@ -350,14 +373,14 @@ static void test_immutable_struct_schema_decode(void) {
         decoded = NULL;
     }
     lu_property_value* unchanged = NULL;
-    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema,
-                                                   4U, &unchanged, NULL) ==
-              LU_ERROR_MALFORMED_PROPERTY &&
+    CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 1U, schema, 4U,
+                                                   &unchanged,
+                                                   NULL) == LU_ERROR_MALFORMED_PROPERTY &&
           unchanged == NULL);
     lu_struct_field_desc unknown_schema = field_desc("A", &types[4], 1U);
     CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 2U,
-                                                   &unknown_schema, 1U, &unchanged, NULL) ==
-              LU_ERROR_SCHEMA_UNRESOLVED &&
+                                                   &unknown_schema, 1U, &unchanged,
+                                                   NULL) == LU_ERROR_SCHEMA_UNRESOLVED &&
           unchanged == NULL);
     CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 3U, NULL, 0U,
                                                    &decoded, NULL) == LU_OK &&
@@ -369,8 +392,8 @@ static void test_immutable_struct_schema_decode(void) {
     }
     lu_struct_field_desc invalid = field_desc("A", &types[0], 0U);
     CHECK(lu_package_decode_immutable_struct_value(fixture.package, &fixture.range, 0U, &invalid,
-                                                   1U, &unchanged, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+                                                   1U, &unchanged,
+                                                   NULL) == LU_ERROR_INVALID_ARGUMENT &&
           unchanged == NULL);
     pv_release(&fixture);
 }

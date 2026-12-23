@@ -29,9 +29,8 @@ extern "C" {
  * @return LU_OK or an argument/malformed-structure error.
  */
 LU_API lu_status lu_engine_version_decode(uint8_t swapped, const uint8_t* data, size_t size,
-                                          lu_engine_version_info* out_info,
-                                          lu_string* out_branch, size_t* out_consumed,
-                                          lu_error* error);
+                                          lu_engine_version_info* out_info, lu_string* out_branch,
+                                          size_t* out_consumed, lu_error* error);
 
 /**
  * Decodes one packed unsigned integer accepted by the 32-bit reader.
@@ -139,8 +138,7 @@ typedef struct lu_package_version_layout {
  *         LU_ERROR_UNSUPPORTED_VERSION for an invalid stored legacy version.
  */
 LU_API lu_status lu_package_get_version_layout(const lu_package* package,
-                                               lu_package_version_layout* out,
-                                               lu_error* error);
+                                               lu_package_version_layout* out, lu_error* error);
 
 #ifdef __cplusplus
 }

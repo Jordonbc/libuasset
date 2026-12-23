@@ -40,12 +40,9 @@ typedef struct lu_data_layer_instance_info {
  * names (empty when absent). Requires the export property frame to be
  * discoverable.
  */
-LU_API lu_status lu_package_decode_data_layer_instance(const lu_package* package,
-                                                       uint32_t export_index,
-                                                       lu_data_layer_instance_info* out_info,
-                                                       lu_string* out_state_name_text,
-                                                       lu_string* out_override_cvar_text,
-                                                       lu_error* error);
+LU_API lu_status lu_package_decode_data_layer_instance(
+    const lu_package* package, uint32_t export_index, lu_data_layer_instance_info* out_info,
+    lu_string* out_state_name_text, lu_string* out_override_cvar_text, lu_error* error);
 
 /** Opaque decoded AWorldDataLayers reflected fields. */
 typedef struct lu_world_data_layers_fields lu_world_data_layers_fields;
@@ -152,8 +149,7 @@ typedef struct lu_level_streaming_info {
 } lu_level_streaming_info;
 
 /** Decodes ULevelStreaming reflected fields from its tagged property stream. */
-LU_API lu_status lu_package_decode_level_streaming(const lu_package* package,
-                                                   uint32_t export_index,
+LU_API lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t export_index,
                                                    lu_level_streaming_fields** out_fields,
                                                    lu_error* error);
 
@@ -168,8 +164,8 @@ LU_API lu_status lu_level_streaming_get_lod_name(const lu_level_streaming_fields
 
 /** Copies WorldAsset soft path sub-path text. */
 LU_API lu_status lu_level_streaming_get_world_asset_subpath(const lu_level_streaming_fields* fields,
-                                                           lu_string* out_subpath,
-                                                           lu_error* error);
+                                                            lu_string* out_subpath,
+                                                            lu_error* error);
 
 /** Copies raw LevelTransform struct wire bytes when tagged decoding was unavailable. */
 LU_API lu_status lu_level_streaming_get_transform_raw(const lu_level_streaming_fields* fields,
@@ -227,8 +223,7 @@ typedef struct lu_world_settings_info {
 LU_API lu_status lu_package_decode_world_settings(const lu_package* package, uint32_t export_index,
                                                   lu_world_settings_info* out_info,
                                                   uint8_t* out_world_setting_ver_found,
-                                                  int32_t* out_world_setting_ver,
-                                                  lu_error* error);
+                                                  int32_t* out_world_setting_ver, lu_error* error);
 
 #ifdef __cplusplus
 }

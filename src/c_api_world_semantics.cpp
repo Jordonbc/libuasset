@@ -25,8 +25,8 @@ lu_status require_export_class(const lu_package* package, std::uint32_t export_i
                                const char* expected_path, lu_error* error) {
     lu_export_info entry;
     std::memset(&entry, 0, sizeof(entry));
-    lu_status status = lu_package_get_export(const_cast<lu_package*>(package), export_index,
-                                             &entry, error);
+    lu_status status =
+        lu_package_get_export(const_cast<lu_package*>(package), export_index, &entry, error);
     if (status != LU_OK)
         return status;
     lu_string resolved = {nullptr, 0U};
@@ -55,10 +55,9 @@ lu_status lu_package_classify_world_partition(const lu_package* package,
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
-            lu_status status = require_export_class(package, level_export_index, GLevelClassPath,
-                                                    error);
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
+            lu_status status =
+                require_export_class(package, level_export_index, GLevelClassPath, error);
             if (status != LU_OK)
                 return status;
             std::uint8_t has_settings = 0U;
@@ -73,8 +72,8 @@ lu_status lu_package_classify_world_partition(const lu_package* package,
             if (status != LU_OK)
                 return status;
             if (is_local_settings != 0U) {
-                status = require_export_class(package, settings_export, GWorldSettingsClassPath,
-                                              error);
+                status =
+                    require_export_class(package, settings_export, GWorldSettingsClassPath, error);
                 if (status != LU_OK)
                     return status;
             }
@@ -93,8 +92,7 @@ lu_status lu_package_classify_world_partition(const lu_package* package,
                 lu_reference_kind kind = LU_REFERENCE_INVALID;
                 std::int32_t resolved_index = -1;
                 status = lu_package_classify_reference(
-                    const_cast<lu_package*>(package), partition_ref, &kind, &resolved_index,
-                    error);
+                    const_cast<lu_package*>(package), partition_ref, &kind, &resolved_index, error);
                 if (status != LU_OK)
                     return status;
                 if (kind == LU_REFERENCE_INVALID)

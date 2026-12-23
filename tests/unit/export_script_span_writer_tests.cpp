@@ -50,8 +50,7 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     info.script_serialization_end_offset = 0;
     if (lu_package_add_export(package.get(), &info, payload, sizeof(payload), &index, &error) !=
             LU_OK ||
-        index != 0 ||
-        lu_package_get_export(package.get(), index, &info, &error) != LU_OK ||
+        index != 0 || lu_package_get_export(package.get(), index, &info, &error) != LU_OK ||
         info.has_script_offsets != stores_offsets || info.script_serialization_start_offset != 0 ||
         info.script_serialization_end_offset != 0) {
         return false;
@@ -68,7 +67,8 @@ bool check_version(std::int32_t version, const std::filesystem::path& directory)
     std::uint8_t* result = nullptr;
     std::size_t size = 0;
     const auto write = lu_package_write_memory(package.get(), &options, &result, &size, &error);
-    const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> holder(result, lu_buffer_release);
+    const std::unique_ptr<std::uint8_t, decltype(&lu_buffer_release)> holder(result,
+                                                                             lu_buffer_release);
     if (write != LU_ERROR_MALFORMED_STRUCTURE || result != nullptr || size != 0 ||
         std::string(error.message).find(diagnostic) == std::string::npos) {
         return false;

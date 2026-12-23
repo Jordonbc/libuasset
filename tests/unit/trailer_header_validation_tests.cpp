@@ -226,8 +226,7 @@ void test_version_capacity_still_enforced() {
                     static_cast<std::uint32_t>(kTrailerEntryV2Size), false);
     const std::vector<std::uint8_t> one_bytes =
         attach_trailer(test_fixtures::build_f1_package(), one_little_trailer);
-    const libuasset::ValueResult<libuasset::Package> one_loaded =
-        load_package(one_bytes, false);
+    const libuasset::ValueResult<libuasset::Package> one_loaded = load_package(one_bytes, false);
     CHECK(!one_loaded.has_value());
     if (!one_loaded) {
         CHECK(one_loaded.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -235,12 +234,10 @@ void test_version_capacity_still_enforced() {
         CHECK(one_loaded.error().offset == kF1Size + kTrailerHeaderLengthFieldOffset);
     }
 
-    const std::vector<TrailerEntry> many_entries =
-        make_virtualized_entries(kLooseEntryCount);
+    const std::vector<TrailerEntry> many_entries = make_virtualized_entries(kLooseEntryCount);
     std::vector<std::uint8_t> v2_trailer = build_trailer(2, many_entries, {}, false);
     CHECK(v2_trailer.size() ==
-          kTrailerHeaderFixedSize + kLooseEntryCount * kTrailerEntryV2Size +
-              kTrailerFooterSize);
+          kTrailerHeaderFixedSize + kLooseEntryCount * kTrailerEntryV2Size + kTrailerFooterSize);
     write_u32_order(v2_trailer, kTrailerHeaderLengthFieldOffset,
                     static_cast<std::uint32_t>(kLooseV1HeaderLength), false);
     const std::vector<std::uint8_t> v2_bytes =

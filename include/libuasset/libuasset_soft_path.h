@@ -90,9 +90,11 @@ LU_API lu_status lu_package_decode_soft_path_compat(lu_package* package, const u
  * inline direct path in any documented historical encoding.
  * On error out is unchanged. error may be NULL.
  */
-LU_API lu_status lu_package_get_soft_path_property_compat(
-    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
-    lu_soft_path_decoded* out, lu_error* error);
+LU_API lu_status lu_package_get_soft_path_property_compat(lu_package* package,
+                                                          const lu_tagged_stream_range* range,
+                                                          uint32_t ordinal,
+                                                          lu_soft_path_decoded* out,
+                                                          lu_error* error);
 
 #ifdef __cplusplus
 }

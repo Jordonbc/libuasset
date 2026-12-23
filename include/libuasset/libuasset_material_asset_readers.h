@@ -40,9 +40,11 @@ typedef struct lu_material_force_nanite_usage_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed error.
  */
-LU_API lu_status lu_material_force_nanite_usage_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_nanite_force_usage_gate,
-    lu_material_force_nanite_usage_info* out, size_t* out_consumed, lu_error* error);
+LU_API lu_status lu_material_force_nanite_usage_decode(uint8_t swapped, const uint8_t* data,
+                                                       size_t size,
+                                                       uint8_t has_nanite_force_usage_gate,
+                                                       lu_material_force_nanite_usage_info* out,
+                                                       size_t* out_consumed, lu_error* error);
 
 /**
  * Decoded legacy FColor material-input constant value.
@@ -122,8 +124,8 @@ typedef struct lu_material_shader_maps_inspection {
  * @return LU_OK or an argument/malformed/unsupported error.
  */
 LU_API lu_status lu_package_decode_material_shader_maps(
-    const lu_package* package, uint32_t export_index, lu_byte_range* out_blocks,
-    uint32_t capacity, lu_material_shader_maps_inspection* out, lu_error* error);
+    const lu_package* package, uint32_t export_index, lu_byte_range* out_blocks, uint32_t capacity,
+    lu_material_shader_maps_inspection* out, lu_error* error);
 
 /**
  * Decoded UAssetImportData structured record layout.
@@ -164,9 +166,10 @@ typedef struct lu_asset_import_data_record_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed error.
  */
-LU_API lu_status lu_asset_import_data_record_decode(
-    uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_json_blob_gate,
-    lu_asset_import_data_record_info* out, lu_string* out_json, lu_error* error);
+LU_API lu_status lu_asset_import_data_record_decode(uint8_t swapped, const uint8_t* data,
+                                                    size_t size, uint8_t has_json_blob_gate,
+                                                    lu_asset_import_data_record_info* out,
+                                                    lu_string* out_json, lu_error* error);
 
 /** Package-bound UAssetImportData record inspection result. */
 typedef struct lu_package_asset_import_data_info {
@@ -207,9 +210,11 @@ typedef struct lu_package_asset_import_data_info {
  * @param error Optional structured error output.
  * @return LU_OK or an argument/malformed/unsupported error.
  */
-LU_API lu_status lu_package_decode_asset_import_data_export(
-    const lu_package* package, uint32_t export_index, uint8_t has_json_blob_gate,
-    lu_package_asset_import_data_info* out, lu_string* out_json, lu_error* error);
+LU_API lu_status lu_package_decode_asset_import_data_export(const lu_package* package,
+                                                            uint32_t export_index,
+                                                            uint8_t has_json_blob_gate,
+                                                            lu_package_asset_import_data_info* out,
+                                                            lu_string* out_json, lu_error* error);
 
 /** Documented UAssetUserData base-class composition. */
 typedef struct lu_asset_user_data_info {
@@ -245,8 +250,8 @@ typedef struct lu_asset_user_data_info {
  * @param error Optional structured error output.
  * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_UNSUPPORTED_OPERATION.
  */
-LU_API lu_status lu_asset_user_data_classify(const char* class_path,
-                                             lu_asset_user_data_info* out, lu_error* error);
+LU_API lu_status lu_asset_user_data_classify(const char* class_path, lu_asset_user_data_info* out,
+                                             lu_error* error);
 
 /** Decoded export-relative UMaterialInterface/UMaterialFunction cached stream bounds. */
 typedef struct lu_material_cached_stream_export_info {
@@ -345,9 +350,9 @@ typedef struct lu_material_instance_cached_stream_export_info {
  * are reported as opaque_tail_offset/size. Out is unchanged on failure.
  */
 LU_API lu_status lu_package_decode_material_instance_cached_stream_export(
-    const lu_package* package, uint32_t export_index,
-    uint8_t has_interface_saved_cached_data_gate, uint8_t has_saved_cached_data_gate,
-    lu_material_instance_cached_stream_export_info* out, lu_error* error);
+    const lu_package* package, uint32_t export_index, uint8_t has_interface_saved_cached_data_gate,
+    uint8_t has_saved_cached_data_gate, lu_material_instance_cached_stream_export_info* out,
+    lu_error* error);
 
 /** Summary of direct material subobject exports owned by one material export. */
 typedef struct lu_material_interface_subobjects_info {

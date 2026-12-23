@@ -60,21 +60,19 @@ typedef struct lu_field_path_view {
  */
 LU_API lu_status lu_package_get_field_path_property(lu_package* package,
                                                     const lu_tagged_stream_range* range,
-                                                    uint32_t ordinal,
-                                                    lu_field_path_value** out,
+                                                    uint32_t ordinal, lu_field_path_value** out,
                                                     lu_error* error);
 
 /** Borrow the decoded fields of a FieldPath value. */
-LU_API lu_status lu_field_path_get_view(const lu_field_path_value* value,
-                                        lu_field_path_view* out, lu_error* error);
+LU_API lu_status lu_field_path_get_view(const lu_field_path_value* value, lu_field_path_view* out,
+                                        lu_error* error);
 
 /** Release a decoded FieldPath value. NULL is accepted. */
 LU_API void lu_field_path_release(lu_field_path_value* value);
 
 /** Report whether the stored package versions serialize the FieldPath owner. */
 LU_API lu_status lu_package_field_path_owner_serialized(const lu_package* package,
-                                                        uint8_t* out_serialized,
-                                                        lu_error* error);
+                                                        uint8_t* out_serialized, lu_error* error);
 
 #ifdef __cplusplus
 }

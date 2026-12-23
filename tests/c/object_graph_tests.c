@@ -23,16 +23,16 @@ static void put_name(wire* w, uint32_t index, uint32_t number) {
 }
 
 /* Root class-control stream with optional one ObjectProperty tag and marker. */
-static size_t build_script(wire* w, uint32_t prop_name, uint32_t object_property_name,
-                           int with_tag, int32_t target_ref, int with_guid) {
+static size_t build_script(wire* w, uint32_t prop_name, uint32_t object_property_name, int with_tag,
+                           int32_t target_ref, int with_guid) {
     size_t start = 0U;
     w->pos = 0U;
     w->bytes[w->pos++] = 0U;
     if (with_tag) {
         put_name(w, prop_name, 0U);
         put_name(w, object_property_name, 0U);
-        put_u32(w, 0U); /* type tree inner count */
-        put_u32(w, 4U); /* Size */
+        put_u32(w, 0U);          /* type tree inner count */
+        put_u32(w, 4U);          /* Size */
         w->bytes[w->pos++] = 0U; /* Flags */
         put_u32(w, (uint32_t)target_ref);
     }
@@ -50,9 +50,9 @@ static size_t build_script(wire* w, uint32_t prop_name, uint32_t object_property
     return start;
 }
 
-static int add_export(lu_package* package, int32_t class_index, int32_t outer,
-                      uint32_t object_name, const wire* payload, int64_t script_end,
-                      uint32_t flags, uint32_t* out_index, lu_error* error) {
+static int add_export(lu_package* package, int32_t class_index, int32_t outer, uint32_t object_name,
+                      const wire* payload, int64_t script_end, uint32_t flags, uint32_t* out_index,
+                      lu_error* error) {
     lu_export_info entry;
     memset(&entry, 0, sizeof(entry));
     entry.class_index = class_index;
@@ -62,13 +62,17 @@ static int add_export(lu_package* package, int32_t class_index, int32_t outer,
     entry.object_flags = flags;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = script_end;
-    return lu_package_add_export(package, &entry, payload->bytes, payload->pos, out_index,
-                                 error) == LU_OK;
+    return lu_package_add_export(package, &entry, payload->bytes, payload->pos, out_index, error) ==
+           LU_OK;
 }
 
 static int test_graph(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-                           "Root", "SubA", "SubB", "PropName", "ObjectProperty", "CDO"};
+    const char* names[] = {"None",           "/Script/CoreUObject",
+                           "Package",        "Class",
+                           "Object",         "Asset",
+                           "Root",           "SubA",
+                           "SubB",           "PropName",
+                           "ObjectProperty", "CDO"};
     uint32_t ni[12];
     size_t i = 0U;
     lu_error error;
@@ -121,14 +125,14 @@ static int test_graph(void) {
     }
     script_end = build_script(&script_empty, 0U, 0U, 0, 0, 0);
     /* Export 1: SubA owned by export 0 (+1). */
-    if (!add_export(package, -2, 1, ni[7], &script_empty, (int64_t)script_end, 0U,
-                    &index, &error) ||
+    if (!add_export(package, -2, 1, ni[7], &script_empty, (int64_t)script_end, 0U, &index,
+                    &error) ||
         index != 1U) {
         goto fail;
     }
     /* Export 2: SubB owned by export 0 (+1). */
-    if (!add_export(package, -2, 1, ni[8], &script_empty, (int64_t)script_end, 0U,
-                    &index, &error) ||
+    if (!add_export(package, -2, 1, ni[8], &script_empty, (int64_t)script_end, 0U, &index,
+                    &error) ||
         index != 2U) {
         goto fail;
     }
@@ -149,8 +153,7 @@ static int test_graph(void) {
         fprintf(stderr, "graph build failed: %s\n", error.message);
         goto fail;
     }
-    if (lu_object_graph_export_count(graph) != 4U ||
-        lu_object_graph_import_count(graph) != 2U) {
+    if (lu_object_graph_export_count(graph) != 4U || lu_object_graph_import_count(graph) != 2U) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
@@ -164,15 +167,15 @@ static int test_graph(void) {
         fprintf(stderr,
                 "export 0 node mismatch: export=%u pkg=%d class=%d outer=%d has_outer=%u sub=%u "
                 "name=%u scan=%u cdo=%u\n",
-                node.is_export, node.package_index, node.class_ref, node.outer_ref,
-                node.has_outer, node.is_subobject, node.object_name.index, node.script_scanned,
+                node.is_export, node.package_index, node.class_ref, node.outer_ref, node.has_outer,
+                node.is_subobject, node.object_name.index, node.script_scanned,
                 node.is_class_default_object);
         goto fail;
     }
     memset(&node, 0, sizeof(node));
     if (lu_object_graph_get_export_node(graph, 1U, &node, &error) != LU_OK ||
-        node.package_index != 2 || node.outer_ref != 1 || !node.has_outer ||
-        !node.is_subobject || node.object_name.index != ni[7]) {
+        node.package_index != 2 || node.outer_ref != 1 || !node.has_outer || !node.is_subobject ||
+        node.object_name.index != ni[7]) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
@@ -184,8 +187,8 @@ static int test_graph(void) {
     }
     memset(&node, 0, sizeof(node));
     if (lu_object_graph_get_export_node(graph, 3U, &node, &error) != LU_OK ||
-        !node.is_class_default_object || node.object_flags != 0x10U ||
-        node.outer_chain_cycle || node.has_lazy_guid_marker || node.has_lazy_guid) {
+        !node.is_class_default_object || node.object_flags != 0x10U || node.outer_chain_cycle ||
+        node.has_lazy_guid_marker || node.has_lazy_guid) {
         goto fail;
     }
     memset(chain, 0, sizeof(chain));
@@ -223,8 +226,7 @@ static int test_graph(void) {
         goto fail;
     }
     found = 0U;
-    if (lu_object_graph_get_default_object_class(graph, 3U, &cdo_class, &found, &error) !=
-            LU_OK ||
+    if (lu_object_graph_get_default_object_class(graph, 3U, &cdo_class, &found, &error) != LU_OK ||
         !found || cdo_class != -2) {
         goto fail;
     }
@@ -236,8 +238,7 @@ static int test_graph(void) {
     memset(&edge, 0, sizeof(edge));
     if (lu_object_graph_get_export_edge(graph, 0U, 0U, &edge, &error) != LU_OK ||
         edge.kind != LU_OBJECT_GRAPH_REF_OBJECT || edge.target_package_index != -2 ||
-        !edge.target_is_valid || edge.property_name.index != ni[9] ||
-        edge.property_ordinal != 0U) {
+        !edge.target_is_valid || edge.property_name.index != ni[9] || edge.property_ordinal != 0U) {
         fprintf(stderr, "edge mismatch\n");
         goto fail;
     }
@@ -330,8 +331,7 @@ static int test_cycle(void) {
     }
     lu_string path;
     memset(&path, 0, sizeof(path));
-    if (lu_object_graph_get_object_path(graph, 1, &path, &error) !=
-        LU_ERROR_MALFORMED_STRUCTURE) {
+    if (lu_object_graph_get_object_path(graph, 1, &path, &error) != LU_ERROR_MALFORMED_STRUCTURE) {
         lu_object_graph_release(graph);
         lu_package_release(package);
         return 0;
@@ -342,9 +342,20 @@ static int test_cycle(void) {
 }
 
 static int test_soft_edges(void) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-                           "SoftObjProp", "SoftClassProp", "SoftObjectProperty",
-                           "SoftClassProperty", "/Game/Test", "Asset", "/Script/Engine", "Actor"};
+    const char* names[] = {"None",
+                           "/Script/CoreUObject",
+                           "Package",
+                           "Class",
+                           "Object",
+                           "Asset",
+                           "SoftObjProp",
+                           "SoftClassProp",
+                           "SoftObjectProperty",
+                           "SoftClassProperty",
+                           "/Game/Test",
+                           "Asset",
+                           "/Script/Engine",
+                           "Actor"};
     uint32_t ni[14];
     lu_package* package = NULL;
     lu_import_info import;

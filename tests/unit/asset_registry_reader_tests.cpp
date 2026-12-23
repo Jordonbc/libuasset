@@ -74,7 +74,9 @@ struct Writer {
         }
     }
 
-    void i32(std::int32_t value) { u32(static_cast<std::uint32_t>(value)); }
+    void i32(std::int32_t value) {
+        u32(static_cast<std::uint32_t>(value));
+    }
 
     void u64(std::uint64_t value) {
         for (std::uint32_t index = 0U; index < kInt64Size; ++index) {
@@ -85,7 +87,9 @@ struct Writer {
         }
     }
 
-    void i64(std::int64_t value) { u64(static_cast<std::uint64_t>(value)); }
+    void i64(std::int64_t value) {
+        u64(static_cast<std::uint64_t>(value));
+    }
 
     void name_ref(std::uint32_t index, std::uint32_t number = 0U) {
         u32(index);
@@ -123,8 +127,7 @@ struct ReadConfig {
     libuasset::ParseLimits limits{};
 };
 
-libuasset::Status parse_registry(const std::vector<std::uint8_t>& content,
-                                 const ReadConfig& config,
+libuasset::Status parse_registry(const std::vector<std::uint8_t>& content, const ReadConfig& config,
                                  libuasset::AssetRegistrySection& section,
                                  libuasset::Diagnostics& diagnostics,
                                  const libuasset::NameTable& names) {
@@ -142,8 +145,7 @@ libuasset::Status parse_registry(const std::vector<std::uint8_t>& content,
                         config.limits, diagnostics, config.filter_editor_only);
 }
 
-libuasset::Status parse_registry(const std::vector<std::uint8_t>& content,
-                                 const ReadConfig& config,
+libuasset::Status parse_registry(const std::vector<std::uint8_t>& content, const ReadConfig& config,
                                  libuasset::AssetRegistrySection& section,
                                  libuasset::Diagnostics& diagnostics) {
     libuasset::NameTable names;
@@ -292,9 +294,9 @@ void test_main_record_bounds() {
             writer.i32(1);
             writer.i32(4);
             writer.raw({0x41U, 0x42U});
-            expect_error(writer.bytes, config, "asset-registry",
-                         "asset-registry.objects[0].ObjectPath", "max_string_characters=",
-                         kSectionPrefix + kInt64Size + kInt32Size + kInt32Size);
+            expect_error(
+                writer.bytes, config, "asset-registry", "asset-registry.objects[0].ObjectPath",
+                "max_string_characters=", kSectionPrefix + kInt64Size + kInt32Size + kInt32Size);
         }
         {
             Writer writer(swapped);
@@ -302,9 +304,9 @@ void test_main_record_bounds() {
             writer.i32(1);
             writer.i32(2);
             writer.raw({0x41U, 0x42U});
-            expect_error(writer.bytes, config, "asset-registry",
-                         "asset-registry.objects[0].ObjectPath", "max_string_characters=",
-                         kSectionPrefix + kInt64Size + kInt32Size + kInt32Size);
+            expect_error(
+                writer.bytes, config, "asset-registry", "asset-registry.objects[0].ObjectPath",
+                "max_string_characters=", kSectionPrefix + kInt64Size + kInt32Size + kInt32Size);
         }
         {
             ReadConfig small = config;
@@ -364,8 +366,8 @@ void test_main_record_bounds() {
                                              fstring_size("/Game/A") + fstring_size("Asset") +
                                              kInt32Size;
             expect_error(writer.bytes, config, "asset-registry",
-                         "asset-registry.objects[0].tags[0].Key", "max_string_characters=",
-                         key_offset + kInt32Size);
+                         "asset-registry.objects[0].tags[0].Key",
+                         "max_string_characters=", key_offset + kInt32Size);
         }
         {
             Writer writer(swapped);
@@ -380,8 +382,8 @@ void test_main_record_bounds() {
                                              fstring_size("/Game/A") + fstring_size("Asset") +
                                              kInt32Size;
             expect_error(writer.bytes, config, "asset-registry",
-                         "asset-registry.objects[0].tags[0].Value", "max_string_characters=",
-                         tag_offset + fstring_size("") + kInt32Size);
+                         "asset-registry.objects[0].tags[0].Value",
+                         "max_string_characters=", tag_offset + fstring_size("") + kInt32Size);
         }
     }
 }
@@ -390,8 +392,7 @@ void test_dependency_bounds() {
     for (const bool swapped : {false, true}) {
         ReadConfig config;
         config.swapped = swapped;
-        const std::uint64_t dependency_start =
-            kSectionPrefix + kInt64Size + kInt32Size;
+        const std::uint64_t dependency_start = kSectionPrefix + kInt64Size + kInt32Size;
 
         {
             Writer writer(swapped);
@@ -494,8 +495,8 @@ void test_dependency_bounds() {
                     CHECK(diagnostic.section == "registry-import-used-in-game");
                     CHECK(diagnostic.path == "asset-registry-dependencies.ImportUsedInGame");
                     CHECK(diagnostic.limit == "slack-bits=0");
-                    CHECK(diagnostic.has_offset && diagnostic.offset ==
-                                                       dependency_start + kInt32Size);
+                    CHECK(diagnostic.has_offset &&
+                          diagnostic.offset == dependency_start + kInt32Size);
                     CHECK(!diagnostic.no_output);
                 }
             }
@@ -512,8 +513,7 @@ void test_dependency_bounds() {
             writer.u32(kSoftWordOneBit);
             writer.i32(kNegativeCount);
             expect_error(writer.bytes, extra, "asset-registry-dependencies",
-                         "asset-registry-dependencies.ExtraPackageDependencies.Count",
-                         "minimum=0",
+                         "asset-registry-dependencies.ExtraPackageDependencies.Count", "minimum=0",
                          dependency_start + 2U * (kInt32Size + kBitWordSize));
         }
         {
@@ -616,9 +616,9 @@ void test_dependency_bounds() {
                     CHECK(dependency.name.number == 0);
                     CHECK(dependency.flags == 3U);
                 }
-                CHECK(section.dependency.end_offset ==
-                      dependency_start + 2U * (kInt32Size + kBitWordSize) + kInt32Size +
-                          kNameRefSize + kInt32Size);
+                CHECK(section.dependency.end_offset == dependency_start +
+                                                           2U * (kInt32Size + kBitWordSize) +
+                                                           kInt32Size + kNameRefSize + kInt32Size);
             }
         }
     }
@@ -651,8 +651,8 @@ void test_zero_offset_resets_section_state() {
     libuasset::NameTable names;
     const std::vector<std::uint8_t> bytes(kSectionPrefix, 0U);
     libuasset::BinaryReader reader(bytes);
-    const libuasset::Status status = section.read(reader, 0, versions, 0, 0, names, bytes.size(),
-                                                  limits, diagnostics, false);
+    const libuasset::Status status =
+        section.read(reader, 0, versions, 0, 0, names, bytes.size(), limits, diagnostics, false);
     CHECK(status.has_value());
     if (status) {
         CHECK(!section.present);

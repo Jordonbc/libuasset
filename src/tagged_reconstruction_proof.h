@@ -9,12 +9,12 @@ namespace libuasset {
 
 /** Validate a complete offset-independent tagged value against its actual tag type. */
 Status prove_reconstructable_tagged_value(const Package& package, const TaggedPropertyTag& tag,
-                                         std::span<const std::uint8_t> bytes);
+                                          std::span<const std::uint8_t> bytes);
 
 /** Refuse unknown flags, values or offsets anywhere in a complete tagged script. */
 Status prove_reconstructable_tagged_stream(const Package& package,
-                                          const TaggedPropertyStream& stream,
-                                          std::span<const std::uint8_t> script);
+                                           const TaggedPropertyStream& stream,
+                                           std::span<const std::uint8_t> script);
 
 /**
  * Prove one exact native CoreUObject.Object export contains only the

@@ -1,3 +1,7 @@
+#include "binary_io.h"
+#include "binary_types.h"
+#include "error.h"
+#include "parse_limits.h"
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -6,10 +10,6 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include "binary_io.h"
-#include "binary_types.h"
-#include "error.h"
-#include "parse_limits.h"
 namespace {
 using libuasset::BinaryReader;
 using libuasset::BinaryWriter;
@@ -30,8 +30,8 @@ std::vector<std::uint8_t> make_bytes(std::initializer_list<unsigned int> values)
     return out;
 }
 
-bool fstring_read_result(std::initializer_list<unsigned int> raw,
-                         std::size_t max_string_characters, std::size_t max_characters) {
+bool fstring_read_result(std::initializer_list<unsigned int> raw, std::size_t max_string_characters,
+                         std::size_t max_characters) {
     const std::vector<std::uint8_t> bytes = make_bytes(raw);
     BinaryReader reader(bytes);
     libuasset::ParseLimits limits;
@@ -43,10 +43,8 @@ bool fstring_read_default(std::initializer_list<unsigned int> raw) {
     return fstring_read_result(raw, libuasset::ParseLimits{}.max_string_characters, 0);
 }
 
-bool fstring_read_override(std::initializer_list<unsigned int> raw,
-                           std::size_t max_characters) {
-    return fstring_read_result(raw, libuasset::ParseLimits{}.max_string_characters,
-                               max_characters);
+bool fstring_read_override(std::initializer_list<unsigned int> raw, std::size_t max_characters) {
+    return fstring_read_result(raw, libuasset::ParseLimits{}.max_string_characters, max_characters);
 }
 void test_tv01_scalar_boolean_record() {
     BinaryWriter writer;
@@ -77,8 +75,7 @@ void test_tv02_strings_name_and_packed_int() {
     CHECK(hi_ansi.size() == 7);
     {
         BinaryWriter writer;
-        const libuasset::Status status =
-            writer.write_fstring(libuasset::FString::from_ascii("Hi"));
+        const libuasset::Status status = writer.write_fstring(libuasset::FString::from_ascii("Hi"));
         CHECK(status.has_value());
         CHECK(writer.bytes() == hi_ansi);
     }
@@ -185,8 +182,7 @@ void test_tv02_strings_name_and_packed_int() {
         }
     }
     // FUtf8String and FAnsiString "Hi".
-    const std::vector<std::uint8_t> compact_hi =
-        make_bytes({0x02, 0x00, 0x00, 0x00, 0x48, 0x69});
+    const std::vector<std::uint8_t> compact_hi = make_bytes({0x02, 0x00, 0x00, 0x00, 0x48, 0x69});
     CHECK(compact_hi.size() == 6);
     {
         libuasset::FUtf8String utf8;
@@ -266,9 +262,9 @@ void test_tv02_strings_name_and_packed_int() {
 }
 void test_tv03_guid() {
     const libuasset::Guid guid{0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
-    const std::vector<std::uint8_t> expected = make_bytes(
-        {0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55, 0xCC, 0xBB, 0xAA, 0x99,
-         0x00, 0xFF, 0xEE, 0xDD});
+    const std::vector<std::uint8_t> expected =
+        make_bytes({0x44, 0x33, 0x22, 0x11, 0x88, 0x77, 0x66, 0x55, 0xCC, 0xBB, 0xAA, 0x99, 0x00,
+                    0xFF, 0xEE, 0xDD});
     CHECK(expected.size() == 16);
     BinaryWriter writer;
     writer.write_guid(guid);
@@ -290,27 +286,23 @@ void test_fstring_rejections_and_limits() {
 
     // Configured ParseLimits bound.
     CHECK(fstring_read_result({0x03, 0x00, 0x00, 0x00, 0x48, 0x69, 0x00}, 3, 0));
-    CHECK(!fstring_read_result({0x05, 0x00, 0x00, 0x00, 0x41, 0x42, 0x43, 0x44, 0x00},
-                               3, 0));
+    CHECK(!fstring_read_result({0x05, 0x00, 0x00, 0x00, 0x41, 0x42, 0x43, 0x44, 0x00}, 3, 0));
 
     // Explicit max_characters override for ANSI and UTF-16.
     CHECK(fstring_read_override({0x02, 0x00, 0x00, 0x00, 0x41, 0x00}, 1));
     CHECK(!fstring_read_override({0x03, 0x00, 0x00, 0x00, 0x41, 0x42, 0x00}, 1));
     CHECK(fstring_read_override({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}, 1));
-    CHECK(!fstring_read_override(
-        {0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}, 1));
+    CHECK(!fstring_read_override({0xFD, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x41, 0x00, 0x00, 0x00}, 1));
 }
 void test_utf8_conversion_roundtrip() {
-    libuasset::ValueResult<libuasset::FString> ansi =
-        libuasset::FString::from_utf8("Hi");
+    libuasset::ValueResult<libuasset::FString> ansi = libuasset::FString::from_utf8("Hi");
     CHECK(ansi.has_value());
     if (ansi) {
         CHECK(ansi->encoding == libuasset::FString::Encoding::ansi);
         CHECK(ansi->ansi == "Hi");
         CHECK(ansi->to_utf8() == "Hi");
     }
-    libuasset::ValueResult<libuasset::FString> wide =
-        libuasset::FString::from_utf8("\xC3\xA9");
+    libuasset::ValueResult<libuasset::FString> wide = libuasset::FString::from_utf8("\xC3\xA9");
     CHECK(wide.has_value());
     if (wide) {
         CHECK(wide->encoding == libuasset::FString::Encoding::utf16);
@@ -320,15 +312,14 @@ void test_utf8_conversion_roundtrip() {
         CHECK(writer.write_fstring(*wide).has_value());
         CHECK(writer.bytes() == make_bytes({0xFE, 0xFF, 0xFF, 0xFF, 0xE9, 0x00, 0x00, 0x00}));
     }
-    libuasset::ValueResult<libuasset::FString> mixed =
-        libuasset::FString::from_utf8("A\xC3\xA9" "Z");
+    libuasset::ValueResult<libuasset::FString> mixed = libuasset::FString::from_utf8("A\xC3\xA9"
+                                                                                     "Z");
     CHECK(mixed.has_value());
     if (mixed) {
         CHECK(mixed->encoding == libuasset::FString::Encoding::utf16);
         CHECK(mixed->to_utf8() == "A\xC3\xA9Z");
     }
-    libuasset::ValueResult<libuasset::FString> empty =
-        libuasset::FString::from_utf8("");
+    libuasset::ValueResult<libuasset::FString> empty = libuasset::FString::from_utf8("");
     CHECK(empty.has_value());
     if (empty) {
         CHECK(empty->encoded_as_zero_length);
@@ -364,13 +355,11 @@ void test_byte_swapping() {
     {
         BinaryWriter writer(true);
         writer.write_u64(0x0102030405060708ULL);
-        CHECK(writer.bytes() ==
-              make_bytes({0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}));
+        CHECK(writer.bytes() == make_bytes({0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}));
     }
     {
         const std::vector<std::uint8_t> bytes = make_bytes(
-            {0x12, 0x34, 0x11, 0x22, 0x33, 0x44, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06,
-             0x07, 0x08});
+            {0x12, 0x34, 0x11, 0x22, 0x33, 0x44, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08});
         BinaryReader reader(bytes, true);
         std::uint16_t u16_value = 0;
         std::uint32_t u32_value = 0;
@@ -434,8 +423,7 @@ void test_byte_swapping() {
         // ANSI string payload bytes are not swapped; its int32 length is.
         BinaryWriter writer(true);
         CHECK(writer.write_fstring(libuasset::FString::from_ascii("Hi")).has_value());
-        CHECK(writer.bytes() ==
-              make_bytes({0x00, 0x00, 0x00, 0x03, 0x48, 0x69, 0x00}));
+        CHECK(writer.bytes() == make_bytes({0x00, 0x00, 0x00, 0x03, 0x48, 0x69, 0x00}));
         BinaryReader reader(writer.bytes(), true);
         libuasset::ValueResult<libuasset::FString> value =
             reader.read_fstring(libuasset::ParseLimits{});
@@ -453,8 +441,7 @@ void test_byte_swapping() {
         wide_e.utf16.push_back(static_cast<char16_t>(0x00E9U));
         BinaryWriter writer(true);
         CHECK(writer.write_fstring(wide_e).has_value());
-        CHECK(writer.bytes() ==
-              make_bytes({0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0xE9, 0x00, 0x00}));
+        CHECK(writer.bytes() == make_bytes({0xFF, 0xFF, 0xFF, 0xFE, 0x00, 0xE9, 0x00, 0x00}));
         BinaryReader reader(writer.bytes(), true);
         libuasset::ValueResult<libuasset::FString> value =
             reader.read_fstring(libuasset::ParseLimits{});
@@ -516,8 +503,7 @@ void test_bounds_seek_and_subreader() {
     CHECK(!parent.subreader(2).has_value());
     CHECK(parent.position() == 4U);
     BinaryReader swapped_parent(data, true);
-    libuasset::ValueResult<libuasset::BinaryReader> swapped_sub =
-        swapped_parent.subreader(2);
+    libuasset::ValueResult<libuasset::BinaryReader> swapped_sub = swapped_parent.subreader(2);
     CHECK(swapped_sub.has_value());
     if (swapped_sub) {
         CHECK(swapped_sub->byte_swapped());
@@ -757,7 +743,18 @@ void test_tv09_scalar_direct_values() {
     {
         // Array of two ints: int32 count followed by two int32 elements.
         const std::vector<std::uint8_t> expected = make_bytes({
-            0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00,
+            0x02,
+            0x00,
+            0x00,
+            0x00,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x02,
+            0x00,
+            0x00,
+            0x00,
         });
         BinaryReader reader(expected);
         std::int32_t count = 0;

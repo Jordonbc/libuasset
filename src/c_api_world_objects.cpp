@@ -89,8 +89,8 @@ lu_status decode_name_ref_field(PropertyAccessor& accessor, const char* field, b
         return set_error(error, node_status.error());
     }
     if (!node_name_ref(info, out)) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                            "Expected Name/Enum property value", GWorldObjectsSection);
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, "Expected Name/Enum property value",
+                            GWorldObjectsSection);
     }
     return LU_OK;
 }
@@ -152,13 +152,13 @@ lu_status decode_guid_field(const lu_package* package, PropertyAccessor& accesso
     const PropertyValueOwner value = own_value(raw);
     lu_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK ||
-        wire.data == nullptr || wire.size != GGuidBytes) {
+    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK || wire.data == nullptr ||
+        wire.size != GGuidBytes) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "FGuid struct value is not sixteen wire bytes", GWorldObjectsSection);
     }
-    libuasset::BinaryReader reader(
-        std::span<const std::uint8_t>(wire.data, GGuidBytes), package->package.byte_swapped);
+    libuasset::BinaryReader reader(std::span<const std::uint8_t>(wire.data, GGuidBytes),
+                                   package->package.byte_swapped);
     libuasset::Guid guid;
     const libuasset::Status read = reader.read_guid(guid);
     if (!read) {
@@ -185,14 +185,14 @@ lu_status decode_int_vector_field(const lu_package* package, PropertyAccessor& a
     const PropertyValueOwner value = own_value(raw);
     lu_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK ||
-        wire.data == nullptr || wire.size != GIntVectorBytes) {
+    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK || wire.data == nullptr ||
+        wire.size != GIntVectorBytes) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "FIntVector struct value is not twelve wire bytes",
                             GWorldObjectsSection);
     }
-    libuasset::BinaryReader reader(
-        std::span<const std::uint8_t>(wire.data, GIntVectorBytes), package->package.byte_swapped);
+    libuasset::BinaryReader reader(std::span<const std::uint8_t>(wire.data, GIntVectorBytes),
+                                   package->package.byte_swapped);
     for (std::uint32_t index = 0U; index < GIntVectorComponentCount; ++index) {
         if (!reader.read_i32(out_values[index])) {
             return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
@@ -222,8 +222,7 @@ lu_status decode_object_array_field(PropertyAccessor& accessor, const char* fiel
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "Expected ArrayProperty of object references", GWorldObjectsSection);
     }
-    node_status = for_each_child(raw, info, [&](std::uint32_t,
-                                                 const lu_value_node_info& child) {
+    node_status = for_each_child(raw, info, [&](std::uint32_t, const lu_value_node_info& child) {
         std::int32_t ref = 0;
         const libuasset::Status ref_status = node_object_ref(child, ref);
         if (!ref_status) {
@@ -258,13 +257,12 @@ lu_status decode_name_array_field(PropertyAccessor& accessor, const char* field,
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "Expected ArrayProperty of FName values", GWorldObjectsSection);
     }
-    node_status = for_each_child(raw, info, [&](std::uint32_t,
-                                                 const lu_value_node_info& child) {
+    node_status = for_each_child(raw, info, [&](std::uint32_t, const lu_value_node_info& child) {
         libuasset::NameRef name;
         if (!node_name_ref(child, name)) {
             return libuasset::Status(std::unexpected(libuasset::make_error(
-                libuasset::ErrorCategory::malformed_property,
-                "Array element is not an FName value", GWorldObjectsSection)));
+                libuasset::ErrorCategory::malformed_property, "Array element is not an FName value",
+                GWorldObjectsSection)));
         }
         out.push_back(name);
         return libuasset::Status{};
@@ -351,8 +349,8 @@ lu_status lu_package_decode_world_members(const lu_package* package, uint32_t ex
         GWorldObjectsSection, "Unexpected world members decode failure");
 }
 
-lu_status lu_world_members_get_info(const lu_world_members* members,
-                                    lu_world_members_info* out, lu_error* error) {
+lu_status lu_world_members_get_info(const lu_world_members* members, lu_world_members_info* out,
+                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -429,14 +427,13 @@ lu_status lu_package_discover_world_partition(
         [&]() -> lu_status {
             if (package == nullptr || out_has_world_settings == nullptr ||
                 out_world_settings_ref == nullptr || out_is_local_world_settings == nullptr ||
-                out_world_settings_export_index == nullptr ||
-                out_has_world_partition == nullptr || out_world_partition_ref == nullptr) {
+                out_world_settings_export_index == nullptr || out_has_world_partition == nullptr ||
+                out_world_partition_ref == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package and outputs are required", GWorldObjectsSection);
             }
             PropertyAccessor level_accessor(package->package, level_export_index);
-            lu_status status =
-                open_accessor(package, level_export_index, level_accessor, error);
+            lu_status status = open_accessor(package, level_export_index, level_accessor, error);
             if (status != LU_OK) {
                 return status;
             }
@@ -624,9 +621,9 @@ lu_status lu_actor_is_main_package_actor(const lu_package* package, uint32_t exp
         GWorldObjectsSection, "Unexpected main package actor predicate failure");
 }
 
-lu_status lu_package_decode_actor_component_fields(
-    const lu_package* package, uint32_t export_index, lu_actor_component_fields_info* out,
-    lu_error* error) {
+lu_status lu_package_decode_actor_component_fields(const lu_package* package, uint32_t export_index,
+                                                   lu_actor_component_fields_info* out,
+                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

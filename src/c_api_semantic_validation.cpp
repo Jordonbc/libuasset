@@ -24,8 +24,9 @@ constexpr const char* GSection = "semantic-validation";
 
 } // namespace
 
-lu_status lu_package_validate_semantic_consistency(
-    const lu_package* package, lu_semantic_validation_report** out_report, lu_error* error) {
+lu_status lu_package_validate_semantic_consistency(const lu_package* package,
+                                                   lu_semantic_validation_report** out_report,
+                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -35,8 +36,7 @@ lu_status lu_package_validate_semantic_consistency(
             }
             std::unique_ptr<lu_semantic_validation_report> report =
                 std::make_unique<lu_semantic_validation_report>();
-            libuasset::validate_editor_metadata_consistency(package->package,
-                                                            report->diagnostics);
+            libuasset::validate_editor_metadata_consistency(package->package, report->diagnostics);
             *out_report = report.release();
             return LU_OK;
         },
@@ -44,9 +44,7 @@ lu_status lu_package_validate_semantic_consistency(
 }
 
 uint32_t lu_semantic_validation_report_count(const lu_semantic_validation_report* report) {
-    return report == nullptr
-               ? 0U
-               : static_cast<uint32_t>(report->diagnostics.items().size());
+    return report == nullptr ? 0U : static_cast<uint32_t>(report->diagnostics.items().size());
 }
 
 lu_status lu_semantic_validation_report_get(const lu_semantic_validation_report* report,
@@ -74,11 +72,11 @@ lu_status lu_semantic_validation_report_get(const lu_semantic_validation_report*
             if (status != LU_OK) {
                 return status;
             }
-            *out_severity = diagnostic.severity == libuasset::Severity::info
-                                ? LU_SEVERITY_INFO
-                                : (diagnostic.severity == libuasset::Severity::warning
-                                       ? LU_SEVERITY_WARNING
-                                       : LU_SEVERITY_ERROR);
+            *out_severity =
+                diagnostic.severity == libuasset::Severity::info
+                    ? LU_SEVERITY_INFO
+                    : (diagnostic.severity == libuasset::Severity::warning ? LU_SEVERITY_WARNING
+                                                                           : LU_SEVERITY_ERROR);
             return LU_OK;
         },
         GSection, "Unexpected semantic validation report access failure");

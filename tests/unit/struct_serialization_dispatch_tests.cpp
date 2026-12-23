@@ -50,11 +50,18 @@ enum NameIndex : std::uint32_t {
     N_NAME_COUNT
 };
 
-const char* const GNames[N_NAME_COUNT] = {
-    "None",        "/Script/CoreUObject", "Package",   "Class",    "Object",   "Asset",
-    "StructProperty", "IntProperty",     "Vector",    "Transform", "MyStruct", "/Script/Game",
-    "GuidName",    "Prop0",               "Prop1",     "Prop2",    "Prop3",    "Prop4",
-    "Prop5",       "Prop6",               "Prop7",     "Prop8",    "Prop9",    "Prop10"};
+const char* const GNames[N_NAME_COUNT] = {"None",           "/Script/CoreUObject",
+                                          "Package",        "Class",
+                                          "Object",         "Asset",
+                                          "StructProperty", "IntProperty",
+                                          "Vector",         "Transform",
+                                          "MyStruct",       "/Script/Game",
+                                          "GuidName",       "Prop0",
+                                          "Prop1",          "Prop2",
+                                          "Prop3",          "Prop4",
+                                          "Prop5",          "Prop6",
+                                          "Prop7",          "Prop8",
+                                          "Prop9",          "Prop10"};
 
 constexpr std::uint32_t GModernUe5 = 1018U;
 constexpr std::uint32_t GLegacyUe5 = 1011U;
@@ -99,9 +106,9 @@ void put_guid_zero(std::vector<std::uint8_t>& out, bool swapped) {
 }
 
 void put_modern_struct_tag(std::vector<std::uint8_t>& out, bool swapped,
-                           std::uint32_t property_name, std::uint32_t struct_name,
-                           bool core_owner, bool custom_owner, bool has_guid,
-                           std::uint32_t guid_name, std::uint8_t flags, std::uint32_t declared_size,
+                           std::uint32_t property_name, std::uint32_t struct_name, bool core_owner,
+                           bool custom_owner, bool has_guid, std::uint32_t guid_name,
+                           std::uint8_t flags, std::uint32_t declared_size,
                            const std::vector<std::uint8_t>& value) {
     put_name(out, property_name, swapped);
     put_name(out, N_STRUCT_PROPERTY, swapped);
@@ -138,15 +145,15 @@ void put_modern_scalar_tag(std::vector<std::uint8_t>& out, bool swapped,
 
 void put_legacy_struct_tag(std::vector<std::uint8_t>& out, bool swapped,
                            std::uint32_t property_name, std::uint32_t struct_name,
-                           std::uint32_t declared_size,
-                           const std::vector<std::uint8_t>& value,
+                           std::uint32_t declared_size, const std::vector<std::uint8_t>& value,
                            std::uint32_t ue4_version = GCurrentUe4) {
     put_name(out, property_name, swapped);
     put_name(out, N_STRUCT_PROPERTY, swapped);
     put_word(out, declared_size, swapped);
     put_word(out, 0U, swapped); /* ArrayIndex */
     put_name(out, struct_name, swapped);
-    if (ue4_version >= static_cast<std::uint32_t>(libuasset::ue4_version::kStructGuidInPropertyTag)) {
+    if (ue4_version >=
+        static_cast<std::uint32_t>(libuasset::ue4_version::kStructGuidInPropertyTag)) {
         put_guid_zero(out, swapped);
     }
     if (ue4_version >= static_cast<std::uint32_t>(libuasset::ue4_version::kPropertyGuidInTag)) {
@@ -211,9 +218,8 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     return fixture;
 }
 
-lu_status classify(const Fixture& fixture, std::uint32_t ordinal,
-                   std::uint8_t caller_immutable, lu_struct_serialization_info& out,
-                   lu_error& error) {
+lu_status classify(const Fixture& fixture, std::uint32_t ordinal, std::uint8_t caller_immutable,
+                   lu_struct_serialization_info& out, lu_error& error) {
     std::memset(&error, 0, sizeof(error));
     return lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, ordinal,
                                                caller_immutable, &out, &error);
@@ -338,8 +344,8 @@ void test_modern_classification(bool swapped) {
     std::memset(&info, 0, sizeof(info));
     info.mode = GInvalidModeSentinel;
     info.struct_size = GInvalidSizeSentinel;
-    CHECK(lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U,
-                                              &info, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, 10U, 0U, &info,
+                                              &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(info.mode == GInvalidModeSentinel && info.struct_size == GInvalidSizeSentinel);
     CHECK(classify(fixture, 11U, 0U, info, error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(classify(fixture, 12U, 0U, info, error) == LU_ERROR_INVALID_ARGUMENT);
@@ -351,8 +357,7 @@ void test_modern_classification(bool swapped) {
     unchanged.struct_size = GInvalidSizeSentinel;
     CHECK(lu_package_classify_struct_property(nullptr, &fixture.range, 0U, 0U, &unchanged,
                                               &error) == LU_ERROR_INVALID_ARGUMENT);
-    CHECK(unchanged.mode == GInvalidModeSentinel &&
-          unchanged.struct_size == GInvalidSizeSentinel);
+    CHECK(unchanged.mode == GInvalidModeSentinel && unchanged.struct_size == GInvalidSizeSentinel);
     CHECK(lu_package_classify_struct_property(fixture.owner.get(), nullptr, 0U, 0U, &unchanged,
                                               &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_classify_struct_property(fixture.owner.get(), &fixture.range, 0U, 0U, nullptr,
@@ -445,8 +450,7 @@ void test_native_serializer_version_gate(bool swapped) {
                           static_cast<std::uint32_t>(native_value.size()), native_value,
                           GPreNativeUe4);
     put_terminator(legacy_stream, swapped);
-    Fixture legacy_pre = make_fixture(std::move(legacy_stream), swapped, GLegacyUe5,
-                                      GPreNativeUe4);
+    Fixture legacy_pre = make_fixture(std::move(legacy_stream), swapped, GLegacyUe5, GPreNativeUe4);
     CHECK(legacy_pre.owner != nullptr);
     if (legacy_pre.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));
@@ -466,8 +470,8 @@ void test_native_serializer_version_gate(bool swapped) {
                           static_cast<std::uint32_t>(native_value.size()), native_value,
                           GNativeUe4);
     put_terminator(legacy_native_stream, swapped);
-    Fixture legacy_native = make_fixture(std::move(legacy_native_stream), swapped, GLegacyUe5,
-                                         GNativeUe4);
+    Fixture legacy_native =
+        make_fixture(std::move(legacy_native_stream), swapped, GLegacyUe5, GNativeUe4);
     CHECK(legacy_native.owner != nullptr);
     if (legacy_native.owner != nullptr) {
         std::memset(&info, 0, sizeof(info));

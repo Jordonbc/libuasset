@@ -28,9 +28,9 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
     }
     const auto& imports = package.imports.entries();
     const auto& exports = package.exports.entries();
-    const auto reference = classify_package_index(
-        class_index, static_cast<std::int32_t>(exports.size()),
-        static_cast<std::int32_t>(imports.size()));
+    const auto reference =
+        classify_package_index(class_index, static_cast<std::int32_t>(exports.size()),
+                               static_cast<std::int32_t>(imports.size()));
     if (!reference.valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Export ClassIndex is out of range", kSection));
@@ -40,7 +40,8 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
         return std::unexpected(path.error());
     }
     if (reference.kind == PackageIndexKind::imported_reference) {
-        const ImportEntry& imported_class = imports[static_cast<std::size_t>(reference.resolved_index)];
+        const ImportEntry& imported_class =
+            imports[static_cast<std::size_t>(reference.resolved_index)];
         if (package_ascii_name_equal(*path, kNativeClassPath)) {
             return is_exact_core_uobject_class(package, class_index, "Class")
                        ? ClassFrame::exact_uclass
@@ -69,7 +70,8 @@ ValueResult<ClassFrame> resolve_class_frame(const Package& package, std::int32_t
             return ClassFrame::reflected_object;
         }
     } else if (reference.kind == PackageIndexKind::local_export) {
-        const ExportEntry& local_class = exports[static_cast<std::size_t>(reference.resolved_index)];
+        const ExportEntry& local_class =
+            exports[static_cast<std::size_t>(reference.resolved_index)];
         if (path->empty() || package.names.is_none(local_class.object_name)) {
             return ClassFrame::unknown;
         }
@@ -117,8 +119,7 @@ lu_status read_lazy_annotation(std::span<const std::uint8_t> payload, bool swapp
 }
 
 lu_status read_legacy_native_frame(const Package& source, const ExportEntry& entry,
-                                   std::uint32_t export_index,
-                                   lu_object_property_frame* out_frame,
+                                   std::uint32_t export_index, lu_object_property_frame* out_frame,
                                    lu_tagged_property_list** out_list, lu_error* error) {
     if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) || entry.has_script_offsets ||
         (entry.object_flags & kClassDefaultObject) != 0 ||
@@ -138,9 +139,9 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
     // None tag, then consume the entire remaining base annotation. No scan.
     const VersionView versions(source.summary.versions, source.summary.custom_versions);
     Diagnostics diagnostics;
-    const auto parsed = parse_tagged_property_stream(payload, true, versions, source.names,
-                                                       source.limits, diagnostics,
-                                                       source.byte_swapped, false);
+    const auto parsed =
+        parse_tagged_property_stream(payload, true, versions, source.names, source.limits,
+                                     diagnostics, source.byte_swapped, false);
     if (!parsed) {
         return set_error(error, parsed.error());
     }
@@ -148,9 +149,9 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
     result.struct_size = sizeof(result);
     result.stream = {0, parsed->consumed_size, export_index, 1};
     result.native_tail_offset = parsed->consumed_size;
-    if (const auto status = read_lazy_annotation(payload, source.byte_swapped,
-                                                 result.native_tail_offset, result.has_lazy_guid,
-                                                 result.lazy_guid_words, error);
+    if (const auto status =
+            read_lazy_annotation(payload, source.byte_swapped, result.native_tail_offset,
+                                 result.has_lazy_guid, result.lazy_guid_words, error);
         status != LU_OK) {
         return status;
     }
@@ -173,125 +174,135 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
 lu_status lu_package_read_export_properties(lu_package* package, std::uint32_t export_index,
                                             lu_object_property_frame* out_frame,
                                             lu_tagged_property_list** out_list, lu_error* error) {
-    return guard_tagged_operation(error, [&]() -> lu_status {
-        if (!package || !out_frame || !out_list) {
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                "Package, frame output and list output are required", kSection);
-        }
-        const Package& source = package->package;
-        const auto& exports = source.exports.entries();
-        if (export_index >= exports.size()) {
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range",
-                                kSection);
-        }
-        const ExportEntry& entry = exports[export_index];
-        if (!source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-            return read_legacy_native_frame(source, entry, export_index, out_frame, out_list, error);
-        }
-        if (!entry.has_script_offsets) {
-            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                "Package has no authoritative export script offsets", kSection);
-        }
-        const auto start = entry.script_serialization_start_offset;
-        const auto end = entry.script_serialization_end_offset;
-        if (start == 0 && end == 0) {
-            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                "Export has no authoritative tagged script range", kSection);
-        }
-        std::span<const std::uint8_t> payload;
-        if (!source.get_export_payload(export_index, payload) || start < 0 || end <= start ||
-            static_cast<std::uint64_t>(end) > payload.size()) {
-            return bad_frame(error, "Export script bounds do not define a nonempty payload range");
-        }
-        const auto class_frame = resolve_class_frame(source, entry.class_index);
-        if (!class_frame) {
-            return set_error(error, class_frame.error());
-        }
-        if (*class_frame != ClassFrame::reflected_object) {
-            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                *class_frame == ClassFrame::exact_uclass
-                                    ? "Exact UClass exports do not have a UObject tagged script body"
-                                    : "The export class cannot be proven to use reflected UObject framing",
-                                kSection);
-        }
-        lu_object_property_frame frame{};
-        frame.struct_size = sizeof(frame);
-        frame.stream.offset = static_cast<std::uint64_t>(start);
-        frame.stream.length = static_cast<std::uint64_t>(end - start);
-        frame.stream.export_index = export_index;
-        // UObject scripts are owned by a UClass even when the export is not a
-        // UClass object. The existing parser applies the 1011 root-byte gate.
-        frame.stream.class_stream = 1;
-        frame.native_tail_offset = static_cast<std::uint64_t>(end);
-        const auto is_cdo = (entry.object_flags & kClassDefaultObject) != 0;
-        frame.is_class_default_object = is_cdo;
-        if (!is_cdo) {
-            if (const auto status = read_lazy_annotation(payload, source.byte_swapped,
-                                                         frame.native_tail_offset, frame.has_lazy_guid,
-                                                         frame.lazy_guid_words, error);
-                status != LU_OK) {
-                return status;
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !out_frame || !out_list) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, frame output and list output are required", kSection);
             }
-            frame.has_lazy_guid_marker = 1;
-        }
-        lu_tagged_property_list* list = nullptr;
-        // Parse exactly once through the same exact-None validator used by
-        // existing enumeration. Do not search or try another stream shape.
-        if (const auto rc = lu_package_read_tagged_properties(package, &frame.stream, &list, error);
-            rc != LU_OK) {
-            return rc;
-        }
-        *out_frame = frame;
-        *out_list = list;
-        return LU_OK;
-    }, kSection, "Unexpected object framing error");
+            const Package& source = package->package;
+            const auto& exports = source.exports.entries();
+            if (export_index >= exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index is out of range", kSection);
+            }
+            const ExportEntry& entry = exports[export_index];
+            if (!source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
+                return read_legacy_native_frame(source, entry, export_index, out_frame, out_list,
+                                                error);
+            }
+            if (!entry.has_script_offsets) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Package has no authoritative export script offsets", kSection);
+            }
+            const auto start = entry.script_serialization_start_offset;
+            const auto end = entry.script_serialization_end_offset;
+            if (start == 0 && end == 0) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Export has no authoritative tagged script range", kSection);
+            }
+            std::span<const std::uint8_t> payload;
+            if (!source.get_export_payload(export_index, payload) || start < 0 || end <= start ||
+                static_cast<std::uint64_t>(end) > payload.size()) {
+                return bad_frame(error,
+                                 "Export script bounds do not define a nonempty payload range");
+            }
+            const auto class_frame = resolve_class_frame(source, entry.class_index);
+            if (!class_frame) {
+                return set_error(error, class_frame.error());
+            }
+            if (*class_frame != ClassFrame::reflected_object) {
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    *class_frame == ClassFrame::exact_uclass
+                        ? "Exact UClass exports do not have a UObject tagged script body"
+                        : "The export class cannot be proven to use reflected UObject framing",
+                    kSection);
+            }
+            lu_object_property_frame frame{};
+            frame.struct_size = sizeof(frame);
+            frame.stream.offset = static_cast<std::uint64_t>(start);
+            frame.stream.length = static_cast<std::uint64_t>(end - start);
+            frame.stream.export_index = export_index;
+            // UObject scripts are owned by a UClass even when the export is not a
+            // UClass object. The existing parser applies the 1011 root-byte gate.
+            frame.stream.class_stream = 1;
+            frame.native_tail_offset = static_cast<std::uint64_t>(end);
+            const auto is_cdo = (entry.object_flags & kClassDefaultObject) != 0;
+            frame.is_class_default_object = is_cdo;
+            if (!is_cdo) {
+                if (const auto status =
+                        read_lazy_annotation(payload, source.byte_swapped, frame.native_tail_offset,
+                                             frame.has_lazy_guid, frame.lazy_guid_words, error);
+                    status != LU_OK) {
+                    return status;
+                }
+                frame.has_lazy_guid_marker = 1;
+            }
+            lu_tagged_property_list* list = nullptr;
+            // Parse exactly once through the same exact-None validator used by
+            // existing enumeration. Do not search or try another stream shape.
+            if (const auto rc =
+                    lu_package_read_tagged_properties(package, &frame.stream, &list, error);
+                rc != LU_OK) {
+                return rc;
+            }
+            *out_frame = frame;
+            *out_list = list;
+            return LU_OK;
+        },
+        kSection, "Unexpected object framing error");
 }
 
 lu_status lu_package_get_uclass_native_prefix(lu_package* package, std::uint32_t export_index,
                                               lu_uclass_native_prefix* out_prefix,
                                               lu_error* error) {
-    return guard_tagged_operation(error, [&]() -> lu_status {
-        if (!package || !out_prefix) {
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                "Package and class prefix output are required", kSection);
-        }
-        const Package& source = package->package;
-        const auto& exports = source.exports.entries();
-        if (export_index >= exports.size()) {
-            return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Export index is out of range",
-                                kSection);
-        }
-        const auto& entry = exports[export_index];
-        if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) ||
-            (entry.object_flags & kClassDefaultObject) != 0 ||
-            (entry.class_index != 0 &&
-             !is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
-            return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                "Export is not a proven native UE5 UClass object", kSection);
-        }
-        const auto has_offsets =
-            source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-        if (entry.has_script_offsets != has_offsets ||
-            entry.script_serialization_start_offset != 0 ||
-            entry.script_serialization_end_offset != 0) {
-            return bad_frame(error, "Exact UClass export unexpectedly records script bounds");
-        }
-        std::span<const std::uint8_t> payload;
-        if (!source.get_export_payload(export_index, payload)) {
-            return bad_frame(error, "Export payload is unavailable");
-        }
-        // Exact UClass has no script-property call. Its base annotation is
-        // at byte zero, before UField/UStruct/UClass serialization (Object
-        // Serialization §4). This does not decode or validate that tail.
-        lu_uclass_native_prefix prefix{};
-        prefix.struct_size = sizeof(prefix);
-        const auto status = read_lazy_annotation(payload, source.byte_swapped,
-                                                 prefix.native_tail_offset, prefix.has_lazy_guid,
-                                                 prefix.lazy_guid_words, error);
-        if (status != LU_OK) {
-            return status;
-        }
-        *out_prefix = prefix;
-        return LU_OK;
-    }, kSection, "Unexpected UClass prefix error");
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !out_prefix) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and class prefix output are required", kSection);
+            }
+            const Package& source = package->package;
+            const auto& exports = source.exports.entries();
+            if (export_index >= exports.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Export index is out of range", kSection);
+            }
+            const auto& entry = exports[export_index];
+            if (!source.summary.versions.ue5_at_least(ue5_version::kInitial) ||
+                (entry.object_flags & kClassDefaultObject) != 0 ||
+                (entry.class_index != 0 &&
+                 !is_exact_core_uobject_class(source, entry.class_index, "Class"))) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Export is not a proven native UE5 UClass object", kSection);
+            }
+            const auto has_offsets =
+                source.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
+            if (entry.has_script_offsets != has_offsets ||
+                entry.script_serialization_start_offset != 0 ||
+                entry.script_serialization_end_offset != 0) {
+                return bad_frame(error, "Exact UClass export unexpectedly records script bounds");
+            }
+            std::span<const std::uint8_t> payload;
+            if (!source.get_export_payload(export_index, payload)) {
+                return bad_frame(error, "Export payload is unavailable");
+            }
+            // Exact UClass has no script-property call. Its base annotation is
+            // at byte zero, before UField/UStruct/UClass serialization (Object
+            // Serialization §4). This does not decode or validate that tail.
+            lu_uclass_native_prefix prefix{};
+            prefix.struct_size = sizeof(prefix);
+            const auto status =
+                read_lazy_annotation(payload, source.byte_swapped, prefix.native_tail_offset,
+                                     prefix.has_lazy_guid, prefix.lazy_guid_words, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_prefix = prefix;
+            return LU_OK;
+        },
+        kSection, "Unexpected UClass prefix error");
 }

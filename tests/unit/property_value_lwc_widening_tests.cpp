@@ -30,8 +30,7 @@ constexpr std::uint32_t GPropertyName = 1U;
 constexpr std::uint32_t GStructPropertyName = 2U;
 constexpr std::uint32_t GPrelwcUe5 = 1003U;
 constexpr std::uint32_t GLwcUe5 = 1004U;
-constexpr std::uint32_t GFloatValues[4] = {0x3f800000U, 0x40000000U, 0x40400000U,
-                                           0x40800000U};
+constexpr std::uint32_t GFloatValues[4] = {0x3f800000U, 0x40000000U, 0x40400000U, 0x40800000U};
 
 struct Names {
     libuasset::NameTable table;
@@ -126,8 +125,8 @@ bool field_text_equals(const libuasset::DecodedPropertyValue& document,
            std::memcmp(document.text_pool.data() + span.offset, text, span.length) == 0;
 }
 
-std::vector<const libuasset::DecodedValueNode*> flatten(
-    const libuasset::DecodedPropertyValue& document) {
+std::vector<const libuasset::DecodedValueNode*>
+flatten(const libuasset::DecodedPropertyValue& document) {
     std::vector<const libuasset::DecodedValueNode*> result;
     std::vector<std::uint32_t> stack;
     if (!document.nodes.empty()) {
@@ -252,8 +251,7 @@ bool test_prelwc_widens_double_variants() {
                 const float narrow = std::bit_cast<float>(GFloatValues[position % 4U]);
                 CHECK(node->kind == LU_VALUE_DOUBLE &&
                       node->numeric.value.f64 == static_cast<double>(narrow) &&
-                      node->value_size == 4U &&
-                      (node->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
+                      node->value_size == 4U && (node->flags & LU_VALUE_FLAG_CONVERTED) != 0U);
             }
             CHECK(nodes[1]->kind == LU_VALUE_STRUCT && nodes[5]->kind == LU_VALUE_STRUCT);
             CHECK(nodes[5 + 1]->kind == LU_VALUE_DOUBLE);
@@ -334,8 +332,7 @@ bool test_current_lwc_stays_double_and_malformed_rejected() {
         const libuasset::Package package = make_package(names, swapped, GLwcUe5);
         const libuasset::TaggedPropertyTag tag = make_struct_tag(8U, value.size());
         const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
-            libuasset::decode_tagged_property_value(package, tag, value,
-                                                    libuasset::ParseLimits{});
+            libuasset::decode_tagged_property_value(package, tag, value, libuasset::ParseLimits{});
         CHECK(decoded.has_value());
         if (!decoded) {
             return false;
@@ -344,8 +341,7 @@ bool test_current_lwc_stays_double_and_malformed_rejected() {
         const std::vector<const libuasset::DecodedValueNode*> nodes = flatten(*decoded);
         CHECK(nodes.size() == 5U);
         for (std::size_t index = 1U; index < nodes.size(); ++index) {
-            CHECK(nodes[index]->kind == LU_VALUE_DOUBLE &&
-                  nodes[index]->value_size == 8U &&
+            CHECK(nodes[index]->kind == LU_VALUE_DOUBLE && nodes[index]->value_size == 8U &&
                   (nodes[index]->flags & LU_VALUE_FLAG_CONVERTED) == 0U);
         }
 
@@ -366,8 +362,7 @@ bool test_current_lwc_stays_double_and_malformed_rejected() {
 } // namespace
 
 int main() {
-    if (!test_prelwc_widens_double_variants() ||
-        !test_prelwc_explicit_float_variants_unchanged() ||
+    if (!test_prelwc_widens_double_variants() || !test_prelwc_explicit_float_variants_unchanged() ||
         !test_current_lwc_stays_double_and_malformed_rejected()) {
         return 1;
     }

@@ -31,8 +31,7 @@ void patch_u32(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32
         return;
     }
     for (std::size_t index = 0; index < sizeof(std::uint32_t); ++index) {
-        bytes[offset + index] =
-            static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
+        bytes[offset + index] = static_cast<std::uint8_t>((value >> (index * 8U)) & 0xFFU);
     }
 }
 

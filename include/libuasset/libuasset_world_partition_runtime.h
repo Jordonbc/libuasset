@@ -26,8 +26,8 @@ typedef struct lu_wp_cell_data_info {
  * UTF-8. Bounds, GridName, priority and hierarchical level are tagged
  * properties reachable through the generic tagged/property APIs.
  */
-LU_API lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data,
-                                                size_t size, lu_wp_cell_data_info* out,
+LU_API lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
+                                                lu_wp_cell_data_info* out,
                                                 lu_string* out_debug_name, size_t* out_consumed,
                                                 lu_error* error);
 
@@ -45,8 +45,8 @@ LU_API lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* d
                                                size_t* out_consumed, lu_error* error);
 
 /** Returns the 4-byte bool field stored in the record. */
-LU_API lu_status lu_wp_data_layer_names_flag(const lu_wp_data_layer_names* names,
-                                             uint8_t* out_flag, lu_error* error);
+LU_API lu_status lu_wp_data_layer_names_flag(const lu_wp_data_layer_names* names, uint8_t* out_flag,
+                                             lu_error* error);
 
 /** Returns the number of FName entries. */
 LU_API uint32_t lu_wp_data_layer_names_count(const lu_wp_data_layer_names* names);
@@ -130,9 +130,9 @@ typedef struct lu_wp_cell_mapping_info {
  * gate for transforms.
  */
 LU_API lu_status lu_package_decode_wp_runtime_cell_object_mapping(
-    const lu_package* package, const uint8_t* data, size_t size,
-    lu_wp_cell_mapping_info* out_info, size_t* out_consumed, const uint8_t** out_opaque_data,
-    size_t* out_opaque_size, lu_error* error);
+    const lu_package* package, const uint8_t* data, size_t size, lu_wp_cell_mapping_info* out_info,
+    size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
+    lu_error* error);
 
 /** Decoded persisted UPROPERTY fields of one World Partition runtime cell. */
 typedef struct lu_wp_runtime_cell_info {

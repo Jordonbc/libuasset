@@ -40,12 +40,32 @@ enum validation_name {
     N_BOOLTYPE
 };
 
-static const char* const GNames[] = {
-    "IntProperty", "MapProperty", "SetProperty", "ArrayProperty", "StructProperty",
-    "ByteProperty", "EnumProperty", "EState", "Vector", "MyStruct", "MyGame", "Field",
-    "V0", "V1", "V2", "V3", "V4", "V5", "V6", "V7", "V8", "DupTag", "UnknownFlag",
-    "DupTag2", "UnknownFlag2", "BoolProperty"
-};
+static const char* const GNames[] = {"IntProperty",
+                                     "MapProperty",
+                                     "SetProperty",
+                                     "ArrayProperty",
+                                     "StructProperty",
+                                     "ByteProperty",
+                                     "EnumProperty",
+                                     "EState",
+                                     "Vector",
+                                     "MyStruct",
+                                     "MyGame",
+                                     "Field",
+                                     "V0",
+                                     "V1",
+                                     "V2",
+                                     "V3",
+                                     "V4",
+                                     "V5",
+                                     "V6",
+                                     "V7",
+                                     "V8",
+                                     "DupTag",
+                                     "UnknownFlag",
+                                     "DupTag2",
+                                     "UnknownFlag2",
+                                     "BoolProperty"};
 
 static lu_value_node_info node_at(const lu_property_value* value, uint32_t index) {
     lu_value_node_info info;
@@ -87,16 +107,16 @@ static int list_has_warning_containing(const lu_tagged_property_list* list, cons
     return 0;
 }
 
-static int list_has_diagnostic_containing(const lu_tagged_property_list* list,
-                                          lu_severity wanted, const char* needle) {
+static int list_has_diagnostic_containing(const lu_tagged_property_list* list, lu_severity wanted,
+                                          const char* needle) {
     const uint32_t count = lu_tagged_property_list_diagnostic_count(list);
     for (uint32_t index = 0; index < count; ++index) {
         lu_severity severity = LU_SEVERITY_INFO;
         lu_string message = {0};
         if (lu_tagged_property_list_get_diagnostic(list, index, &severity, &message, NULL) ==
             LU_OK) {
-            const int match = severity == wanted && message.data != NULL &&
-                              strstr(message.data, needle) != NULL;
+            const int match =
+                severity == wanted && message.data != NULL && strstr(message.data, needle) != NULL;
             lu_string_release(&message);
             if (match)
                 return 1;
@@ -116,18 +136,13 @@ static void test_duplicate_and_malformed_values(void) {
     const pv_type_node struct_type[] = {{N_STRUCT, 1U}, {N_MYSTRUCT, 1U}, {N_MYGAME, 0U}};
     const pv_type_node bad_byte_type[] = {{N_BYTE, 2U}, {N_ESTATE, 0U}, {N_BYTE, 0U}};
     const pv_type_node bad_enum_type[] = {{N_ENUM, 1U}, {N_ESTATE, 0U}};
-    const pv_type_node bad_array_type[] = {
-        {N_ARRAY, 2U}, {N_INT, 0U}, {N_INT, 0U}
-    };
-    const pv_type_node bad_struct_type[] = {
-        {N_STRUCT, 3U}, {N_VEC, 0U}, {N_VEC, 0U}, {N_VEC, 0U}
-    };
+    const pv_type_node bad_array_type[] = {{N_ARRAY, 2U}, {N_INT, 0U}, {N_INT, 0U}};
+    const pv_type_node bad_struct_type[] = {{N_STRUCT, 3U}, {N_VEC, 0U}, {N_VEC, 0U}, {N_VEC, 0U}};
     const pv_type_node bool_array_type[] = {{N_ARRAY, 1U}, {N_BOOLTYPE, 0U}};
 
     /* 0: map with duplicate key 1. */
     {
-        uint8_t bytes[] = {0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0,
-                           1, 0, 0, 0, 3, 0, 0, 0};
+        uint8_t bytes[] = {0, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 1, 0, 0, 0, 3, 0, 0, 0};
         n = pv_tag(payload, n, N_VAL0, map_type, 3U, 0U, bytes, sizeof(bytes));
     }
     /* 1: set with duplicate element 5. */
@@ -170,8 +185,8 @@ static void test_duplicate_and_malformed_values(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -253,8 +268,8 @@ static void test_skipped_and_bool_type_validation(void) {
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
 
-    pv_package fixture = pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n,
-                                         stream_length);
+    pv_package fixture =
+        pv_make_package(GNames, sizeof(GNames) / sizeof(GNames[0]), payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);

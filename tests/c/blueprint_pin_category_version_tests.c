@@ -26,9 +26,9 @@ enum {
 };
 
 static const char* const GNames[N_COUNT] = {
-    "None",         "/Script/CoreUObject", "Package",  "Class",      "Object",       "AssetObject",
-    "SubCategory",  "TerminalSubCategory", "MemberName", "double",  "float",        "real",
-    "asset",        "assetclass",          "softobject", "softclass"};
+    "None",        "/Script/CoreUObject", "Package",    "Class",    "Object", "AssetObject",
+    "SubCategory", "TerminalSubCategory", "MemberName", "double",   "float",  "real",
+    "asset",       "assetclass",          "softobject", "softclass"};
 
 enum {
     K_UE4_MEMBER_REFERENCE = 355,
@@ -146,9 +146,8 @@ static lu_blueprint_format make_format(int32_t ue4, int32_t framework, int32_t r
     return format;
 }
 
-static void put_pin_type(test_wire* wire, const lu_blueprint_format* format,
-                         uint32_t pin_category, int32_t container_type,
-                         uint32_t terminal_category) {
+static void put_pin_type(test_wire* wire, const lu_blueprint_format* format, uint32_t pin_category,
+                         int32_t container_type, uint32_t terminal_category) {
     const int use_fname = format->framework_object_version >= K_FRAMEWORK_PINS_STORE_FNAME;
     if (use_fname) {
         put_name(wire, pin_category, 0);
@@ -165,7 +164,7 @@ static void put_pin_type(test_wire* wire, const lu_blueprint_format* format,
     if (container_type == K_CONTAINER_MAP) {
         put_name(wire, terminal_category, 0);
         put_name(wire, N_TERM_SUBCAT, 0);
-        put_i32(wire, 0); /* TerminalSubCategoryObject */
+        put_i32(wire, 0);   /* TerminalSubCategoryObject */
         put_bool(wire, 0U); /* bTerminalIsConst */
         put_bool(wire, 0U); /* bTerminalIsWeakPointer */
         if (format->release_object_version >= K_RELEASE_UOBJECT_WRAPPER) {
@@ -222,8 +221,7 @@ static void check_categories(const lu_blueprint_format* format, uint32_t pin_cat
     }
     lu_blueprint_pin_type_release(&out);
     CHECK(out.pin_category.data == NULL && out.pin_category_normalized.data == NULL &&
-          out.terminal_category.data == NULL &&
-          out.terminal_category_normalized.data == NULL);
+          out.terminal_category.data == NULL && out.terminal_category_normalized.data == NULL);
     lu_package_release(package);
 }
 
@@ -253,25 +251,23 @@ static void test_real_number_fixup(void) {
 }
 
 static void test_soft_object_fixup(void) {
-    lu_blueprint_format legacy =
-        make_format(K_UE4_SOFT_OBJECT_PATH - 1, K_FRAMEWORK_PINS_STORE_FNAME, 0,
-                    K_UE5RELEASE_REAL_NUMBERS - 1);
+    lu_blueprint_format legacy = make_format(
+        K_UE4_SOFT_OBJECT_PATH - 1, K_FRAMEWORK_PINS_STORE_FNAME, 0, K_UE5RELEASE_REAL_NUMBERS - 1);
     check_categories(&legacy, N_ASSET, K_CONTAINER_MAP, N_ASSETCLASS, "asset", "softobject",
                      "assetclass", "softclass");
     check_categories(&legacy, N_FLOAT, K_CONTAINER_MAP, N_DOUBLE, "float", "double", "double",
                      "real");
 
-    lu_blueprint_format boundary =
-        make_format(K_UE4_SOFT_OBJECT_PATH, K_FRAMEWORK_PINS_STORE_FNAME, 0,
-                    K_UE5RELEASE_REAL_NUMBERS);
+    lu_blueprint_format boundary = make_format(K_UE4_SOFT_OBJECT_PATH, K_FRAMEWORK_PINS_STORE_FNAME,
+                                               0, K_UE5RELEASE_REAL_NUMBERS);
     check_categories(&boundary, N_ASSET, K_CONTAINER_MAP, N_ASSETCLASS, "asset", "asset",
                      "assetclass", "assetclass");
 }
 
 static void test_legacy_fstring_categories(void) {
-    lu_blueprint_format legacy = make_format(K_UE4_SOFT_OBJECT_PATH - 1,
-                                             K_FRAMEWORK_PINS_STORE_FNAME - 1, 0,
-                                             K_UE5RELEASE_REAL_NUMBERS - 1);
+    lu_blueprint_format legacy =
+        make_format(K_UE4_SOFT_OBJECT_PATH - 1, K_FRAMEWORK_PINS_STORE_FNAME - 1, 0,
+                    K_UE5RELEASE_REAL_NUMBERS - 1);
     check_categories(&legacy, N_ASSET, K_CONTAINER_MAP, N_ASSETCLASS, "asset", "softobject",
                      "assetclass", "softclass");
     check_categories(&legacy, N_DOUBLE, 0, N_DOUBLE, "double", "real", "", "");
@@ -293,8 +289,8 @@ static void test_pin_body_nested_normalization(void) {
     put_fstring(&wire, "Auto");
     put_i32(&wire, 0); /* DefaultObject */
     put_ftext_none(&wire);
-    put_i32(&wire, 0); /* LinkedTo count */
-    put_i32(&wire, 0); /* SubPins count */
+    put_i32(&wire, 0);   /* LinkedTo count */
+    put_i32(&wire, 0);   /* SubPins count */
     put_bool(&wire, 1U); /* ParentPin null */
     put_bool(&wire, 1U); /* ReferencePassThroughConnection null */
 

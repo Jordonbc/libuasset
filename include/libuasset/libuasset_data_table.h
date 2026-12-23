@@ -34,10 +34,12 @@ typedef struct lu_data_table_row_values lu_data_table_row_values;
  * with lu_data_table_row_values_release. On failure *out_values is unchanged.
  * error may be NULL.
  */
-LU_API lu_status lu_package_decode_data_table_row_values(
-    const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
-    const lu_schema_list* row_struct_schema, lu_data_table_row_values** out_values,
-    lu_error* error);
+LU_API lu_status lu_package_decode_data_table_row_values(const lu_package* package,
+                                                         const lu_data_table_rows* rows,
+                                                         uint32_t row_index,
+                                                         const lu_schema_list* row_struct_schema,
+                                                         lu_data_table_row_values** out_values,
+                                                         lu_error* error);
 
 /**
  * Decodes one UDataTable row using the schema of its package-local RowStruct.
@@ -86,9 +88,9 @@ LU_API uint32_t lu_data_table_row_values_count(const lu_data_table_row_values* v
  * unchanged on error and error may be NULL.
  */
 LU_API lu_status lu_data_table_row_values_get(const lu_data_table_row_values* values,
-                                               uint32_t index, uint32_t* out_schema_node_index,
-                                               uint32_t* out_tag_ordinal,
-                                               lu_property_value** out_value, lu_error* error);
+                                              uint32_t index, uint32_t* out_schema_node_index,
+                                              uint32_t* out_tag_ordinal,
+                                              lu_property_value** out_value, lu_error* error);
 
 /** Releases decoded row values. NULL is accepted. */
 LU_API void lu_data_table_row_values_release(lu_data_table_row_values* values);

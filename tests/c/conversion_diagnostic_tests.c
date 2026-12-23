@@ -29,9 +29,8 @@ enum convert_name {
 };
 
 static const char* const GNames[] = {
-    "IntProperty", "Int8Property", "StrProperty", "Utf8StrProperty", "StructProperty",
-    "Vector3f", "Vector", "VInt", "VStr", "VStruct"
-};
+    "IntProperty", "Int8Property", "StrProperty", "Utf8StrProperty", "StructProperty", "Vector3f",
+    "Vector",      "VInt",         "VStr",        "VStruct"};
 
 static lu_value_type_desc leaf(const char* name) {
     lu_value_type_desc descriptor;
@@ -104,8 +103,7 @@ static void test_conversion_diagnostics(void) {
     uint8_t value[64] = {0};
     const pv_type_node int_type[] = {{N_INT, 0U}};
     const pv_type_node str_type[] = {{N_STR, 0U}};
-    const pv_type_node struct_type[] = {
-        {N_STRUCT, 1U}, {N_VEC3F, 1U}, {PV_CORE, 0U}};
+    const pv_type_node struct_type[] = {{N_STRUCT, 1U}, {N_VEC3F, 1U}, {PV_CORE, 0U}};
 
     (void)pv_word(value, 0U, 300U);
     n = pv_tag(payload, n, N_VINT, int_type, 1U, 0U, value, 4U);
@@ -153,8 +151,7 @@ static void test_conversion_diagnostics(void) {
         lu_severity old_severity = LU_SEVERITY_INFO;
         CHECK(lu_property_value_get_diagnostic(converted, 0U, &old_severity, &old_message, NULL) ==
                   LU_OK &&
-              old_severity == LU_SEVERITY_WARNING &&
-              strcmp(old_message.data, message.data) == 0);
+              old_severity == LU_SEVERITY_WARNING && strcmp(old_message.data, message.data) == 0);
         lu_string_release(&old_message);
         lu_string_release(&message);
 
@@ -172,8 +169,8 @@ static void test_conversion_diagnostics(void) {
               bad_message.length == before_bad_message.length);
         CHECK(lu_property_value_get_conversion_diagnostic(NULL, 0U, &sentinel, &bad_message,
                                                           NULL) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(lu_property_value_get_conversion_diagnostic(converted, 0U, &sentinel, NULL,
-                                                          NULL) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(lu_property_value_get_conversion_diagnostic(converted, 0U, &sentinel, NULL, NULL) ==
+              LU_ERROR_INVALID_ARGUMENT);
         CHECK(memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
         check_report_has_conversion_finding(fixture.package, converted);

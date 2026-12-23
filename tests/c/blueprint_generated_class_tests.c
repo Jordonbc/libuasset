@@ -56,7 +56,8 @@ static void test_bgc_cdo_property_guids(void) {
     const uint32_t n_display_name = blueprint_fixture_tag_name(&pkg, "BlueprintDisplayName");
     const uint32_t n_legacy_display = blueprint_fixture_tag_name(&pkg, "LegacyDisplayName");
     const uint32_t n_num_replicated = blueprint_fixture_tag_name(&pkg, "NumReplicatedProperties");
-    const uint32_t n_sparse_flag = blueprint_fixture_tag_name(&pkg, "bIsSparseClassDataSerializable");
+    const uint32_t n_sparse_flag =
+        blueprint_fixture_tag_name(&pkg, "bIsSparseClassDataSerializable");
     const uint32_t n_system_version = blueprint_fixture_tag_name(&pkg, "BlueprintSystemVersion");
     const uint32_t n_health = blueprint_fixture_tag_name(&pkg, "Health");
     const uint32_t n_map_property = blueprint_fixture_tag_name(&pkg, "MapProperty");
@@ -98,12 +99,12 @@ static void test_bgc_cdo_property_guids(void) {
     blueprint_fixture_put_bytes(&map_value, guid2, 16U);
     {
         const blueprint_fixture_type_node nodes[] = {{n_map_property, 2},
-                                      {n_name_property, 0},
-                                      {n_struct_property, 1},
-                                      {n_guid, 1},
-                                      {pkg.n_core, 0}};
+                                                     {n_name_property, 0},
+                                                     {n_struct_property, 1},
+                                                     {n_guid, 1},
+                                                     {pkg.n_core, 0}};
         blueprint_fixture_put_tag(&payload, n_property_guids, nodes, 5U, 0U, NULL, map_value.data,
-                   map_value.size);
+                                  map_value.size);
     }
 
     map_value.size = 0U;
@@ -113,26 +114,28 @@ static void test_bgc_cdo_property_guids(void) {
     blueprint_fixture_put_bytes(&map_value, guid3, 16U);
     {
         const blueprint_fixture_type_node nodes[] = {{n_map_property, 2},
-                                      {n_name_property, 0},
-                                      {n_struct_property, 1},
-                                      {n_guid, 1},
-                                      {pkg.n_core, 0}};
+                                                     {n_name_property, 0},
+                                                     {n_struct_property, 1},
+                                                     {n_guid, 1},
+                                                     {pkg.n_core, 0}};
         blueprint_fixture_put_tag(&payload, n_cooked_guids, nodes, 5U, 0U, NULL, map_value.data,
-                   map_value.size);
+                                  map_value.size);
     }
 
     blueprint_fixture_buf value = {0};
     blueprint_fixture_put_fstring(&value, "Redirected Display");
     {
         const blueprint_fixture_type_node nodes[] = {{n_str_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_legacy_display, nodes, 1U, 0x02U, guid1, value.data, value.size);
+        blueprint_fixture_put_tag(&payload, n_legacy_display, nodes, 1U, 0x02U, guid1, value.data,
+                                  value.size);
     }
 
     value.size = 0U;
     blueprint_fixture_put_i32(&value, 5);
     {
         const blueprint_fixture_type_node nodes[] = {{n_int_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_num_replicated, nodes, 1U, 0x02U, guid2, value.data, value.size);
+        blueprint_fixture_put_tag(&payload, n_num_replicated, nodes, 1U, 0x02U, guid2, value.data,
+                                  value.size);
     }
 
     blueprint_fixture_put_tag_simple(&payload, n_sparse_flag, n_bool_property, 0x10U, NULL, 0U);
@@ -141,8 +144,8 @@ static void test_bgc_cdo_property_guids(void) {
     blueprint_fixture_put_i32(&value, 11);
     {
         const blueprint_fixture_type_node nodes[] = {{n_int_property, 0}};
-        blueprint_fixture_put_tag(&payload, n_system_version, nodes, 1U, 0x02U, guid_unknown, value.data,
-                   value.size);
+        blueprint_fixture_put_tag(&payload, n_system_version, nodes, 1U, 0x02U, guid_unknown,
+                                  value.data, value.size);
     }
 
     blueprint_fixture_put_terminator(&payload);
@@ -152,8 +155,9 @@ static void test_bgc_cdo_property_guids(void) {
     blueprint_fixture_put_bytes(&payload, sparse_tail, 2U);
 
     const uint32_t export_name = blueprint_fixture_tag_name(&pkg, "BGC_CDO");
-    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref, export_name, payload.data, payload.size,
-                        script_end, BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
+    CHECK(blueprint_fixture_add_export(&pkg, pkg.class_bgc_ref, export_name, payload.data,
+                                       payload.size, script_end,
+                                       BLUEPRINT_FIXTURE_CLASS_DEFAULT_OBJECT_FLAG) == 0);
 
     lu_blueprint_format format = make_format();
     lu_blueprint_object_context context = {0};
@@ -197,7 +201,8 @@ static void test_bgc_cdo_property_guids(void) {
 
     uint8_t bool_value = 0U;
     uint8_t present = 0U;
-    CHECK(lu_blueprint_object_get_bool(object, LU_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
+    CHECK(lu_blueprint_object_get_bool(object,
+                                       LU_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
                                        &bool_value, &present, &error) == LU_OK);
     CHECK(present == 1U && bool_value == 1U);
 
@@ -210,7 +215,8 @@ static void test_bgc_cdo_property_guids(void) {
             strcmp(tag.property_name.data, "LegacyDisplayName") == 0) {
             saw_redirect = 1;
             CHECK(tag.matched_field == LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME);
-            CHECK(tag.has_property_guid == 1U && guid_is(tag.property_guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
+            CHECK(tag.has_property_guid == 1U &&
+                  guid_is(tag.property_guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
             CHECK(tag.has_guid_mapped_name == 1U && tag.guid_redirected == 1U);
             CHECK(tag.guid_mapped_name.data != NULL &&
                   strcmp(tag.guid_mapped_name.data, "BlueprintDisplayName") == 0);
@@ -226,8 +232,8 @@ static void test_bgc_cdo_property_guids(void) {
           1U);
     lu_blueprint_guid_entry entry;
     memset(&entry, 0, sizeof(entry));
-    CHECK(lu_blueprint_object_get_guid_map_entry(
-              object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U, &entry, &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_guid_map_entry(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U,
+                                                 &entry, &error) == LU_OK);
     CHECK(entry.struct_size == (uint32_t)sizeof(entry));
     CHECK(entry.name.index == (int32_t)n_display_name &&
           guid_is(entry.guid, 0xA1U, 0xA2U, 0xA3U, 0xA4U));
@@ -237,19 +243,19 @@ static void test_bgc_cdo_property_guids(void) {
     uint8_t found = 0U;
     uint8_t lookup_guid[16];
     CHECK(lu_blueprint_object_find_name_by_guid(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, guid1,
-                                               &text, &found, &error) == LU_OK);
+                                                &text, &found, &error) == LU_OK);
     CHECK(found == 1U && string_is(&text, "BlueprintDisplayName"));
     found = 0U;
     CHECK(lu_blueprint_object_find_name_by_guid(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                               guid_unknown, &text, &found, &error) == LU_OK);
+                                                guid_unknown, &text, &found, &error) == LU_OK);
     CHECK(found == 0U);
     CHECK(lu_blueprint_object_find_guid_by_name(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                               "NumReplicatedProperties", lookup_guid, &found,
-                                               &error) == LU_OK);
+                                                "NumReplicatedProperties", lookup_guid, &found,
+                                                &error) == LU_OK);
     CHECK(found == 1U && guid_is(lookup_guid, 0xB1U, 0xB2U, 0xB3U, 0xB4U));
     found = 1U;
     CHECK(lu_blueprint_object_find_guid_by_name(object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS,
-                                               "Missing", lookup_guid, &found, &error) == LU_OK);
+                                                "Missing", lookup_guid, &found, &error) == LU_OK);
     CHECK(found == 0U);
 
     lu_blueprint_guid_validation validation;

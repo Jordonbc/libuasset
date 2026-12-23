@@ -8,12 +8,12 @@
 static const uint8_t GPayload[] = {1U, 2U, 3U, 4U};
 enum { WIRE_I32_SIZE = 4, THUMBNAIL_HEADER_SIZE = 3 * WIRE_I32_SIZE };
 
-#define REQUIRE(condition)                                                            \
-    do {                                                                              \
-        if (!(condition)) {                                                           \
-            fprintf(stderr, "thumbnail consumer line %d: %s\n", __LINE__, #condition); \
-            return 1;                                                                 \
-        }                                                                             \
+#define REQUIRE(condition)                                                                         \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "thumbnail consumer line %d: %s\n", __LINE__, #condition);             \
+            return 1;                                                                              \
+        }                                                                                          \
     } while (0)
 
 /** Check the public payload and metadata agree, including ownership of strings vs bytes. */
@@ -54,14 +54,17 @@ static int check_errors(lu_package* empty) {
     REQUIRE(data == NULL && size == 0);
     data = GPayload;
     REQUIRE(lu_package_get_thumbnail_payload(empty, 0, &data, NULL, NULL) ==
-            LU_ERROR_INVALID_ARGUMENT && data == NULL);
+                LU_ERROR_INVALID_ARGUMENT &&
+            data == NULL);
     size = SIZE_MAX;
     REQUIRE(lu_package_get_thumbnail_payload(empty, 0, NULL, &size, NULL) ==
-            LU_ERROR_INVALID_ARGUMENT && size == 0);
+                LU_ERROR_INVALID_ARGUMENT &&
+            size == 0);
     data = GPayload;
     size = SIZE_MAX;
     REQUIRE(lu_package_get_thumbnail_payload(NULL, 0, &data, &size, NULL) ==
-            LU_ERROR_INVALID_ARGUMENT && data == NULL && size == 0);
+                LU_ERROR_INVALID_ARGUMENT &&
+            data == NULL && size == 0);
     return 0;
 }
 
@@ -84,7 +87,8 @@ int main(int argc, char** argv) {
     const uint8_t* stale = GPayload;
     size_t count = SIZE_MAX;
     REQUIRE(lu_package_get_thumbnail_payload(original, UINT32_MAX, &stale, &count, &error) ==
-            LU_ERROR_INVALID_ARGUMENT && stale == NULL && count == 0);
+                LU_ERROR_INVALID_ARGUMENT &&
+            stale == NULL && count == 0);
 
     uint8_t* wire = NULL;
     size_t wire_size = 0;

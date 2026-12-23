@@ -82,9 +82,9 @@ struct SectionInspectionSnapshot {
  * @param limits Bounded parsing limits.
  * @return Immutable snapshot or structured Error.
  */
-ValueResult<SectionInspectionSnapshot>
-inspect_package_sections(std::span<const std::uint8_t> bytes, std::uint32_t requested_sections,
-                         const ParseLimits& limits);
+ValueResult<SectionInspectionSnapshot> inspect_package_sections(std::span<const std::uint8_t> bytes,
+                                                                std::uint32_t requested_sections,
+                                                                const ParseLimits& limits);
 
 /** Resolves one NameRef using snapshot decoded name-table entries. */
 bool resolve_inspection_name(const SectionInspectionSnapshot& snapshot, const NameRef& reference,

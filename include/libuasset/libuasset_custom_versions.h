@@ -18,9 +18,9 @@ typedef struct lu_custom_version_key {
  * one. No allocation or string conversion is necessary. All pointers other
  * than error must be non-NULL.
  */
-LU_API lu_status lu_package_find_custom_version(const lu_package* package, lu_custom_version_key key,
-                                                uint8_t* out_found, int32_t* out_version,
-                                                lu_error* error);
+LU_API lu_status lu_package_find_custom_version(const lu_package* package,
+                                                lu_custom_version_key key, uint8_t* out_found,
+                                                int32_t* out_version, lu_error* error);
 
 /**
  * Evaluates a read-side custom-version gate for one stored key.
@@ -31,9 +31,8 @@ LU_API lu_status lu_package_find_custom_version(const lu_package* package, lu_cu
  * package. out_at_least remains unchanged on failure; error may be NULL.
  */
 LU_API lu_status lu_package_custom_version_at_least(const lu_package* package,
-                                                    lu_custom_version_key key,
-                                                    int32_t threshold, uint8_t* out_at_least,
-                                                    lu_error* error);
+                                                    lu_custom_version_key key, int32_t threshold,
+                                                    uint8_t* out_at_least, lu_error* error);
 
 /**
  * Declare a GUID/version in a package created by lu_package_create, before
@@ -61,8 +60,8 @@ LU_API lu_status lu_package_declare_custom_version(lu_package* package, lu_custo
  * This does not alter any already-open package.
  */
 LU_API lu_status lu_custom_version_register(lu_custom_version_key key, const char* name,
-                                            int32_t latest_supported,
-                                            uint8_t has_latest_supported, lu_error* error);
+                                            int32_t latest_supported, uint8_t has_latest_supported,
+                                            lu_error* error);
 
 #ifdef __cplusplus
 }

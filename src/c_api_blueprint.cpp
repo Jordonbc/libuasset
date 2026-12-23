@@ -501,10 +501,9 @@ const lu_blueprint_pin* lu_blueprint_pin_list_get(const lu_blueprint_pin_list* l
 }
 
 lu_status lu_blueprint_decode_node_pins_explicit(const lu_package* package, uint32_t export_index,
-                                                 uint64_t offset,
-                                                 const lu_blueprint_format* format,
-                                                 lu_blueprint_pin_list** out,
-                                                 size_t* out_consumed, lu_error* error) {
+                                                 uint64_t offset, const lu_blueprint_format* format,
+                                                 lu_blueprint_pin_list** out, size_t* out_consumed,
+                                                 lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

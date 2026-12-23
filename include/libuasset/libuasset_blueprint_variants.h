@@ -33,8 +33,7 @@ LU_API uint32_t lu_blueprint_object_anim_group_count(const lu_blueprint_object* 
 
 /** Copies one Groups entry. Release with lu_blueprint_anim_group_release. */
 LU_API lu_status lu_blueprint_object_get_anim_group(const lu_blueprint_object* object,
-                                                    uint32_t index,
-                                                    lu_blueprint_anim_group* out,
+                                                    uint32_t index, lu_blueprint_anim_group* out,
                                                     lu_error* error);
 
 /** One decoded UUserDefinedEnum DisplayNameMap entry (FName -> materialized FText). */
@@ -62,9 +61,10 @@ LU_API void lu_blueprint_display_name_entry_release(lu_blueprint_display_name_en
 LU_API uint32_t lu_blueprint_object_display_name_count(const lu_blueprint_object* object);
 
 /** Copies one DisplayNameMap entry. */
-LU_API lu_status lu_blueprint_object_get_display_name(
-    const lu_blueprint_object* object, uint32_t index, lu_blueprint_display_name_entry* out,
-    lu_error* error);
+LU_API lu_status lu_blueprint_object_get_display_name(const lu_blueprint_object* object,
+                                                      uint32_t index,
+                                                      lu_blueprint_display_name_entry* out,
+                                                      lu_error* error);
 
 /** One decoded UUserDefinedStruct PropertyIDs entry ({FGuid, FName}). */
 typedef struct lu_blueprint_property_id_entry {
@@ -91,9 +91,10 @@ LU_API void lu_blueprint_property_id_entry_release(lu_blueprint_property_id_entr
 LU_API uint32_t lu_blueprint_object_property_id_count(const lu_blueprint_object* object);
 
 /** Copies one PropertyIDs entry. */
-LU_API lu_status lu_blueprint_object_get_property_id(
-    const lu_blueprint_object* object, uint32_t index, lu_blueprint_property_id_entry* out,
-    lu_error* error);
+LU_API lu_status lu_blueprint_object_get_property_id(const lu_blueprint_object* object,
+                                                     uint32_t index,
+                                                     lu_blueprint_property_id_entry* out,
+                                                     lu_error* error);
 
 /**
  * Returns the decoded element count of an array-like reflected field (for

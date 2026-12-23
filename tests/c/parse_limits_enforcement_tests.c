@@ -23,9 +23,8 @@ enum test_name {
 };
 
 static const char* const GExtraNames[] = {
-    "ArrayProperty", "IntProperty", "FieldA",   "FieldB",
-    "FieldC",        "Key",         "Value",    "TextProperty",
-    "Caption",
+    "ArrayProperty", "IntProperty", "FieldA",       "FieldB",  "FieldC",
+    "Key",           "Value",       "TextProperty", "Caption",
 };
 
 static const size_t GTotalNames = (size_t)PV_FIRST + sizeof(GExtraNames) / sizeof(GExtraNames[0]);
@@ -63,8 +62,7 @@ static pv_package make_fixture(void) {
     const pv_type_node array_type[] = {{N_ARRAY_PROPERTY, 1U}, {N_INT_PROPERTY, 0U}};
     const pv_type_node int_type[] = {{N_INT_PROPERTY, 0U}};
     const pv_type_node nested_type[] = {
-        {N_ARRAY_PROPERTY, 1U}, {N_ARRAY_PROPERTY, 1U}, {N_INT_PROPERTY, 0U}
-    };
+        {N_ARRAY_PROPERTY, 1U}, {N_ARRAY_PROPERTY, 1U}, {N_INT_PROPERTY, 0U}};
 
     size_t v = 0U;
     v = pv_word(value, v, 2U);
@@ -185,8 +183,7 @@ static void test_limits_contract_and_legacy_size(void) {
     CHECK(package != NULL && error.code == LU_OK);
     if (package != NULL) {
         lu_status status = LU_OK;
-        lu_property_value* value =
-            decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
+        lu_property_value* value = decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
         CHECK(status == LU_OK && value != NULL && lu_property_value_node_count(value) == 3U);
         lu_property_value_release(value);
         lu_package_release(package);
@@ -206,10 +203,8 @@ static void test_limits_contract_and_legacy_size(void) {
     CHECK(package != NULL && error.code == LU_OK);
     if (package != NULL) {
         lu_status status = LU_OK;
-        lu_property_value* value =
-            decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
-        CHECK(status == LU_OK && value != NULL &&
-              lu_property_value_node_count(value) == 3U);
+        lu_property_value* value = decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
+        CHECK(status == LU_OK && value != NULL && lu_property_value_node_count(value) == 3U);
         lu_property_value_release(value);
         lu_package_release(package);
     }
@@ -241,8 +236,7 @@ static void test_limits_contract_and_legacy_size(void) {
             lu_status status = LU_OK;
             lu_property_value* value =
                 decode_ordinal(package, fixture.range.length, 0U, &status, NULL);
-            CHECK(status == LU_OK && value != NULL &&
-                  lu_property_value_node_count(value) == 3U);
+            CHECK(status == LU_OK && value != NULL && lu_property_value_node_count(value) == 3U);
             lu_property_value_release(value);
             lu_package_release(package);
         }
@@ -270,9 +264,8 @@ static void test_ftext_specialized_string_limits(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GExtraNames,
-                                         sizeof(GExtraNames) / sizeof(GExtraNames[0]), payload,
-                                         n, stream_length);
+    pv_package fixture = pv_make_package(GExtraNames, sizeof(GExtraNames) / sizeof(GExtraNames[0]),
+                                         payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -319,9 +312,8 @@ static void test_type_tree_inner_count_structural_bounds(void) {
     n = pv_terminator(payload, n);
     const size_t stream_length = n;
     payload[n++] = 0xE5U;
-    pv_package fixture = pv_make_package(GExtraNames,
-                                         sizeof(GExtraNames) / sizeof(GExtraNames[0]), payload,
-                                         n, stream_length);
+    pv_package fixture = pv_make_package(GExtraNames, sizeof(GExtraNames) / sizeof(GExtraNames[0]),
+                                         payload, n, stream_length);
     CHECK(fixture.package != NULL);
     if (fixture.package == NULL) {
         pv_release(&fixture);
@@ -452,9 +444,8 @@ static void test_ftext_limits(const uint8_t* bytes, size_t byte_count) {
         decoded = NULL;
         consumed = 0U;
         lu_error error = {0};
-        const lu_status status =
-            lu_package_decode_ftext_value(package, text, text_size, &gates, &decoded, &consumed,
-                                          &error);
+        const lu_status status = lu_package_decode_ftext_value(package, text, text_size, &gates,
+                                                               &decoded, &consumed, &error);
         CHECK(status == LU_ERROR_UNSUPPORTED_OPERATION && decoded == NULL);
         CHECK(strcmp(error.category, "unsupported-operation") == 0);
         lu_package_release(package);
@@ -519,8 +510,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
     }
     lu_schema_list* list = NULL;
     size_t consumed = 0U;
-    CHECK(lu_package_decode_schema_list(package, schema, schema_size, 1U, &list, &consumed,
-                                        NULL) == LU_OK);
+    CHECK(lu_package_decode_schema_list(package, schema, schema_size, 1U, &list, &consumed, NULL) ==
+          LU_OK);
     CHECK(list != NULL && consumed == schema_size);
     lu_schema_list_release(list);
     lu_package_release(package);
@@ -537,8 +528,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         lu_error error = {0};
-        const lu_status status = lu_package_decode_schema_list(
-            package, schema, schema_size, 1U, &list, &consumed, &error);
+        const lu_status status = lu_package_decode_schema_list(package, schema, schema_size, 1U,
+                                                               &list, &consumed, &error);
         CHECK(status == LU_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         lu_package_release(package);
@@ -552,8 +543,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         lu_error error = {0};
-        const lu_status status = lu_package_decode_schema_list(
-            package, large_count, large_size, 1U, &list, &consumed, &error);
+        const lu_status status = lu_package_decode_schema_list(package, large_count, large_size, 1U,
+                                                               &list, &consumed, &error);
         CHECK(status == LU_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         lu_package_release(package);
@@ -569,8 +560,8 @@ static void test_schema_list_limits(const uint8_t* bytes, size_t byte_count) {
         list = NULL;
         consumed = 0U;
         lu_error error = {0};
-        const lu_status status = lu_package_decode_schema_list(
-            package, nested_schema, nested_size, 1U, &list, &consumed, &error);
+        const lu_status status = lu_package_decode_schema_list(package, nested_schema, nested_size,
+                                                               1U, &list, &consumed, &error);
         CHECK(status == LU_ERROR_MALFORMED_PROPERTY && list == NULL);
         CHECK(strcmp(error.category, "malformed-property") == 0);
         lu_package_release(package);

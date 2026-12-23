@@ -24,16 +24,16 @@ struct lu_blueprint_variable {
 namespace libuasset::c_api_blueprint_detail {
 
 /** Copies a decoded variable into an owned public snapshot. */
-inline lu_blueprint_variable* clone_variable(
-    const libuasset::blueprint_variable::DecodedVariable& source) {
+inline lu_blueprint_variable*
+clone_variable(const libuasset::blueprint_variable::DecodedVariable& source) {
     std::unique_ptr<lu_blueprint_variable> copy = std::make_unique<lu_blueprint_variable>();
     copy->data = source;
     return copy.release();
 }
 
 /** Finds a matched reflected tag by Blueprint field identity. */
-inline const blueprint_reflected::ReflectedTag* find_field_tag(
-    const libuasset::blueprint_objects::DecodedObject& object, std::uint32_t field_id) {
+inline const blueprint_reflected::ReflectedTag*
+find_field_tag(const libuasset::blueprint_objects::DecodedObject& object, std::uint32_t field_id) {
     return blueprint_reflected::find_tag(object.reflected, field_id);
 }
 

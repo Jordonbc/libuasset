@@ -27,7 +27,9 @@ inline void check(bool condition, const char* expression, int line) {
 
 #define A1_CHECK(expression) check((expression), #expression, __LINE__)
 
-inline void put_u8(std::vector<std::uint8_t>& out, std::uint8_t value) { out.push_back(value); }
+inline void put_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {
+    out.push_back(value);
+}
 
 inline void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     put_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
@@ -52,8 +54,8 @@ struct TypeNode {
 };
 
 inline void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
-                    const std::vector<TypeNode>& nodes,
-                    const std::vector<std::uint8_t>& value, std::uint8_t flags = 0U) {
+                    const std::vector<TypeNode>& nodes, const std::vector<std::uint8_t>& value,
+                    std::uint8_t flags = 0U) {
     put_name(out, property_name);
     for (const TypeNode& node : nodes) {
         put_name(out, node.name);
@@ -64,7 +66,9 @@ inline void put_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
     out.insert(out.end(), value.begin(), value.end());
 }
 
-inline void put_terminator(std::vector<std::uint8_t>& out) { put_name(out, 0U); }
+inline void put_terminator(std::vector<std::uint8_t>& out) {
+    put_name(out, 0U);
+}
 
 struct Fixture {
     lu_package* package = nullptr;
@@ -99,8 +103,8 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
             max_index = entry.first;
         }
     }
-    const char* base_names[] = {"None", "/Script/CoreUObject", "Package",
-                                "Class", "Object", "Asset"};
+    const char* base_names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
+                                "Asset"};
     for (std::uint32_t index = 0U; index <= max_index; ++index) {
         std::string text;
         if (index < 6U) {
@@ -137,8 +141,8 @@ inline Fixture make_fixture(const std::vector<std::uint8_t>& payload, std::size_
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(stream_length);
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(fixture.package, &entry, stored.data(), stored.size(),
-                              &export_index, nullptr) != LU_OK) {
+    if (lu_package_add_export(fixture.package, &entry, stored.data(), stored.size(), &export_index,
+                              nullptr) != LU_OK) {
         return fixture;
     }
     fixture.range.offset = 0U;

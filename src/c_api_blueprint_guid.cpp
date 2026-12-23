@@ -42,8 +42,7 @@ bool guid_equal(const libuasset::Guid& left, const libuasset::Guid& right) {
 
 } // namespace
 
-uint32_t lu_blueprint_object_guid_map_count(const lu_blueprint_object* object,
-                                            uint32_t map_kind) {
+uint32_t lu_blueprint_object_guid_map_count(const lu_blueprint_object* object, uint32_t map_kind) {
     if (object == nullptr) {
         return 0U;
     }

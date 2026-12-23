@@ -42,8 +42,7 @@ static int decode(wire* w, const lu_package* package, const lu_schema_registry* 
     *out_list = sentinel;
     *out_consumed = 0xDEADU;
     if (lu_package_decode_schema_list_with_registry(package, registry, w->bytes, w->pos, 1U,
-                                                    out_list, out_consumed,
-                                                    error) != LU_OK) {
+                                                    out_list, out_consumed, error) != LU_OK) {
         return *out_list == sentinel && *out_consumed == 0xDEADU;
     }
     return 1;
@@ -53,8 +52,8 @@ static int test_registered_field(void) {
     lu_error error;
     memset(&error, 0, sizeof(error));
     lu_package* package = lu_package_create(&error);
-    const char* names[] = {"None", "MyPluginProperty", "FieldA", "SomeName", "IntProperty",
-                           "NestedField", "Asset"};
+    const char* names[] = {"None",        "MyPluginProperty", "FieldA", "SomeName",
+                           "IntProperty", "NestedField",      "Asset"};
     uint32_t name_indices[7];
     size_t i = 0U;
     lu_import_info import;
@@ -179,8 +178,7 @@ static int test_registered_field(void) {
         node.property_kind != LU_SCHEMA_PROPERTY_UNKNOWN || node.name.index != name_indices[2] ||
         node.type_name.index != name_indices[1] || node.has_object_ref != 1U ||
         node.object_ref != 1 || node.has_secondary_object_ref != 1U ||
-        node.secondary_object_ref != -1 ||
-        lu_schema_list_node_extra_count(list, 1U) != 10U) {
+        node.secondary_object_ref != -1 || lu_schema_list_node_extra_count(list, 1U) != 10U) {
         fprintf(stderr,
                 "registered field node mismatch: count=%u kind=%u name=%u type=%u obj=%d/%u "
                 "sec=%d/%u extras=%u\n",
@@ -232,13 +230,12 @@ static int test_registered_field(void) {
         goto fail;
     }
     memset(&node, 0, sizeof(node));
-    if (lu_schema_list_get_node(list, 2U, &node, &error) != LU_OK ||
-        node.kind != LU_SCHEMA_FIELD || node.role != 3U ||
-        node.property_kind != LU_SCHEMA_PROPERTY_INT32 || node.name.index != name_indices[5]) {
+    if (lu_schema_list_get_node(list, 2U, &node, &error) != LU_OK || node.kind != LU_SCHEMA_FIELD ||
+        node.role != 3U || node.property_kind != LU_SCHEMA_PROPERTY_INT32 ||
+        node.name.index != name_indices[5]) {
         goto fail;
     }
-    if (lu_schema_list_get_node_extra(list, 1U, 10U, &extra, &error) !=
-        LU_ERROR_INVALID_ARGUMENT) {
+    if (lu_schema_list_get_node_extra(list, 1U, 10U, &extra, &error) != LU_ERROR_INVALID_ARGUMENT) {
         goto fail;
     }
     lu_schema_list_release(list);
@@ -246,8 +243,8 @@ static int test_registered_field(void) {
     consumed = 0xDEADU;
     memset(&error, 0, sizeof(error));
     if (lu_package_decode_schema_list_with_registry(package, NULL, w.bytes, w.pos, 1U, &list,
-                                                    &consumed, &error) !=
-            LU_ERROR_MALFORMED_PROPERTY ||
+                                                    &consumed,
+                                                    &error) != LU_ERROR_MALFORMED_PROPERTY ||
         list != (lu_schema_list*)(uintptr_t)1U || consumed != 0xDEADU) {
         fprintf(stderr, "unregistered type did not fail cleanly\n");
         list = NULL;

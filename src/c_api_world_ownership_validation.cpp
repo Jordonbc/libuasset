@@ -57,8 +57,8 @@ bool paths_equal(const char* left, const char* right) {
 bool resolve_reference_text(const lu_package* package, int32_t package_index,
                             std::string& out_text) {
     lu_string text{nullptr, 0U};
-    const lu_status status = lu_package_resolve_reference(
-        const_cast<lu_package*>(package), package_index, &text, nullptr);
+    const lu_status status = lu_package_resolve_reference(const_cast<lu_package*>(package),
+                                                          package_index, &text, nullptr);
     if (status != LU_OK) {
         return false;
     }
@@ -87,8 +87,8 @@ bool classify_reference(const lu_package* package, int32_t package_index,
                         lu_reference_kind& out_kind, int32_t& out_resolved) {
     out_kind = LU_REFERENCE_INVALID;
     out_resolved = -1;
-    return lu_package_classify_reference(const_cast<lu_package*>(package), package_index,
-                                         &out_kind, &out_resolved, nullptr) == LU_OK;
+    return lu_package_classify_reference(const_cast<lu_package*>(package), package_index, &out_kind,
+                                         &out_resolved, nullptr) == LU_OK;
 }
 
 /** Resolves a class reference through local SuperIndex chains when available. */
@@ -147,8 +147,8 @@ bool package_is_external_actor_package(const lu_package* package) {
     std::uint8_t has_scheme = 0U;
     lu_string prefix{nullptr, 0U};
     lu_string base{nullptr, 0U};
-    const lu_status status = lu_ofpa_classify_package_path(
-        package_name.c_str(), &kind, &scheme, &has_scheme, &prefix, &base, nullptr);
+    const lu_status status = lu_ofpa_classify_package_path(package_name.c_str(), &kind, &scheme,
+                                                           &has_scheme, &prefix, &base, nullptr);
     lu_string_release(&prefix);
     lu_string_release(&base);
     if (status != LU_OK) {
@@ -254,30 +254,27 @@ void validate_world_export(const lu_package* package, const lu_object_graph* gra
     int32_t resolved = -1;
     if (!classify_reference(package, ref, kind, resolved) || kind == LU_REFERENCE_INVALID) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, export_index,
-                    static_cast<int32_t>(export_index) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, false,
-                    "UWorld PersistentLevel reference is outside the package tables");
+                    static_cast<int32_t>(export_index) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT,
+                    false, "UWorld PersistentLevel reference is outside the package tables");
         return;
     }
     if (kind == LU_REFERENCE_NULL) {
-        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING,
-                    export_index, static_cast<int32_t>(export_index) + 1, 0,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, false,
+        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_MISSING, export_index,
+                    static_cast<int32_t>(export_index) + 1, 0, LU_WORLD_OWNERSHIP_NO_EXPORT, false,
                     "UWorld PersistentLevel reference is null");
         return;
     }
     if (kind == LU_REFERENCE_IMPORT) {
-        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                    export_index, static_cast<int32_t>(export_index) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, export_index,
+                    static_cast<int32_t>(export_index) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                     "UWorld PersistentLevel references an external imported package");
         return;
     }
     const uint32_t target_export = static_cast<uint32_t>(resolved);
     if (!export_class_is_or_derives(package, graph, target_export, GLevelClassPath)) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_WORLD_PERSISTENT_LEVEL_CLASS_MISMATCH,
-                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export,
-                    false, "UWorld PersistentLevel target is not a ULevel export");
+                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export, false,
+                    "UWorld PersistentLevel target is not a ULevel export");
     }
 }
 
@@ -289,14 +286,14 @@ void validate_level_export(const lu_package* package, const lu_object_graph* gra
         int32_t outer_resolved = -1;
         if (classify_reference(package, entry.outer_index, outer_kind, outer_resolved)) {
             if (outer_kind == LU_REFERENCE_NULL) {
-                add_finding(report, LU_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD,
-                            export_index, static_cast<int32_t>(export_index) + 1,
-                            entry.outer_index, LU_WORLD_OWNERSHIP_NO_EXPORT, false,
+                add_finding(report, LU_WORLD_OWNERSHIP_FINDING_LEVEL_OUTER_NOT_WORLD, export_index,
+                            static_cast<int32_t>(export_index) + 1, entry.outer_index,
+                            LU_WORLD_OWNERSHIP_NO_EXPORT, false,
                             "ULevel export outer is null rather than a UWorld export");
             } else if (outer_kind == LU_REFERENCE_IMPORT) {
                 add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                            export_index, static_cast<int32_t>(export_index) + 1,
-                            entry.outer_index, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+                            export_index, static_cast<int32_t>(export_index) + 1, entry.outer_index,
+                            LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                             "ULevel export outer references an external imported package");
             } else if (outer_kind == LU_REFERENCE_EXPORT) {
                 const uint32_t target_export = static_cast<uint32_t>(outer_resolved);
@@ -320,26 +317,24 @@ void validate_level_export(const lu_package* package, const lu_object_graph* gra
     int32_t resolved = -1;
     if (!classify_reference(package, ref, kind, resolved) || kind == LU_REFERENCE_INVALID) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, export_index,
-                    static_cast<int32_t>(export_index) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, false,
-                    "ULevel WorldSettings reference is outside the package tables");
+                    static_cast<int32_t>(export_index) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT,
+                    false, "ULevel WorldSettings reference is outside the package tables");
         return;
     }
     if (kind == LU_REFERENCE_NULL) {
         return;
     }
     if (kind == LU_REFERENCE_IMPORT) {
-        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                    export_index, static_cast<int32_t>(export_index) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, export_index,
+                    static_cast<int32_t>(export_index) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                     "ULevel WorldSettings references an external imported package");
         return;
     }
     const uint32_t target_export = static_cast<uint32_t>(resolved);
     if (!export_class_is_or_derives(package, graph, target_export, GWorldSettingsClassPath)) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_LEVEL_WORLD_SETTINGS_CLASS_MISMATCH,
-                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export,
-                    false, "ULevel WorldSettings target is not a UWorldSettings export");
+                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export, false,
+                    "ULevel WorldSettings target is not a UWorldSettings export");
     }
 }
 
@@ -350,8 +345,8 @@ void validate_actor_reference(const lu_package* package, const lu_object_graph* 
     int32_t resolved = -1;
     if (!classify_reference(package, ref, kind, resolved) || kind == LU_REFERENCE_INVALID) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, actor_export,
-                    static_cast<int32_t>(actor_export) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, false,
+                    static_cast<int32_t>(actor_export) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT,
+                    false,
                     std::string("AActor ") + field_name + " reference is outside package tables");
         return;
     }
@@ -359,9 +354,8 @@ void validate_actor_reference(const lu_package* package, const lu_object_graph* 
         return;
     }
     if (kind == LU_REFERENCE_IMPORT) {
-        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                    actor_export, static_cast<int32_t>(actor_export) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
+                    static_cast<int32_t>(actor_export) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                     std::string("AActor ") + field_name +
                         " references an external imported package");
         return;
@@ -375,14 +369,14 @@ void validate_actor_reference(const lu_package* package, const lu_object_graph* 
 }
 
 void validate_actor_component_reference(const lu_package* package, const lu_object_graph* graph,
-                                        uint32_t actor_export, const char* field_name,
-                                        int32_t ref, lu_world_ownership_report& report) {
+                                        uint32_t actor_export, const char* field_name, int32_t ref,
+                                        lu_world_ownership_report& report) {
     lu_reference_kind kind = LU_REFERENCE_INVALID;
     int32_t resolved = -1;
     if (!classify_reference(package, ref, kind, resolved) || kind == LU_REFERENCE_INVALID) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, actor_export,
-                    static_cast<int32_t>(actor_export) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, false,
+                    static_cast<int32_t>(actor_export) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT,
+                    false,
                     std::string("AActor ") + field_name + " reference is outside package tables");
         return;
     }
@@ -390,9 +384,8 @@ void validate_actor_component_reference(const lu_package* package, const lu_obje
         return;
     }
     if (kind == LU_REFERENCE_IMPORT) {
-        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                    actor_export, static_cast<int32_t>(actor_export) + 1, ref,
-                    LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+        add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE, actor_export,
+                    static_cast<int32_t>(actor_export) + 1, ref, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                     std::string("AActor ") + field_name +
                         " references an external imported package");
         return;
@@ -422,8 +415,8 @@ void validate_actor_export(const lu_package* package, const lu_object_graph* gra
                 }
             } else if (outer_kind == LU_REFERENCE_IMPORT) {
                 add_finding(report, LU_WORLD_OWNERSHIP_FINDING_UNRESOLVED_EXTERNAL_REFERENCE,
-                            export_index, static_cast<int32_t>(export_index) + 1,
-                            entry.outer_index, LU_WORLD_OWNERSHIP_NO_EXPORT, true,
+                            export_index, static_cast<int32_t>(export_index) + 1, entry.outer_index,
+                            LU_WORLD_OWNERSHIP_NO_EXPORT, true,
                             "AActor outer references an external imported package");
             } else if (outer_kind == LU_REFERENCE_EXPORT) {
                 const uint32_t target_export = static_cast<uint32_t>(outer_resolved);
@@ -462,8 +455,7 @@ void validate_actor_export(const lu_package* package, const lu_object_graph* gra
             for (uint32_t index = 0U; index < info.children_count; ++index) {
                 int32_t ref = 0;
                 if (lu_actor_member_arrays_get_child(arrays, index, &ref, nullptr) == LU_OK) {
-                    validate_actor_reference(package, graph, export_index, "Children", ref,
-                                             report);
+                    validate_actor_reference(package, graph, export_index, "Children", ref, report);
                 }
             }
             for (uint32_t index = 0U; index < info.instance_components_count; ++index) {
@@ -501,8 +493,8 @@ void validate_component_outer(const lu_package* package, const lu_object_graph* 
     }
     if (outer_kind == LU_REFERENCE_NULL) {
         add_finding(report, LU_WORLD_OWNERSHIP_FINDING_COMPONENT_OUTER_NOT_ACTOR, export_index,
-                    static_cast<int32_t>(export_index) + 1, 0, LU_WORLD_OWNERSHIP_NO_EXPORT,
-                    false, "UActorComponent outer is null rather than an actor subobject chain");
+                    static_cast<int32_t>(export_index) + 1, 0, LU_WORLD_OWNERSHIP_NO_EXPORT, false,
+                    "UActorComponent outer is null rather than an actor subobject chain");
         return;
     }
     if (outer_kind == LU_REFERENCE_IMPORT) {
@@ -564,8 +556,8 @@ void validate_component_export(const lu_package* package, const lu_object_graph*
                                uint32_t export_index, lu_world_ownership_report& report) {
     validate_component_outer(package, graph, export_index, report);
     lu_actor_component_member_arrays* arrays = nullptr;
-    if (lu_package_decode_actor_component_member_arrays(package, export_index, &arrays,
-                                                        nullptr) != LU_OK ||
+    if (lu_package_decode_actor_component_member_arrays(package, export_index, &arrays, nullptr) !=
+            LU_OK ||
         arrays == nullptr) {
         return;
     }
@@ -580,8 +572,7 @@ void validate_component_export(const lu_package* package, const lu_object_graph*
             }
             lu_reference_kind kind = LU_REFERENCE_INVALID;
             int32_t resolved = -1;
-            if (!classify_reference(package, ref, kind, resolved) ||
-                kind == LU_REFERENCE_INVALID) {
+            if (!classify_reference(package, ref, kind, resolved) || kind == LU_REFERENCE_INVALID) {
                 add_finding(report, LU_WORLD_OWNERSHIP_FINDING_REFERENCE_INVALID, export_index,
                             static_cast<int32_t>(export_index) + 1, ref,
                             LU_WORLD_OWNERSHIP_NO_EXPORT, false,
@@ -603,10 +594,8 @@ void validate_component_export(const lu_package* package, const lu_object_graph*
             if (!export_class_is_or_derives(package, graph, target_export,
                                             GAssetUserDataClassPath)) {
                 add_finding(
-                    report,
-                    LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH,
-                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export,
-                    false,
+                    report, LU_WORLD_OWNERSHIP_FINDING_COMPONENT_ASSET_USER_DATA_CLASS_MISMATCH,
+                    export_index, static_cast<int32_t>(export_index) + 1, ref, target_export, false,
                     "UActorComponent AssetUserData target is not an asset user data export");
             }
         }
@@ -626,7 +615,8 @@ lu_status lu_package_validate_world_ownership(const lu_package* package,
                 return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             }
             lu_object_graph* raw_graph = nullptr;
-            const lu_status graph_status = lu_package_build_object_graph(package, &raw_graph, error);
+            const lu_status graph_status =
+                lu_package_build_object_graph(package, &raw_graph, error);
             if (graph_status != LU_OK) {
                 return graph_status;
             }
@@ -637,8 +627,7 @@ lu_status lu_package_validate_world_ownership(const lu_package* package,
             report.summary.export_count = lu_package_export_count(const_cast<lu_package*>(package));
             report.summary.import_count = lu_package_import_count(const_cast<lu_package*>(package));
             const bool external_actor_package = package_is_external_actor_package(package);
-            report.summary.package_is_external_actor_package =
-                external_actor_package ? 1U : 0U;
+            report.summary.package_is_external_actor_package = external_actor_package ? 1U : 0U;
 
             validate_outer_chains(package, graph.get(), report);
 
@@ -676,8 +665,7 @@ uint32_t lu_world_ownership_report_finding_count(const lu_world_ownership_report
 }
 
 lu_status lu_world_ownership_report_get_summary(const lu_world_ownership_report* report,
-                                                lu_world_ownership_summary* out,
-                                                lu_error* error) {
+                                                lu_world_ownership_summary* out, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -718,4 +706,6 @@ lu_status lu_world_ownership_report_get_finding(const lu_world_ownership_report*
         GSection, "Unexpected world ownership finding read failure");
 }
 
-void lu_world_ownership_report_release(lu_world_ownership_report* report) { delete report; }
+void lu_world_ownership_report_release(lu_world_ownership_report* report) {
+    delete report;
+}

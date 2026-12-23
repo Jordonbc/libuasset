@@ -23,9 +23,9 @@ using libuasset::PropertyTypeSpec;
 using libuasset::Status;
 using libuasset::TaggedPropertyTag;
 using libuasset::ValueResult;
-using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::parse_tagged_export;
+using libuasset::c_api_detail::ParsedTaggedExport;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -37,8 +37,8 @@ constexpr std::uint64_t GMaxStreamBytes = 16U << 20;
 namespace {
 
 /** Decodes and converts one property value using already validated options. */
-lu_status decode_property_value_as(const lu_package* package,
-                                   const lu_tagged_stream_range* range, uint32_t property_ordinal,
+lu_status decode_property_value_as(const lu_package* package, const lu_tagged_stream_range* range,
+                                   uint32_t property_ordinal,
                                    const lu_value_type_desc* destination_type,
                                    const lu_value_decode_options* options,
                                    lu_property_value** out_value, lu_error* error) {
@@ -84,7 +84,7 @@ lu_status decode_property_value_as(const lu_package* package,
                                 "Selected property value exceeds its export payload", GSection);
         }
         value_bytes = parsed->payload.subspan(static_cast<std::size_t>(value_offset),
-                                               static_cast<std::size_t>(tag.value_size));
+                                              static_cast<std::size_t>(tag.value_size));
     }
     const ValueResult<PropertyTypeSpec> stored =
         libuasset::value_detail::build_property_type_spec(package->package, tag);
@@ -114,10 +114,10 @@ lu_status decode_property_value_as(const lu_package* package,
 } // namespace
 
 lu_status lu_package_decode_property_value_as(const lu_package* package,
-                                               const lu_tagged_stream_range* range,
-                                               uint32_t property_ordinal,
-                                               const lu_value_type_desc* destination_type,
-                                               lu_property_value** out_value, lu_error* error) {
+                                              const lu_tagged_stream_range* range,
+                                              uint32_t property_ordinal,
+                                              const lu_value_type_desc* destination_type,
+                                              lu_property_value** out_value, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -140,9 +140,10 @@ lu_status lu_package_decode_property_value_as_with_options(
         GSection, "Unexpected property value conversion failure");
 }
 
-lu_status lu_property_value_get_conversion_diagnostic(
-    const lu_property_value* value, uint32_t index, lu_conversion_diagnostic_info* out_info,
-    lu_string* out_message, lu_error* error) {
+lu_status lu_property_value_get_conversion_diagnostic(const lu_property_value* value,
+                                                      uint32_t index,
+                                                      lu_conversion_diagnostic_info* out_info,
+                                                      lu_string* out_message, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

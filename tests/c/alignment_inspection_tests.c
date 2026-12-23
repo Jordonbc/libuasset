@@ -121,13 +121,11 @@ static void test_loaded_layout_report(void) {
     CHECK(find_span(package, LU_ALIGNMENT_SPAN_EXPORT_PAYLOAD, export_index, &export_span));
     CHECK(export_span.offset == (uint64_t)export_info.serial_offset);
     CHECK(export_span.size == (uint64_t)export_info.serial_size);
-    CHECK(export_span.requirement == LU_ALIGNMENT_REQUIREMENT_NONE &&
-          export_span.aligned == 1U);
+    CHECK(export_span.requirement == LU_ALIGNMENT_REQUIREMENT_NONE && export_span.aligned == 1U);
 
     CHECK(lu_package_validate_alignment(package, &error) == LU_OK);
     CHECK(lu_package_alignment_span_count(NULL) == 0U);
-    CHECK(lu_package_get_alignment_span(NULL, 0U, &summary, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_get_alignment_span(NULL, 0U, &summary, &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_alignment_span(package, report.span_count, &summary, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_get_alignment_report(NULL, &report, &error) == LU_ERROR_INVALID_ARGUMENT);

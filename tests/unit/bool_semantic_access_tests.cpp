@@ -79,8 +79,8 @@ void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped)
     put_word(out, 0U, swapped);
 }
 
-void put_modern_tag(std::vector<std::uint8_t>& out, std::uint32_t property,
-                    std::uint32_t root_type, const std::vector<std::uint32_t>& children,
+void put_modern_tag(std::vector<std::uint8_t>& out, std::uint32_t property, std::uint32_t root_type,
+                    const std::vector<std::uint32_t>& children,
                     const std::vector<std::uint8_t>& value, std::uint8_t flags, bool swapped) {
     put_name(out, property, swapped);
     put_name(out, root_type, swapped);
@@ -98,11 +98,11 @@ void put_legacy_bool_tag(std::vector<std::uint8_t>& out, std::uint32_t property,
                          bool swapped) {
     put_name(out, property, swapped);
     put_name(out, N_BOOL_TYPE, swapped);
-    put_word(out, 0U, swapped); /* Size = 0. */
-    put_word(out, 0U, swapped); /* Legacy ArrayIndex. */
+    put_word(out, 0U, swapped);     /* Size = 0. */
+    put_word(out, 0U, swapped);     /* Legacy ArrayIndex. */
     out.push_back(value ? 1U : 0U); /* BoolVal. */
-    out.push_back(0U); /* HasPropertyGuid = false. */
-    out.push_back(0U); /* Extension mask = none. */
+    out.push_back(0U);              /* HasPropertyGuid = false. */
+    out.push_back(0U);              /* Extension mask = none. */
 }
 
 void put_terminator(std::vector<std::uint8_t>& out, bool swapped) {
@@ -142,8 +142,8 @@ Fixture make_fixture(const std::vector<std::uint8_t>& stream, int32_t ue5, bool 
     entry.class_index = -2;
     entry.object_name.index = N_ASSET;
     entry.first_export_dependency = -1;
-    CHECK(lu_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(),
-                                &index, nullptr) == LU_OK);
+    CHECK(lu_package_add_export(fixture.owner.get(), &entry, stream.data(), stream.size(), &index,
+                                nullptr) == LU_OK);
     fixture.range = {0U, stream.size(), 0U, 0U};
     return fixture;
 }
@@ -175,8 +175,8 @@ void test_direct_and_archive_bool(void) {
         put_word(invalid_archive, 2U, swapped);
         out = 89U;
         CHECK(lu_archive_bool_decode(swapped ? 1U : 0U, invalid_archive.data(),
-                                     invalid_archive.size(), &out, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+                                     invalid_archive.size(), &out,
+                                     nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               out == 89U);
         std::vector<std::uint8_t> one_byte = {1U};
         out = 89U;
@@ -302,14 +302,13 @@ void test_nested_bool_members_both_endian(void) {
         put_word(array_value, 2U, swapped);
         array_value.push_back(1U);
         array_value.push_back(0U);
-        put_modern_tag(stream, N_BOOL_ARRAY, N_ARRAY_TYPE, {N_BOOL_TYPE}, array_value, 0U,
-                       swapped);
+        put_modern_tag(stream, N_BOOL_ARRAY, N_ARRAY_TYPE, {N_BOOL_TYPE}, array_value, 0U, swapped);
 
         std::vector<std::uint8_t> optional_value;
         put_word(optional_value, 1U, swapped);
         optional_value.push_back(1U);
-        put_modern_tag(stream, N_BOOL_OPTIONAL, N_OPTIONAL_TYPE, {N_BOOL_TYPE},
-                       optional_value, 0U, swapped);
+        put_modern_tag(stream, N_BOOL_OPTIONAL, N_OPTIONAL_TYPE, {N_BOOL_TYPE}, optional_value, 0U,
+                       swapped);
 
         std::vector<std::uint8_t> map_value;
         put_word(map_value, 0U, swapped);
@@ -322,8 +321,8 @@ void test_nested_bool_members_both_endian(void) {
         std::vector<std::uint8_t> bad_array_value;
         put_word(bad_array_value, 1U, swapped);
         bad_array_value.insert(bad_array_value.end(), {1U, 0U, 0U, 0U});
-        put_modern_tag(stream, N_BAD_BOOL_ARRAY, N_ARRAY_TYPE, {N_BOOL_TYPE}, bad_array_value,
-                       0U, swapped);
+        put_modern_tag(stream, N_BAD_BOOL_ARRAY, N_ARRAY_TYPE, {N_BOOL_TYPE}, bad_array_value, 0U,
+                       swapped);
         put_terminator(stream, swapped);
 
         Fixture fixture = make_fixture(stream, 1018, swapped);
@@ -344,16 +343,14 @@ void test_nested_bool_members_both_endian(void) {
                   LU_OK &&
               first_info.kind == LU_VALUE_BOOL && first_info.value_size == 1U);
         std::uint8_t boolean = 89U;
-        CHECK(lu_bool_property_value_get(array_value_decoded, first, &boolean, nullptr) ==
-                  LU_OK &&
+        CHECK(lu_bool_property_value_get(array_value_decoded, first, &boolean, nullptr) == LU_OK &&
               boolean == 1U);
         const std::uint32_t second = first_info.next_sibling;
         lu_value_node_info second_info{};
         CHECK(lu_property_value_get_node(array_value_decoded, second, &second_info, nullptr) ==
                   LU_OK &&
               second_info.kind == LU_VALUE_BOOL && second_info.value_size == 1U);
-        CHECK(lu_bool_property_value_get(array_value_decoded, second, &boolean, nullptr) ==
-                  LU_OK &&
+        CHECK(lu_bool_property_value_get(array_value_decoded, second, &boolean, nullptr) == LU_OK &&
               boolean == 0U);
         boolean = 77U;
         CHECK(lu_bool_property_value_get(array_value_decoded, 0U, &boolean, nullptr) ==
@@ -389,8 +386,7 @@ void test_nested_bool_members_both_endian(void) {
               entry.kind == LU_VALUE_MAP_PAIR && entry.child_count == 2U);
         lu_value_node_info key{};
         lu_value_node_info value_node{};
-        CHECK(lu_property_value_get_node(map_decoded, entry.first_child, &key, nullptr) ==
-                  LU_OK &&
+        CHECK(lu_property_value_get_node(map_decoded, entry.first_child, &key, nullptr) == LU_OK &&
               key.kind == LU_VALUE_INT32 && key.numeric.value.i32 == 5 &&
               key.next_sibling < LU_VALUE_MAX_NODES);
         CHECK(lu_property_value_get_node(map_decoded, key.next_sibling, &value_node, nullptr) ==
@@ -403,9 +399,8 @@ void test_nested_bool_members_both_endian(void) {
         lu_property_value_release(map_decoded);
 
         lu_property_value* sentinel = reinterpret_cast<lu_property_value*>(1);
-        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U,
-                                               &sentinel, nullptr) ==
-                  LU_ERROR_MALFORMED_PROPERTY &&
+        CHECK(lu_package_decode_property_value(fixture.owner.get(), &fixture.range, 3U, &sentinel,
+                                               nullptr) == LU_ERROR_MALFORMED_PROPERTY &&
               sentinel == reinterpret_cast<lu_property_value*>(1));
     }
 }

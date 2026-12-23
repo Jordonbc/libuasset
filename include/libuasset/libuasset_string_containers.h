@@ -45,25 +45,24 @@ typedef struct lu_container_fstring_wire_view {
  * is unchanged on failure. Release success with lu_string_container_release.
  */
 LU_API lu_status lu_package_read_string_container(const lu_package* package,
-                                                   const lu_tagged_stream_range* range,
-                                                   uint32_t property_ordinal,
-                                                   lu_string_container** out_container,
-                                                   lu_error* error);
+                                                  const lu_tagged_stream_range* range,
+                                                  uint32_t property_ordinal,
+                                                  lu_string_container** out_container,
+                                                  lu_error* error);
 
 /** Counts nodes, including the root. NULL returns zero. */
 LU_API uint32_t lu_string_container_count(const lu_string_container* container);
 
 /** Copies one node. Out remains unchanged on failure. */
-LU_API lu_status lu_string_container_get(const lu_string_container* container,
-                                          uint32_t node_index, lu_string_container_node_info* out,
-                                          lu_error* error);
+LU_API lu_status lu_string_container_get(const lu_string_container* container, uint32_t node_index,
+                                         lu_string_container_node_info* out, lu_error* error);
 
 /** Borrows a string node's exact wire bytes until the snapshot is released.
  * Does not allocate, transcode, or resolve names. Out is unchanged on error. */
 LU_API lu_status lu_string_container_get_fstring_wire(const lu_string_container* container,
-                                                     uint32_t node_index,
-                                                     lu_container_fstring_wire_view* out,
-                                                     lu_error* error);
+                                                      uint32_t node_index,
+                                                      lu_container_fstring_wire_view* out,
+                                                      lu_error* error);
 
 /** Releases the snapshot and all borrowed wire views. NULL is accepted. */
 LU_API void lu_string_container_release(lu_string_container* container);
@@ -74,21 +73,15 @@ LU_API void lu_string_container_release(lu_string_container* container);
  * encoded width must match. No implicit conversion, resize or key/removal/set
  * identity edit. Every other export byte is unchanged, including on failure.
  */
-LU_API lu_status lu_package_set_string_container_fstring(lu_package* package,
-                                                        const lu_tagged_stream_range* range,
-                                                        uint32_t property_ordinal,
-                                                        uint32_t node_index,
-                                                        const lu_fstring_value* replacement,
-                                                        lu_error* error);
+LU_API lu_status lu_package_set_string_container_fstring(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    uint32_t node_index, const lu_fstring_value* replacement, lu_error* error);
 
 /** Same-width numeric, Bool, or FName edits inside a mixed tree, with all
  * fixed container kind/identity rules and the string reader's validation. */
-LU_API lu_status lu_package_set_string_container_fixed_leaf(lu_package* package,
-                                                           const lu_tagged_stream_range* range,
-                                                           uint32_t property_ordinal,
-                                                           uint32_t node_index,
-                                                           const lu_fixed_container_leaf* replacement,
-                                                           lu_error* error);
+LU_API lu_status lu_package_set_string_container_fixed_leaf(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    uint32_t node_index, const lu_fixed_container_leaf* replacement, lu_error* error);
 
 #ifdef __cplusplus
 }

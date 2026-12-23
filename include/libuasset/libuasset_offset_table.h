@@ -16,7 +16,7 @@ extern "C" {
  * package with authored header rows is not generally size-relocatable:
  * existing preservation checks still apply. On error the package is unchanged. */
 LU_API lu_status lu_package_set_primary_offset_table(lu_package* package, uint8_t enabled,
-                                                      lu_error* error);
+                                                     lu_error* error);
 
 #ifdef __cplusplus
 }

@@ -1,7 +1,7 @@
-#include <libuasset/libuasset_world_levels.h>
 #include <libuasset/libuasset_object_properties.h>
 #include <libuasset/libuasset_tagged.h>
 #include <libuasset/libuasset_values.h>
+#include <libuasset/libuasset_world_levels.h>
 
 #include <cstdint>
 #include <cstring>
@@ -52,8 +52,8 @@ lu_status decode_guid_property(const lu_package* package, PropertyAccessor& acce
     const PropertyValueOwner owner = own_value(raw);
     lu_value_wire_view wire;
     std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK ||
-        wire.data == nullptr || wire.size != GGuidBytes) {
+    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK || wire.data == nullptr ||
+        wire.size != GGuidBytes) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "FGuid struct value is not sixteen wire bytes", GReflectedSection);
     }
@@ -136,14 +136,12 @@ lu_status decode_level_reflected_impl(const lu_package* package, uint32_t export
             };
             status = decode_ref("LevelScriptActor", result.has_level_script_actor,
                                 result.level_script_actor_ref);
-            status = status == LU_OK
-                         ? decode_ref("WorldSettings", result.has_world_settings,
-                                      result.world_settings_ref)
-                         : status;
-            status = status == LU_OK
-                         ? decode_ref("WorldDataLayers", result.has_world_data_layers,
-                                      result.world_data_layers_ref)
-                         : status;
+            status = status == LU_OK ? decode_ref("WorldSettings", result.has_world_settings,
+                                                  result.world_settings_ref)
+                                     : status;
+            status = status == LU_OK ? decode_ref("WorldDataLayers", result.has_world_data_layers,
+                                                  result.world_data_layers_ref)
+                                     : status;
             if (status != LU_OK) {
                 return status;
             }
@@ -189,10 +187,9 @@ lu_status decode_level_reflected_impl(const lu_package* package, uint32_t export
                          ? decode_number("ShadowmapTotalSize", result.has_shadowmap_total_size,
                                          result.shadowmap_total_size)
                          : status;
-            status = status == LU_OK
-                         ? decode_ref("MapBuildData", result.has_map_build_data,
-                                      result.map_build_data_ref)
-                         : status;
+            status = status == LU_OK ? decode_ref("MapBuildData", result.has_map_build_data,
+                                                  result.map_build_data_ref)
+                                     : status;
             if (status != LU_OK) {
                 return status;
             }
@@ -357,9 +354,9 @@ lu_status lu_package_decode_level_reflected(const lu_package* package, uint32_t 
         GReflectedSection, "Unexpected reflected level fields decode failure");
 }
 
-lu_status lu_package_decode_level_reflected_extras(
-    const lu_package* package, uint32_t export_index, lu_level_reflected_extras** out_extras,
-    lu_error* error) {
+lu_status lu_package_decode_level_reflected_extras(const lu_package* package, uint32_t export_index,
+                                                   lu_level_reflected_extras** out_extras,
+                                                   lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -381,9 +378,9 @@ lu_status lu_package_decode_level_reflected_extras(
         GReflectedSection, "Unexpected level reflected extras decode failure");
 }
 
-lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(
-    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
-    lu_error* error) {
+lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(const lu_level_reflected_extras* extras,
+                                                            const uint8_t** out_data,
+                                                            size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -391,17 +388,18 @@ lu_status lu_level_reflected_extras_get_nav_data_chunks_raw(
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Handle and outputs are required", GReflectedSection);
             }
-            *out_data = extras->nav_data_chunks_raw.empty() ? nullptr
-                                                            : extras->nav_data_chunks_raw.data();
+            *out_data =
+                extras->nav_data_chunks_raw.empty() ? nullptr : extras->nav_data_chunks_raw.data();
             *out_size = extras->nav_data_chunks_raw.size();
             return LU_OK;
         },
         GReflectedSection, "Unexpected NavDataChunks raw read failure");
 }
 
-lu_status lu_level_reflected_extras_get_static_navigable_geometry(
-    const lu_level_reflected_extras* extras, const uint8_t** out_data, size_t* out_size,
-    lu_error* error) {
+lu_status
+lu_level_reflected_extras_get_static_navigable_geometry(const lu_level_reflected_extras* extras,
+                                                        const uint8_t** out_data, size_t* out_size,
+                                                        lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -432,4 +430,6 @@ lu_status lu_level_reflected_extras_get_world_partition_runtime_cell_path(
         GReflectedSection, "Unexpected runtime cell path read failure");
 }
 
-void lu_level_reflected_extras_release(lu_level_reflected_extras* extras) { delete extras; }
+void lu_level_reflected_extras_release(lu_level_reflected_extras* extras) {
+    delete extras;
+}

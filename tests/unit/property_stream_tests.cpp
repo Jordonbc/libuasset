@@ -8,8 +8,8 @@
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "properties.h"
 #include "versioning.h"
 
@@ -34,8 +34,7 @@ void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
     out.push_back(static_cast<std::uint8_t>((raw >> 24U) & 0xFFU));
 }
 
-void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index,
-                     std::int32_t number = 0) {
+void append_name_ref(std::vector<std::uint8_t>& out, std::int32_t index, std::int32_t number = 0) {
     append_i32(out, index);
     append_i32(out, number);
 }
@@ -51,32 +50,22 @@ libuasset::NameTable make_name_table(std::int32_t count) {
 }
 
 void set_name(libuasset::NameTable& table, std::int32_t index, const char* text) {
-    table.entries()[static_cast<std::size_t>(index)].name =
-        libuasset::FString::from_ascii(text);
+    table.entries()[static_cast<std::size_t>(index)].name = libuasset::FString::from_ascii(text);
 }
 
 std::vector<std::uint8_t> make_tv04() {
     return {
-        0x00,
-        0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x0B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x04, 0x00, 0x00, 0x00,
-        0x00,
-        0x2A, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x0A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0B, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00,
+        0x2A, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
 }
 
 std::vector<std::uint8_t> make_tv05() {
     return {
-        0x00,
-        0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x0D, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x10,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
 }
 
@@ -118,8 +107,7 @@ void test_tv04_modern_int_stream() {
     libuasset::Diagnostics diagnostics;
 
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(tv04, true, versions, names, limits,
-                                                diagnostics);
+        libuasset::parse_tagged_property_stream(tv04, true, versions, names, limits, diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -191,8 +179,7 @@ void test_tv05_modern_bool_stream() {
     libuasset::Diagnostics diagnostics;
 
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(tv05, true, versions, names, limits,
-                                                diagnostics);
+        libuasset::parse_tagged_property_stream(tv05, true, versions, names, limits, diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -231,8 +218,8 @@ void test_tv05_modern_bool_stream() {
     false_stream[25] = 0x00U;
     libuasset::Diagnostics false_diagnostics;
     libuasset::ValueResult<libuasset::TaggedPropertyStream> false_parsed =
-        libuasset::parse_tagged_property_stream(false_stream, true, versions, names,
-                                                limits, false_diagnostics);
+        libuasset::parse_tagged_property_stream(false_stream, true, versions, names, limits,
+                                                false_diagnostics);
     CHECK(false_parsed.has_value());
     if (false_parsed && false_parsed->properties.size() == 2U) {
         CHECK(false_parsed->properties[0].flags == 0x00U);
@@ -243,14 +230,10 @@ void test_tv05_modern_bool_stream() {
 
 void test_tv06_complete_type_tree() {
     const std::vector<std::uint8_t> type_tree = {
-        0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x01, 0x00, 0x00, 0x00,
-        0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x01, 0x00, 0x00, 0x00,
-        0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x01, 0x00, 0x00, 0x00,
-        0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
+        0x0E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x0F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     CHECK(type_tree.size() == 48U);
 
@@ -258,7 +241,7 @@ void test_tv06_complete_type_tree() {
     stream_bytes.push_back(0x00);
     append_name_ref(stream_bytes, 18, 0);
     stream_bytes.insert(stream_bytes.end(), type_tree.begin(), type_tree.end());
-    append_i32(stream_bytes, 0); // Size
+    append_i32(stream_bytes, 0);  // Size
     stream_bytes.push_back(0x00); // Flags
     append_name_ref(stream_bytes, 0, 0);
     CHECK(stream_bytes.size() == 70U);
@@ -277,8 +260,8 @@ void test_tv06_complete_type_tree() {
     libuasset::Diagnostics diagnostics;
 
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(stream_bytes, true, versions, names,
-                                                limits, diagnostics);
+        libuasset::parse_tagged_property_stream(stream_bytes, true, versions, names, limits,
+                                                diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -312,15 +295,13 @@ void test_tv06_complete_type_tree() {
             CHECK(struct_node.inner_count == 1);
             CHECK(struct_node.children.size() == 1U);
             if (struct_node.children.size() == 1U) {
-                const libuasset::TypeNameNode& struct_name =
-                    struct_node.children[0];
+                const libuasset::TypeNameNode& struct_name = struct_node.children[0];
                 CHECK(struct_name.name == (libuasset::NameRef{16, 0}));
                 CHECK(struct_name.name_text == "FMyStruct");
                 CHECK(struct_name.inner_count == 1);
                 CHECK(struct_name.children.size() == 1U);
                 if (struct_name.children.size() == 1U) {
-                    const libuasset::TypeNameNode& outer =
-                        struct_name.children[0];
+                    const libuasset::TypeNameNode& outer = struct_name.children[0];
                     CHECK(outer.name == (libuasset::NameRef{17, 0}));
                     CHECK(outer.name_text == "MyGame");
                     CHECK(outer.inner_count == 0);
@@ -336,14 +317,9 @@ void test_tv06_complete_type_tree() {
 
 void test_tv07_legacy_bool_stream() {
     const std::vector<std::uint8_t> tv07 = {
-        0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x01,
-        0x00,
-        0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x09, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     CHECK(tv07.size() == 35U);
 
@@ -360,8 +336,7 @@ void test_tv07_legacy_bool_stream() {
     libuasset::Diagnostics diagnostics;
 
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(tv07, false, versions, names, limits,
-                                                diagnostics);
+        libuasset::parse_tagged_property_stream(tv07, false, versions, names, limits, diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -401,13 +376,9 @@ void test_tv07_legacy_bool_stream() {
 
 void test_tv08_nested_struct_stream() {
     const std::vector<std::uint8_t> tv08 = {
-        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x15, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00,
-        0x04, 0x00, 0x00, 0x00,
-        0x00,
-        0x05, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x15, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00, 0x05,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     };
     CHECK(tv08.size() == 37U);
 
@@ -422,8 +393,7 @@ void test_tv08_nested_struct_stream() {
     libuasset::Diagnostics diagnostics;
 
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(tv08, false, versions, names, limits,
-                                                diagnostics);
+        libuasset::parse_tagged_property_stream(tv08, false, versions, names, limits, diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -468,17 +438,17 @@ void test_f6_payload_stream() {
     set_name(names, 2, "Zeta");
 
     std::vector<std::uint8_t> f6;
-    f6.push_back(0x00);            // root class-control mask
-    append_name_ref(f6, 2, 0);     // Zeta
-    append_name_ref(f6, 1, 0);     // StrProperty
-    append_i32(f6, 0);             // InnerCount
-    append_i32(f6, 7);             // FString "Hi" is 7 bytes
-    f6.push_back(0x00);            // flags
-    append_i32(f6, 3);             // FString length N=3
+    f6.push_back(0x00);        // root class-control mask
+    append_name_ref(f6, 2, 0); // Zeta
+    append_name_ref(f6, 1, 0); // StrProperty
+    append_i32(f6, 0);         // InnerCount
+    append_i32(f6, 7);         // FString "Hi" is 7 bytes
+    f6.push_back(0x00);        // flags
+    append_i32(f6, 3);         // FString length N=3
     f6.push_back(0x48);
     f6.push_back(0x69);
     f6.push_back(0x00);
-    append_name_ref(f6, 0, 0);     // None terminator
+    append_name_ref(f6, 0, 0); // None terminator
     CHECK(f6.size() == 41U);
 
     std::vector<std::uint8_t> full = f6;
@@ -495,8 +465,8 @@ void test_f6_payload_stream() {
     libuasset::Diagnostics diagnostics;
     const std::span<const std::uint8_t> first_stream(full.data(), 41U);
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(first_stream, true, versions, names,
-                                                limits, diagnostics);
+        libuasset::parse_tagged_property_stream(first_stream, true, versions, names, limits,
+                                                diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
@@ -550,16 +520,14 @@ void test_replace_tagged_property_value() {
     libuasset::ParseLimits limits;
     libuasset::Diagnostics diagnostics;
     libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-        libuasset::parse_tagged_property_stream(tv04, true, versions, names, limits,
-                                                diagnostics);
+        libuasset::parse_tagged_property_stream(tv04, true, versions, names, limits, diagnostics);
     CHECK(parsed.has_value());
     if (!parsed) {
         return;
     }
     const libuasset::TaggedPropertyStream& stream = *parsed;
 
-    const std::vector<std::uint8_t> new_value = {0x01, 0x00, 0x00, 0x00,
-                                                 0x02, 0x00, 0x00, 0x00};
+    const std::vector<std::uint8_t> new_value = {0x01, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00};
     libuasset::ValueResult<std::vector<std::uint8_t>> replaced =
         libuasset::replace_tagged_property_value(stream, 0, new_value);
     CHECK(replaced.has_value());
@@ -594,24 +562,21 @@ void test_replace_tagged_property_value() {
 
     libuasset::Diagnostics bool_diagnostics;
     libuasset::ValueResult<libuasset::TaggedPropertyStream> bool_parsed =
-        libuasset::parse_tagged_property_stream(make_tv05(), true, versions,
-                                                make_names_tv05(), limits,
-                                                bool_diagnostics);
+        libuasset::parse_tagged_property_stream(make_tv05(), true, versions, make_names_tv05(),
+                                                limits, bool_diagnostics);
     CHECK(bool_parsed.has_value());
     if (bool_parsed) {
-        CHECK(!libuasset::replace_tagged_property_value(*bool_parsed, 0, new_value)
-                   .has_value());
+        CHECK(!libuasset::replace_tagged_property_value(*bool_parsed, 0, new_value).has_value());
     }
 
     const std::vector<std::uint8_t> skipped_bytes = make_skipped_stream();
     libuasset::Diagnostics skipped_diagnostics;
     libuasset::ValueResult<libuasset::TaggedPropertyStream> skipped_parsed =
-        libuasset::parse_tagged_property_stream(skipped_bytes, true, versions, names,
-                                                limits, skipped_diagnostics);
+        libuasset::parse_tagged_property_stream(skipped_bytes, true, versions, names, limits,
+                                                skipped_diagnostics);
     CHECK(skipped_parsed.has_value());
     if (skipped_parsed) {
-        CHECK(!libuasset::replace_tagged_property_value(*skipped_parsed, 0, new_value)
-                   .has_value());
+        CHECK(!libuasset::replace_tagged_property_value(*skipped_parsed, 0, new_value).has_value());
     }
 }
 
@@ -631,12 +596,11 @@ void test_malformed_and_skipped_properties() {
         append_i32(bytes, -1);
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-            libuasset::parse_tagged_property_stream(bytes, true, versions, names,
-                                                    limits, diagnostics);
+            libuasset::parse_tagged_property_stream(bytes, true, versions, names, limits,
+                                                    diagnostics);
         CHECK(!parsed.has_value());
         if (!parsed) {
-            CHECK(parsed.error().category ==
-                  libuasset::ErrorCategory::malformed_property);
+            CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
         }
     }
     // Excessive InnerCount beyond the configured node limit.
@@ -648,12 +612,11 @@ void test_malformed_and_skipped_properties() {
         append_i32(bytes, static_cast<std::int32_t>(limits.max_type_tree_nodes + 1U));
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-            libuasset::parse_tagged_property_stream(bytes, true, versions, names,
-                                                    limits, diagnostics);
+            libuasset::parse_tagged_property_stream(bytes, true, versions, names, limits,
+                                                    diagnostics);
         CHECK(!parsed.has_value());
         if (!parsed) {
-            CHECK(parsed.error().category ==
-                  libuasset::ErrorCategory::malformed_property);
+            CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
         }
     }
     // Truncated type-name tree (declared child node missing).
@@ -666,8 +629,8 @@ void test_malformed_and_skipped_properties() {
         bytes.push_back(0x00);
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-            libuasset::parse_tagged_property_stream(bytes, true, versions, names,
-                                                    limits, diagnostics);
+            libuasset::parse_tagged_property_stream(bytes, true, versions, names, limits,
+                                                    diagnostics);
         CHECK(!parsed.has_value());
     }
 
@@ -680,17 +643,16 @@ void test_malformed_and_skipped_properties() {
             append_name_ref(bytes, 10, 0);
             append_name_ref(bytes, 11, 0);
             append_i32(bytes, 0);
-            append_i32(bytes, 0); // Size
+            append_i32(bytes, 0);  // Size
             bytes.push_back(0x04); // HasPropertyExtensions
             bytes.push_back(masks[index]);
             libuasset::Diagnostics diagnostics;
             libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-                libuasset::parse_tagged_property_stream(bytes, true, versions, names,
-                                                        limits, diagnostics);
+                libuasset::parse_tagged_property_stream(bytes, true, versions, names, limits,
+                                                        diagnostics);
             CHECK(!parsed.has_value());
             if (!parsed) {
-                CHECK(parsed.error().category ==
-                      libuasset::ErrorCategory::malformed_property);
+                CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
             }
         }
     }
@@ -701,13 +663,11 @@ void test_malformed_and_skipped_properties() {
         bytes[21] = 0x01U; // Size = 1
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-            libuasset::parse_tagged_property_stream(bytes, true, versions,
-                                                    make_names_tv05(), limits,
-                                                    diagnostics);
+            libuasset::parse_tagged_property_stream(bytes, true, versions, make_names_tv05(),
+                                                    limits, diagnostics);
         CHECK(!parsed.has_value());
         if (!parsed) {
-            CHECK(parsed.error().category ==
-                  libuasset::ErrorCategory::malformed_property);
+            CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
         }
     }
 
@@ -717,8 +677,8 @@ void test_malformed_and_skipped_properties() {
         CHECK(bytes.size() == 34U);
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
-            libuasset::parse_tagged_property_stream(bytes, true, versions, names,
-                                                    limits, diagnostics);
+            libuasset::parse_tagged_property_stream(bytes, true, versions, names, limits,
+                                                    diagnostics);
         CHECK(parsed.has_value());
         CHECK(diagnostics.has_warnings());
         bool saw_warning = false;

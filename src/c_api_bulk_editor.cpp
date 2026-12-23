@@ -54,11 +54,9 @@ lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* r
             const libuasset::Status support = libuasset::validate_bulk_placement_support(internal);
             if (!support) {
                 const libuasset::Error& failure = support.error();
-                return placement_error(error,
-                                       libuasset::c_api_detail::status_from_category(
-                                           failure.category),
-                                       failure.message.c_str(), failure.path.c_str(),
-                                       failure.limit.c_str());
+                return placement_error(
+                    error, libuasset::c_api_detail::status_from_category(failure.category),
+                    failure.message.c_str(), failure.path.c_str(), failure.limit.c_str());
             }
             return LU_OK;
         },
@@ -106,10 +104,11 @@ lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t s
         GSection, "Unexpected editor bulk classification failure");
 }
 
-lu_status lu_package_validate_editor_bulk_data(
-    const lu_package* package, uint8_t swapped, const uint8_t* data, size_t size,
-    uint64_t stream_position_after_record, lu_editor_bulk_validation_info* out,
-    size_t* out_consumed, lu_error* error) {
+lu_status lu_package_validate_editor_bulk_data(const lu_package* package, uint8_t swapped,
+                                               const uint8_t* data, size_t size,
+                                               uint64_t stream_position_after_record,
+                                               lu_editor_bulk_validation_info* out,
+                                               size_t* out_consumed, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -134,8 +133,7 @@ lu_status lu_package_validate_editor_bulk_data(
             result.resolution = static_cast<uint32_t>(validation.resolution);
             result.flags = validation.placement.flags;
             result.has_offset_in_file = validation.placement.has_offset_in_file ? 1U : 0U;
-            result.payload_content_id_verified =
-                validation.payload_content_id_verified ? 1U : 0U;
+            result.payload_content_id_verified = validation.payload_content_id_verified ? 1U : 0U;
             result.has_trailer_entry = validation.has_trailer_entry ? 1U : 0U;
             result.offset_in_file = validation.placement.offset_in_file;
             result.payload_size = validation.placement.payload_size;
@@ -257,8 +255,8 @@ lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t ex
             }
             const libuasset::BulkPayloadBounds bounds =
                 libuasset::bulk_payload_bounds_for_package(source);
-            ValueResult<libuasset::BulkPayloadRange> span = libuasset::validate_bulk_payload_range(
-                internal, *resolved, bounds);
+            ValueResult<libuasset::BulkPayloadRange> span =
+                libuasset::validate_bulk_payload_range(internal, *resolved, bounds);
             if (!span) {
                 return set_error(error, span.error());
             }

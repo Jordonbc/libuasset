@@ -85,8 +85,7 @@ LU_API lu_status lu_package_set_fstring_property(lu_package* package,
  * subsequent reads or writes.
  * The existing same-size setter retains its original contract. */
 LU_API lu_status lu_package_resize_fstring_property(lu_package* package, uint32_t export_index,
-                                                    uint32_t ordinal,
-                                                    const lu_fstring_value* value,
+                                                    uint32_t ordinal, const lu_fstring_value* value,
                                                     lu_error* error);
 
 #ifdef __cplusplus

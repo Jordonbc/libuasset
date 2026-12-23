@@ -31,8 +31,7 @@ static const lu_enum_member GNegativeMembers[] = {
     {"NegB", -2},
 };
 
-static lu_enum_schema make_schema(const lu_enum_member* members, uint32_t count,
-                                  uint8_t is_flags) {
+static lu_enum_schema make_schema(const lu_enum_member* members, uint32_t count, uint8_t is_flags) {
     lu_enum_schema schema = {0};
     schema.struct_size = sizeof(schema);
     schema.members = members;
@@ -136,22 +135,13 @@ static void test_invalid_schema(void) {
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
     CHECK(lu_enum_resolve_name("", &valid, &sentinel, NULL) == LU_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
-    CHECK(lu_enum_resolve_name("EState::Running", &valid, NULL, NULL) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_enum_resolve_name("EState::Running", &valid, NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
 }
 
-enum {
-    N_ENUM_TYPE = PV_FIRST,
-    N_ESTATE,
-    N_BYTE_TYPE,
-    N_RUNNING,
-    N_UNKNOWN,
-    N_PROP,
-    N_EXTRA_COUNT
-};
+enum { N_ENUM_TYPE = PV_FIRST, N_ESTATE, N_BYTE_TYPE, N_RUNNING, N_UNKNOWN, N_PROP, N_EXTRA_COUNT };
 
-static const char* const GNames[] = {
-    "EnumProperty", "EState", "ByteProperty", "EState::Running", "EState::Unknown", "Value"};
+static const char* const GNames[] = {"EnumProperty",    "EState",          "ByteProperty",
+                                     "EState::Running", "EState::Unknown", "Value"};
 
 static void test_bounded_text_and_many_tokens(void) {
     char overlong[1100];
@@ -166,8 +156,7 @@ static void test_bounded_text_and_many_tokens(void) {
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     const lu_enum_schema flags = make_schema(GFlagMembers, 3U, 1U);
-    CHECK(lu_enum_resolve_name(overlong, &flags, &sentinel, NULL) ==
-              LU_ERROR_INVALID_ARGUMENT &&
+    CHECK(lu_enum_resolve_name(overlong, &flags, &sentinel, NULL) == LU_ERROR_INVALID_ARGUMENT &&
           memcmp(&sentinel, &before, sizeof(sentinel)) == 0);
 
     /* Unterminated input is rejected after a bounded scan of limit + 1 bytes. */

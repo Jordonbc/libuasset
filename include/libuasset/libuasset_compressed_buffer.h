@@ -73,8 +73,8 @@ typedef struct lu_compressed_buffer_info {
  * LU_ERROR_INVALID_ARGUMENT. error may be NULL.
  */
 LU_API lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
-                                             lu_compressed_buffer_info* out,
-                                             size_t* out_consumed, lu_error* error);
+                                             lu_compressed_buffer_info* out, size_t* out_consumed,
+                                             lu_error* error);
 
 /**
  * Computes the FCompressedBuffer CRC variant used by compressed payloads.
@@ -85,8 +85,8 @@ LU_API lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
  * bytes [8, 64) reproduces the stored FCompressedBuffer CRC; Oodle/LZ4 include
  * the following big-endian block-size table as method metadata.
  */
-LU_API lu_status lu_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial,
-                               uint32_t* out, lu_error* error);
+LU_API lu_status lu_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial, uint32_t* out,
+                               lu_error* error);
 
 /**
  * Decodes and validates the encoded FCompressedBuffer of one local trailer entry.

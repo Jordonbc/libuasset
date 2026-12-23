@@ -44,8 +44,8 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
                                   "MinimumFractionalDigits", "MaximumFractionalDigits"};
     for (const char* field : limits) {
         const ValueResult<std::uint32_t> node =
-            decode_typed_field(state, reader, base_offset, options, LU_VALUE_ROLE_TEXT_FIELD,
-                               field, leaf_type("IntProperty"), depth, gates);
+            decode_typed_field(state, reader, base_offset, options, LU_VALUE_ROLE_TEXT_FIELD, field,
+                               leaf_type("IntProperty"), depth, gates);
         if (!node)
             return std::unexpected(node.error());
     }
@@ -56,9 +56,8 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
 
 Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                             std::uint32_t root, std::size_t depth, const DecodeGates& gates) {
-    const ValueResult<std::uint32_t> source =
-        decode_format_argument_value(state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD,
-                                     depth, gates);
+    const ValueResult<std::uint32_t> source = decode_format_argument_value(
+        state, reader, base_offset, root, LU_VALUE_ROLE_TEXT_FIELD, depth, gates);
     if (!source)
         return std::unexpected(source.error());
     const Status source_name =
@@ -70,9 +69,8 @@ Status decode_number_common(DecodeState& state, BinaryReader& reader, std::uint6
     const Status read_bool = reader.read_bool32(has_options);
     if (!read_bool)
         return std::unexpected(normalized(read_bool.error()));
-    const ValueResult<std::uint32_t> options_marker =
-        create_named_node(state, root, LU_VALUE_BOOL, LU_VALUE_ROLE_TEXT_FIELD, "HasFormatOptions",
-                          "bool");
+    const ValueResult<std::uint32_t> options_marker = create_named_node(
+        state, root, LU_VALUE_BOOL, LU_VALUE_ROLE_TEXT_FIELD, "HasFormatOptions", "bool");
     if (!options_marker)
         return std::unexpected(options_marker.error());
     state.doc.nodes[*options_marker].boolean = has_options ? 1U : 0U;

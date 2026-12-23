@@ -20,7 +20,9 @@ enum {
 
 static const uint32_t GLazyGuidWords[4] = {0x11223344U, 0x55667788U, 0x99AABBCCU, 0xDDEEFF00U};
 
-static void put_u8(wire* w, uint8_t value) { w->bytes[w->pos++] = value; }
+static void put_u8(wire* w, uint8_t value) {
+    w->bytes[w->pos++] = value;
+}
 static void put_u32(wire* w, uint32_t value) {
     unsigned i = 0U;
     for (i = 0U; i < 4U; ++i) {
@@ -41,10 +43,11 @@ static void put_fstring(wire* w, const char* text) {
 
 static int build_enum_package(lu_package** out_package, int enum_class, int include_map,
                               int with_lazy_guid, size_t native_tail_bytes) {
-    const char* names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                           "/Script/Engine", "UserDefinedEnum", "Asset", "DisplayNameMap",
-                           "MapProperty", "ExtraProp", "IntProperty", "NameProperty",
-                           "StrProperty", "KeyOne", "Enum"};
+    const char* names[] = {
+        "None",           "/Script/CoreUObject", "Package",         "Class",
+        "Object",         "/Script/Engine",      "UserDefinedEnum", "Asset",
+        "DisplayNameMap", "MapProperty",         "ExtraProp",       "IntProperty",
+        "NameProperty",   "StrProperty",         "KeyOne",          "Enum"};
     uint32_t ni[16];
     size_t i = 0U;
     lu_error error;
@@ -85,17 +88,17 @@ static int build_enum_package(lu_package** out_package, int enum_class, int incl
     memset(&stream, 0, sizeof(stream));
     put_u8(&stream, 0U);
     if (include_map) {
-        put_name(&stream, ni[8]); /* DisplayNameMap */
-        put_name(&stream, ni[9]); /* MapProperty */
-        put_u32(&stream, 2U);     /* two inner type nodes */
+        put_name(&stream, ni[8]);  /* DisplayNameMap */
+        put_name(&stream, ni[9]);  /* MapProperty */
+        put_u32(&stream, 2U);      /* two inner type nodes */
         put_name(&stream, ni[12]); /* NameProperty */
         put_u32(&stream, 0U);
         put_name(&stream, ni[13]); /* StrProperty */
         put_u32(&stream, 0U);
-        put_u32(&stream, 25U); /* Size: removeCount + entriesCount + key + string */
-        put_u8(&stream, 0U);   /* Flags */
-        put_u32(&stream, 0U);  /* KeysToRemoveCount */
-        put_u32(&stream, 1U);  /* entries count */
+        put_u32(&stream, 25U);     /* Size: removeCount + entriesCount + key + string */
+        put_u8(&stream, 0U);       /* Flags */
+        put_u32(&stream, 0U);      /* KeysToRemoveCount */
+        put_u32(&stream, 1U);      /* entries count */
         put_name(&stream, ni[14]); /* KeyOne */
         put_fstring(&stream, "Disp");
     }
@@ -122,8 +125,7 @@ static int build_enum_package(lu_package** out_package, int enum_class, int incl
     entry.first_export_dependency = -1;
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = (int64_t)script_end;
-    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) !=
-        LU_OK) {
+    if (lu_package_add_export(package, &entry, stream.bytes, stream.pos, &index, &error) != LU_OK) {
         goto fail;
     }
     *out_package = package;
@@ -148,16 +150,15 @@ static int test_user_defined_enum(void) {
     if (!build_enum_package(&package, ENUM_CLASS_USER_DEFINED, 1, 0, 0)) {
         return 0;
     }
-    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK ||
-        object == NULL) {
+    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK || object == NULL) {
         fprintf(stderr, "enum decode failed: %s\n", error.message);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
     if (lu_enum_object_get_info(object, &info, &error) != LU_OK ||
-        info.class_kind != LU_ENUM_OBJECT_USER_DEFINED ||
-        info.family != LU_OBJECT_PAYLOAD_ENUM || info.property_count != 2U ||
-        !info.has_script_block || info.has_lazy_guid || info.payload_size == 0U) {
+        info.class_kind != LU_ENUM_OBJECT_USER_DEFINED || info.family != LU_OBJECT_PAYLOAD_ENUM ||
+        info.property_count != 2U || !info.has_script_block || info.has_lazy_guid ||
+        info.payload_size == 0U) {
         fprintf(stderr, "enum info mismatch\n");
         goto fail;
     }
@@ -274,17 +275,15 @@ static int test_core_enum_and_opaque_tail(void) {
     if (!build_enum_package(&package, ENUM_CLASS_ENUM, 0, 0, EXTRA_NATIVE_TAIL)) {
         return 0;
     }
-    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK ||
-        object == NULL) {
+    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK || object == NULL) {
         fprintf(stderr, "core enum decode failed: %s\n", error.message);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
     if (lu_enum_object_get_info(object, &info, &error) != LU_OK ||
         info.class_kind != LU_ENUM_OBJECT_ENUM || info.family != LU_OBJECT_PAYLOAD_ENUM ||
-        info.property_count != 1U || info.has_script_block == 0U ||
-        info.has_lazy_marker == 0U || info.has_lazy_guid != 0U ||
-        info.script_offset != 0U ||
+        info.property_count != 1U || info.has_script_block == 0U || info.has_lazy_marker == 0U ||
+        info.has_lazy_guid != 0U || info.script_offset != 0U ||
         info.native_tail_offset != info.script_offset + info.script_size + MARKER_NO_GUID ||
         info.native_tail_size != EXTRA_NATIVE_TAIL ||
         info.payload_size != info.native_tail_offset + info.native_tail_size) {
@@ -366,16 +365,14 @@ static int test_user_defined_lazy_guid_and_native_tail(void) {
     if (!build_enum_package(&package, ENUM_CLASS_USER_DEFINED, 1, 1, EXTRA_NATIVE_TAIL)) {
         return 0;
     }
-    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK ||
-        object == NULL) {
+    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK || object == NULL) {
         fprintf(stderr, "lazy enum decode failed: %s\n", error.message);
         goto fail;
     }
     memset(&info, 0, sizeof(info));
     if (lu_enum_object_get_info(object, &info, &error) != LU_OK ||
-        info.class_kind != LU_ENUM_OBJECT_USER_DEFINED ||
-        info.family != LU_OBJECT_PAYLOAD_ENUM || info.property_count != 2U ||
-        info.has_lazy_marker == 0U || info.has_lazy_guid == 0U ||
+        info.class_kind != LU_ENUM_OBJECT_USER_DEFINED || info.family != LU_OBJECT_PAYLOAD_ENUM ||
+        info.property_count != 2U || info.has_lazy_marker == 0U || info.has_lazy_guid == 0U ||
         info.native_tail_offset != info.script_offset + info.script_size + MARKER_WITH_GUID ||
         info.native_tail_size != EXTRA_NATIVE_TAIL ||
         info.payload_size != info.native_tail_offset + info.native_tail_size) {
@@ -434,8 +431,7 @@ static int test_argument_and_output_invariants(void) {
         object_sentinel != (lu_enum_object*)(uintptr_t)1U) {
         goto fail;
     }
-    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK ||
-        object == NULL) {
+    if (lu_package_decode_enum_object(package, 0U, &object, &error) != LU_OK || object == NULL) {
         goto fail;
     }
     memset(&info, 0, sizeof(info));

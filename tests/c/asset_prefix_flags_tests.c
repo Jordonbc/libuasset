@@ -61,8 +61,7 @@ static void test_texture2d_prefix_flags(void) {
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
-              info.unknown_global_bits == UNKNOWN_STRIP_BITS &&
-              info.has_unknown_global_bits == 1U);
+              info.unknown_global_bits == UNKNOWN_STRIP_BITS && info.has_unknown_global_bits == 1U);
         CHECK(info.b_cooked == 0U && info.has_cooked_platform_block == 0U &&
               info.platform_block_offset == TEXTURE_PREFIX_BYTES);
         CHECK(memcmp(bytes, original, sizeof(bytes)) == 0);
@@ -94,11 +93,9 @@ static void test_static_mesh_prefix_flags(void) {
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
-              info.unknown_global_bits == UNKNOWN_STRIP_BITS &&
-              info.has_unknown_global_bits == 1U);
+              info.unknown_global_bits == UNKNOWN_STRIP_BITS && info.has_unknown_global_bits == 1U);
         CHECK(info.b_cooked == 0U && info.has_nav_collision_ref == 1U &&
-              info.body_setup_ref == BODY_SETUP_REF &&
-              info.nav_collision_ref == NAV_COLLISION_REF);
+              info.body_setup_ref == BODY_SETUP_REF && info.nav_collision_ref == NAV_COLLISION_REF);
         CHECK(info.lighting_guid_words[0] == GUID_A && info.lighting_guid_words[1] == GUID_B &&
               info.lighting_guid_words[2] == GUID_C && info.lighting_guid_words[3] == GUID_D);
         CHECK(info.opaque_tail_offset == STATIC_PREFIX_WITH_NAV);
@@ -144,9 +141,8 @@ static void test_sound_cue_flags(void) {
     size_t consumed = 99U;
     CHECK(lu_sound_cue_prefix_decode(0U, bytes, sizeof(bytes), 0U, &info, &consumed, NULL) ==
           LU_OK);
-    CHECK(info.struct_size == sizeof(info) && consumed == 0U &&
-          info.has_strip_and_graph == 0U && info.unknown_global_bits == 0U &&
-          info.has_unknown_global_bits == 0U);
+    CHECK(info.struct_size == sizeof(info) && consumed == 0U && info.has_strip_and_graph == 0U &&
+          info.unknown_global_bits == 0U && info.has_unknown_global_bits == 0U);
 
     int swapped = 0;
     for (swapped = 0; swapped <= 1; ++swapped) {
@@ -157,14 +153,13 @@ static void test_sound_cue_flags(void) {
         memcpy(original, bytes, sizeof(original));
         memset(&info, 0, sizeof(info));
         consumed = 0U;
-        CHECK(lu_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U,
-                                         &info, &consumed, NULL) == LU_OK);
+        CHECK(lu_sound_cue_prefix_decode((uint8_t)swapped, bytes, SOUND_CUE_PREFIX_BYTES, 1U, &info,
+                                         &consumed, NULL) == LU_OK);
         CHECK(info.struct_size == sizeof(info) && consumed == SOUND_CUE_PREFIX_BYTES);
         CHECK(info.global_strip_flags == GLOBAL_FLAGS && info.class_strip_flags == CLASS_FLAGS);
         CHECK(info.editor_only_strip_flag == 1U && info.audio_visual_strip_flag == 1U &&
               info.needed_for_cooking_strip_flag == 1U &&
-              info.unknown_global_bits == UNKNOWN_STRIP_BITS &&
-              info.has_unknown_global_bits == 1U);
+              info.unknown_global_bits == UNKNOWN_STRIP_BITS && info.has_unknown_global_bits == 1U);
         CHECK(info.has_strip_and_graph == 1U && info.sound_cue_graph_ref == SOUND_CUE_REF);
         CHECK(info.opaque_tail_offset == SOUND_CUE_PREFIX_BYTES);
         CHECK(memcmp(bytes, original, sizeof(original)) == 0);

@@ -46,24 +46,22 @@ lu_status export_matches_class(lu_package* package, std::uint32_t export_index,
 
 } // namespace
 
-lu_status lu_package_validate_ofpa_package_metadata(
-    const lu_package* package, const lu_world_partition_versions* versions,
-    lu_ofpa_package_validation* out, lu_error* error) {
+lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
+                                                    const lu_world_partition_versions* versions,
+                                                    lu_ofpa_package_validation* out,
+                                                    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
             if (package == nullptr || out == nullptr)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Package and output are required");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Package and output are required");
             if (versions != nullptr && versions->struct_size != 0U &&
                 versions->struct_size < sizeof(lu_world_partition_versions))
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Versions struct_size is too small");
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Versions struct_size is too small");
 
             lu_package_info info;
             std::memset(&info, 0, sizeof(info));
-            lu_status status = lu_package_get_info(const_cast<lu_package*>(package), &info,
-                                                   error);
+            lu_status status = lu_package_get_info(const_cast<lu_package*>(package), &info, error);
             if (status != LU_OK)
                 return status;
             lu_package_details details;
@@ -92,20 +90,18 @@ lu_status lu_package_validate_ofpa_package_metadata(
                     ++result.world_export_count;
                 bool is_world_partition = false;
                 status = export_matches_class(const_cast<lu_package*>(package), export_index,
-                                              GWorldPartitionClassPath, is_world_partition,
-                                              error);
+                                              GWorldPartitionClassPath, is_world_partition, error);
                 if (status != LU_OK)
                     return status;
                 if (is_world_partition)
                     ++result.world_partition_export_count;
             }
             result.has_world_export = result.world_export_count != 0U ? 1U : 0U;
-            result.has_world_partition_export =
-                result.world_partition_export_count != 0U ? 1U : 0U;
+            result.has_world_partition_export = result.world_partition_export_count != 0U ? 1U : 0U;
 
             lu_string package_name = {nullptr, 0U};
-            status = lu_package_get_package_name(const_cast<lu_package*>(package), &package_name,
-                                                 error);
+            status =
+                lu_package_get_package_name(const_cast<lu_package*>(package), &package_name, error);
             if (status != LU_OK)
                 return status;
             std::string package_path;
@@ -155,8 +151,8 @@ lu_status lu_package_validate_ofpa_package_metadata(
                 result.actor_registry_object_index = metadata_object_index;
                 lu_actor_registry_metadata_validation validation;
                 std::memset(&validation, 0, sizeof(validation));
-                status = lu_package_validate_actor_registry_metadata(
-                    package, metadata_object_index, versions, &validation, error);
+                status = lu_package_validate_actor_registry_metadata(package, metadata_object_index,
+                                                                     versions, &validation, error);
                 if (status != LU_OK) {
                     lu_string_release(&class_path);
                     lu_actor_metadata_release(metadata);
@@ -169,8 +165,7 @@ lu_status lu_package_validate_ofpa_package_metadata(
                 result.descriptor_size = validation.descriptor_size;
                 result.actor_registry_opaque_required = validation.opaque_required;
                 result.actor_registry_consistency_checked = validation.consistency_checked;
-                result.actor_registry_class_matches_base =
-                    validation.class_path_matches_base_class;
+                result.actor_registry_class_matches_base = validation.class_path_matches_base_class;
                 result.actor_registry_class_matches_native =
                     validation.class_path_matches_native_class;
                 result.actor_registry_has_class_fields = validation.has_descriptor_class_fields;
@@ -186,17 +181,14 @@ lu_status lu_package_validate_ofpa_package_metadata(
                 result.contains_map_data == 0U)
                 result.issue_flags |= LU_OFPA_VALIDATION_ISSUE_WORLD_TILE_WITHOUT_MAP_FLAG;
             if (result.world_partition_export_count != 0U && result.contains_map == 0U)
-                result.issue_flags |=
-                    LU_OFPA_VALIDATION_ISSUE_WORLD_PARTITION_WITHOUT_MAP_FLAG;
+                result.issue_flags |= LU_OFPA_VALIDATION_ISSUE_WORLD_PARTITION_WITHOUT_MAP_FLAG;
             if (result.has_actor_registry_metadata != 0U && result.package_path_is_ofpa == 0U)
-                result.issue_flags |=
-                    LU_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE;
+                result.issue_flags |= LU_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE;
             const bool ofpa_actor_kind =
                 result.package_path_is_ofpa != 0U &&
                 result.package_path_kind != LU_OFPA_PACKAGE_EXTERNAL_OBJECTS;
             if (ofpa_actor_kind && result.has_actor_registry_metadata == 0U)
-                result.issue_flags |=
-                    LU_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY;
+                result.issue_flags |= LU_OFPA_VALIDATION_ISSUE_OFPA_PACKAGE_WITHOUT_ACTOR_REGISTRY;
             if (result.actor_registry_consistency_checked != 0U &&
                 result.actor_registry_has_class_fields != 0U &&
                 result.actor_registry_class_matches_base == 0U &&
