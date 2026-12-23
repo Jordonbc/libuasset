@@ -30,6 +30,16 @@ struct NameEntry {
 };
 
 /**
+ * Builds the duplicate-detection key for the package name comparison rules.
+ *
+ * @param text Decoded UTF-8 name text.
+ * @param case_preserving True for exact comparison (UE4 >= 400); false for
+ *        ASCII case-insensitive comparison.
+ * @return Comparison key derived from text without changing stored names.
+ */
+std::string name_table_duplicate_key(const std::string& text, bool case_preserving);
+
+/**
  * Package FName table with lookup and validation helpers.
  */
 class NameTable {

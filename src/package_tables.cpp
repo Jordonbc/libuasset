@@ -78,6 +78,10 @@ bool is_none_string(const FString& value) {
 
 } // namespace
 
+std::string name_table_duplicate_key(const std::string& text, bool case_preserving) {
+    return name_duplicate_key(text, case_preserving);
+}
+
 const NameEntry* NameTable::get(std::int32_t index) const noexcept {
     if (index < 0 || static_cast<std::size_t>(index) >= entries_.size()) {
         return nullptr;
@@ -172,7 +176,7 @@ Status NameTable::read(BinaryReader& reader, std::int32_t name_count, std::int32
         // follows the stored case-preserving name comparison rule. Entries are
         // still accepted and resolve to distinct indices.
         const std::string text = entry.name.to_utf8();
-        const std::string duplicate_key = name_duplicate_key(text, case_preserving);
+        const std::string duplicate_key = name_table_duplicate_key(text, case_preserving);
         const std::map<std::string, std::int32_t>::const_iterator existing =
             seen_names.find(duplicate_key);
         if (existing != seen_names.end()) {

@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "blake3.h"
+#include "package_input_validation.h"
 #include "package_script_span.h"
 #include "package_util.h"
 #include "package_validation.h"
@@ -266,6 +267,12 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     Package package;
     package.loaded_from_source = true;
     package.original_bytes = std::move(storage);
+    const Status early_custom_versions =
+        validate_early_custom_versions(package.original_bytes, effective.limits);
+    if (!early_custom_versions) {
+        return std::unexpected(
+            add_source_context(early_custom_versions.error(), effective.source_name));
+    }
     BinaryReader reader(package.original_bytes);
 
     ValueResult<PackageSummary> summary_result =

@@ -1,7 +1,9 @@
 #include "libuasset/libuasset_object_payload.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <vector>
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
@@ -20,6 +22,36 @@ lu_status require_payload(const lu_object_payload* payload, lu_error* error) noe
     if (payload == nullptr) {
         return libuasset::c_api_detail::tagged_error(
             error, LU_ERROR_INVALID_ARGUMENT, "Object payload snapshot is required", GSection);
+    }
+    return LU_OK;
+}
+
+/** Borrows one validated region slice from the stored exact payload bytes. */
+lu_status get_region_bytes(const lu_object_payload* payload, std::uint64_t offset,
+                           std::uint64_t size, const uint8_t** out_data, size_t* out_size,
+                           lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    if (out_data == nullptr || out_size == nullptr) {
+        return libuasset::c_api_detail::tagged_error(
+            error, LU_ERROR_INVALID_ARGUMENT, "Byte output pointers are required", GSection);
+    }
+    const std::vector<std::uint8_t>& bytes = payload->snapshot.payload_bytes;
+    if (offset > bytes.size() || size > bytes.size() - offset) {
+        return libuasset::c_api_detail::tagged_error(
+            error, LU_ERROR_INTERNAL, "Stored payload region is out of bounds", GSection);
+    }
+    if (size == 0U) {
+        *out_data = nullptr;
+        *out_size = 0U;
+    } else {
+        *out_data = bytes.data() + static_cast<std::size_t>(offset);
+        *out_size = static_cast<size_t>(size);
+    }
+    if (error != nullptr) {
+        lu_error_clear(error);
     }
     return LU_OK;
 }
@@ -84,6 +116,61 @@ lu_status lu_object_payload_get_class_path(const lu_object_payload* payload, lu_
                                                            error);
         },
         GSection, "Unexpected class path conversion failure");
+}
+
+lu_status lu_object_payload_get_prefix_bytes(const lu_object_payload* payload,
+                                             const uint8_t** out_data, size_t* out_size,
+                                             lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    return get_region_bytes(payload, payload->snapshot.info.prefix_offset,
+                            payload->snapshot.info.prefix_size, out_data, out_size, error);
+}
+
+lu_status lu_object_payload_get_script_bytes(const lu_object_payload* payload,
+                                             const uint8_t** out_data, size_t* out_size,
+                                             lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    return get_region_bytes(payload, payload->snapshot.info.script_offset,
+                            payload->snapshot.info.script_size, out_data, out_size, error);
+}
+
+lu_status lu_object_payload_get_marker_bytes(const lu_object_payload* payload,
+                                             const uint8_t** out_data, size_t* out_size,
+                                             lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    return get_region_bytes(payload, payload->snapshot.info.marker_offset,
+                            payload->snapshot.info.marker_size, out_data, out_size, error);
+}
+
+lu_status lu_object_payload_get_native_tail_bytes(const lu_object_payload* payload,
+                                                  const uint8_t** out_data, size_t* out_size,
+                                                  lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    return get_region_bytes(payload, payload->snapshot.info.native_tail_offset,
+                            payload->snapshot.info.native_tail_size, out_data, out_size, error);
+}
+
+lu_status lu_object_payload_get_payload_bytes(const lu_object_payload* payload,
+                                              const uint8_t** out_data, size_t* out_size,
+                                              lu_error* error) {
+    const lu_status required = require_payload(payload, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    return get_region_bytes(payload, 0U, payload->snapshot.info.payload_size, out_data, out_size,
+                            error);
 }
 
 lu_status lu_object_payload_classify_guid_remap(

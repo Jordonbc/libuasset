@@ -709,7 +709,8 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
             ErrorCategory::schema_unresolved,
             "Property value preserved as opaque bytes because type " + tag.root_type_name +
                 " is not supported",
-            GValueSection, true, field_offset);
+            GValueSection, true, field_offset, "property-value",
+            "unknown-type=" + tag.root_type_name);
         const ValueResult<std::uint32_t> fallback =
             state.create_node(parent, LU_VALUE_UNKNOWN, role, 0);
         if (!fallback) {

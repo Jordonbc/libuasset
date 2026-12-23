@@ -185,10 +185,22 @@ typedef struct lu_texture2d_prefix_info {
     uint8_t global_strip_flags;
     /** Stored ClassStripFlags byte. */
     uint8_t class_strip_flags;
+    /** Nonzero when global bit 0 (editor-only) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global bit 1 (audio visual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global bit 2 (needed for cooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
     /** Decoded 4-byte generic boolean bCooked. */
     uint8_t b_cooked;
     /** Nonzero when a cooked platform block follows (cooked-only scope). */
     uint8_t has_cooked_platform_block;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
     /** Offset where the platform block starts (6). */
     uint64_t platform_block_offset;
 } lu_texture2d_prefix_info;
@@ -217,6 +229,8 @@ typedef struct lu_sound_wave_prefix_info {
     uint32_t struct_size;
     /** Stored USoundWave Flags word. */
     uint32_t flags;
+    /** Flag bits outside the documented low five bits, raw. */
+    uint32_t unknown_flags;
     /** Legacy compression FName index when has_legacy_compression_name nonzero. */
     int32_t legacy_compression_index;
     /** Legacy compression FName number. */
@@ -231,6 +245,10 @@ typedef struct lu_sound_wave_prefix_info {
     uint8_t loading_behavior;
     /** Nonzero when legacy compression FName was read. */
     uint8_t has_legacy_compression_name;
+    /** Nonzero when unknown_flags is nonzero. */
+    uint8_t has_unknown_flags;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
 } lu_sound_wave_prefix_info;
 
 /**
@@ -278,10 +296,22 @@ typedef struct lu_static_mesh_prefix_info {
     uint8_t global_strip_flags;
     /** Stored ClassStripFlags byte. */
     uint8_t class_strip_flags;
+    /** Nonzero when global bit 0 (editor-only) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global bit 1 (audio visual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global bit 2 (needed for cooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
     /** Decoded 4-byte generic boolean bCooked. */
     uint8_t b_cooked;
     /** Nonzero when NavCollision reference was read for the older gate. */
     uint8_t has_nav_collision_ref;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
     /** BodySetup object reference. */
     int32_t body_setup_ref;
     /** NavCollision object reference when has_nav_collision_ref is nonzero. */
@@ -314,6 +344,16 @@ typedef struct lu_sound_cue_prefix_info {
     uint8_t global_strip_flags;
     /** Stored ClassStripFlags byte (0 when gate absent). */
     uint8_t class_strip_flags;
+    /** Nonzero when global bit 0 (editor-only) is set. */
+    uint8_t editor_only_strip_flag;
+    /** Nonzero when global bit 1 (audio visual) is set. */
+    uint8_t audio_visual_strip_flag;
+    /** Nonzero when global bit 2 (needed for cooking) is set. */
+    uint8_t needed_for_cooking_strip_flag;
+    /** Global strip bits outside the documented low three bits. */
+    uint8_t unknown_global_bits;
+    /** Nonzero when unknown_global_bits is nonzero. */
+    uint8_t has_unknown_global_bits;
     /** Nonzero when strip flags and editor-only SoundCueGraph ref were present. */
     uint8_t has_strip_and_graph;
     /** Reserved padding; zero. */

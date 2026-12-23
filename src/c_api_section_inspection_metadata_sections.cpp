@@ -93,11 +93,16 @@ lu_status lu_package_inspection_get_thumbnail(const lu_package_inspection* inspe
     out_info->compressed_size =
         static_cast<uint64_t>(entry.thumbnail.compressed_data.size());
     out_info->payload_offset = entry.original_payload_offset;
-    const std::string class_name = entry.object_class_name.to_utf8();
-    const std::string object_path = entry.object_path_without_package_name.to_utf8();
-    return inspection_strings(
-        {{&class_name, out_object_class_name}, {&object_path, out_object_path}}, error,
-        "Failed to allocate thumbnail strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string class_name = entry.object_class_name.to_utf8();
+            const std::string object_path = entry.object_path_without_package_name.to_utf8();
+            return inspection_strings(
+                {{&class_name, out_object_class_name}, {&object_path, out_object_path}}, error,
+                "Failed to allocate thumbnail strings");
+        },
+        "Unexpected thumbnail string failure");
 }
 
 lu_status lu_package_inspection_world_tile_info(
@@ -117,31 +122,37 @@ lu_status lu_package_inspection_world_tile_info(
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<uint32_t>(sizeof(lu_world_tile_info));
     out_info->present = section.present ? 1U : 0U;
-    std::string layer_name;
-    std::string parent_tile;
-    if (section.present) {
-        const libuasset::WorldTileInfo& info = section.info;
-        out_info->position_x = info.position_x;
-        out_info->position_y = info.position_y;
-        out_info->position_z = info.position_z;
-        for (std::size_t bound_index = 0; bound_index < info.bounds.size(); ++bound_index) {
-            out_info->bounds[bound_index] = info.bounds[bound_index];
-        }
-        out_info->layer_reserved0 = info.layer.reserved0;
-        out_info->layer_reserved1_x = info.layer.reserved1_x;
-        out_info->layer_reserved1_y = info.layer.reserved1_y;
-        out_info->layer_streaming_distance = info.layer.streaming_distance;
-        out_info->z_order = info.z_order;
-        out_info->lod_count = static_cast<uint32_t>(info.lod_info.size());
-        out_info->hide_in_tile_view = info.hide_in_tile_view ? 1U : 0U;
-        out_info->layer_distance_streaming_enabled =
-            info.layer.distance_streaming_enabled ? 1U : 0U;
-        layer_name = info.layer.name.to_utf8();
-        parent_tile = info.parent_tile_package_name.to_utf8();
-    }
-    return inspection_strings({{&layer_name, out_layer_name},
-                               {&parent_tile, out_parent_tile_package_name}},
-                              error, "Failed to allocate world tile strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string layer_name;
+            std::string parent_tile;
+            if (section.present) {
+                const libuasset::WorldTileInfo& info = section.info;
+                out_info->position_x = info.position_x;
+                out_info->position_y = info.position_y;
+                out_info->position_z = info.position_z;
+                for (std::size_t bound_index = 0; bound_index < info.bounds.size();
+                     ++bound_index) {
+                    out_info->bounds[bound_index] = info.bounds[bound_index];
+                }
+                out_info->layer_reserved0 = info.layer.reserved0;
+                out_info->layer_reserved1_x = info.layer.reserved1_x;
+                out_info->layer_reserved1_y = info.layer.reserved1_y;
+                out_info->layer_streaming_distance = info.layer.streaming_distance;
+                out_info->z_order = info.z_order;
+                out_info->lod_count = static_cast<uint32_t>(info.lod_info.size());
+                out_info->hide_in_tile_view = info.hide_in_tile_view ? 1U : 0U;
+                out_info->layer_distance_streaming_enabled =
+                    info.layer.distance_streaming_enabled ? 1U : 0U;
+                layer_name = info.layer.name.to_utf8();
+                parent_tile = info.parent_tile_package_name.to_utf8();
+            }
+            return inspection_strings({{&layer_name, out_layer_name},
+                                       {&parent_tile, out_parent_tile_package_name}},
+                                      error, "Failed to allocate world tile strings");
+        },
+        "Unexpected world tile string failure");
 }
 
 uint32_t lu_package_inspection_world_tile_lod_count(const lu_package_inspection* inspection) {
@@ -206,10 +217,16 @@ lu_status lu_package_inspection_get_asset_registry_object(
     const libuasset::RegistryObjectEntry& entry =
         inspection->snapshot.asset_registry.objects[index];
     *out_tag_count = static_cast<uint32_t>(entry.tags.size());
-    const std::string object_path = entry.object_path.to_utf8();
-    const std::string class_name = entry.object_class_name.to_utf8();
-    return inspection_strings({{&object_path, out_object_path}, {&class_name, out_class_name}},
-                              error, "Failed to allocate asset registry object strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string object_path = entry.object_path.to_utf8();
+            const std::string class_name = entry.object_class_name.to_utf8();
+            return inspection_strings(
+                {{&object_path, out_object_path}, {&class_name, out_class_name}}, error,
+                "Failed to allocate asset registry object strings");
+        },
+        "Unexpected asset registry object string failure");
 }
 
 lu_status lu_package_inspection_get_asset_registry_tag(
@@ -232,10 +249,15 @@ lu_status lu_package_inspection_get_asset_registry_tag(
     if (tag_index >= tags.size()) {
         return invalid_get_argument(error, "Asset registry tag index is out of range");
     }
-    const std::string key = tags[tag_index].key.to_utf8();
-    const std::string value = tags[tag_index].value.to_utf8();
-    return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
-                              "Failed to allocate asset registry tag strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string key = tags[tag_index].key.to_utf8();
+            const std::string value = tags[tag_index].value.to_utf8();
+            return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
+                                      "Failed to allocate asset registry tag strings");
+        },
+        "Unexpected asset registry tag string failure");
 }
 
 uint32_t lu_package_inspection_asset_registry_bitset_word_count(
@@ -424,24 +446,29 @@ lu_status lu_package_inspection_get_trailer_entry(const lu_package_inspection* i
                                     "Trailer entry index is out of range or trailer is absent");
     }
     const libuasset::TrailerLookupEntry& entry = trailer.entries[index];
-    const std::string mode_name = trailer_access_mode_name(entry.access_mode);
-    const lu_status string_status =
-        inspection_strings({{&mode_name, out_access_mode_name}}, error,
-                           "Failed to allocate trailer access mode");
-    if (string_status != LU_OK) {
-        return string_status;
-    }
-    lu_trailer_entry_info info{};
-    info.struct_size = static_cast<uint32_t>(sizeof(info));
-    info.flags = entry.flags;
-    info.filter_flags = entry.filter_flags;
-    info.access_mode = entry.access_mode;
-    info.offset_in_file = entry.offset_in_file;
-    info.compressed_size = entry.compressed_size;
-    info.raw_size = entry.raw_size;
-    std::memcpy(info.identifier, entry.identifier.data(), entry.identifier.size());
-    *out_info = info;
-    return LU_OK;
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string mode_name = trailer_access_mode_name(entry.access_mode);
+            const lu_status string_status =
+                inspection_strings({{&mode_name, out_access_mode_name}}, error,
+                                   "Failed to allocate trailer access mode");
+            if (string_status != LU_OK) {
+                return string_status;
+            }
+            lu_trailer_entry_info info{};
+            info.struct_size = static_cast<uint32_t>(sizeof(info));
+            info.flags = entry.flags;
+            info.filter_flags = entry.filter_flags;
+            info.access_mode = entry.access_mode;
+            info.offset_in_file = entry.offset_in_file;
+            info.compressed_size = entry.compressed_size;
+            info.raw_size = entry.raw_size;
+            std::memcpy(info.identifier, entry.identifier.data(), entry.identifier.size());
+            *out_info = info;
+            return LU_OK;
+        },
+        "Unexpected trailer entry string failure");
 }
 
 } // extern "C"

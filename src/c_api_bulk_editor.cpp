@@ -25,6 +25,17 @@ bool has_flag(std::uint32_t flags, std::uint32_t bit) noexcept {
     return (flags & bit) != 0U;
 }
 
+/** Reports one placement rejection with structured path and limit context. */
+lu_status placement_error(lu_error* error, lu_status status, const char* description,
+                          const char* path, const char* limit) noexcept {
+    const lu_status result = tagged_error(error, status, description, GSection);
+    if (error != nullptr) {
+        libuasset::c_api_detail::copy_c_string(error->path, sizeof(error->path), path);
+        libuasset::c_api_detail::copy_c_string(error->limit, sizeof(error->limit), limit);
+    }
+    return result;
+}
+
 } // namespace
 
 lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* record,
@@ -36,28 +47,32 @@ lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* r
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Record is required",
                                     GSection);
             }
-            if (has_flag(record->flags, libuasset::bulk_flags::kSerializeCompressedZLIB)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COMPRESSION,
-                                    "Compressed bulk payload form is unsupported", GSection);
+            if (has_flag(record->flags, libuasset::bulk_flags::kSerializeCompressedZLIB) ||
+                record->is_compressed != 0U) {
+                return placement_error(error, LU_ERROR_UNSUPPORTED_COMPRESSION,
+                                       "Compressed bulk payload form SerializeCompressedZLIB "
+                                       "(0x00000002) is unsupported",
+                                       "BulkRecord.Flags", "SerializeCompressedZLIB=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kPayloadInSeparateFile)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_SEGMENT,
-                                    "Separate-file/split bulk payload form is unsupported",
-                                    GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_SEGMENT,
+                                       "Separate-file/split bulk payload form is unsupported",
+                                       "BulkRecord.Flags", "PayloadInSeparateFile=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kMemoryMappedPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_COOKED,
-                                    "Memory-mapped cooked bulk payload form is unsupported",
-                                    GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_COOKED,
+                                       "Memory-mapped cooked bulk payload form is unsupported",
+                                       "BulkRecord.Flags", "MemoryMappedPayload=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kDuplicateNonOptionalPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Duplicate payload extension is not decoded", GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Duplicate payload extension is not decoded",
+                                       "BulkRecord.Flags", "DuplicateNonOptionalPayload=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kWorkspaceDomainPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Workspace-domain sidecar payload form is unsupported",
-                                    GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Workspace-domain sidecar payload form is unsupported",
+                                       "BulkRecord.Flags", "WorkspaceDomainPayload=0");
             }
             return LU_OK;
         },
@@ -140,35 +155,46 @@ lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t ex
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
             }
-            if (record->size_on_disk < 0 || record->offset < 0) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Bulk record offset or size is negative", GSection);
+            if (record->offset < 0) {
+                return placement_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                       "Bulk record offset is negative", "BulkRecord.Offset",
+                                       "minimum=0");
+            }
+            if (record->size_on_disk < 0) {
+                return placement_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                       "Bulk record size on disk is negative",
+                                       "BulkRecord.SizeOnDisk", "minimum=0");
             }
             BulkRecordInfo internal;
             internal.flags = record->flags;
             internal.element_count = record->element_count;
             internal.size_on_disk = record->size_on_disk;
             internal.offset = record->offset;
+            internal.is_compressed = record->is_compressed != 0U;
             const libuasset::Status support =
                 libuasset::validate_bulk_payload_support(internal);
             if (!support) {
                 return set_error(error, support.error());
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kDuplicateNonOptionalPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Duplicate payload extension is not decoded", GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Duplicate payload extension is not decoded",
+                                       "BulkRecord.Flags", "DuplicateNonOptionalPayload=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kMemoryMappedPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Memory-mapped bulk payload form is unsupported", GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Memory-mapped bulk payload form is unsupported",
+                                       "BulkRecord.Flags", "MemoryMappedPayload=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kPayloadInSeparateFile)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Separate-file bulk payload form is unsupported", GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Separate-file bulk payload form is unsupported",
+                                       "BulkRecord.Flags", "PayloadInSeparateFile=0");
             }
             if (has_flag(record->flags, libuasset::bulk_flags::kWorkspaceDomainPayload)) {
-                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                    "Workspace-domain bulk payload form is unsupported", GSection);
+                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                       "Workspace-domain bulk payload form is unsupported",
+                                       "BulkRecord.Flags", "WorkspaceDomainPayload=0");
             }
             const std::uint64_t payload_size = static_cast<std::uint64_t>(record->size_on_disk);
             if (has_flag(record->flags, libuasset::bulk_flags::kForceInlinePayload)) {

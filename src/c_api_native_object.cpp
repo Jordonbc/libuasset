@@ -259,6 +259,26 @@ lu_status lu_native_object_get_bytecode(const lu_native_object* object, const ui
     return LU_OK;
 }
 
+lu_status lu_native_object_get_trailing_bytes(const lu_native_object* object,
+                                              const uint8_t** out_data, size_t* out_size,
+                                              lu_error* error) {
+    const lu_status required = require_object(object, error);
+    if (required != LU_OK) {
+        return required;
+    }
+    if (out_data == nullptr || out_size == nullptr) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Trailing-byte output pointers are required", GSection);
+    }
+    const std::vector<std::uint8_t>& bytes = object->snapshot.trailing_bytes;
+    *out_data = bytes.empty() ? nullptr : bytes.data();
+    *out_size = bytes.size();
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    return LU_OK;
+}
+
 lu_status lu_native_object_get_func_map_entry(const lu_native_object* object, uint32_t index,
                                               lu_native_object_func_map_entry* out_entry,
                                               lu_error* error) {

@@ -18,6 +18,8 @@ using libuasset::ValueResult;
 constexpr const char* GSection = "asset-animation";
 constexpr std::uint32_t GMaxListEntries = 1U << 20;
 constexpr std::uint64_t GTrackMapEntryBytes = 8U;
+constexpr std::uint64_t GNameRefWireBytes = 8U;
+constexpr std::uint64_t GFStringMinimumWireBytes = 4U;
 
 /** Builds one malformed-structure error attributed to this decoder. */
 std::unexpected<Error> framing_error(const char* message, std::uint64_t offset,
@@ -75,6 +77,13 @@ ValueResult<AnimCompressedFraming> libuasset::decode_anim_compressed_framing(
         return framing_error("Curve name count is invalid", reader.position(), true);
     }
     result.curve_count = static_cast<std::uint32_t>(curve_count);
+    const std::uint64_t curve_name_entry_bytes =
+        ddc_curve_names ? GFStringMinimumWireBytes : GNameRefWireBytes;
+    const std::uint64_t curve_name_bytes =
+        static_cast<std::uint64_t>(result.curve_count) * curve_name_entry_bytes;
+    if (curve_name_bytes > reader.remaining()) {
+        return framing_error("Curve name array is truncated", reader.position(), true);
+    }
     if (ddc_curve_names) {
         libuasset::ParseLimits limits;
         result.curve_strings.reserve(static_cast<std::size_t>(result.curve_count));

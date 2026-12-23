@@ -34,7 +34,10 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
     bool present = false;
     const Status presence = reader.read_bool32(present);
     if (!presence) {
-        return std::unexpected(normalize_value_error(presence.error()));
+        Error error = normalize_value_error(presence.error());
+        error.path = "optional.presence";
+        error.limit = "0|1";
+        return std::unexpected(std::move(error));
     }
     if (!present) {
         state.finish_value(*created, start, base_offset + reader.position() - start);
@@ -91,7 +94,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
             ErrorCategory::schema_unresolved,
             "Legacy optional inner value cannot be converted or is unsupported; "
             "preserved bytes and treated as unset",
-            GContainerSection, true, value_offset);
+            GContainerSection, true, value_offset, "optional.value", "legacy-unsupported");
         state.finish_value(*created, start, base_offset + reader.position() - start);
         return *created;
     };
@@ -121,9 +124,10 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         return *created;
     }
     if (!inner_tag->has_value_bytes || inner_tag->value_size > reader.remaining()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Legacy optional inner tag exceeds value region",
-                                          GContainerSection, base_offset + reader.position()));
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_property,
+            "Legacy optional inner tag exceeds value region", GContainerSection,
+            base_offset + reader.position(), "optional.value", "value-region"));
     }
     const ValueResult<PropertyTypeSpec> inner_type =
         build_property_type_spec(state.package, *inner_tag);
@@ -152,7 +156,7 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         return std::unexpected(make_error(
             ErrorCategory::malformed_property,
             "Legacy optional inner value did not consume its inner tag Size", GContainerSection,
-            value_offset + inner_reader->position()));
+            value_offset + inner_reader->position(), "optional.value", "exact-size"));
     }
     const bool keep_inner_type = destination.legacy && destination.children.empty() &&
                                  destination.name == inner_type->name;

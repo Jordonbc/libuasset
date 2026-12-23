@@ -36,6 +36,50 @@ typedef struct lu_value_type_desc {
 } lu_value_type_desc;
 
 /**
+ * Structured details for one non-fatal property-value decode or conversion
+ * diagnostic. Mirrors the package diagnostic taxonomy: category, severity,
+ * section, offset/presence, path, limit, no-output flag and message.
+ */
+typedef struct lu_conversion_diagnostic_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Diagnostic severity. */
+    lu_severity severity;
+    /** Nonzero when offset is meaningful. */
+    uint8_t has_offset;
+    /** Nonzero when the finding guarantees no output/partial modification. */
+    uint8_t no_output;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Byte offset within the export/stream when has_offset is nonzero. */
+    uint64_t offset;
+    /** Machine-readable category name. */
+    char category[64];
+    /** Logical section name when known. */
+    char section[64];
+    /** Object/property/section path when known. */
+    char path[256];
+    /** Offending value or limit description when known. */
+    char limit[128];
+} lu_conversion_diagnostic_info;
+
+/**
+ * Copies structured metadata and message for one diagnostic recorded on a
+ * decoded/converted property value snapshot.
+ *
+ * Indexes the same diagnostic list as lu_property_value_diagnostic_count and
+ * lu_property_value_get_diagnostic. Numeric lossy/non-round-tripping warnings
+ * are exposed with their category, "property-convert" section and node offset;
+ * struct/string conversions only report diagnostics actually recorded by the
+ * selected conversion path (no warning policy is synthesized). out_info and
+ * out_message remain unchanged on failure; release out_message with
+ * lu_string_release. error may be NULL.
+ */
+LU_API lu_status lu_property_value_get_conversion_diagnostic(
+    const lu_property_value* value, uint32_t index, lu_conversion_diagnostic_info* out_info,
+    lu_string* out_message, lu_error* error);
+
+/**
  * Decode one tagged property value and convert it to a caller-supplied
  * destination property type using documented load-time compatibility rules.
  *

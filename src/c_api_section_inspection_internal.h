@@ -106,4 +106,30 @@ inline lu_status inspection_strings(
     }
 }
 
+/**
+ * Runs one inspection operation with exception containment.
+ *
+ * The operation is expected to have cleared error through section_ready or an
+ * explicit entry clear. Allocation and unexpected exceptions are converted to
+ * structured internal errors without throwing across the C ABI.
+ *
+ * @param error Optional structured error output.
+ * @param operation Operation returning a public status.
+ * @param unexpected Diagnostic message for unexpected exceptions.
+ * @return LU_OK or a structured failure status.
+ */
+template <typename Operation>
+lu_status guarded_inspection_operation(lu_error* error, Operation operation,
+                                       const char* unexpected) noexcept {
+    try {
+        return operation();
+    } catch (const std::bad_alloc&) {
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, "Allocation failed",
+                                               kInspectionSection);
+    } catch (...) {
+        return c_api_detail::set_bounded_error(error, LU_ERROR_INTERNAL, unexpected,
+                                               kInspectionSection);
+    }
+}
+
 } // namespace libuasset::inspection_api

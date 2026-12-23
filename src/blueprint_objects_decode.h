@@ -66,6 +66,8 @@ struct ObjectGateContext {
     bool sparse_class_data_serializable = false;
     /** Nonzero when BGC CDO sparse data is skipped. */
     bool sparse_class_data_skipped = false;
+    /** Nonzero when resolved SparseClassDataStruct is missing/mismatched. */
+    bool sparse_class_data_struct_unavailable = false;
     /** Nonzero when UUserDefinedStruct status is up to date. */
     bool user_defined_struct_status_up_to_date = false;
     /** Nonzero when UUserDefinedStruct skips Data for CDO/duplicate. */
@@ -105,6 +107,7 @@ struct DecodedObject {
     /** BGC CDO sparse class data boundary. */
     bool has_sparse_class_data = false;
     bool sparse_class_data_skipped = false;
+    bool sparse_class_data_struct_unavailable = false;
     std::uint64_t sparse_class_data_offset = 0U;
     std::uint64_t sparse_class_data_size = 0U;
     /** UUserDefinedStruct Data tag boundary. */

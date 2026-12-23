@@ -59,12 +59,28 @@ extern "C" {
 #define LU_CAP_PACKAGE_METADATA_STRING_VIEWS (1ULL << 43)
 /** Read-only selective table inspection without decoding the entire package. */
 #define LU_CAP_PACKAGE_SECTION_INSPECTION (1ULL << 44)
-/** Read-only alignment and padding span inspection. */
+/** Read-only alignment/padding span inspection and required-alignment validation. */
 #define LU_CAP_PACKAGE_ALIGNMENT_INSPECTION (1ULL << 45)
 /** Read-only editor metadata and asset-registry consistency warnings. */
 #define LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY (1ULL << 46)
 /** Read-only soft dependency declaration validation findings. */
 #define LU_CAP_PACKAGE_DEPENDENCY_VALIDATION (1ULL << 47)
+/** Layered structural/semantic/compatibility report, optionally with value diagnostics. */
+#define LU_CAP_PACKAGE_VALIDATION_LAYERS (1ULL << 48)
+/** Read-only world/level/actor/component ownership validation findings. */
+#define LU_CAP_PACKAGE_WORLD_OWNERSHIP_VALIDATION (1ULL << 49)
+/** DataTable reflected-field, raw data/row and caller-schema row value inspection. */
+#define LU_CAP_PACKAGE_DATA_TABLE_INSPECTION (1ULL << 50)
+/** Raw stored summary metadata snapshot. */
+#define LU_CAP_PACKAGE_SUMMARY_METADATA (1ULL << 51)
+/** Lightweight export tagged-prefix detection and framing. */
+#define LU_CAP_PACKAGE_EXPORT_PREFIX_DETECTION (1ULL << 52)
+/** Version-gated name-table duplicate/hash diagnostics. */
+#define LU_CAP_PACKAGE_NAME_TABLE_DIAGNOSTICS (1ULL << 53)
+/** Package-local World Partition actor registry discovery. */
+#define LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY (1ULL << 54)
+/** Read-only asset preservation inspection report. */
+#define LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION (1ULL << 55)
 
 /* Parsed package section feature bits (lu_capabilities.section_features). */
 #define LU_CAP_SECTION_NAMES (1ULL << 0)
@@ -128,6 +144,8 @@ extern "C" {
 #define LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION (1ULL << 32)
 /** Match stored struct identities using explicit path or GUID mappings. */
 #define LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING (1ULL << 33)
+/** Struct-property redirect/mismatch/fallback diagnostics with raw preservation. */
+#define LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS (1ULL << 34)
 
 /* Native structure / object feature bits. */
 #define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
@@ -167,6 +185,18 @@ extern "C" {
 #define LU_CAP_STRUCT_FRAME_TIMING (1ULL << 33)
 /** Standalone FString/FUtf8String wire validation and raw-unit inspection. */
 #define LU_CAP_STRUCT_STRING_WIRE_VALIDATION (1ULL << 34)
+/** Public binary primitive helpers and version-layout state. */
+#define LU_CAP_STRUCT_BINARY_PRIMITIVES (1ULL << 35)
+/** Dedicated asset extension readers (audio, textures, meshes, UMG, AI, materials, data assets, DataTable, animation). */
+#define LU_CAP_STRUCT_ASSET_EXTENSION_READERS (1ULL << 36)
+/** Animation Blueprint reflected field readers. */
+#define LU_CAP_STRUCT_ANIMATION_BLUEPRINT_READERS (1ULL << 37)
+/** Compressed animation stream/bulk/codec-tail boundary inspection. */
+#define LU_CAP_STRUCT_ANIMATION_COMPRESSED_BOUNDS (1ULL << 38)
+/** Actor/component named member arrays (Children, components, layers, soft assets). */
+#define LU_CAP_STRUCT_WORLD_ACTOR_MEMBERS (1ULL << 39)
+/** Tagged-only stock struct classification and schema-less generic field support. */
+#define LU_CAP_STRUCT_TAGGED_STOCK_STRUCT (1ULL << 40)
 
 /**
  * Runtime capability and configured format-limit discovery.

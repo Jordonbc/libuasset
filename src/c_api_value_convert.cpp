@@ -109,3 +109,56 @@ lu_status lu_package_decode_property_value_as(const lu_package* package,
         },
         GSection, "Unexpected property value conversion failure");
 }
+
+lu_status lu_property_value_get_conversion_diagnostic(
+    const lu_property_value* value, uint32_t index, lu_conversion_diagnostic_info* out_info,
+    lu_string* out_message, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (value == nullptr || out_info == nullptr || out_message == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Property value, diagnostic info and message are required",
+                                    GSection);
+            }
+            if (index >= value->document.diagnostics.size()) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Conversion diagnostic index is invalid", GSection);
+            }
+            const libuasset::Diagnostic& diagnostic = value->document.diagnostics[index];
+            lu_conversion_diagnostic_info info{};
+            info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+            switch (diagnostic.severity) {
+            case libuasset::Severity::info:
+                info.severity = LU_SEVERITY_INFO;
+                break;
+            case libuasset::Severity::warning:
+                info.severity = LU_SEVERITY_WARNING;
+                break;
+            case libuasset::Severity::error:
+                info.severity = LU_SEVERITY_ERROR;
+                break;
+            }
+            info.has_offset = diagnostic.has_offset ? 1U : 0U;
+            info.no_output = diagnostic.no_output ? 1U : 0U;
+            info.offset = diagnostic.has_offset ? diagnostic.offset : 0U;
+            libuasset::c_api_detail::copy_c_string(
+                info.category, sizeof(info.category),
+                libuasset::error_category_name(diagnostic.category));
+            libuasset::c_api_detail::copy_c_string(info.section, sizeof(info.section),
+                                                   diagnostic.section);
+            libuasset::c_api_detail::copy_c_string(info.path, sizeof(info.path), diagnostic.path);
+            libuasset::c_api_detail::copy_c_string(info.limit, sizeof(info.limit),
+                                                   diagnostic.limit);
+            lu_string message{};
+            const lu_status status =
+                libuasset::c_api_detail::make_lu_string(diagnostic.message, &message, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_info = info;
+            *out_message = message;
+            return LU_OK;
+        },
+        GSection, "Unexpected conversion diagnostic access failure");
+}

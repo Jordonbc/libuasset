@@ -363,13 +363,21 @@ ValueResult<ObjectPayloadSnapshot> decode_object_payload(const Package& package,
         return std::unexpected(family.error());
     }
     const bool is_cdo = (entry.object_flags & GClassDefaultObjectFlag) != 0U;
+    ValueResult<ObjectPayloadSnapshot> decoded;
     if (package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset)) {
-        return decode_with_offsets(package, entry, payload, *family, std::move(class_path), is_cdo);
+        decoded = decode_with_offsets(package, entry, payload, *family, std::move(class_path),
+                                      is_cdo);
+    } else if (*family == LU_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
+        decoded = decode_legacy_exact_uclass(package, entry, payload, std::move(class_path),
+                                             is_cdo);
+    } else {
+        decoded = decode_legacy_object(package, entry, payload, class_path, is_cdo);
     }
-    if (*family == LU_OBJECT_PAYLOAD_EXACT_UCLASS && !is_cdo) {
-        return decode_legacy_exact_uclass(package, entry, payload, std::move(class_path), is_cdo);
+    if (!decoded) {
+        return decoded;
     }
-    return decode_legacy_object(package, entry, payload, class_path, is_cdo);
+    decoded->payload_bytes.assign(payload.begin(), payload.end());
+    return decoded;
 }
 
 } // namespace libuasset

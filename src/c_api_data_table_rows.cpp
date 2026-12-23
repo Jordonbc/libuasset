@@ -57,6 +57,7 @@ constexpr const char* GSection = "data-table-rows";
 constexpr const char* GDataTableClassPath = "/Script/Engine.DataTable";
 constexpr const char* GRowStructPropertyName = "RowStruct";
 constexpr std::uint32_t GMaxRows = 1U << 20;
+constexpr std::uint64_t GMinRowBytes = 8U;
 constexpr std::uint32_t GRequiredRowMatchFlags =
     LU_SCHEMA_MATCH_NAME | LU_SCHEMA_MATCH_TYPE | LU_SCHEMA_MATCH_TYPE_TREE |
     LU_SCHEMA_MATCH_ARRAY_INDEX;
@@ -177,6 +178,12 @@ lu_status lu_package_decode_data_table_rows(const lu_package* package, uint32_t 
                 static_cast<std::uint32_t>(num_rows) > GMaxRows) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "DataTable NumRows is invalid or truncated", GSection);
+            }
+            const std::uint64_t minimum_row_bytes =
+                static_cast<std::uint64_t>(num_rows) * GMinRowBytes;
+            if (minimum_row_bytes > reader.remaining()) {
+                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                    "DataTable row array is truncated", GSection);
             }
             const libuasset::VersionView versions(source.summary.versions,
                                                   source.summary.custom_versions);

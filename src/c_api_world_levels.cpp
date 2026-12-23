@@ -37,6 +37,7 @@ constexpr const char* GSection = "world-levels";
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
 constexpr std::int64_t GPrefixBytes = 4;
 constexpr std::int32_t GMaxLevelRefs = 1 << 20;
+constexpr std::uint64_t GLevelRefBytes = 4U;
 constexpr std::uint32_t GModeLoadingSaving = 0U;
 constexpr std::uint32_t GModeNonLoading = 1U;
 constexpr std::uint32_t GModeLegacyEditorViews = 2U;
@@ -133,6 +134,12 @@ lu_status lu_package_decode_world_native(const lu_package* package, uint32_t exp
                 if (!read || level_count < 0 || level_count > GMaxLevelRefs) {
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "UWorld Levels array count is invalid", GSection);
+                }
+                const std::uint64_t level_bytes =
+                    static_cast<std::uint64_t>(level_count) * GLevelRefBytes;
+                if (level_bytes > reader.remaining()) {
+                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                        "UWorld Levels array entries are truncated", GSection);
                 }
                 decoded.levels.reserve(static_cast<std::size_t>(level_count));
                 for (std::int32_t index = 0; index < level_count; ++index) {

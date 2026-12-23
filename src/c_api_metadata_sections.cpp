@@ -13,7 +13,9 @@
 #include "soft_path_decoded_internal.h"
 #include "versioning.h"
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
+#include "c_api_tagged_internal.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
@@ -139,9 +141,9 @@ lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t ind
                                                lu_string* out_object_path,
                                                lu_string* out_class_name, uint32_t* out_tag_count,
                                                lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                  "Unexpected asset registry object read failure",
+                                  [&]() -> lu_status {
     if (package == nullptr || out_object_path == nullptr || out_class_name == nullptr ||
         out_tag_count == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
@@ -160,14 +162,15 @@ lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t ind
     const std::string path = entry.object_path.to_utf8();
     const std::string class_name = entry.object_class_name.to_utf8();
     return make_lu_strings({{&path, out_object_path}, {&class_name, out_class_name}}, error);
+    });
 }
 
 lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object_index,
                                             uint32_t tag_index, lu_string* out_key,
                                             lu_string* out_value, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                  "Unexpected asset registry tag read failure",
+                                  [&]() -> lu_status {
     if (package == nullptr || out_key == nullptr || out_value == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -189,14 +192,15 @@ lu_status lu_package_get_asset_registry_tag(lu_package* package, uint32_t object
     const std::string key = tags[tag_index].key.to_utf8();
     const std::string value = tags[tag_index].value.to_utf8();
     return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+    });
 }
 
 lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
                                                             lu_string* out_flags,
                                                             lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                  "Unexpected extra dependency flag formatting failure",
+                                  [&]() -> lu_status {
     if (out_flags == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -228,6 +232,7 @@ lu_status lu_asset_registry_describe_extra_dependency_flags(uint32_t flags,
         }
     }
     return make_lu_string(names, out_flags, error);
+    });
 }
 
 uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package) {
@@ -240,9 +245,9 @@ uint32_t lu_package_asset_registry_extra_dependency_count(lu_package* package) {
 lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package, uint32_t index,
                                                          lu_name_ref* out_name,
                                                          uint32_t* out_flags, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                  "Unexpected extra dependency read failure",
+                                  [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr || out_flags == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -260,6 +265,7 @@ lu_status lu_package_get_asset_registry_extra_dependency(lu_package* package, ui
     out_name->number = dependency.name.number;
     *out_flags = dependency.flags;
     return LU_OK;
+    });
 }
 
 uint32_t lu_package_metadata_object_count(lu_package* package) {
@@ -271,91 +277,107 @@ uint32_t lu_package_metadata_object_count(lu_package* package) {
 lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
                                          lu_string* out_object_path, uint32_t* out_tag_count,
                                          lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (package == nullptr || out_object_path == nullptr || out_tag_count == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::MetadataObjectEntry>& entries =
-        package->package.metadata.object_entries;
-    if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Metadata object index is out of range");
-    }
-    *out_tag_count = static_cast<uint32_t>(entries[index].tags.size());
-    const std::string path =
-        format_soft_object_path(package->package, entries[index].object_path);
-    return make_lu_string(path, out_object_path, error);
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            if (package == nullptr || out_object_path == nullptr || out_tag_count == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::MetadataObjectEntry>& entries =
+                package->package.metadata.object_entries;
+            if (index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Metadata object index is out of range");
+            }
+            *out_tag_count = static_cast<uint32_t>(entries[index].tags.size());
+            const std::string path =
+                format_soft_object_path(package->package, entries[index].object_path);
+            return make_lu_string(path, out_object_path, error);
+        },
+        "metadata-sections", "Unexpected metadata object read failure");
 }
 
 lu_status lu_package_get_metadata_object_key(lu_package* package, uint32_t index,
                                              lu_soft_path_decoded* out_key, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (package == nullptr || out_key == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Package and metadata object key output must be non-NULL");
-    }
-    const std::vector<libuasset::MetadataObjectEntry>& entries =
-        package->package.metadata.object_entries;
-    if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Metadata object index is out of range");
-    }
-    const libuasset::MetadataObjectEntry& entry = entries[index];
-    const libuasset::VersionView versions(package->package.summary.versions,
-                                          package->package.summary.custom_versions);
-    lu_soft_path_decoded result{};
-    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
-    const lu_status status = libuasset::c_api_detail::export_soft_path_decoded(
-        package->package, entry.object_path, entry.soft_object_path_index, versions, result, error);
-    if (status != LU_OK) {
-        return status;
-    }
-    *out_key = result;
-    return LU_OK;
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            if (package == nullptr || out_key == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and metadata object key output must be non-NULL");
+            }
+            const std::vector<libuasset::MetadataObjectEntry>& entries =
+                package->package.metadata.object_entries;
+            if (index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Metadata object index is out of range");
+            }
+            const libuasset::MetadataObjectEntry& entry = entries[index];
+            const libuasset::VersionView versions(package->package.summary.versions,
+                                                  package->package.summary.custom_versions);
+            lu_soft_path_decoded result{};
+            result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            const lu_status status = libuasset::c_api_detail::export_soft_path_decoded(
+                package->package, entry.object_path, entry.soft_object_path_index, versions,
+                result, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_key = result;
+            return LU_OK;
+        },
+        "metadata-sections", "Unexpected metadata object key failure");
 }
 
 lu_status lu_package_get_metadata_object_tag(lu_package* package, uint32_t object_index,
                                             uint32_t tag_index, lu_string* out_key,
                                             lu_string* out_value, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (package == nullptr || out_key == nullptr || out_value == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::MetadataObjectEntry>& entries =
-        package->package.metadata.object_entries;
-    if (object_index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Metadata object index is out of range");
-    }
-    const std::vector<libuasset::MetadataTag>& tags = entries[object_index].tags;
-    if (tag_index >= tags.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Metadata tag index is out of range");
-    }
-    std::string key;
-    const libuasset::Status status = resolve_metadata_name(package->package, tags[tag_index].key,
-                                                           key);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    const std::string value = tags[tag_index].value.to_utf8();
-    return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            if (package == nullptr || out_key == nullptr || out_value == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::MetadataObjectEntry>& entries =
+                package->package.metadata.object_entries;
+            if (object_index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Metadata object index is out of range");
+            }
+            const std::vector<libuasset::MetadataTag>& tags = entries[object_index].tags;
+            if (tag_index >= tags.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Metadata tag index is out of range");
+            }
+            std::string key;
+            const libuasset::Status status =
+                resolve_metadata_name(package->package, tags[tag_index].key, key);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            const std::string value = tags[tag_index].value.to_utf8();
+            return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+        },
+        "metadata-sections", "Unexpected metadata tag read failure");
 }
 
 uint32_t lu_package_metadata_root_count(lu_package* package) {
@@ -366,30 +388,35 @@ uint32_t lu_package_metadata_root_count(lu_package* package) {
 
 lu_status lu_package_get_metadata_root(lu_package* package, uint32_t index, lu_string* out_key,
                                        lu_string* out_value, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
-    if (package == nullptr || out_key == nullptr || out_value == nullptr) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Package and output pointers must be non-NULL");
-    }
-    const std::vector<libuasset::MetadataRootEntry>& entries =
-        package->package.metadata.root_entries;
-    if (index >= entries.size()) {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                 ErrorCategory::invalid_argument,
-                                 "Metadata root index is out of range");
-    }
-    std::string key;
-    const libuasset::Status status = resolve_metadata_name(package->package, entries[index].key,
-                                                           key);
-    if (!status) {
-        set_error(error, status.error());
-        return status_from_category(status.error().category);
-    }
-    const std::string value = entries[index].value.to_utf8();
-    return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+    return libuasset::c_api_detail::guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (error != nullptr) {
+                lu_error_clear(error);
+            }
+            if (package == nullptr || out_key == nullptr || out_value == nullptr) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Package and output pointers must be non-NULL");
+            }
+            const std::vector<libuasset::MetadataRootEntry>& entries =
+                package->package.metadata.root_entries;
+            if (index >= entries.size()) {
+                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
+                                         ErrorCategory::invalid_argument,
+                                         "Metadata root index is out of range");
+            }
+            std::string key;
+            const libuasset::Status status =
+                resolve_metadata_name(package->package, entries[index].key, key);
+            if (!status) {
+                set_error(error, status.error());
+                return status_from_category(status.error().category);
+            }
+            const std::string value = entries[index].value.to_utf8();
+            return make_lu_strings({{&key, out_key}, {&value, out_value}}, error);
+        },
+        "metadata-sections", "Unexpected metadata root read failure");
 }
 
 uint32_t lu_package_searchable_name_entry_count(lu_package* package) {
@@ -401,9 +428,9 @@ uint32_t lu_package_searchable_name_entry_count(lu_package* package) {
 lu_status lu_package_get_searchable_name_entry(lu_package* package, uint32_t entry_index,
                                                int32_t* out_package_index,
                                                uint32_t* out_name_count, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                 "Unexpected searchable name entry failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_package_index == nullptr || out_name_count == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -419,14 +446,14 @@ lu_status lu_package_get_searchable_name_entry(lu_package* package, uint32_t ent
     *out_package_index = entries[entry_index].package_index;
     *out_name_count = static_cast<uint32_t>(entries[entry_index].names.size());
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_searchable_name(lu_package* package, uint32_t entry_index,
                                          uint32_t name_index, lu_string* out_name,
                                          lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected searchable name failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -447,6 +474,7 @@ lu_status lu_package_get_searchable_name(lu_package* package, uint32_t entry_ind
         return status_from_category(resolved.error().category);
     }
     return make_lu_string(*resolved, out_name, error);
+    });
 }
 
 uint32_t lu_package_thumbnail_count(lu_package* package) {
@@ -458,9 +486,8 @@ uint32_t lu_package_thumbnail_count(lu_package* package) {
 lu_status lu_package_get_thumbnail(lu_package* package, uint32_t index,
                                    lu_thumbnail_info* out_info, lu_string* out_object_class_name,
                                    lu_string* out_object_path, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected thumbnail read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_object_class_name == nullptr ||
         out_object_path == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
@@ -488,15 +515,15 @@ lu_status lu_package_get_thumbnail(lu_package* package, uint32_t index,
     const std::string object_path = entry.object_path_without_package_name.to_utf8();
     return make_lu_strings(
         {{&class_name, out_object_class_name}, {&object_path, out_object_path}}, error);
+    });
 }
 
 lu_status lu_package_get_world_tile_info(lu_package* package, lu_world_tile_info* out_info,
                                          lu_string* out_layer_name,
                                          lu_string* out_parent_tile_package_name,
                                          lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected world tile read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_layer_name == nullptr ||
         out_parent_tile_package_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
@@ -532,13 +559,13 @@ lu_status lu_package_get_world_tile_info(lu_package* package, lu_world_tile_info
     return make_lu_strings({{&layer_name, out_layer_name},
                              {&parent_tile, out_parent_tile_package_name}},
                             error);
+    });
 }
 
 lu_status lu_package_get_world_tile_lod(lu_package* package, uint32_t index,
                                         lu_world_tile_lod_info* out_info, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected world tile LOD failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -559,13 +586,13 @@ lu_status lu_package_get_world_tile_lod(lu_package* package, uint32_t index,
     out_info->reserved2 = lod.reserved2;
     out_info->reserved3 = lod.reserved3;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_trailer_info(lu_package* package, lu_trailer_info* out_info,
                                       lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected trailer info failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -585,14 +612,14 @@ lu_status lu_package_get_trailer_info(lu_package* package, lu_trailer_info* out_
         out_info->offset = trailer.offset;
     }
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_trailer_entry(lu_package* package, uint32_t index,
                                        lu_trailer_entry_info* out_info,
                                        lu_string* out_access_mode_name, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected trailer entry failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_access_mode_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -616,15 +643,15 @@ lu_status lu_package_get_trailer_entry(lu_package* package, uint32_t index,
     std::memcpy(out_info->identifier, entry.identifier.data(), entry.identifier.size());
     const std::string mode_name = trailer_access_mode_name(entry.access_mode);
     return make_lu_string(mode_name, out_access_mode_name, error);
+    });
 }
 
 lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_index,
                                          lu_export_metadata* out_metadata,
                                          lu_string* out_parent_class,
                                          lu_string* out_generated_class, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections", "Unexpected export metadata failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_metadata == nullptr || out_parent_class == nullptr ||
         out_generated_class == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
@@ -698,15 +725,16 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
     return make_lu_strings({{&parent_path, out_parent_class},
                              {&generated_path, out_generated_class}},
                             error);
+    });
 }
 
 lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
                                            lu_diagnostic_info* out_info, lu_string* out_category,
                                            lu_string* out_section, lu_string* out_message,
                                            lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata-sections",
+                                 "Unexpected diagnostic detail failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_category == nullptr ||
         out_section == nullptr || out_message == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
@@ -741,6 +769,7 @@ lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
                              {&diagnostic.section, out_section},
                              {&message, out_message}},
                             error);
+    });
 }
 
 } // extern "C"

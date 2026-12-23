@@ -195,9 +195,11 @@ lu_status lu_package_inspection_get_package_name(const lu_package_inspection* in
         return invalid_get_argument(
             error, "Inspection and output string must be non-NULL");
     }
-    const std::string name = inspection->snapshot.summary.package_name.to_utf8();
-    return inspection_strings({{&name, out_name}}, error,
-                              "Failed to allocate package name");
+    return guarded_inspection_operation(error, [&]() -> lu_status {
+        const std::string name = inspection->snapshot.summary.package_name.to_utf8();
+        return inspection_strings({{&name, out_name}}, error,
+                                  "Failed to allocate package name");
+    }, "Unexpected package name failure");
 }
 
 uint32_t lu_package_inspection_name_count(const lu_package_inspection* inspection) {
@@ -221,8 +223,10 @@ lu_status lu_package_inspection_get_name(const lu_package_inspection* inspection
     if (name_index >= inspection->snapshot.names.size()) {
         return invalid_get_argument(error, "Name index is out of range");
     }
-    const std::string name = inspection->snapshot.names[name_index].name.to_utf8();
-    return inspection_strings({{&name, out_name}}, error, "Failed to allocate name entry");
+    return guarded_inspection_operation(error, [&]() -> lu_status {
+        const std::string name = inspection->snapshot.names[name_index].name.to_utf8();
+        return inspection_strings({{&name, out_name}}, error, "Failed to allocate name entry");
+    }, "Unexpected name entry failure");
 }
 
 uint32_t lu_package_inspection_import_count(const lu_package_inspection* inspection) {
@@ -427,13 +431,18 @@ lu_status lu_package_inspection_get_soft_object_path(
         lu_name_ref{path.legacy_asset_path.index, path.legacy_asset_path.number};
     out_info->has_legacy_raw_sub_path_wire =
         path.legacy_raw_sub_path_wire.empty() ? 0U : 1U;
-    const std::string sub_path = path.sub_path.bytes;
-    const std::string legacy_sub_path = path.legacy_sub_path.to_utf8();
-    const std::string legacy_full_path = path.legacy_full_path.to_utf8();
-    return inspection_strings({{&sub_path, out_sub_path},
-                               {&legacy_sub_path, out_legacy_sub_path},
-                               {&legacy_full_path, out_legacy_full_path}},
-                              error, "Failed to allocate soft object path text");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string sub_path = path.sub_path.bytes;
+            const std::string legacy_sub_path = path.legacy_sub_path.to_utf8();
+            const std::string legacy_full_path = path.legacy_full_path.to_utf8();
+            return inspection_strings({{&sub_path, out_sub_path},
+                                       {&legacy_sub_path, out_legacy_sub_path},
+                                       {&legacy_full_path, out_legacy_full_path}},
+                                      error, "Failed to allocate soft object path text");
+        },
+        "Unexpected soft object path failure");
 }
 
 uint32_t lu_package_inspection_searchable_name_entry_count(
@@ -482,17 +491,23 @@ lu_status lu_package_inspection_get_searchable_name(
         name_index >= inspection->snapshot.searchable_names[entry_index].names.size()) {
         return invalid_get_argument(error, "Searchable name index is out of range");
     }
-    std::string resolved;
-    if (!libuasset::resolve_inspection_name(
-            inspection->snapshot,
-            inspection->snapshot.searchable_names[entry_index].names[name_index], resolved)) {
-        return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                 ErrorCategory::malformed_structure,
-                                 "Searchable name reference is unavailable in the name table",
-                                 kInspectionSection);
-    }
-    return inspection_strings({{&resolved, out_name}}, error,
-                              "Failed to allocate searchable name");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string resolved;
+            if (!libuasset::resolve_inspection_name(
+                    inspection->snapshot,
+                    inspection->snapshot.searchable_names[entry_index].names[name_index],
+                    resolved)) {
+                return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                         ErrorCategory::malformed_structure,
+                                         "Searchable name reference is unavailable in the name table",
+                                         kInspectionSection);
+            }
+            return inspection_strings({{&resolved, out_name}}, error,
+                                      "Failed to allocate searchable name");
+        },
+        "Unexpected searchable name failure");
 }
 
 uint32_t lu_package_inspection_import_type_hierarchy_count(
@@ -555,27 +570,34 @@ lu_status lu_package_inspection_get_import_type_resource(
     out_info->class_name = lu_name_ref{resource.class_name.index, resource.class_name.number};
     out_info->class_package_name =
         lu_name_ref{resource.class_package_name.index, resource.class_package_name.number};
-    std::string type_text;
-    std::string package_text;
-    std::string class_text;
-    std::string class_package_text;
-    if (!libuasset::resolve_inspection_name(inspection->snapshot, resource.type_name, type_text) ||
-        !libuasset::resolve_inspection_name(inspection->snapshot, resource.package_name,
-                                            package_text) ||
-        !libuasset::resolve_inspection_name(inspection->snapshot, resource.class_name,
-                                            class_text) ||
-        !libuasset::resolve_inspection_name(inspection->snapshot, resource.class_package_name,
-                                            class_package_text)) {
-        return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                 ErrorCategory::malformed_structure,
-                                 "Import type resource name is unavailable in the name table",
-                                 kInspectionSection);
-    }
-    return inspection_strings({{&type_text, out_type_name},
-                               {&package_text, out_package_name},
-                               {&class_text, out_class_name},
-                               {&class_package_text, out_class_package_name}},
-                              error, "Failed to allocate import type resource text");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string type_text;
+            std::string package_text;
+            std::string class_text;
+            std::string class_package_text;
+            if (!libuasset::resolve_inspection_name(inspection->snapshot, resource.type_name,
+                                                    type_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot, resource.package_name,
+                                                    package_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot, resource.class_name,
+                                                    class_text) ||
+                !libuasset::resolve_inspection_name(inspection->snapshot,
+                                                    resource.class_package_name,
+                                                    class_package_text)) {
+                return make_error_status(
+                    error, LU_ERROR_MALFORMED_STRUCTURE, ErrorCategory::malformed_structure,
+                    "Import type resource name is unavailable in the name table",
+                    kInspectionSection);
+            }
+            return inspection_strings({{&type_text, out_type_name},
+                                       {&package_text, out_package_name},
+                                       {&class_text, out_class_name},
+                                       {&class_package_text, out_class_package_name}},
+                                      error, "Failed to allocate import type resource text");
+        },
+        "Unexpected import type resource failure");
 }
 
 uint32_t lu_package_inspection_gatherable_text_count(const lu_package_inspection* inspection) {
@@ -608,10 +630,15 @@ lu_status lu_package_inspection_get_gatherable_text(
     out_info->context_count = static_cast<uint32_t>(entry.contexts.size());
     out_info->source_metadata_entry_count =
         static_cast<uint32_t>(entry.source_metadata.entries.size());
-    const std::string ns = entry.namespace_name.to_utf8();
-    const std::string source = entry.source_string.to_utf8();
-    return inspection_strings({{&ns, out_namespace}, {&source, out_source_string}}, error,
-                              "Failed to allocate gatherable text strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string ns = entry.namespace_name.to_utf8();
+            const std::string source = entry.source_string.to_utf8();
+            return inspection_strings({{&ns, out_namespace}, {&source, out_source_string}}, error,
+                                      "Failed to allocate gatherable text strings");
+        },
+        "Unexpected gatherable text failure");
 }
 
 lu_status lu_package_inspection_get_gatherable_text_context(
@@ -642,12 +669,17 @@ lu_status lu_package_inspection_get_gatherable_text_context(
     out_info->is_editor_only = context.is_editor_only ? 1U : 0U;
     out_info->is_optional = context.is_optional ? 1U : 0U;
     out_info->has_dev_notes = context.has_dev_notes ? 1U : 0U;
-    const std::string key = context.key_name.to_utf8();
-    const std::string site = context.site_description.to_utf8();
-    const std::string notes = context.dev_notes.to_utf8();
-    return inspection_strings(
-        {{&key, out_key_name}, {&site, out_site_description}, {&notes, out_dev_notes}}, error,
-        "Failed to allocate gatherable context strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string key = context.key_name.to_utf8();
+            const std::string site = context.site_description.to_utf8();
+            const std::string notes = context.dev_notes.to_utf8();
+            return inspection_strings(
+                {{&key, out_key_name}, {&site, out_site_description}, {&notes, out_dev_notes}},
+                error, "Failed to allocate gatherable context strings");
+        },
+        "Unexpected gatherable context failure");
 }
 
 uint32_t lu_package_inspection_metadata_object_count(const lu_package_inspection* inspection) {
@@ -676,10 +708,15 @@ lu_status lu_package_inspection_get_metadata_object(
     const libuasset::MetadataObjectEntry& entry =
         inspection->snapshot.metadata.object_entries[object_index];
     *out_tag_count = static_cast<uint32_t>(entry.tags.size());
-    const std::string path =
-        libuasset::format_inspection_soft_object_path(inspection->snapshot, entry.object_path);
-    return inspection_strings({{&path, out_object_path}}, error,
-                              "Failed to allocate metadata object path");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            const std::string path = libuasset::format_inspection_soft_object_path(
+                inspection->snapshot, entry.object_path);
+            return inspection_strings({{&path, out_object_path}}, error,
+                                      "Failed to allocate metadata object path");
+        },
+        "Unexpected metadata object path failure");
 }
 
 lu_status lu_package_inspection_get_metadata_object_tag(
@@ -699,16 +736,21 @@ lu_status lu_package_inspection_get_metadata_object_tag(
     }
     const libuasset::MetadataTag& tag =
         inspection->snapshot.metadata.object_entries[object_index].tags[tag_index];
-    std::string key;
-    if (!libuasset::resolve_inspection_name(inspection->snapshot, tag.key, key)) {
-        return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                 ErrorCategory::malformed_structure,
-                                 "Metadata tag key is unavailable in the name table",
-                                 kInspectionSection);
-    }
-    const std::string value = tag.value.to_utf8();
-    return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
-                              "Failed to allocate metadata tag strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string key;
+            if (!libuasset::resolve_inspection_name(inspection->snapshot, tag.key, key)) {
+                return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                         ErrorCategory::malformed_structure,
+                                         "Metadata tag key is unavailable in the name table",
+                                         kInspectionSection);
+            }
+            const std::string value = tag.value.to_utf8();
+            return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
+                                      "Failed to allocate metadata tag strings");
+        },
+        "Unexpected metadata tag failure");
 }
 
 uint32_t lu_package_inspection_metadata_root_count(const lu_package_inspection* inspection) {
@@ -735,16 +777,21 @@ lu_status lu_package_inspection_get_metadata_root(
     }
     const libuasset::MetadataRootEntry& entry =
         inspection->snapshot.metadata.root_entries[root_index];
-    std::string key;
-    if (!libuasset::resolve_inspection_name(inspection->snapshot, entry.key, key)) {
-        return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                 ErrorCategory::malformed_structure,
-                                 "Metadata root key is unavailable in the name table",
-                                 kInspectionSection);
-    }
-    const std::string value = entry.value.to_utf8();
-    return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
-                              "Failed to allocate metadata root strings");
+    return guarded_inspection_operation(
+        error,
+        [&]() -> lu_status {
+            std::string key;
+            if (!libuasset::resolve_inspection_name(inspection->snapshot, entry.key, key)) {
+                return make_error_status(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                         ErrorCategory::malformed_structure,
+                                         "Metadata root key is unavailable in the name table",
+                                         kInspectionSection);
+            }
+            const std::string value = entry.value.to_utf8();
+            return inspection_strings({{&key, out_key}, {&value, out_value}}, error,
+                                      "Failed to allocate metadata root strings");
+        },
+        "Unexpected metadata root failure");
 }
 
 } // extern "C"

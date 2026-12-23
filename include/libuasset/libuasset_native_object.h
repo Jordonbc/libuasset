@@ -248,6 +248,17 @@ LU_API lu_status lu_native_object_get_bytecode(const lu_native_object* object,
                                                const uint8_t** out_data, size_t* out_size,
                                                lu_error* error);
 
+/**
+ * Borrows opaque trailing bytes after decoded native fields until release.
+ *
+ * For example, BGC cooked editor-tag tails and CDO body bytes remain opaque
+ * here without layout interpretation. Empty trailing data returns NULL/0.
+ * Outputs are unchanged on failure.
+ */
+LU_API lu_status lu_native_object_get_trailing_bytes(const lu_native_object* object,
+                                                     const uint8_t** out_data, size_t* out_size,
+                                                     lu_error* error);
+
 /** Copies one UClass FuncMap entry. */
 LU_API lu_status lu_native_object_get_func_map_entry(
     const lu_native_object* object, uint32_t index,

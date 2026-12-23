@@ -27,6 +27,8 @@ struct NativeObjectSnapshot {
     std::vector<lu_native_object_interface_entry> interfaces;
     /** Owned script bytecode bytes. */
     std::vector<std::uint8_t> bytecode;
+    /** Owned opaque trailing bytes after decoded native fields. */
+    std::vector<std::uint8_t> trailing_bytes;
 };
 
 /**

@@ -1,6 +1,7 @@
 #include "property_values_detail.h"
 
 #include <limits>
+#include <string>
 #include <string_view>
 
 namespace libuasset::value_detail {
@@ -10,32 +11,60 @@ constexpr const char* GContainerSection = "property-container";
 constexpr std::int32_t GReplaceMapSentinel = -1;
 constexpr std::uint64_t GMinElementWire = 1U;
 
+/** Builds a container diagnostic with structured path and limit context. */
+Error container_error(ErrorCategory category, std::string message, std::uint64_t offset,
+                      std::string path, std::string limit) {
+    return make_error(category, std::move(message), GContainerSection, offset, std::move(path),
+                      std::move(limit));
+}
+
+/** True for fixed/leaf property type names that cannot have child type nodes. */
+bool is_plain_leaf_type(std::string_view name) noexcept {
+    static constexpr std::string_view GLeafTypes[] = {
+        "Int8Property", "Int16Property", "IntProperty", "Int64Property", "UInt16Property",
+        "UInt32Property", "UInt64Property", "FloatProperty", "DoubleProperty", "BoolProperty",
+        "NameProperty", "StrProperty", "Utf8StrProperty", "AnsiStrProperty", "TextProperty",
+        "ObjectProperty", "ClassProperty", "InterfaceProperty", "WeakObjectProperty",
+        "LazyObjectProperty", "SoftObjectProperty", "SoftClassProperty", "AssetObjectProperty",
+        "DelegateProperty", "MulticastInlineDelegateProperty",
+        "MulticastSparseDelegateProperty", "FieldPathProperty"};
+    for (const std::string_view leaf : GLeafTypes) {
+        if (name == leaf) {
+            return true;
+        }
+    }
+    return false;
+}
+
 /** Rejects malformed container/struct/enum child shapes before fallback. */
 Status validate_type_shape(const PropertyTypeSpec& type, std::uint64_t offset,
                            std::size_t depth) {
     if (depth > GValueMaxDepth) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Container type tree nesting exceeds the depth limit",
-                                          GContainerSection, offset));
+        return std::unexpected(container_error(ErrorCategory::malformed_property,
+                                               "Container type tree nesting exceeds the depth limit",
+                                               offset, "container.type", "maximum-depth"));
     }
     if (type.name == "ArrayProperty" || type.name == "SetProperty" ||
         type.name == "OptionalProperty") {
         if (type.children.size() != 1U && !(type.legacy && type.children.empty())) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Container type tree must have one child type",
-                                              GContainerSection, offset));
+            return std::unexpected(container_error(
+                ErrorCategory::malformed_property,
+                "Container type tree must have one child type", offset, "container.type",
+                "children=1"));
         }
     } else if (type.name == "MapProperty") {
         if (type.children.size() != 2U && !(type.legacy && type.children.empty())) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Map type tree must have two child types",
-                                              GContainerSection, offset));
+            return std::unexpected(container_error(
+                ErrorCategory::malformed_property,
+                "Map type tree must have two child types", offset, "container.type",
+                "children=2"));
         }
     } else if (type.name == "ByteProperty") {
         if (type.children.size() > 1U) {
-            return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "ByteProperty type tree has too many children",
-                                              GContainerSection, offset));
+            return std::unexpected(container_error(
+                ErrorCategory::malformed_property,
+                "ByteProperty type tree has too many children", offset, "container.type",
+                "children<=1"));
         }
         if (type.children.size() == 1U) {
             const Status path = validate_enum_type_path(type.children.front(), offset);
@@ -80,6 +109,10 @@ Status validate_type_shape(const PropertyTypeSpec& type, std::uint64_t offset,
                                               "child types",
                                               GContainerSection, offset));
         }
+    } else if (is_plain_leaf_type(type.name) && !type.children.empty()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Leaf property type tree must not have child types",
+                                          GContainerSection, offset));
     }
     for (const PropertyTypeSpec& child : type.children) {
         const Status validated = validate_type_shape(child, offset, depth + 1U);
@@ -129,18 +162,8 @@ bool type_supported(const PropertyTypeSpec& type) {
         }
         return type.legacy || type.children.size() == 2U;
     }
-    static constexpr const char* GLeafTypes[] = {
-        "Int8Property", "Int16Property", "IntProperty", "Int64Property", "UInt16Property",
-        "UInt32Property", "UInt64Property", "FloatProperty", "DoubleProperty", "BoolProperty",
-        "NameProperty", "StrProperty", "Utf8StrProperty", "AnsiStrProperty", "TextProperty",
-        "ObjectProperty", "ClassProperty", "InterfaceProperty", "WeakObjectProperty",
-        "LazyObjectProperty", "SoftObjectProperty", "SoftClassProperty", "AssetObjectProperty",
-        "DelegateProperty", "MulticastInlineDelegateProperty",
-        "MulticastSparseDelegateProperty", "FieldPathProperty"};
-    for (const char* leaf : GLeafTypes) {
-        if (type.name == leaf) {
-            return type.children.empty();
-        }
+    if (is_plain_leaf_type(type.name)) {
+        return type.children.empty();
     }
     return false;
 }
@@ -153,25 +176,30 @@ ValueResult<std::int32_t> read_count(DecodeState& state, BinaryReader& reader,
     std::int32_t count = 0;
     const Status read = reader.read_i32(count);
     if (!read) {
-        return std::unexpected(normalize_value_error(read.error()));
+        Error error = normalize_value_error(read.error());
+        error.path = "container.count";
+        error.limit = "int32";
+        return std::unexpected(std::move(error));
     }
     if (count == GReplaceMapSentinel && allow_replace) {
         return count;
     }
     if (count < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Container count is negative", GContainerSection, offset));
+        return std::unexpected(container_error(ErrorCategory::malformed_property,
+                                               "Container count is negative", offset,
+                                               "container.count", "minimum=0"));
     }
     const std::uint64_t unsigned_count = static_cast<std::uint64_t>(count);
     if (unsigned_count > state.limits.max_container_elements) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Container count exceeds configured limits",
-                                          GContainerSection, offset));
+        return std::unexpected(container_error(
+            ErrorCategory::malformed_property, "Container count exceeds configured limits",
+            offset, "container.count",
+            "maximum=" + std::to_string(state.limits.max_container_elements)));
     }
     if (min_element_bytes > 0U && unsigned_count > reader.remaining() / min_element_bytes) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Container count exceeds remaining bytes",
-                                          GContainerSection, offset));
+        return std::unexpected(container_error(
+            ErrorCategory::malformed_property, "Container count exceeds remaining bytes", offset,
+            "container.count", "remaining-bytes"));
     }
     return count;
 }
@@ -437,13 +465,15 @@ ValueResult<std::uint32_t> decode_array(DecodeState& state, BinaryReader& reader
                                         std::size_t depth, const TaggedPropertyTag* source_tag) {
     if (type.children.size() != 1U) {
         if (type.legacy && type.children.empty()) {
-            return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                              "Legacy ArrayProperty inner type requires schema",
-                                              GContainerSection, base_offset + reader.position()));
+            return std::unexpected(container_error(
+                ErrorCategory::schema_unresolved,
+                "Legacy ArrayProperty inner type requires schema",
+                base_offset + reader.position(), "container.type", "legacy-inner-type-required"));
         }
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "ArrayProperty type tree must have one child type",
-                                          GContainerSection, base_offset + reader.position()));
+        return std::unexpected(container_error(
+            ErrorCategory::malformed_property,
+            "ArrayProperty type tree must have one child type", base_offset + reader.position(),
+            "container.type", "children=1"));
     }
     const PropertyTypeSpec& inner = type.children.front();
     const bool override_mode =
@@ -535,13 +565,15 @@ ValueResult<std::uint32_t> decode_set(DecodeState& state, BinaryReader& reader,
                                       std::size_t depth) {
     if (type.children.size() != 1U) {
         if (type.legacy && type.children.empty()) {
-            return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                              "Legacy SetProperty element type requires schema",
-                                              GContainerSection, base_offset + reader.position()));
+            return std::unexpected(container_error(
+                ErrorCategory::schema_unresolved,
+                "Legacy SetProperty element type requires schema",
+                base_offset + reader.position(), "container.type", "legacy-element-type-required"));
         }
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "SetProperty type tree must have one child type",
-                                          GContainerSection, base_offset + reader.position()));
+        return std::unexpected(container_error(
+            ErrorCategory::malformed_property,
+            "SetProperty type tree must have one child type", base_offset + reader.position(),
+            "container.type", "children=1"));
     }
     const PropertyTypeSpec& element = type.children.front();
     const std::uint64_t start = base_offset + reader.position();
@@ -588,13 +620,15 @@ ValueResult<std::uint32_t> decode_map(DecodeState& state, BinaryReader& reader,
                                       std::size_t depth, const TaggedPropertyTag* source_tag) {
     if (type.children.size() != 2U) {
         if (type.legacy && type.children.empty()) {
-            return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                              "Legacy MapProperty key/value types require schema",
-                                              GContainerSection, base_offset + reader.position()));
+            return std::unexpected(container_error(
+                ErrorCategory::schema_unresolved,
+                "Legacy MapProperty key/value types require schema",
+                base_offset + reader.position(), "container.type", "legacy-key-value-required"));
         }
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "MapProperty type tree must have two child types",
-                                          GContainerSection, base_offset + reader.position()));
+        return std::unexpected(container_error(
+            ErrorCategory::malformed_property,
+            "MapProperty type tree must have two child types", base_offset + reader.position(),
+            "container.type", "children=2"));
     }
     const PropertyTypeSpec& key_type = type.children[0];
     const PropertyTypeSpec& value_type = type.children[1];
@@ -676,9 +710,10 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
         return std::unexpected(shape.error());
     }
     if (!type_supported(type)) {
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                          "Container type tree contains an unsupported type",
-                                          GContainerSection, base_offset + reader.position()));
+        return std::unexpected(container_error(ErrorCategory::schema_unresolved,
+                                               "Container type tree contains an unsupported type",
+                                               base_offset + reader.position(), "container.type",
+                                               "supported-child-types"));
     }
     if (type.name == "ArrayProperty") {
         return decode_array(state, reader, base_offset, type, parent, role, depth, source_tag);
@@ -692,9 +727,10 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
     if (type.name == "OptionalProperty") {
         return decode_optional_value(state, reader, base_offset, type, parent, role, depth);
     }
-    return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                      "Unsupported container property type", GContainerSection,
-                                      base_offset + reader.position()));
+    return std::unexpected(container_error(ErrorCategory::schema_unresolved,
+                                           "Unsupported container property type",
+                                           base_offset + reader.position(), "container.type",
+                                           "ArrayProperty|SetProperty|MapProperty|OptionalProperty"));
 }
 
 } // namespace libuasset::value_detail

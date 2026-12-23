@@ -6,6 +6,7 @@
 #include <optional>
 #include <vector>
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 #include "package.h"
 #include "package_sections.h"
@@ -18,6 +19,8 @@ using libuasset::NameEntry;
 using libuasset::NameRef;
 using libuasset::Package;
 using namespace libuasset::c_api_detail;
+
+constexpr const char* GSection = "metadata-views";
 
 /** Converts a stored FString field into a borrowed raw view. */
 void fill_fstring_view(const FString& value, lu_fstring_view& out) noexcept {
@@ -64,13 +67,6 @@ lu_status fill_name_ref_view(const Package& package, const NameRef& reference,
 lu_status invalid_view(lu_error* error, const char* message) {
     return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                              ErrorCategory::invalid_argument, message);
-}
-
-/** Clears the optional error before a query. */
-void clear_error(lu_error* error) noexcept {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
 }
 
 /** Fills a canonical empty FString view with no backing units. */
@@ -145,7 +141,8 @@ extern "C" {
 
 lu_status lu_package_get_name_view(const lu_package* package, uint32_t name_index,
                                    lu_fstring_view* out, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected name view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -161,11 +158,13 @@ lu_status lu_package_get_name_view(const lu_package* package, uint32_t name_inde
     fill_fstring_view(entry->name, view);
     *out = view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_package_name_view(const lu_package* package, lu_fstring_view* out,
                                            lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected package name view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -173,11 +172,13 @@ lu_status lu_package_get_package_name_view(const lu_package* package, lu_fstring
     fill_fstring_view(package->package.summary.package_name, view);
     *out = view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_localization_id_view(const lu_package* package, lu_fstring_view* out,
                                               lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected localization ID view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -185,11 +186,13 @@ lu_status lu_package_get_localization_id_view(const lu_package* package, lu_fstr
     fill_fstring_view(package->package.summary.localization_id, view);
     *out = view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_additional_package_view(const lu_package* package, uint32_t index,
                                                  lu_fstring_view* out, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected additional package view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -202,12 +205,14 @@ lu_status lu_package_get_additional_package_view(const lu_package* package, uint
     fill_fstring_view(packages[index], view);
     *out = view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_searchable_name_view(const lu_package* package, uint32_t entry_index,
                                               uint32_t name_index, lu_fstring_view* out,
                                               lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected searchable name view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -224,12 +229,14 @@ lu_status lu_package_get_searchable_name_view(const lu_package* package, uint32_
     }
     *out = view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_asset_registry_object_views(
     const lu_package* package, uint32_t index, lu_fstring_view* out_object_path,
     lu_fstring_view* out_class_name, uint32_t* out_tag_count, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected asset registry object view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_object_path == nullptr || out_class_name == nullptr ||
         out_tag_count == nullptr) {
         return invalid_view(error, "Package and output pointers must be non-NULL");
@@ -248,12 +255,14 @@ lu_status lu_package_get_asset_registry_object_views(
     *out_class_name = class_view;
     *out_tag_count = static_cast<uint32_t>(entry.tags.size());
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_asset_registry_tag_views(
     const lu_package* package, uint32_t object_index, uint32_t tag_index,
     lu_fstring_view* out_key, lu_fstring_view* out_value, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected asset registry tag view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_key == nullptr || out_value == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -273,12 +282,14 @@ lu_status lu_package_get_asset_registry_tag_views(
     *out_key = key_view;
     *out_value = value_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_metadata_object_tag_views(
     const lu_package* package, uint32_t object_index, uint32_t tag_index,
     lu_fstring_view* out_key, lu_fstring_view* out_value, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected metadata tag view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_key == nullptr || out_value == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -302,12 +313,14 @@ lu_status lu_package_get_metadata_object_tag_views(
     *out_key = key_view;
     *out_value = value_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_metadata_root_views(const lu_package* package, uint32_t index,
                                              lu_fstring_view* out_key, lu_fstring_view* out_value,
                                              lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected metadata root view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_key == nullptr || out_value == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -327,13 +340,15 @@ lu_status lu_package_get_metadata_root_views(const lu_package* package, uint32_t
     *out_key = key_view;
     *out_value = value_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_gatherable_text_entry_views(const lu_package* package, uint32_t index,
                                                      lu_fstring_view* out_namespace,
                                                      lu_fstring_view* out_source_string,
                                                      lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected gatherable text view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_namespace == nullptr || out_source_string == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -349,13 +364,15 @@ lu_status lu_package_get_gatherable_text_entry_views(const lu_package* package, 
     *out_namespace = namespace_view;
     *out_source_string = source_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_gatherable_text_context_views(
     const lu_package* package, uint32_t entry_index, uint32_t context_index,
     lu_fstring_view* out_key_name, lu_fstring_view* out_site_description,
     lu_fstring_view* out_dev_notes, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected gatherable context view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_key_name == nullptr || out_site_description == nullptr ||
         out_dev_notes == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
@@ -379,12 +396,14 @@ lu_status lu_package_get_gatherable_text_context_views(
     *out_site_description = site_view;
     *out_dev_notes = notes_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_thumbnail_views(const lu_package* package, uint32_t index,
                                          lu_fstring_view* out_object_class_name,
                                          lu_fstring_view* out_object_path, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected thumbnail view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_object_class_name == nullptr || out_object_path == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -400,13 +419,15 @@ lu_status lu_package_get_thumbnail_views(const lu_package* package, uint32_t ind
     *out_object_class_name = class_view;
     *out_object_path = path_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_world_tile_views(const lu_package* package,
                                           lu_fstring_view* out_layer_name,
                                           lu_fstring_view* out_parent_tile_package_name,
                                           lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected world tile view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_layer_name == nullptr ||
         out_parent_tile_package_name == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
@@ -419,13 +440,15 @@ lu_status lu_package_get_world_tile_views(const lu_package* package,
     *out_layer_name = layer_view;
     *out_parent_tile_package_name = parent_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_import_type_resource_views(
     const lu_package* package, uint32_t entry_index, uint32_t resource_index,
     lu_fstring_view* out_type_name, lu_fstring_view* out_package_name,
     lu_fstring_view* out_class_name, lu_fstring_view* out_class_package_name, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected import type resource view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_type_name == nullptr || out_package_name == nullptr ||
         out_class_name == nullptr || out_class_package_name == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
@@ -465,12 +488,14 @@ lu_status lu_package_get_import_type_resource_views(
     *out_class_name = class_view;
     *out_class_package_name = class_package_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_asset_registry_extra_dependency_views(
     const lu_package* package, uint32_t index, lu_fstring_view* out_name, uint32_t* out_flags,
     lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected extra dependency view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr || out_flags == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
     }
@@ -489,6 +514,7 @@ lu_status lu_package_get_asset_registry_extra_dependency_views(
     *out_name = name_view;
     *out_flags = dependency.flags;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_gatherable_text_metadata_views(
@@ -496,7 +522,8 @@ lu_status lu_package_get_gatherable_text_metadata_views(
     lu_loc_metadata_slot slot, const uint32_t* path, uint32_t path_length,
     lu_loc_metadata_value_info* out_info, lu_fstring_view* out_key,
     lu_fstring_view* out_string, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected localization metadata view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_key == nullptr ||
         out_string == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
@@ -610,6 +637,7 @@ lu_status lu_package_get_gatherable_text_metadata_views(
         }
     }
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_custom_version_views(const lu_package* package, uint32_t index,
@@ -617,7 +645,8 @@ lu_status lu_package_get_custom_version_views(const lu_package* package, uint32_
                                               lu_fstring_view* out_friendly_name,
                                               lu_fstring_view* out_registered_name,
                                               lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected custom version view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_friendly_name == nullptr ||
         out_registered_name == nullptr) {
         return invalid_view(error, "Package and output views must be non-NULL");
@@ -655,12 +684,14 @@ lu_status lu_package_get_custom_version_views(const lu_package* package, uint32_
     *out_friendly_name = friendly_view;
     *out_registered_name = registered_view;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_engine_version_branch_view(const lu_package* package,
                                                     lu_engine_version_kind kind,
                                                     lu_fstring_view* out, lu_error* error) {
-    clear_error(error);
+    return guard_c_api_operation(error, GSection, "Unexpected engine branch view failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
@@ -697,6 +728,7 @@ lu_status lu_package_get_engine_version_branch_view(const lu_package* package,
     }
     *out = view;
     return LU_OK;
+    });
 }
 
 } // extern "C"

@@ -208,40 +208,57 @@ private:
 
 Status classify_package_path(const std::filesystem::path& path) {
     const std::string filename = lowercase_ascii(path.filename().string());
+    const std::string source_path = path.string();
     for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
         if (ends_with_ci(filename, segment.suffix)) {
-            return std::unexpected(make_error(
+            Error error = make_error(
                 ErrorCategory::unsupported_segment,
                 "Input extension " + std::string(segment.suffix) + " identifies a " +
                     segment.description,
-                "path-classification"));
+                "path-classification");
+            error.path = source_path;
+            error.limit = segment.suffix;
+            return std::unexpected(std::move(error));
         }
     }
     const std::string extension = lowercase_ascii(path.extension().string());
     if (extension == ".utxt" || extension == ".utxtmap") {
-        return std::unexpected(make_error(
+        Error error = make_error(
             ErrorCategory::unsupported_text_format,
             "Input extension " + extension +
                 " identifies a text structured-archive package; its grammar is unresolved in the "
                 "supplied specification",
-            "path-classification"));
+            "path-classification");
+        error.path = source_path;
+        error.limit = extension;
+        return std::unexpected(std::move(error));
     }
     if (extension == ".pak" || extension == ".utoc" || extension == ".ucas") {
-        return std::unexpected(make_error(
+        Error error = make_error(
             ErrorCategory::unsupported_container,
             "Input extension " + extension + " identifies an unsupported packaged-game container",
-            "path-classification"));
+            "path-classification");
+        error.path = source_path;
+        error.limit = extension;
+        return std::unexpected(std::move(error));
     }
     if (extension == ".upayload") {
-        return std::unexpected(make_error(
+        Error error = make_error(
             ErrorCategory::unsupported_container,
             "A standalone .upayload file is a payload sidecar, not a package file",
-            "path-classification"));
+            "path-classification");
+        error.path = source_path;
+        error.limit = "requires-package-companion";
+        return std::unexpected(std::move(error));
     }
     return {};
 }
 
 Status check_split_segments(const std::filesystem::path& path) {
+    // Specifications/22 classifies companion split segments at file level
+    // before magic/version parsing; Specifications/27 lists split segments
+    // after summary flags/compression. The file loader keeps the earlier
+    // file-level classification and never opens the sibling segment.
     std::filesystem::path stem = path;
     stem.replace_extension();
     for (const SplitSegmentSuffix& segment : kSplitSegmentSuffixes) {
@@ -249,11 +266,14 @@ Status check_split_segments(const std::filesystem::path& path) {
         sibling += segment.suffix;
         std::error_code error;
         if (std::filesystem::exists(sibling, error) && !error) {
-            return std::unexpected(make_error(
+            Error failure = make_error(
                 ErrorCategory::unsupported_segment,
                 "Package has companion cooked split segment '" + sibling.string() +
                     "'; split cooked layouts are unsupported",
-                "split-segments"));
+                "split-segments");
+            failure.path = sibling.string();
+            failure.limit = segment.suffix;
+            return std::unexpected(std::move(failure));
         }
     }
     return {};

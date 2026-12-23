@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "error.h"
 #include "libuasset/libuasset_object_payload.h"
@@ -15,6 +16,8 @@ struct ObjectPayloadSnapshot {
     lu_object_payload_info info{};
     /** Resolved class path text; empty when class_index is the exact UClass sentinel. */
     std::string class_path;
+    /** Exact copy of the export payload bytes for read-only boundary access. */
+    std::vector<std::uint8_t> payload_bytes;
 };
 
 /**

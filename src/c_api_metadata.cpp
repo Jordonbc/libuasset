@@ -14,6 +14,7 @@
 #include "package_summary.h"
 #include "versioning.h"
 
+#include "c_api_error_guard.h"
 #include "c_api_internal.h"
 
 using libuasset::ErrorCategory;
@@ -176,9 +177,8 @@ extern "C" {
 
 lu_status lu_package_get_details(lu_package* package, lu_package_details* out_details,
                                  lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected package details failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_details == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output details must be non-NULL");
@@ -329,13 +329,13 @@ lu_status lu_package_get_details(lu_package* package, lu_package_details* out_de
     out_details->has_compatible_engine_version =
         summary.has_compatible_with_engine_version ? 1U : 0U;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string* out_name,
                                  lu_section_info* out_info, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected package section failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr || out_info == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package, output name and section info must be non-NULL");
@@ -353,40 +353,46 @@ lu_status lu_package_get_section(lu_package* package, uint32_t index, lu_string*
     out_info->end_offset = section.end;
     out_info->size = section.end >= section.offset ? section.end - section.offset : 0U;
     return make_lu_string(section.name, out_name, error);
+    });
 }
 
 uint32_t lu_package_section_count(lu_package* package) {
-    return package == nullptr ? 0U
-                              : static_cast<uint32_t>(collect_sections(package->package).size());
+    if (package == nullptr) {
+        return 0U;
+    }
+    try {
+        return static_cast<uint32_t>(collect_sections(package->package).size());
+    } catch (...) {
+        return 0U;
+    }
 }
 
 lu_status lu_package_get_package_name(lu_package* package, lu_string* out_name, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected package name failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     return make_lu_string(package->package.summary.package_name.to_utf8(), out_name, error);
+    });
 }
 
 lu_status lu_package_get_localization_id(lu_package* package, lu_string* out_id, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected localization ID failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_id == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
     }
     return make_lu_string(package->package.summary.localization_id.to_utf8(), out_id, error);
+    });
 }
 
 lu_status lu_package_describe_flags(lu_package* package, uint32_t flags, lu_string* out_names,
                                     lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected package flag formatting failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_names == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
@@ -425,14 +431,14 @@ lu_status lu_package_describe_flags(lu_package* package, uint32_t flags, lu_stri
         }
     }
     return make_lu_string(names, out_names, error);
+    });
 }
 
 lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_kind kind,
                                         lu_engine_version_info* out_info, lu_string* out_branch,
                                         lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected engine version read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_branch == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
@@ -499,14 +505,14 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
     }
     const std::string branch = present ? version.branch.to_utf8() : std::string();
     return make_lu_string(branch, out_branch, error);
+    });
 }
 
 lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatible,
                                           const lu_engine_version_info* engine,
                                           uint8_t* out_compatible, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected engine version comparison failure",
+                                 [&]() -> lu_status {
     if (compatible == nullptr || engine == nullptr || out_compatible == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                  ErrorCategory::invalid_argument,
@@ -535,13 +541,13 @@ lu_status lu_engine_version_is_compatible(const lu_engine_version_info* compatib
     *out_compatible =
         libuasset::engine_version_is_compatible(compatible_version, engine_version) ? 1U : 0U;
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_info* out_info,
                               lu_string* out_formatted, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected package GUID read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_formatted == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
@@ -574,6 +580,7 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
         formatted = guid->to_string();
     }
     return make_lu_string(formatted, out_formatted, error);
+    });
 }
 
 uint32_t lu_package_generation_count(lu_package* package) {
@@ -583,9 +590,8 @@ uint32_t lu_package_generation_count(lu_package* package) {
 
 lu_status lu_package_get_generation(lu_package* package, uint32_t index,
                                     lu_generation_info* out_info, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected generation read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output generation info must be non-NULL");
@@ -600,6 +606,7 @@ lu_status lu_package_get_generation(lu_package* package, uint32_t index,
     out_info->export_count = generation.export_count;
     out_info->name_count = generation.name_count;
     return LU_OK;
+    });
 }
 
 uint32_t lu_package_custom_version_count(lu_package* package) {
@@ -612,9 +619,8 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
                                         lu_custom_version_info* out_info, lu_string* out_key,
                                         lu_string* out_friendly_name,
                                         lu_string* out_registered_name, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected custom version read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_info == nullptr || out_key == nullptr ||
         out_friendly_name == nullptr || out_registered_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
@@ -648,13 +654,13 @@ lu_status lu_package_get_custom_version(lu_package* package, uint32_t index,
                             {&friendly_name, out_friendly_name},
                             {&registered_name, out_registered_name}},
                            error);
+    });
 }
 
 lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* out_chunk_id,
                                   lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected chunk ID read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_chunk_id == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointer must be non-NULL");
@@ -665,13 +671,13 @@ lu_status lu_package_get_chunk_id(lu_package* package, uint32_t index, int32_t* 
     }
     *out_chunk_id = package->package.summary.chunk_ids[index];
     return LU_OK;
+    });
 }
 
 lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
                                             lu_string* out_name, lu_error* error) {
-    if (error != nullptr) {
-        lu_error_clear(error);
-    }
+    return guard_c_api_operation(error, "metadata", "Unexpected additional package read failure",
+                                 [&]() -> lu_status {
     if (package == nullptr || out_name == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output string must be non-NULL");
@@ -683,6 +689,7 @@ lu_status lu_package_get_additional_package(lu_package* package, uint32_t index,
                                  "Additional package index is out of range");
     }
     return make_lu_string(packages[index].to_utf8(), out_name, error);
+    });
 }
 
 } // extern "C"

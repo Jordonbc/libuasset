@@ -4,6 +4,7 @@
 
 #include <array>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "numeric_types.h"
@@ -18,6 +19,13 @@ constexpr std::string_view GTextStructName = "Text";
 constexpr std::string_view GFTextStructName = "FText";
 constexpr std::size_t GGuidWordCount = 4U;
 constexpr std::size_t GGuidWordBytes = 4U;
+
+/** Builds a struct diagnostic with structured path and limit context. */
+Error struct_error(ErrorCategory category, std::string message, std::uint64_t offset,
+                   std::string path, std::string limit) {
+    return make_error(category, std::move(message), GStructSection, offset, std::move(path),
+                      std::move(limit));
+}
 
 /** Native core structure layouts with reliable field-order evidence. */
 enum class NativeKind {
@@ -405,9 +413,9 @@ ValueResult<std::uint32_t> decode_native_structure(DecodeState& state, BinaryRea
         break;
     }
     case NativeKind::none:
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                          "Struct is not a known native layout", GStructSection,
-                                          start));
+        return std::unexpected(struct_error(ErrorCategory::schema_unresolved,
+                                            "Struct is not a known native layout", start,
+                                            "struct.identity", "known-native-layout"));
     }
     if (!status) {
         return std::unexpected(status.error());
@@ -519,20 +527,28 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
         if (known) {
             return std::unexpected(normalize_value_error(parsed.error()));
         }
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                          "Unrecognized struct value is not a tagged stream",
-                                          GStructSection, base_offset + stream_position));
+        return std::unexpected(struct_error(
+            ErrorCategory::schema_unresolved,
+            "Unrecognized struct value is not a tagged stream",
+            base_offset + stream_position, "struct.tagged-stream", "unknown-struct-not-tagged"));
     }
     state.diagnostics.merge(diagnostics);
     if (parsed->consumed_size > reader.remaining()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Nested tagged struct exceeds its value region",
-                                          GStructSection, base_offset + stream_position));
+        return std::unexpected(struct_error(
+            ErrorCategory::malformed_property, "Nested tagged struct exceeds its value region",
+            base_offset + stream_position, "struct.tagged-stream", "value-region"));
+    }
+    if (!known && parsed->consumed_size != remaining.size()) {
+        return std::unexpected(struct_error(
+            ErrorCategory::schema_unresolved,
+            "Unrecognized struct value has trailing bytes after its tagged stream",
+            base_offset + stream_position, "struct.tagged-stream", "exact-size"));
     }
     if (state.strict_struct_proof && parsed->consumed_size != remaining.size()) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Nested tagged struct does not consume its exact value",
-                                          GStructSection, base_offset + stream_position));
+        return std::unexpected(struct_error(
+            ErrorCategory::malformed_property,
+            "Nested tagged struct does not consume its exact value",
+            base_offset + stream_position, "struct.tagged-stream", "exact-size"));
     }
     const ValueResult<std::uint32_t> created =
         state.create_node(parent, LU_VALUE_STRUCT, role, 0);
@@ -543,6 +559,14 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
     Status set_name = state.set_text(state.doc.nodes[struct_node].name_text, identity.name);
     if (!set_name) {
         return std::unexpected(set_name.error());
+    }
+    if (!known) {
+        state.diagnostics.warning(
+            ErrorCategory::schema_unresolved,
+            "Struct type " + identity.name +
+                " is not a known core layout; decoded as tagged property stream",
+            GStructSection, true, base_offset + stream_position, "struct.identity",
+            "known-core=false");
     }
     std::optional<c_api_detail::StrictTaggedStructOccurrences> occurrences;
     if (state.strict_struct_proof) {
@@ -687,9 +711,10 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
         }
     }
     if (binary_flag) {
-        return std::unexpected(make_error(ErrorCategory::schema_unresolved,
-                                          "Unknown binary/native struct requires its schema",
-                                          GStructSection, base_offset + reader.position()));
+        return std::unexpected(struct_error(
+            ErrorCategory::schema_unresolved,
+            "Unknown binary/native struct requires its schema",
+            base_offset + reader.position(), "struct.identity", "binary/native-schema-required"));
     }
     const bool known = identity->core_stock &&
                        (kind != NativeKind::none || known_tagged_struct(identity->name));

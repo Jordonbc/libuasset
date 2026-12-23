@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_OBJECT_GRAPH_H
 
 #include "libuasset.h"
+#include "libuasset_object_payload.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -41,6 +42,46 @@ typedef enum lu_object_graph_ref_kind {
     /** SoftClassProperty soft path reference. */
     LU_OBJECT_GRAPH_REF_SOFT_CLASS = 9
 } lu_object_graph_ref_kind;
+
+/**
+ * Resolution state of a stored reference against this package's tables.
+ *
+ * Import resolution walks the outer chain without loading external packages:
+ * a chain ending at a local export is locally resolved, while a chain ending
+ * at a top-level package import or explicit non-None package name is external
+ * and cannot be resolved from this package alone. Invalid/out-of-range indices
+ * and cyclic or malformed outer chains report INVALID while the raw stored
+ * value remains unchanged on the node or edge record.
+ */
+typedef enum lu_object_graph_reference_resolution {
+    /** Zero (null) reference. */
+    LU_OBJECT_GRAPH_RESOLUTION_NULL = 0,
+    /** Positive reference resolving to a local export table entry. */
+    LU_OBJECT_GRAPH_RESOLUTION_LOCAL_EXPORT = 1,
+    /** Import reference whose outer chain resolves into a local export. */
+    LU_OBJECT_GRAPH_RESOLUTION_LOCAL_IMPORT = 2,
+    /** Import reference whose target package is external to this package. */
+    LU_OBJECT_GRAPH_RESOLUTION_EXTERNAL_IMPORT = 3,
+    /** Out-of-range index or invalid/cyclic outer chain. */
+    LU_OBJECT_GRAPH_RESOLUTION_INVALID = 4,
+    /** Soft object/class path reference; never interpreted as a package index. */
+    LU_OBJECT_GRAPH_RESOLUTION_SOFT_PATH = 5
+} lu_object_graph_reference_resolution;
+
+/**
+ * Validation state of an export's lazy-object GUID annotation.
+ *
+ * UNAVAILABLE covers payload framing that could not be decoded or unsupported
+ * package/class framing; it is distinct from a validated marker absent case.
+ */
+typedef enum lu_object_graph_lazy_guid_state {
+    /** Payload framing could not be decoded; no annotation is exposed. */
+    LU_OBJECT_GRAPH_LAZY_GUID_UNAVAILABLE = 0,
+    /** Framing decoded; no GUID annotation is present on this object. */
+    LU_OBJECT_GRAPH_LAZY_GUID_ABSENT = 1,
+    /** Framing decoded and a nonzero lazy-object GUID was validated. */
+    LU_OBJECT_GRAPH_LAZY_GUID_PRESENT = 2
+} lu_object_graph_lazy_guid_state;
 
 /** One import or export node in the object graph. */
 typedef struct lu_object_graph_node_info {
@@ -92,6 +133,24 @@ typedef struct lu_object_graph_node_info {
     uint8_t reserved2[2];
     /** Lazy GUID words in native byte order; zero unless has_lazy_guid. */
     uint32_t lazy_guid_words[4];
+    /** Export-payload offset of the validated lazy marker, zero when unavailable or absent. */
+    uint64_t lazy_guid_marker_offset;
+    /** Validated lazy marker byte length (0, 4 or 20), zero when unavailable. */
+    uint64_t lazy_guid_marker_size;
+    /** Lazy annotation validation state (lu_object_graph_lazy_guid_state). */
+    uint32_t lazy_guid_state;
+    /** Resolution state of stored class_ref (lu_object_graph_reference_resolution). */
+    uint32_t class_ref_resolution;
+    /** Resolution state of stored super_ref (lu_object_graph_reference_resolution). */
+    uint32_t super_ref_resolution;
+    /** Resolution state of stored template_ref (lu_object_graph_reference_resolution). */
+    uint32_t template_ref_resolution;
+    /** Resolution state of stored outer_ref (lu_object_graph_reference_resolution). */
+    uint32_t outer_ref_resolution;
+    /** Nonzero when the precomputed object path resolved successfully. */
+    uint8_t object_path_resolved;
+    /** Reserved, zero. */
+    uint8_t reserved3[7];
 } lu_object_graph_node_info;
 
 /** One serialized reference edge from an export property value to a target. */
@@ -106,6 +165,8 @@ typedef struct lu_object_graph_edge_info {
     uint32_t value_node_index;
     /** lu_object_graph_ref_kind. */
     uint32_t kind;
+    /** Target resolution state (lu_object_graph_reference_resolution). */
+    uint32_t target_resolution;
     /** Stored signed package index; zero for an explicit null reference. */
     int32_t target_package_index;
     /** Top-level property name reference. */
@@ -157,6 +218,20 @@ LU_API lu_status lu_object_graph_get_export_node(const lu_object_graph* graph,
                                                  uint32_t export_index,
                                                  lu_object_graph_node_info* out,
                                                  lu_error* error);
+
+/**
+ * Copies cached object payload framing boundaries for one export.
+ *
+ * Object graph construction records the object-payload framing snapshot for
+ * each export whose supported framing decodes successfully. When framing was
+ * unavailable, out_found is zero and out_info is zeroed with struct_size set.
+ * Boundary offsets are relative to the export payload; borrowed raw bytes are
+ * available through the object-payload API for the same package/export.
+ * Outputs are unchanged on error; error may be NULL.
+ */
+LU_API lu_status lu_object_graph_get_export_payload_boundaries(
+    const lu_object_graph* graph, uint32_t export_index, lu_object_payload_info* out_info,
+    uint8_t* out_found, lu_error* error);
 
 /** Copies one import node record. out is unchanged on error. */
 LU_API lu_status lu_object_graph_get_import_node(const lu_object_graph* graph,
@@ -239,6 +314,21 @@ LU_API lu_status lu_object_graph_get_edge_reference_path(const lu_object_graph* 
 LU_API lu_status lu_object_graph_get_export_edge_reference_path(
     const lu_object_graph* graph, uint32_t export_index, uint32_t ordinal, lu_string* out,
     lu_error* error);
+
+/**
+ * Borrows the exact validated lazy-object GUID marker bytes for one export.
+ *
+ * The returned span is the serialized marker (4 bytes for an absent GUID or
+ * 20 bytes when a nonzero GUID is present) copied from the export payload, in
+ * the package's stored byte order. When framing is unavailable or the export
+ * has no lazy marker (including class default objects), *out_data receives
+ * NULL and *out_size receives 0. The pointer remains valid until the graph is
+ * released and must not be freed. Outputs are unchanged on error. error may be
+ * NULL.
+ */
+LU_API lu_status lu_object_graph_get_export_lazy_guid_annotation(
+    const lu_object_graph* graph, uint32_t export_index, const uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 /** Releases an object graph snapshot. NULL is accepted. */
 LU_API void lu_object_graph_release(lu_object_graph* graph);

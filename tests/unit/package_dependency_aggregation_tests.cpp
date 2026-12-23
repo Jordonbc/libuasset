@@ -194,10 +194,75 @@ void test_dependency_aggregation() {
           LU_ERROR_INVALID_ARGUMENT);
 }
 
+/** Verifies ordered category blocks, repeated targets and local export targets. */
+void test_preload_category_blocks() {
+    constexpr std::int32_t kSourceExportIndex = 0;
+    constexpr std::int32_t kFirstExportDependency = 1;
+    constexpr std::int32_t kCategoryCounts[4] = {2, 1, 2, 1};
+    constexpr std::int32_t kImportTarget = -1;
+    constexpr std::int32_t kLocalExport1Target = 2;
+    constexpr std::int32_t kLocalExport2Target = 3;
+    constexpr std::int32_t kExpectedTargets[6] = {
+        kImportTarget, kLocalExport1Target, kLocalExport2Target,
+        kImportTarget, kLocalExport1Target, kImportTarget,
+    };
+    constexpr std::int32_t kExpectedCategories[6] = {1, 1, 2, 3, 3, 4};
+    constexpr std::size_t kExpectedEdgeCount = 6U;
+
+    libuasset::Package package;
+    package.programmatic = true;
+    package.summary.package_name = libuasset::FString::from_ascii("/Game/Self");
+    add_name(package, "None");
+    add_name(package, "/Script/CoreUObject");
+    add_name(package, "Package");
+    add_name(package, "/Game/External");
+
+    libuasset::ImportEntry import;
+    import.class_package = ref(1);
+    import.class_name = ref(2);
+    import.outer_index = 0;
+    import.object_name = ref(3);
+    package.imports.entries().push_back(import);
+
+    libuasset::ExportEntry source;
+    source.first_export_dependency = kFirstExportDependency;
+    source.serialization_before_serialization_dependencies = kCategoryCounts[0];
+    source.create_before_serialization_dependencies = kCategoryCounts[1];
+    source.serialization_before_create_dependencies = kCategoryCounts[2];
+    source.create_before_create_dependencies = kCategoryCounts[3];
+    package.exports.entries().push_back(source);
+    package.exports.entries().push_back(libuasset::ExportEntry{});
+    package.exports.entries().push_back(libuasset::ExportEntry{});
+
+    package.preload_dependencies = {0, kImportTarget, kLocalExport1Target, kLocalExport2Target,
+                                    kImportTarget, kLocalExport1Target, kImportTarget};
+
+    libuasset::ValueResult<libuasset::PackageDependencySet> set =
+        libuasset::collect_package_dependencies(package);
+    CHECK(set.has_value());
+    if (!set) {
+        return;
+    }
+    CHECK(set->preload_edges.size() == kExpectedEdgeCount);
+    if (set->preload_edges.size() != kExpectedEdgeCount) {
+        return;
+    }
+    for (std::size_t index = 0U; index < kExpectedEdgeCount; ++index) {
+        const libuasset::PackagePreloadDependencyEdge& edge = set->preload_edges[index];
+        CHECK(edge.source_export_index == kSourceExportIndex);
+        CHECK(edge.category == kExpectedCategories[index]);
+        CHECK(edge.target_package_index == kExpectedTargets[index]);
+        const char* expected_name =
+            edge.target_package_index < 0 ? "/Game/External" : "";
+        CHECK(edge.target_package_name == expected_name);
+    }
+}
+
 } // namespace
 
 int main() {
     test_dependency_aggregation();
+    test_preload_category_blocks();
     if (GFailures == 0) {
         std::cout << "[PASS] unit.package_dependency_aggregation\n";
         return 0;

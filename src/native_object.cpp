@@ -637,6 +637,11 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     }
     result.info.trailing_offset = reader.position();
     result.info.trailing_size = reader.remaining();
+    if (result.info.trailing_size != 0U) {
+        const std::size_t start = static_cast<std::size_t>(result.info.trailing_offset);
+        result.trailing_bytes.assign(payload.begin() + static_cast<std::ptrdiff_t>(start),
+                                     payload.end());
+    }
     return result;
 }
 

@@ -227,7 +227,30 @@ void test_bgc_sparse_gate(bool swapped) {
           info.legacy_tail_consumed == 0U && info.trailing_size == 6U);
     lu_blueprint_object_release(object);
 
+    /* Missing/mismatched SparseClassDataStruct skips data and preserves tail. */
+    context.sparse_class_data_skipped = 0U;
+    context.sparse_class_data_serializable = 1U;
+    context.sparse_class_data_struct_unavailable = 1U;
+    format.ue5_main_stream_version = 50;
+    object = nullptr;
+    CHECK(lu_blueprint_decode_object(pkg.package, 0U, &format, &context, &object, &error) == LU_OK);
+    CHECK(lu_blueprint_object_get_info(object, &info, &error) == LU_OK);
+    CHECK(info.has_sparse_class_struct_ref == 1U && info.sparse_class_struct_ref == 1);
+    CHECK(info.has_sparse_class_data == 0U && info.sparse_class_data_skipped == 1U &&
+          info.sparse_class_data_struct_unavailable == 1U);
+    CHECK(info.legacy_tail_consumed == 4U && info.trailing_size == 2U);
+    const std::uint8_t* trailing = nullptr;
+    std::size_t trailing_size = 0U;
+    CHECK(lu_blueprint_object_get_trailing_bytes(object, &trailing, &trailing_size, &error) ==
+              LU_OK &&
+          trailing_size == 2U && trailing[0] == 0xAAU && trailing[1] == 0xBBU);
+    CHECK(lu_blueprint_object_get_sparse_class_data_bytes(object, &sparse, &sparse_size,
+                                                          &error) == LU_OK &&
+          sparse == nullptr && sparse_size == 0U);
+    lu_blueprint_object_release(object);
+
     /* Pre-33 gate carries serialized sparse bytes directly without struct ref. */
+    context.sparse_class_data_struct_unavailable = 0U;
     context.sparse_class_data_skipped = 0U;
     context.sparse_class_data_serializable = 1U;
     format.ue5_main_stream_version = 32;

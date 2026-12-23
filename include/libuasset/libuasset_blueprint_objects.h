@@ -178,12 +178,17 @@ typedef struct lu_blueprint_object_context {
     uint8_t sparse_class_data_serializable;
     /** Nonzero when loading a skipped sparse class data block (seek to export end). */
     uint8_t sparse_class_data_skipped;
+    /**
+     * Nonzero when a resolved SparseClassDataStruct is missing or mismatched;
+     * the loader seeks to export end without interpreting sparse class data.
+     */
+    uint8_t sparse_class_data_struct_unavailable;
     /** Nonzero when a UserDefinedStruct status is up to date for default-instance storage. */
     uint8_t user_defined_struct_status_up_to_date;
     /** Nonzero for CDO/duplicate UserDefinedStruct that skips default-instance Data. */
     uint8_t user_defined_struct_cdo_or_duplicate;
     /** Reserved padding; must be zero. */
-    uint8_t reserved[3];
+    uint8_t reserved[2];
 } lu_blueprint_object_context;
 
 /** Metadata and identity of one reflected property tag in wire order. */
@@ -375,6 +380,11 @@ typedef struct lu_blueprint_object_info {
     uint8_t has_sparse_class_data;
     /** Nonzero when sparse class data was skipped on load. */
     uint8_t sparse_class_data_skipped;
+    /**
+     * Nonzero when the resolved SparseClassDataStruct was missing or
+     * mismatched and the loader skipped to the export end.
+     */
+    uint8_t sparse_class_data_struct_unavailable;
     /** Export-payload-relative start of BGC CDO sparse class data block. */
     uint64_t sparse_class_data_offset;
     /** BGC CDO sparse class data block byte length. */
@@ -392,7 +402,7 @@ typedef struct lu_blueprint_object_info {
     /** UserDefinedStruct Data value byte length. */
     uint64_t user_struct_data_size;
     /** Reserved padding; zero. */
-    uint8_t reserved[3];
+    uint8_t reserved[2];
 } lu_blueprint_object_info;
 
 /**
@@ -494,6 +504,53 @@ LU_API lu_status lu_blueprint_object_get_bool(const lu_blueprint_object* object,
 LU_API lu_status lu_blueprint_object_get_guid(const lu_blueprint_object* object,
                                               uint32_t field_id, uint8_t out_guid[16],
                                               uint8_t* out_present, lu_error* error);
+
+/**
+ * Number of active text entries in a decoded array or set field.
+ *
+ * Supports documented text/name collections such as CategorySorting
+ * (array of FName), ImportedNamespaces (set of FString) and string/name
+ * HideCategories entries. Set removal records and non-text elements are not
+ * counted; when the field is absent or not an array/set, *out_count is zero.
+ */
+LU_API lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_object* object,
+                                                           uint32_t field_id,
+                                                           uint32_t* out_count,
+                                                           lu_error* error);
+
+/**
+ * Copies one active text entry from a decoded array or set field.
+ *
+ * out_name receives the stored FName reference when the element is a name or
+ * enum node; out_has_name is zero for FString elements. out_text receives the
+ * resolved owned text released with lu_string_release. Outputs are unchanged
+ * on error.
+ */
+LU_API lu_status lu_blueprint_object_get_text_collection_entry(
+    const lu_blueprint_object* object, uint32_t field_id, uint32_t index,
+    lu_name_ref* out_name, uint8_t* out_has_name, lu_string* out_text, lu_error* error);
+
+/**
+ * Number of active entries in a decoded FName-key to integer-value map field.
+ *
+ * Supports documented maps such as ComponentTemplateNameIndex. Map removal
+ * records and entries whose key/value types do not match are not counted;
+ * when the field is absent or not a map, *out_count is zero.
+ */
+LU_API lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_object* object,
+                                                        uint32_t field_id, uint32_t* out_count,
+                                                        lu_error* error);
+
+/**
+ * Copies one active FName-key to integer-value map entry.
+ *
+ * out_key receives the stored FName key reference, out_key_text its resolved
+ * owned text released with lu_string_release, and out_value the integer value.
+ * Outputs are unchanged on error.
+ */
+LU_API lu_status lu_blueprint_object_get_name_int_map_entry(
+    const lu_blueprint_object* object, uint32_t field_id, uint32_t index,
+    lu_name_ref* out_key, lu_string* out_key_text, int32_t* out_value, lu_error* error);
 
 /** Number of decoded variables in NewVariables or GeneratedVariables. */
 LU_API uint32_t lu_blueprint_object_variable_count(const lu_blueprint_object* object,

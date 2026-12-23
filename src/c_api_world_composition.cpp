@@ -1,15 +1,23 @@
 #include <libuasset/libuasset_world_composition.h>
+#include <libuasset/libuasset_object_properties.h>
+#include <libuasset/libuasset_tagged.h>
 
 #include <bit>
 #include <cstring>
+#include <memory>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "binary_io.h"
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "package.h"
+#include "package_object_class.h"
+#include "versioning.h"
 
 struct WorldTileLodEntry {
     std::int32_t relative_streaming_distance = 0;
@@ -42,12 +50,18 @@ constexpr std::uint32_t GFlagHas3DPosition = 0x1U;
 constexpr std::uint32_t GFlagHasHideAndParent = 0x2U;
 constexpr std::uint32_t GKnownFlags = GFlagHas3DPosition | GFlagHasHideAndParent;
 constexpr std::size_t GLodEntryBytes = 20U;
+constexpr std::uint64_t GLodNameRefBytes = 8U;
 constexpr std::uint32_t GMaxLodCount = 1U << 20;
 constexpr std::uint32_t GMaxCompositionTiles = 1U << 20;
 /** Minimum 2D, no hide/parent FWorldCompositionTile size with empty data. */
 constexpr std::uint64_t GTileMinBytes = 76U;
 constexpr std::uint64_t GTile3DExtraBytes = 4U;
 constexpr std::uint64_t GTileHideParentExtraBytes = 8U;
+constexpr std::string_view GWorldCompositionClassPath = "/Script/Engine.WorldComposition";
+constexpr std::string_view GTilesPropertyName = "Tiles";
+constexpr std::string_view GArrayPropertyTypeName = "ArrayProperty";
+constexpr std::uint32_t GCurrentTileFlags =
+    LU_WORLD_TILE_FLAG_HAS_3D_POSITION | LU_WORLD_TILE_FLAG_HAS_HIDE_AND_PARENT;
 
 /** Validates public gate flags. */
 bool composition_flags_valid(std::uint32_t flags) noexcept {
@@ -170,6 +184,12 @@ lu_status decode_composition_tile(libuasset::BinaryReader& reader, std::uint32_t
         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                             "World composition LOD package count is invalid", GSection);
     }
+    const std::uint64_t lod_name_bytes =
+        static_cast<std::uint64_t>(lod_name_count) * GLodNameRefBytes;
+    if (lod_name_bytes > reader.remaining()) {
+        return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                            "World composition LOD package names are truncated", GSection);
+    }
     decoded.lod_names.reserve(static_cast<std::size_t>(lod_name_count));
     for (std::int32_t index = 0; index < lod_name_count; ++index) {
         libuasset::NameRef name;
@@ -211,9 +231,10 @@ lu_status lu_world_composition_tile_decode(uint8_t swapped, const uint8_t* data,
             if (decode_status != LU_OK) {
                 return decode_status;
             }
+            std::unique_ptr<lu_world_composition_tile> handle =
+                std::make_unique<lu_world_composition_tile>(std::move(decoded));
             *out_consumed = static_cast<size_t>(reader.position());
-            lu_world_composition_tile* handle = new lu_world_composition_tile(std::move(decoded));
-            *out_tile = handle;
+            *out_tile = handle.release();
             return LU_OK;
         },
         GSection, "Unexpected world composition tile decode failure");
@@ -263,10 +284,10 @@ lu_status lu_world_composition_tiles_decode(uint8_t swapped, const uint8_t* data
                 }
                 decoded.tiles.push_back(std::move(tile));
             }
+            std::unique_ptr<lu_world_composition_tiles> handle =
+                std::make_unique<lu_world_composition_tiles>(std::move(decoded));
             *out_consumed = static_cast<size_t>(reader.position());
-            lu_world_composition_tiles* handle =
-                new lu_world_composition_tiles(std::move(decoded));
-            *out_tiles = handle;
+            *out_tiles = handle.release();
             return LU_OK;
         },
         GSection, "Unexpected world composition tiles decode failure");
@@ -402,4 +423,142 @@ lu_status lu_world_composition_tiles_get_tile(const lu_world_composition_tiles* 
 
 void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles) {
     delete tiles;
+}
+
+lu_status lu_package_decode_world_composition_tiles(const lu_package* package,
+                                                    lu_world_composition_tiles** out_tiles,
+                                                    lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_tiles == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output tile array are required", GSection);
+            }
+            const libuasset::Package& source = package->package;
+            if (!source.summary.versions.ue4_at_least(libuasset::kCurrentUE4Version)) {
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "UWorldComposition Tiles requires the current UE4=522 tile layout; older "
+                    "tile sub-gates are unspecified",
+                    GSection);
+            }
+            std::optional<std::size_t> target_export;
+            const std::vector<libuasset::ExportEntry>& exports = source.exports.entries();
+            for (std::size_t export_index = 0U; export_index < exports.size(); ++export_index) {
+                const libuasset::ExportEntry& entry = exports[export_index];
+                const libuasset::ValueResult<std::string> class_path =
+                    libuasset::resolve_object_path(source, entry.class_index, {});
+                if (!class_path) {
+                    return set_error(error, class_path.error());
+                }
+                if (!libuasset::package_ascii_name_equal(*class_path,
+                                                         GWorldCompositionClassPath)) {
+                    continue;
+                }
+                if (target_export.has_value()) {
+                    return tagged_error(
+                        error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        "Package contains multiple UWorldComposition exports; cannot choose one",
+                        GSection);
+                }
+                target_export = export_index;
+            }
+            if (!target_export.has_value()) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Package has no UWorldComposition export", GSection);
+            }
+            lu_object_property_frame frame{};
+            lu_tagged_property_list* list = nullptr;
+            const lu_status read_status = lu_package_read_export_properties(
+                const_cast<lu_package*>(package),
+                static_cast<std::uint32_t>(*target_export), &frame, &list, error);
+            if (read_status != LU_OK) {
+                return read_status;
+            }
+            const std::unique_ptr<lu_tagged_property_list,
+                                  decltype(&lu_tagged_property_list_release)>
+                list_owner(list, lu_tagged_property_list_release);
+            bool found = false;
+            lu_tagged_property_info tiles_info{};
+            const std::uint32_t tag_count = lu_tagged_property_list_count(list);
+            for (std::uint32_t ordinal = 0U; ordinal < tag_count; ++ordinal) {
+                lu_tagged_property_info info{};
+                const lu_status get_status =
+                    lu_tagged_property_list_get(list, ordinal, &info, error);
+                if (get_status != LU_OK) {
+                    return get_status;
+                }
+                const libuasset::ValueResult<std::string> property_name =
+                    libuasset::resolve_name_ref(
+                        source, {info.name.index, info.name.number});
+                if (!property_name) {
+                    return set_error(error, property_name.error());
+                }
+                if (*property_name != GTilesPropertyName) {
+                    continue;
+                }
+                if (found) {
+                    return tagged_error(
+                        error, LU_ERROR_UNSUPPORTED_OPERATION,
+                        "Package contains multiple top-level Tiles properties; cannot choose one",
+                        GSection);
+                }
+                found = true;
+                tiles_info = info;
+            }
+            if (!found) {
+                *out_tiles = new lu_world_composition_tiles();
+                return LU_OK;
+            }
+            const libuasset::ValueResult<std::string> root_type =
+                libuasset::resolve_name_ref(
+                    source, {tiles_info.root_type.index, tiles_info.root_type.number});
+            if (!root_type) {
+                return set_error(error, root_type.error());
+            }
+            if (!libuasset::package_ascii_name_equal(*root_type, GArrayPropertyTypeName)) {
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "UWorldComposition Tiles property is not an ArrayProperty", GSection);
+            }
+            if (tiles_info.has_value_bytes == 0U) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "UWorldComposition Tiles property has no serialized value "
+                                    "bytes",
+                                    GSection);
+            }
+            std::span<const std::uint8_t> payload;
+            if (!source.get_export_payload(*target_export, payload)) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "UWorldComposition export payload is unavailable", GSection);
+            }
+            if (tiles_info.value_offset > payload.size() ||
+                tiles_info.value_size > payload.size() - tiles_info.value_offset) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "UWorldComposition Tiles value exceeds its export payload",
+                                    GSection);
+            }
+            const std::span<const std::uint8_t> value_bytes = payload.subspan(
+                static_cast<std::size_t>(tiles_info.value_offset),
+                static_cast<std::size_t>(tiles_info.value_size));
+            lu_world_composition_tiles* decoded = nullptr;
+            std::size_t consumed = 0U;
+            const lu_status decode_status = lu_world_composition_tiles_decode(
+                source.byte_swapped ? 1U : 0U, value_bytes.data(), value_bytes.size(),
+                GCurrentTileFlags, &decoded, &consumed, error);
+            if (decode_status != LU_OK) {
+                return decode_status;
+            }
+            if (consumed != value_bytes.size()) {
+                lu_world_composition_tiles_release(decoded);
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "UWorldComposition Tiles value has trailing bytes after the "
+                                    "stored tile array",
+                                    GSection);
+            }
+            *out_tiles = decoded;
+            return LU_OK;
+        },
+        GSection, "Unexpected UWorldComposition package tile decode failure");
 }

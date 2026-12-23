@@ -26,6 +26,7 @@ struct fixture {
     uint8_t* bytes;
     size_t size;
     size_t export_start;
+    size_t preload_offset;
 };
 
 static void put_le32(uint8_t* dst, uint32_t value) {
@@ -106,6 +107,7 @@ static int make_fixture(struct fixture* out) {
     }
     out->size = original_size + PRELOAD_BYTES;
     out->export_start = (size_t)exports.offset;
+    out->preload_offset = header;
     memcpy(out->bytes, original, header);
     memcpy(out->bytes + amended_header, original + header, FIELD_BYTES);
     put_le32(out->bytes + HEADER_SIZE_FIELD, amended_header);
@@ -176,6 +178,35 @@ static int verify_round_trip(lu_package* package, const struct dependency_range 
     return ok;
 }
 
+/** Writes the same raw package index into every flat preload array slot. */
+static void set_preload_values(struct fixture* f, int32_t value) {
+    for (size_t i = 0; i < DEPENDENCIES; ++i) {
+        put_le32(f->bytes + f->preload_offset + i * FIELD_BYTES, (uint32_t)value);
+    }
+}
+
+/** Verifies whether a flat preload package index is accepted or rejected. */
+static int run_preload_value_case(struct fixture* f, int32_t value, int accepted) {
+    set_preload_values(f, value);
+    lu_error error = {0};
+    lu_open_options options;
+    lu_open_options_init(&options);
+    lu_package* package = lu_package_open_memory(f->bytes, f->size, &options, &error);
+    int ok = accepted
+                 ? package != NULL
+                 : package == NULL && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
+                       strcmp(error.section, "preload dependency") == 0 &&
+                       strstr(error.message, "out of range") != NULL;
+    if (!ok) {
+        fprintf(stderr, "preload value=%d: package=%s code=%d section=%s error=%s\n", (int)value,
+                package == NULL ? "rejected" : "accepted", (int)error.code, error.section,
+                error.message);
+    }
+    lu_package_release(package);
+    set_preload_values(f, 1);
+    return ok;
+}
+
 static int run_case(struct fixture* f, const char* name,
                     const struct dependency_range ranges[EXPORTS], const char* expected_error) {
     for (size_t i = 0; i < EXPORTS; ++i) {
@@ -231,9 +262,33 @@ int main(void) {
          {{0, {-1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "negative"},
         {"absent start with a nonempty category",
          {{-1, {0, 1, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "nonzero"},
+        {"negative start below absent sentinel",
+         {{-2, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "negative"},
+        {"start beyond preload array with empty categories",
+         {{5, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
+        {"terminal start with nonempty category",
+         {{4, {1, 0, 0, 0}}, {-1, {0, 0, 0, 0}}, {-1, {0, 0, 0, 0}}}, "exceeds"},
     };
     struct fixture f = {0};
     int ok = make_fixture(&f);
+    if (ok) {
+        static const struct {
+            int32_t value;
+            int accepted;
+        } value_cases[] = {
+            {1, 1},
+            {3, 1},
+            {4, 0},
+            {-1, 0},
+            {INT32_MIN, 0},
+            {INT32_MAX, 0},
+        };
+        for (size_t i = 0; i < sizeof(value_cases) / sizeof(value_cases[0]); ++i) {
+            if (!run_preload_value_case(&f, value_cases[i].value, value_cases[i].accepted)) {
+                ok = 0;
+            }
+        }
+    }
     if (ok) {
         for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
             if (!run_case(&f, cases[i].name, cases[i].ranges, cases[i].error)) {

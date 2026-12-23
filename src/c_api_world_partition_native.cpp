@@ -29,6 +29,7 @@ using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "wp-native";
 constexpr std::uint32_t GMaxGeneratedNames = 1U << 20;
+constexpr std::uint64_t GFStringMinimumWireBytes = 4U;
 constexpr std::uint32_t GModeNormal = 0U;
 constexpr std::uint32_t GModePieDuplicate = 1U;
 
@@ -116,6 +117,13 @@ lu_status lu_package_decode_world_partition_native(
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "GeneratedLevelStreamingPackageNames count is invalid",
                                         GSection);
+                }
+                const std::uint64_t name_bytes =
+                    static_cast<std::uint64_t>(count) * GFStringMinimumWireBytes;
+                if (name_bytes > reader.remaining()) {
+                    return tagged_error(
+                        error, LU_ERROR_MALFORMED_STRUCTURE,
+                        "GeneratedLevelStreamingPackageNames array is truncated", GSection);
                 }
                 decoded.info.has_generated_package_names = 1U;
                 decoded.info.generated_package_name_count = static_cast<std::uint32_t>(count);

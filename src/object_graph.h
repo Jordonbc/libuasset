@@ -7,6 +7,7 @@
 
 #include "error.h"
 #include "libuasset/libuasset_object_graph.h"
+#include "libuasset/libuasset_object_payload.h"
 #include "package.h"
 
 namespace libuasset {
@@ -15,6 +16,8 @@ namespace libuasset {
 struct ObjectGraphNodeRecord {
     /** Public node descriptor. */
     lu_object_graph_node_info info{};
+    /** Exact validated lazy-object GUID marker bytes in stored byte order. */
+    std::vector<std::uint8_t> lazy_guid_annotation;
 };
 
 /** One serialized reference edge inside an ObjectGraphSnapshot. */
@@ -41,6 +44,10 @@ struct ObjectGraphSnapshot {
     std::vector<std::string> export_paths;
     /** Best-effort precomputed object path per import node. */
     std::vector<std::string> import_paths;
+    /** Object payload framing info per export when framing was decodable. */
+    std::vector<lu_object_payload_info> export_payload_infos;
+    /** Nonzero when export_payload_infos entry is valid. */
+    std::vector<std::uint8_t> export_payload_info_present;
 };
 
 /**

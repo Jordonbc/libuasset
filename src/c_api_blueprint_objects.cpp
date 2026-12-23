@@ -131,6 +131,7 @@ lu_status parse_context(const lu_blueprint_object_context* context,
     if (context->legacy_regenerating_on_load > 1U ||
         context->sparse_class_data_serializable > 1U ||
         context->sparse_class_data_skipped > 1U ||
+        context->sparse_class_data_struct_unavailable > 1U ||
         context->user_defined_struct_status_up_to_date > 1U ||
         context->user_defined_struct_cdo_or_duplicate > 1U) {
         return fail(error, LU_ERROR_INVALID_ARGUMENT,
@@ -139,6 +140,8 @@ lu_status parse_context(const lu_blueprint_object_context* context,
     out.legacy_regenerating_on_load = context->legacy_regenerating_on_load != 0U;
     out.sparse_class_data_serializable = context->sparse_class_data_serializable != 0U;
     out.sparse_class_data_skipped = context->sparse_class_data_skipped != 0U;
+    out.sparse_class_data_struct_unavailable =
+        context->sparse_class_data_struct_unavailable != 0U;
     out.user_defined_struct_status_up_to_date =
         context->user_defined_struct_status_up_to_date != 0U;
     out.user_defined_struct_cdo_or_duplicate =
@@ -310,6 +313,8 @@ lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
             info.sparse_class_struct_ref = decoded.sparse_class_struct_ref;
             info.has_sparse_class_data = decoded.has_sparse_class_data ? 1U : 0U;
             info.sparse_class_data_skipped = decoded.sparse_class_data_skipped ? 1U : 0U;
+            info.sparse_class_data_struct_unavailable =
+                decoded.sparse_class_data_struct_unavailable ? 1U : 0U;
             info.sparse_class_data_offset = decoded.sparse_class_data_offset;
             info.sparse_class_data_size = decoded.sparse_class_data_size;
             info.has_user_struct_data = decoded.has_user_struct_data ? 1U : 0U;

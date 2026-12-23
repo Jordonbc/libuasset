@@ -466,6 +466,10 @@ Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& form
     constexpr std::int32_t kSparseStructSerializationVersion = 33;
     if (format.ue5_main_stream_version >= kSparseStructSerializationVersion) {
         if (tail.empty()) {
+            if (context.sparse_class_data_struct_unavailable) {
+                decoded.sparse_class_data_struct_unavailable = true;
+                decoded.sparse_class_data_skipped = true;
+            }
             return {};
         }
         BinaryReader reader(tail, package.byte_swapped);
@@ -478,12 +482,22 @@ Status parse_bgc_sparse_tail(const Package& package, const BlueprintFormat& form
         decoded.has_sparse_class_struct_ref = true;
         decoded.sparse_class_struct_ref = struct_ref;
         decoded.native_tail_consumed = static_cast<std::uint64_t>(reader.position());
+        if (context.sparse_class_data_struct_unavailable) {
+            decoded.sparse_class_data_struct_unavailable = true;
+            decoded.sparse_class_data_skipped = true;
+            return {};
+        }
         if (context.sparse_class_data_serializable && reader.remaining() != 0U) {
             decoded.has_sparse_class_data = true;
             decoded.sparse_class_data_offset = base + decoded.native_tail_consumed;
             decoded.sparse_class_data_size = reader.remaining();
             decoded.native_tail_consumed += reader.remaining();
         }
+        return {};
+    }
+    if (context.sparse_class_data_struct_unavailable) {
+        decoded.sparse_class_data_struct_unavailable = true;
+        decoded.sparse_class_data_skipped = true;
         return {};
     }
     if (context.sparse_class_data_serializable && !tail.empty()) {

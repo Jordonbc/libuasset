@@ -29,6 +29,23 @@ constexpr std::uint32_t GSoundFlagCooked = 0x1U;
 constexpr std::uint32_t GSoundFlagOwnerLoading = 0x2U;
 constexpr unsigned GSoundLoadingShift = 2U;
 constexpr std::uint32_t GSoundLoadingMask = 0x7U;
+constexpr std::uint32_t GSoundKnownFlagsMask =
+    GSoundFlagCooked | GSoundFlagOwnerLoading | (GSoundLoadingMask << GSoundLoadingShift);
+constexpr std::uint8_t GStripDocumentedGlobalMask = 0x07U;
+constexpr std::uint8_t GStripEditorOnlyBit = 0x01U;
+constexpr std::uint8_t GStripAudioVisualBit = 0x02U;
+constexpr std::uint8_t GStripNeededForCookingBit = 0x04U;
+
+/** Classifies the documented FStripDataFlags global byte bits. */
+void classify_strip_flags(std::uint8_t global_flags, std::uint8_t& editor_only,
+                          std::uint8_t& audio_visual, std::uint8_t& needed_for_cooking,
+                          std::uint8_t& unknown_global, std::uint8_t& has_unknown) noexcept {
+    editor_only = (global_flags & GStripEditorOnlyBit) != 0U ? 1U : 0U;
+    audio_visual = (global_flags & GStripAudioVisualBit) != 0U ? 1U : 0U;
+    needed_for_cooking = (global_flags & GStripNeededForCookingBit) != 0U ? 1U : 0U;
+    unknown_global = static_cast<std::uint8_t>(global_flags & ~GStripDocumentedGlobalMask);
+    has_unknown = unknown_global != 0U ? 1U : 0U;
+}
 
 /** Asset class descriptor row. */
 struct AssetClassRow {
@@ -336,6 +353,10 @@ lu_status lu_texture2d_prefix_decode(uint8_t swapped, const uint8_t* data, size_
             result.struct_size = sizeof(result);
             result.global_strip_flags = global_flags;
             result.class_strip_flags = class_flags;
+            classify_strip_flags(global_flags, result.editor_only_strip_flag,
+                                 result.audio_visual_strip_flag,
+                                 result.needed_for_cooking_strip_flag,
+                                 result.unknown_global_bits, result.has_unknown_global_bits);
             result.b_cooked = cooked ? 1U : 0U;
             result.has_cooked_platform_block = cooked ? 1U : 0U;
             result.platform_block_offset = reader.position();
@@ -387,6 +408,8 @@ lu_status lu_sound_wave_prefix_decode(uint8_t swapped, const uint8_t* data, size
             std::memset(&result, 0, sizeof(result));
             result.struct_size = sizeof(result);
             result.flags = flags;
+            result.unknown_flags = flags & ~GSoundKnownFlagsMask;
+            result.has_unknown_flags = result.unknown_flags != 0U ? 1U : 0U;
             result.is_cooked = (flags & GSoundFlagCooked) != 0U ? 1U : 0U;
             result.has_owner_loading_behavior =
                 (flags & GSoundFlagOwnerLoading) != 0U ? 1U : 0U;
@@ -470,6 +493,10 @@ lu_status lu_static_mesh_prefix_decode(uint8_t swapped, const uint8_t* data, siz
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "StaticMesh strip flags are truncated", GSection);
             }
+            classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
+                                 result.audio_visual_strip_flag,
+                                 result.needed_for_cooking_strip_flag,
+                                 result.unknown_global_bits, result.has_unknown_global_bits);
             bool cooked = false;
             status = reader.read_bool32(cooked);
             if (!status) {
@@ -536,6 +563,10 @@ lu_status lu_sound_cue_prefix_decode(uint8_t swapped, const uint8_t* data, size_
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "SoundCue strip flags are truncated", GSection);
             }
+            classify_strip_flags(result.global_strip_flags, result.editor_only_strip_flag,
+                                 result.audio_visual_strip_flag,
+                                 result.needed_for_cooking_strip_flag,
+                                 result.unknown_global_bits, result.has_unknown_global_bits);
             status = reader.read_i32(result.sound_cue_graph_ref);
             if (!status) {
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,

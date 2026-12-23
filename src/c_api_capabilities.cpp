@@ -87,7 +87,12 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PACKAGE_BULK_PLACEMENT_VALIDATION | LU_CAP_PACKAGE_LOCAL_BULK_PAYLOAD |
                 LU_CAP_PACKAGE_METADATA_STRING_VIEWS | LU_CAP_PACKAGE_SECTION_INSPECTION |
                 LU_CAP_PACKAGE_ALIGNMENT_INSPECTION | LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY |
-                LU_CAP_PACKAGE_DEPENDENCY_VALIDATION;
+                LU_CAP_PACKAGE_DEPENDENCY_VALIDATION | LU_CAP_PACKAGE_VALIDATION_LAYERS |
+                LU_CAP_PACKAGE_WORLD_OWNERSHIP_VALIDATION |
+                LU_CAP_PACKAGE_DATA_TABLE_INSPECTION | LU_CAP_PACKAGE_SUMMARY_METADATA |
+                LU_CAP_PACKAGE_EXPORT_PREFIX_DETECTION | LU_CAP_PACKAGE_NAME_TABLE_DIAGNOSTICS |
+                LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY |
+                LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION;
             result.section_features =
                 LU_CAP_SECTION_NAMES | LU_CAP_SECTION_IMPORTS | LU_CAP_SECTION_EXPORTS |
                 LU_CAP_SECTION_SOFT_OBJECT_PATHS | LU_CAP_SECTION_GATHERABLE_TEXT |
@@ -119,7 +124,8 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PROPERTY_LIST_DIAGNOSTICS | LU_CAP_PROPERTY_FTEXT_CALLER_HOOKS |
                 LU_CAP_PROPERTY_DELEGATE_PAYLOAD_HOOKS |
                 LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS |
-                LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION | LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING;
+                LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION | LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING |
+                LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS;
             result.struct_features = LU_CAP_STRUCT_NATIVE_MATH | LU_CAP_STRUCT_NATIVE_GEOMETRY |
                                      LU_CAP_STRUCT_NATIVE_CORE | LU_CAP_STRUCT_TAGGED_STREAM |
                                      LU_CAP_STRUCT_LWC_VARIANTS | LU_CAP_STRUCT_SCHEMA_LIST |
@@ -145,7 +151,13 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                                      LU_CAP_STRUCT_WORLD_PARTITION_OFPA |
                                      LU_CAP_STRUCT_ASSET_PREFIX_FIELDS |
                                      LU_CAP_STRUCT_CLASS_SCHEMA_LAYOUTS | LU_CAP_STRUCT_FRAME_TIMING |
-                                     LU_CAP_STRUCT_STRING_WIRE_VALIDATION;
+                                     LU_CAP_STRUCT_STRING_WIRE_VALIDATION |
+                                     LU_CAP_STRUCT_BINARY_PRIMITIVES |
+                                     LU_CAP_STRUCT_ASSET_EXTENSION_READERS |
+                                     LU_CAP_STRUCT_ANIMATION_BLUEPRINT_READERS |
+                                     LU_CAP_STRUCT_ANIMATION_COMPRESSED_BOUNDS |
+                                     LU_CAP_STRUCT_WORLD_ACTOR_MEMBERS |
+                                     LU_CAP_STRUCT_TAGGED_STOCK_STRUCT;
             *out = result;
             if (error != nullptr) {
                 lu_error_clear(error);

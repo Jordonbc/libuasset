@@ -81,6 +81,21 @@ ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView
     return node;
 }
 
+/** Reads a tag ArrayIndex and rejects negative static-array indices. */
+Status read_tag_array_index(BinaryReader& reader, TaggedPropertyTag& tag) {
+    tag.has_array_index = true;
+    const Status status = reader.read_i32(tag.array_index);
+    if (!status) {
+        return status;
+    }
+    if (tag.array_index < 0) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Property tag ArrayIndex is negative", "property-tag",
+                                          reader.position() - kInt32Width));
+    }
+    return {};
+}
+
 Status read_extension_block(BinaryReader& reader, TaggedPropertyTag& tag,
                             const ParseLimits& limits) {
     (void)limits;
@@ -204,7 +219,7 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
                                               "Property tag Size is negative",
                                               "property-tag", reader.position() - kInt32Width));
         }
-        const auto flags_offset = reader.position();
+        const std::uint64_t flags_offset = reader.position();
         status = reader.read_u8(tag.flags);
         if (!status) {
             return std::unexpected(status.error());
@@ -214,8 +229,7 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
             tag.bool_wire_mask = kTagFlagBoolTrue;
         }
         if ((tag.flags & kTagFlagHasArrayIndex) != 0U) {
-            tag.has_array_index = true;
-            status = reader.read_i32(tag.array_index);
+            status = read_tag_array_index(reader, tag);
             if (!status) {
                 return std::unexpected(status.error());
             }
@@ -273,8 +287,7 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
                                               "Property tag Size is negative",
                                               "property-tag", reader.position() - kInt32Width));
         }
-        tag.has_array_index = true;
-        status = reader.read_i32(tag.array_index);
+        status = read_tag_array_index(reader, tag);
         if (!status) {
             return std::unexpected(status.error());
         }
@@ -296,7 +309,7 @@ ValueResult<TaggedPropertyTag> parse_tag_header(BinaryReader& reader, bool moder
                 }
             }
         } else if (tag.root_type_name == "BoolProperty") {
-            const auto bool_offset = reader.position();
+            const std::uint64_t bool_offset = reader.position();
             std::uint8_t bool_byte = 0;
             status = reader.read_u8(bool_byte);
             if (!status) {

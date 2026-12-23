@@ -137,6 +137,60 @@ LU_API lu_status lu_object_payload_get_info(const lu_object_payload* payload,
 LU_API lu_status lu_object_payload_get_class_path(const lu_object_payload* payload,
                                                   lu_string* out, lu_error* error);
 
+/**
+ * Borrows the opaque native prefix bytes before the tagged script stream.
+ *
+ * The view is valid until the payload snapshot is released. Empty prefix
+ * returns NULL/0. Outputs are unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_object_payload_get_prefix_bytes(const lu_object_payload* payload,
+                                                    const uint8_t** out_data, size_t* out_size,
+                                                    lu_error* error);
+
+/**
+ * Borrows the validated tagged script-property stream bytes.
+ *
+ * Exact UClass exports have no script block and return NULL/0. The view is
+ * valid until the payload snapshot is released. Outputs are unchanged on
+ * failure. error may be NULL.
+ */
+LU_API lu_status lu_object_payload_get_script_bytes(const lu_object_payload* payload,
+                                                    const uint8_t** out_data, size_t* out_size,
+                                                    lu_error* error);
+
+/**
+ * Borrows the validated lazy-object GUID marker bytes.
+ *
+ * Exports without a marker (for example class default objects) return NULL/0.
+ * The view is valid until the payload snapshot is released. Outputs are
+ * unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_object_payload_get_marker_bytes(const lu_object_payload* payload,
+                                                    const uint8_t** out_data, size_t* out_size,
+                                                    lu_error* error);
+
+/**
+ * Borrows opaque trailing native bytes after the script/marker frame.
+ *
+ * The bytes are never interpreted as tags or class-specific fields. Empty
+ * tail returns NULL/0. The view is valid until the payload snapshot is
+ * released. Outputs are unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_object_payload_get_native_tail_bytes(const lu_object_payload* payload,
+                                                         const uint8_t** out_data,
+                                                         size_t* out_size, lu_error* error);
+
+/**
+ * Borrows the complete exact export payload bytes.
+ *
+ * The view covers prefix, script, marker and native tail in stored order and
+ * is valid until the payload snapshot is released. Outputs are unchanged on
+ * failure. error may be NULL.
+ */
+LU_API lu_status lu_object_payload_get_payload_bytes(const lu_object_payload* payload,
+                                                     const uint8_t** out_data, size_t* out_size,
+                                                     lu_error* error);
+
 /** One caller-supplied lazy GUID remap entry for read-side classification. */
 typedef struct lu_lazy_guid_remap_entry {
     /** Source GUID words in native word order (matching info.lazy_guid_words). */

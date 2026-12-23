@@ -131,6 +131,23 @@ LU_API lu_status lu_world_composition_tiles_get_tile(
 /** Releases a decoded tile array. NULL is accepted. */
 LU_API void lu_world_composition_tiles_release(lu_world_composition_tiles* tiles);
 
+/**
+ * Locates and decodes persisted `UWorldComposition::Tiles` from a package.
+ *
+ * Scans package exports for a unique export whose resolved class is
+ * `/Script/Engine.WorldComposition`, reads its top-level tagged property frame
+ * through the generic property-frame API, finds the top-level `Tiles`
+ * ArrayProperty and decodes its exact stored value bytes with
+ * `lu_world_composition_tiles_decode`. The package must use the documented
+ * current UE4=522 tile layout; older/unspecified tile gates are rejected rather
+ * than guessed. Other properties, transient `TilesStreaming` fields and
+ * native tail bytes remain opaque and unmodified. A missing `Tiles` property
+ * produces an empty owned tile list. Output remains unchanged on error. Release
+ * success with `lu_world_composition_tiles_release`.
+ */
+LU_API lu_status lu_package_decode_world_composition_tiles(
+    const lu_package* package, lu_world_composition_tiles** out_tiles, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif
