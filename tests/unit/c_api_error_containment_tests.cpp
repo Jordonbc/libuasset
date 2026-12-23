@@ -395,6 +395,10 @@ void test_metadata_summary_getters(const std::vector<std::uint8_t>& bytes) {
                                         &version, &text, &error) == LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
     set_stale_error(error);
+    CHECK(lu_package_get_guid(package.get(), static_cast<lu_guid_kind>(99), &guid, &text,
+                              &error) == LU_ERROR_INVALID_ARGUMENT);
+    check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    set_stale_error(error);
     lu_custom_version_info custom_info{};
     lu_string custom_key{};
     lu_string custom_friendly{};

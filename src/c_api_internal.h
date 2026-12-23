@@ -2,11 +2,13 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 #include "libuasset/libuasset.h"
@@ -42,6 +44,26 @@ inline PackageEditOwnerToken capture_package_edit_owner(lu_package& package) {
         package.edit_owner = std::make_shared<const PackageEditOwner>();
     }
     return package.edit_owner;
+}
+
+/**
+ * Reads an enum parameter's raw storage representation without an enum load.
+ *
+ * C callers can supply any integer bits for an enum ABI parameter; copying the
+ * object representation lets validation reject out-of-range values before the
+ * value is used as an enum.
+ *
+ * @tparam Enum Enum type whose representation is read.
+ * @param value Enum parameter received across the C ABI boundary.
+ * @return Raw underlying integral representation.
+ */
+template <typename Enum>
+std::underlying_type_t<Enum> enum_storage_bits(const Enum& value) noexcept {
+    using Underlying = std::underlying_type_t<Enum>;
+    static_assert(sizeof(Enum) == sizeof(Underlying));
+    Underlying bits{};
+    std::memcpy(&bits, &value, sizeof(bits));
+    return bits;
 }
 
 /** Distinguish close/reopen even when allocation reuses the previous address. */

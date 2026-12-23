@@ -695,14 +695,24 @@ lu_status lu_package_get_engine_version_branch_view(const lu_package* package,
     if (package == nullptr || out == nullptr) {
         return invalid_view(error, "Package and output view must be non-NULL");
     }
-    if (kind != LU_ENGINE_VERSION_SAVED && kind != LU_ENGINE_VERSION_COMPATIBLE &&
-        kind != LU_ENGINE_VERSION_RAW_SAVED && kind != LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+    const auto kind_bits = enum_storage_bits(kind);
+    if (kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_SAVED) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_COMPATIBLE) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_RAW_SAVED) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_RAW_COMPATIBLE)) {
         return invalid_view(error, "Engine version kind is invalid");
     }
+    const lu_engine_version_kind checked_kind =
+        static_cast<lu_engine_version_kind>(kind_bits);
     const libuasset::PackageSummary& summary = package->package.summary;
     lu_fstring_view view;
-    if (kind == LU_ENGINE_VERSION_RAW_SAVED || kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
-        const bool raw_saved = kind == LU_ENGINE_VERSION_RAW_SAVED;
+    if (checked_kind == LU_ENGINE_VERSION_RAW_SAVED ||
+        checked_kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+        const bool raw_saved = checked_kind == LU_ENGINE_VERSION_RAW_SAVED;
         const bool raw_present = raw_saved ? summary.has_raw_saved_by_engine_version
                                            : summary.has_raw_compatible_with_engine_version;
         if (!raw_present) {
@@ -714,7 +724,7 @@ lu_status lu_package_get_engine_version_branch_view(const lu_package* package,
             fill_fstring_view(raw.branch, view);
         }
     } else {
-        const bool saved = kind == LU_ENGINE_VERSION_SAVED;
+        const bool saved = checked_kind == LU_ENGINE_VERSION_SAVED;
         const bool derived = summary.has_legacy_engine_changelist && summary.engine_changelist != 0;
         const bool present = derived || (saved ? summary.has_saved_by_engine_version
                                                 : summary.has_compatible_with_engine_version);

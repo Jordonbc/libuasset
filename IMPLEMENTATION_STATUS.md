@@ -218,18 +218,18 @@ end-to-end capability), and public API exposure is assessed independently in the
 reading/writing capability unavailable through the public C ABI.
 
 ### 1.8 Audited revision and date
-- **Audited Git commit:** `f56e40c` (`Harden package validation and FText
-  decoding`), plus uncommitted working-tree checklist updates and the final
-  correctness-hardening edits. This refresh covers the full pre-release
-  deserialisation expansion: property
-  value conversion/struct schema/diagnostics, property lookup/delta/class
-  schema/enum reflection, FText histories/references/delegates and caller hooks,
-  Blueprint objects/graphs/validation/Kismet, object payload/graph/schema
-  registry, worlds/World Partition/OFPA/levels/asset types, bulk/editor-bulk/
-  trailer validation, memory-mapped input, unknown-range descriptors and
-  dependency aggregation.
-- **Audit date:** 2026-12-22.
-- **Latest documented main snapshot:** `f56e40c`.
+- **Audited Git commit:** `771bf25` (`Expand object graph edges; harden
+  section reads`) plus the uncommitted enum-representation validation fixes and
+  checklist updates. This refresh covers the full pre-release deserialisation
+  expansion: property value conversion/struct schema/diagnostics, property
+  lookup/delta/class schema/enum reflection, FText histories/references/
+  delegates and caller hooks, Blueprint objects/graphs/validation/Kismet,
+  object payload/graph/schema registry, worlds/World Partition/OFPA/levels/asset
+  types, bulk/editor-bulk/trailer validation, memory-mapped input, unknown-range
+  descriptors, dependency aggregation and the newer read-only section/
+  validation/name/asset-preservation readers.
+- **Audit date:** 2026-12-23.
+- **Latest documented main snapshot:** `771bf25`.
 - **Scope of this refresh:** the pre-existing audit plus all completed
   deserialisation implementation batches and dependency-policy milestones
   through the current working tree. Per the pre-release API/ABI policy in
@@ -373,33 +373,27 @@ ABI regression and an independent strict C11 caller of the CMake-installed
 relinked archive. CRC/block-codec validation remains unverified; ordinary
 opaque access and round-trip behavior are unchanged.
 
-**Latest working-tree normal run (2026-12-22, GCC 14.2 Linux Debug, pre-release
-working tree):** `just test` / CTest normal built successfully and passed
-**170/170 normal tests** (72 unit, 84 integration, 6 property, 2 model,
-6 regression), zero failures or skips, in ~1.5 s. This includes the bounded
-load-time semantic-validation path paced to keep the 65,536-tag
-`integration.c.tagged_discovery` fixture fast (~0.2 s). Extended, Release,
-shared-library and installed C11 checks are recorded below when executed on
-this working tree.
+**Latest working-tree normal run (2026-12-23, GCC 14.2 Linux Debug, pre-release
+working tree):** `just test` built successfully and passed **374/374 normal
+tests** (168 unit, 192 integration, 6 property, 2 model, 6 regression), zero
+failures or skips, in ~1.8 s. This includes the bounded load-time
+semantic-validation path paced to keep the 65,536-tag
+`integration.c.tagged_discovery` fixture fast (~0.2 s), the full public-symbol
+and C11 public-header contract coverage, and both-endian synthetic validation
+of the newest readers.
 
-**Release, extended and shared verification (same working tree, 2026-12-22):**
-`just build -r` followed by `ctest --test-dir build-release --output-on-failure`
-passed **170/170** tests in ~0.5 s (Release/Ninja, `RC_PARAMS` seed
-123456789/max_success 100); `cmake --preset extended && cmake --build --preset
-extended && ctest --preset extended` passed **2/2** extended RapidCheck tests;
-a Debug shared-library build (`-DBUILD_SHARED_LIBS=ON`) passed **170/170**
-tests, and a GCC/Clang split build with `clang`/`clang++` (Debug, static)
-passed **170/170** tests. A Release-only dangling-reference bug in the value
-decode state's limit copy was found by this verification and fixed, and the
-Debug/Release/shared runs were repeated after the fix. A follow-up correctness
-hardening pass bounded semantic-validation scripts/tags/bytes per package and
-outer-chain depth, limited FText recursion depth and exact `Size` consumption,
-preserved registered schema child links, made property lookup/delta results
-order-independent and identity-revalidated, indexed Blueprint validation GUID
-lookups, and bounded hook error text/callback ownership. Debug and Release were
-rerun after that hardening and the final package-path helper split (170/170
-each); shared/Clang/extended passes were recorded on the same source set
-immediately before those localized fixes.
+**Release, shared, Clang, extended and sanitizer verification (same working
+tree, 2026-12-23):** `just build -r` followed by `ctest --test-dir
+build-release --output-on-failure` passed **374/374** tests in ~0.6 s;
+`just verify shared` passed **374/374**; `just verify clang` passed **374/374**;
+`just verify extended` passed **2/2** extended RapidCheck tests. GCC sanitizer
+runs `just sanitize asan gcc`, `just sanitize ubsan gcc` and
+`just sanitize both gcc` each passed **374/374** tests with leak detection and
+UBSan failure halting enabled. Clang sanitizer configuration remains blocked by
+missing Clang 23 compiler-rt ASan archives (see §6). The final verification
+also confirmed negative `ArrayIndex` tags remain preserved for snapshot-decode
+rejection and discovery diagnostics, and invalid C enum arguments are rejected
+without undefined enum loads under UBSan.
 
 The exact merged main `b6981e51afb14058b1defe84bbceccc354dc9b3d` (tree
 `5f835ca2e68bef89cc97acbb960a451bcc28426a`) passed **80 normal and 2
@@ -1003,7 +997,7 @@ Generic tagged-property tag framing and raw export payload preservation remain t
 | VALID-004 | Rejected input produces no output/partial changes and diagnostic includes category, trigger, path and no-output statement ([27 §2](UnrealPackageFormat/Specifications/27-Validation.md#2-input-classification-and-early-rejections)) | N/A | Yes | Partial | Yes | [ ] PARTIAL | Atomic temp/rename prevents partial output; `lu_error` includes category/message/section/offset and source path context; no explicit no-output field/statement. |
 | VALID-005 | Numeric/offset/count primitive rules: checked 64-bit, negative count rejection except sentinels, offset ranges, FString/FName rules, type-tree bounds, generic bool 0/1 ([27 §3.1](UnrealPackageFormat/Specifications/27-Validation.md#31-numericoffsetcount-primitive-rules)) | Yes | N/A | Yes | Yes | [x] IMPLEMENTED | `binary_io.cpp`/`binary_types.cpp`/`parse_limits.h`/summary validation; public open/validate expose status diagnostics; tests `unit.binary`, `unit.header_bounds`, property malformed tests. |
 | VALID-006 | Summary/header section rules: custom versions, soft paths, gatherable, metadata, tables, depends, searchable, thumbnails, ITH, world tile, end tag/trailer/offset table, SavedHash coverage ([27 §3.2](UnrealPackageFormat/Specifications/27-Validation.md#32-summary-and-header-sections)) | Partial | N/A | Partial | Yes | [ ] PARTIAL | Summary/generation/DataResource checks and positive-count offsets (`unit.summary_header_validation`); transactional read-time bounds/count/span validation covers metadata, searchable names, gatherable text (including cumulative LocMetadata entry budget), thumbnails and offset-table header/table/row-chain spans with structured path/limit diagnostics and unchanged outputs on failure (`src/package_section_validation.cpp`, `src/package_sections*.cpp`, `unit.section_reader_bounds`, `unit.package_section_count_bounds`, `unit.package_section_validation`). Metadata trailing-length ambiguity, world-tile port/PIE gates, `DataResourceOffset==0` discrepancy and early compression/flags ordering remain partial. |
-| VALID-007 | Property/object value validation: tag completeness/flags/extensions, exact Size consumption, bool/skipped rules, unknown skip-by-Size, ArrayIndex, containers/optional counts/sentinels, strings/enums/FText/delegates/FieldPath, native struct mode ([27 §3.3](UnrealPackageFormat/Specifications/27-Validation.md#33-propertyobject-value-validation)) | Partial | Partial | Yes | Yes | [ ] PARTIAL | Both-endian synthetic checks cover negative ArrayIndex rejection, bool/skipped precedence and flags, extensions/root control, exact Size, map/optional sentinels, malformed leaf children, binary struct opacity and diagnostics (`src/properties.cpp`, `property_values_container.cpp`, `unit.property_validation`, `integration.c.property_semantic_validation`). ArrayDim upper-bound requires schema context; writer-side validation remains partial. |
+| VALID-007 | Property/object value validation: tag completeness/flags/extensions, exact Size consumption, bool/skipped rules, unknown skip-by-Size, ArrayIndex, containers/optional counts/sentinels, strings/enums/FText/delegates/FieldPath, native struct mode ([27 §3.3](UnrealPackageFormat/Specifications/27-Validation.md#33-propertyobject-value-validation)) | Partial | Partial | Yes | Yes | [ ] PARTIAL | Both-endian synthetic checks cover negative `ArrayIndex` tag preservation with value-decode rejection and discovery error diagnostics, bool/skipped precedence and flags, extensions/root control, exact Size, map/optional sentinels, malformed leaf children, binary struct opacity and diagnostics (`src/property_values.cpp`, `src/c_api_tagged.cpp`, `property_values_container.cpp`, `unit.property_validation`, `integration.c.tagged_discovery`, `integration.c.property_semantic_validation`). ArrayDim upper-bound requires schema context; writer-side validation remains partial. |
 | VALID-008 | Compatibility/semantic validation: unresolved imports vs corrupt indices, schema failures, duplicate GUIDs/map keys/set elements, unknown custom versions/warnings, editor metadata consistency, normalize diagnostics ([27 §4](UnrealPackageFormat/Specifications/27-Validation.md#4-compatibility-and-semantic-validation-warningserrors)) | Yes | N/A | Yes | Yes | [x] IMPLEMENTED | Duplicate map/set/struct identities, property tags/GUIDs, import/export paths, unknown flags and lazy GUID annotations emit structured warnings/paths preserving raw bytes; `lu_package_validate_semantic_consistency` reports editor/registry inconsistencies; conversion diagnostics expose structured fields and integrate into `lu_package_validate_layers_with_value` (`libuasset_semantic_validation.h`, `libuasset_value_convert.h`, `unit.editor_metadata_consistency`, `unit.export_index_validation`, `integration.c.conversion_diagnostic`). |
 | VALID-009 | Error taxonomy/reporting: categories, severity, offset/range, section/object/property path, offending value/limit, no-output indication; fail closed/no crash on hostile length fields ([27 §5](UnrealPackageFormat/Specifications/27-Validation.md#5-error-taxonomy-and-reporting)) | Yes | N/A | Yes | Yes | [x] IMPLEMENTED | `lu_error`/`lu_diagnostic_info` expose severity, status/category, offset, path, limit and no_output; shared `set_bounded_error`, hook error mapping and all manual reporter paths now populate consistent failure metadata and clear stale errors (`unit.error_reporting`, `unit.summary_header_validation`, `unit.export_index_validation`, `unit.asset_registry_reader`). Hostile length/count paths fail closed; no full fuzz campaign claimed. |
 
@@ -1414,7 +1408,7 @@ be opened.
 | ABI-023 | Const correctness for read-only handles/data | Yes | N/A | Partial | Partial | [ ] PARTIAL | Many newer read APIs take `const lu_package*`, while older opaque handle queries still use non-const `lu_package*`; there is no distinct immutable package handle type in the C headers. |
 | ABI-024 | C-compatible public types and C11/C++ consumption | Yes | N/A | Yes | Yes | [x] IMPLEMENTED | Plain fixed-width aggregates, no bitfields, `extern "C"` guards; `tests/c/abi_consumer_test.c` and `integration.c.abi_extensions` compile the installed/extended headers as C11. |
 | ABI-025 | Exception containment across the C boundary | N/A | N/A | Partial | Partial | [ ] PARTIAL | New stream/limits/raw/bulk/world/property conversion C ABI boundaries use exception guards and catch bad_alloc; several older exports remain unaudited for exceptions; no allocation-fault harness. |
-| ABI-026 | Shared and static library behavior | N/A | N/A | Yes | Yes | [x] IMPLEMENTED | Static default and `BUILD_SHARED_LIBS=ON` Debug builds both pass 199/199 normal tests on Linux; `LU_API` macros configured for static/shared Windows and Linux; Windows runtime and symbol-visibility hardening remain tracked under ABI-027/ABI-028. |
+| ABI-026 | Shared and static library behavior | N/A | N/A | Yes | Yes | [x] IMPLEMENTED | Static default and `BUILD_SHARED_LIBS=ON` Debug builds both pass 374/374 normal tests on Linux; `LU_API` macros configured for static/shared Windows and Linux; Windows runtime and symbol-visibility hardening remain tracked under ABI-027/ABI-028. |
 | ABI-027 | Symbol visibility and export control | N/A | N/A | Partial | Partial | [ ] PARTIAL | `LU_API` visibility/export macro present and public-symbol contract tests resolve exported functions (`integration.cpp.public_api_contract`, `..._symbols`); no hidden-visibility build setting or dedicated shared-visibility symbol test remains. |
 | ABI-028 | Windows and Linux compatibility | N/A | N/A | Partial | Partial | [ ] PARTIAL | POSIX paths/tests exercised; Win32 path/temp-file code exists (`c_api_mutations.cpp`, `c_api_internal.cpp`) but untested/unverified; MSVC toolchain not tested. |
 | ABI-029 | CLI must not possess exclusive package read/write functionality | N/A | N/A | Yes | Yes | [x] IMPLEMENTED | Verified `tools/cli/` includes only public C headers and calls only public `lu_*` functions; CLI roundtrip byte comparison is presentation-level. |
@@ -1479,13 +1473,15 @@ Policy items requiring a maintainer decision (not promoted to requirements):
 
 ## 6. Testing and verification coverage
 
-Linux checkpoints at `6a76991` plus working-tree changes (synthetic fixtures):
-`just test` and `just verify shared` passed 199/199 each. `just verify clang`,
-`just sanitize asan gcc`, `just sanitize ubsan gcc` and `just sanitize both gcc`
-passed 190/190 each. `just verify extended` passed 2/2.
-Earlier Release checkpoint: 177/177. `just sanitize both clang` failed configuration: Clang 23 ASan,
-ASan static and ASan C++ compiler-rt archives were missing. These are not
-results for a single settled tree and do not establish editor interoperability.
+Linux working tree based on `771bf25` plus uncommitted enum-representation
+validation fixes (synthetic fixtures): `just test`, `just build -r` followed by
+`ctest --test-dir build-release`, `just verify shared` and `just verify clang`
+each passed **374/374** normal tests; `just verify extended` passed **2/2**.
+GCC sanitizer runs `just sanitize asan gcc`, `just sanitize ubsan gcc` and
+`just sanitize both gcc` each passed **374/374**. `just sanitize both clang`
+fails configuration because Clang 23 ASan, ASan static and ASan C++ compiler-rt
+archives are missing. These synthetic results do not establish editor
+interoperability.
 
 - REL-015: `lu_package_get_name_view` and related metadata views borrow stored
   ANSI or UTF-16 units until mutation or release (`src/c_api_metadata_views.cpp`,
@@ -1566,10 +1562,10 @@ only.
 | ID | Verification requirement | Repository evidence | Execution status | Overall status | Remaining work |
 |---|---|---|---|---|---|
 | TEST-001 | Unit tests | `tests/unit` suites cover binary/package structures, typed codecs, property-value snapshots, schema-list/native-object decoding, frame/version checks, trailing metadata, guarded writer changes and synthetic golden packages. | Current normal run executes all discovered unit suites; see §2.3 and combined run below. | [x] IMPLEMENTED | Extend unit coverage for missing semantic asset/object layers and edge cases as implemented. |
-| TEST-002 | Integration tests | C/C++ ABI suites under `tests/c`/`tests/cpp` cover property values/exports, schema/native-object/world/bulk/asset/Blueprint objects/graphs/validation/Kismet/World Partition/OFPA/class-schema/property-lookup/delta/enum/binary-object/reference/FText decoders, compatibility headers and legacy workflows, plus CLI scripts. | Latest Debug run passed 170/170 normal tests in ~1.5 s (72 unit, 84 integration, 6 property, 2 model, 6 regression); Release and shared builds also passed 170/170 (see §2.3). | [x] IMPLEMENTED | Add cross-version/real-package integration tests. |
+| TEST-002 | Integration tests | C/C++ ABI suites under `tests/c`/`tests/cpp` cover property values/exports, schema/native-object/world/bulk/asset/Blueprint objects/graphs/validation/Kismet/World Partition/OFPA/class-schema/property-lookup/delta/enum/binary-object/reference/FText decoders, compatibility headers and legacy workflows, plus CLI scripts. | Latest Debug run passed 374/374 normal tests in ~1.8 s (168 unit, 192 integration, 6 property, 2 model, 6 regression); Release, shared and Clang builds also passed 374/374 (see §2.3). | [x] IMPLEMENTED | Add cross-version/real-package integration tests. |
 | TEST-003 | Property-based tests | 6 `tests/property/*` + 2 `tests/model/*` RapidCheck properties (one per executable) + 2 opt-in `tests/extended/*` | Normal-scope property/model runs execute; extended 2/2 tests passed on the extended preset | [x] IMPLEMENTED | Add generators for mutation models/property/object payloads; run longer campaigns. |
 | TEST-004 | Synthetic fixture coverage | Independent `tests/support/golden_packages.*` (F1/F5/F6 base/M-A/M-B), `metadata_fixture.*`, `property_value_fixture.h`, `trailer_fixtures.*`, `tagged_reconstruction_fixture.h`, fixture helpers (`blueprint_fixture.h`, `world_asset_fixture.h`, `property_value_vector_fixture.h`), synthetic record/buffer and inline F2/F3/F4/TV vectors; `tests/support/README.md`. | Exists; current normal run executes fixture-backed suites. | [x] IMPLEMENTED | F2 is header-only/incomplete per spec; F3/F4 payloads are now decoded semantically; add complete F2/F3/F4 packages and real editor fixtures. |
-| TEST-005 | Public C ABI tests | Synthetic C/C++ suites cover native/LWC/Transform/geometry codecs, value snapshots/conversion/immutable schema/nested fields/diagnostics, property lookup/delta/class-schema/enum objects, FText/reference/delegate/FieldPath with caller hooks, schema registry/match/object payload/object graph/lazy-GUID remap, Blueprint objects/graphs/variants/validation/Kismet, world/level/World Partition/OFPA/asset/bulk/editor-bulk/trailer payload decoders, memory-mapped input, unknown ranges, authoritative frames, encoded thumbnail/trailer views, ABI extensions and guarded writes; installed C11 evidence is separately in §2.3. | Latest Debug, Release and shared runs each passed 170/170; no native Windows or Unreal Editor execution is implied. | [x] IMPLEMENTED | Add struct/symbol export checks and Windows verification. |
+| TEST-005 | Public C ABI tests | Synthetic C/C++ suites cover native/LWC/Transform/geometry codecs, value snapshots/conversion/immutable schema/nested fields/diagnostics, property lookup/delta/class-schema/enum objects, FText/reference/delegate/FieldPath with caller hooks, schema registry/match/object payload/object graph/lazy-GUID remap, Blueprint objects/graphs/variants/validation/Kismet, world/level/World Partition/OFPA/asset/bulk/editor-bulk/trailer payload decoders, memory-mapped input, unknown ranges, authoritative frames, encoded thumbnail/trailer views, ABI extensions and guarded writes; installed C11 evidence is separately in §2.3. | Latest Debug, Release, shared and Clang runs each passed 374/374; no native Windows or Unreal Editor execution is implied. | [x] IMPLEMENTED | Keep public-symbol contract checks synchronized with new exports; Windows verification remains open. |
 | TEST-006 | File and memory parity | ABI tests open/write both file and memory; CLI/regression scripts use files | Current normal run executes | [x] IMPLEMENTED | Add direct byte-parity assertions across more section/fixture shapes. |
 | TEST-007 | Read/write symmetry | Golden/F1/F5/F6 roundtrips, metadata fixture roundtrips, property package/model tests, summary read/write tests | Current normal run executes | [ ] PARTIAL | Partial because property/object/asset halves are absent and world tile/trailer/offset table are preserve-only; no full section mutation symmetry. |
 | TEST-008 | Byte-identical unchanged round-trips | `unit.trailer`, `unit.offset_table`, `unit.golden_packages` (hash-zero comparison), ABI consumer bytes, CLI roundtrip `--require-identical` on regenerated fixture | Current normal run executes | [ ] PARTIAL | Valid canonical/hash-valid synthetic fixtures pass; noncanonical summary/zero-placeholder fixtures are not byte-identical (DISC-009); no real-asset byte-identical corpus. |
@@ -1585,11 +1581,11 @@ only.
 | TEST-018 | Programmatically constructed package interoperability | `property.package_roundtrip`, ABI creation/table-add/write tests roundtrip through libuasset's own reader only | Self-reader tests execute; no UE editor check | [ ] PARTIAL | Need external Unreal Editor load verification; programmatic creation currently limited to empty/table/export-payload packages. |
 | TEST-019 | Large package testing | `tests/unit/package_reliability_tests.cpp` adds a 3 MiB export + 256-name package write/verify/reopen/deterministic rewrite test and 4 GiB+ synthetic offset/size validation/64-bit export field tests; `ParseLimits` bounds tested with reduced limits | Partial: multi-MB and 4 GiB+ field arithmetic tests execute; no full >4 GiB file allocation/load test | [ ] PARTIAL | Add heavy/allocation-failure tests and explicit >2 GiB/4 GiB platform strategy verification. |
 | TEST-020 | Concurrent operation testing | `tests/unit/package_concurrency_tests.cpp` covers concurrent independent-handle operations and same-handle read-only access; thread-safety contract documented in `libuasset.h` and README | Partial: independent/same-handle read-only tests execute; same-handle mutation serialization is caller responsibility and untested | [ ] PARTIAL | Add concurrent independent write/open tests if supported and document mutation contract tests. |
-| TEST-021 | Debug and Release configurations | CMake presets `default` (Debug) and `release`; both built and executed with `BUILD_TESTING=ON` | Debug and shared configurations passed 199/199 normal tests on the current Linux working tree; Release was last rerun at 177/177 on an earlier checkpoint (see §2.3) | [x] IMPLEMENTED | Keep tests free of `assert` so Release exercises `NDEBUG`; rerun both presets on future changes. |
-| TEST-022 | Static and shared builds | Static default and `BUILD_SHARED_LIBS=ON` Debug build both built and tested | Linux static and shared runs each passed 199/199 normal tests at the current checkpoint | [x] IMPLEMENTED | Verify shared exports/symbol visibility (ABI-027) and Windows shared builds. |
+| TEST-021 | Debug and Release configurations | CMake presets `default` (Debug) and `release`; both built and executed with `BUILD_TESTING=ON` | Debug, Release, shared and Clang configurations each passed 374/374 normal tests on the current Linux working tree (see §2.3) | [x] IMPLEMENTED | Keep tests free of `assert` so Release exercises `NDEBUG`; rerun both presets on future changes. |
+| TEST-022 | Static and shared builds | Static default and `BUILD_SHARED_LIBS=ON` Debug build both built and tested | Linux static and shared runs each passed 374/374 normal tests at the current checkpoint | [x] IMPLEMENTED | Verify shared exports/symbol visibility (ABI-027) and Windows shared builds. |
 | TEST-023 | GCC, Clang and MSVC | CMake compiler handling exists; GCC and Clang available locally; MSVC untested | GCC Debug/Release and Clang Debug builds/tests verified; MSVC not run | [ ] PARTIAL | Build/test with MSVC in CI; capture results. |
 | TEST-024 | Windows and Linux | Linux tests/paths present; Windows code paths exist (`c_api_mutations.cpp`, `c_api_internal.cpp`) but README says Windows/MSVC untested | Partial (Linux; Windows untested) | [ ] PARTIAL | Add Windows CI for file I/O, UTF-8 paths, temp replace, exports, tests. |
-| TEST-025 | Sanitizer verification | `LIBUASSET_SANITIZERS` and `just sanitize both gcc` | GCC ASan, UBSan and combined checkpoints passed 190/190 each; latest 199-test tree awaits sanitizer rerun. Clang 23 lacks compiler-rt ASan archives | [ ] PARTIAL | Recheck integrated changes under GCC and rerun Clang sanitizer tests when compiler-rt is available. |
+| TEST-025 | Sanitizer verification | `LIBUASSET_SANITIZERS` and `just sanitize both gcc` | GCC ASan, UBSan and combined runs each passed 374/374 on the current tree. Clang 23 lacks compiler-rt ASan archives | [ ] PARTIAL | Rerun Clang sanitizer tests when compiler-rt is available. |
 | TEST-026 | ABI contract testing | C11 compile test, struct_size/options edge tests (`integration.cpp.abi_extended`), ABI version/capability tests including severity (`integration.c.abi_extensions`, `integration.c.abi_capability_features`), public-symbol contract tests (`integration.cpp.public_api_contract`, `..._symbols`), null/lifetime/error tests | Both version identifiers remain 1; all declared `LU_API` functions have contract and first-include coverage for current headers. | [x] IMPLEMENTED | Keep contract coverage synchronized with new exports and rerun installed C11 consumer verification after API consolidation. |
 | TEST-027 | Performance regression testing | No benchmarks or thresholds; README says performance not specified | Not present | [ ] NOT IMPLEMENTED | Establish deterministic benchmarks/regression thresholds before claiming performance guarantees. |
 

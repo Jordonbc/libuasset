@@ -443,15 +443,25 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
-    if (kind != LU_ENGINE_VERSION_SAVED && kind != LU_ENGINE_VERSION_COMPATIBLE &&
-        kind != LU_ENGINE_VERSION_RAW_SAVED && kind != LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+    const auto kind_bits = enum_storage_bits(kind);
+    if (kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_SAVED) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_COMPATIBLE) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_RAW_SAVED) &&
+        kind_bits != static_cast<std::underlying_type_t<lu_engine_version_kind>>(
+                           LU_ENGINE_VERSION_RAW_COMPATIBLE)) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Engine version kind is invalid");
     }
+    const lu_engine_version_kind checked_kind =
+        static_cast<lu_engine_version_kind>(kind_bits);
     const libuasset::PackageSummary& summary = package->package.summary;
-    if (kind == LU_ENGINE_VERSION_RAW_SAVED || kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
+    if (checked_kind == LU_ENGINE_VERSION_RAW_SAVED ||
+        checked_kind == LU_ENGINE_VERSION_RAW_COMPATIBLE) {
         try {
-            const bool raw_saved = kind == LU_ENGINE_VERSION_RAW_SAVED;
+            const bool raw_saved = checked_kind == LU_ENGINE_VERSION_RAW_SAVED;
             const bool raw_present = raw_saved ? summary.has_raw_saved_by_engine_version
                                                : summary.has_raw_compatible_with_engine_version;
             const libuasset::EngineVersion& raw =
@@ -476,7 +486,7 @@ lu_status lu_package_get_engine_version(lu_package* package, lu_engine_version_k
                                      "engine-version");
         }
     }
-    const bool saved = kind == LU_ENGINE_VERSION_SAVED;
+    const bool saved = checked_kind == LU_ENGINE_VERSION_SAVED;
     const bool derived = summary.has_legacy_engine_changelist && summary.engine_changelist != 0;
     const bool present = derived || (saved ? summary.has_saved_by_engine_version
                                             : summary.has_compatible_with_engine_version);
@@ -552,21 +562,30 @@ lu_status lu_package_get_guid(lu_package* package, lu_guid_kind kind, lu_guid_in
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Package and output pointers must be non-NULL");
     }
+    const auto kind_bits = enum_storage_bits(kind);
+    const auto legacy_kind =
+        static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_LEGACY);
+    const auto persistent_kind =
+        static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_PERSISTENT);
+    const auto owner_kind =
+        static_cast<std::underlying_type_t<lu_guid_kind>>(LU_GUID_OWNER);
+    if (kind_bits != legacy_kind && kind_bits != persistent_kind && kind_bits != owner_kind) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "GUID kind is invalid");
+    }
+    const lu_guid_kind checked_kind = static_cast<lu_guid_kind>(kind_bits);
     const libuasset::PackageSummary& summary = package->package.summary;
     const libuasset::Guid* guid = nullptr;
     bool present = false;
-    if (kind == LU_GUID_LEGACY) {
+    if (checked_kind == LU_GUID_LEGACY) {
         guid = &summary.legacy_guid;
         present = summary.has_legacy_guid;
-    } else if (kind == LU_GUID_PERSISTENT) {
+    } else if (checked_kind == LU_GUID_PERSISTENT) {
         guid = &summary.persistent_guid;
         present = summary.has_persistent_guid;
-    } else if (kind == LU_GUID_OWNER) {
+    } else {
         guid = &summary.owner_persistent_guid;
         present = summary.has_owner_persistent_guid;
-    } else {
-        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
-                                 "GUID kind is invalid");
     }
     std::memset(out_info, 0, sizeof(*out_info));
     out_info->struct_size = static_cast<std::uint32_t>(sizeof(lu_guid_info));
