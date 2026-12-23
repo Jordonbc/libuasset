@@ -104,9 +104,12 @@ void test_name_table_invariants() {
     CHECK(std::memcmp(&entry, &sentinel, sizeof(entry)) == 0);
 
     set_stale_error(error);
+    std::memset(&diagnostics, kStaleByte, sizeof(diagnostics));
+    const lu_name_table_diagnostics_info sentinel_diagnostics = diagnostics;
     CHECK(lu_package_get_name_table_diagnostics(nullptr, &diagnostics, &error) ==
           LU_ERROR_INVALID_ARGUMENT);
     check_structured_failure(error, LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&diagnostics, &sentinel_diagnostics, sizeof(diagnostics)) == 0);
 }
 
 /** Verifies alignment report/span invariant behavior using both kind of packages. */

@@ -43,10 +43,10 @@ struct SplitSegmentSuffix {
 
 /** All recognized cooked split-segment suffixes. */
 constexpr SplitSegmentSuffix kSplitSegmentSuffixes[] = {
-    {".m.ubulk", "cooked split bulk segment"},
-    {".uexp", "cooked split package segment"},
-    {".ubulk", "cooked split package segment"},
-    {".uptnl", "cooked split package segment"},
+    {".m.ubulk", "cooked split memory-mapped bulk segment"},
+    {".uexp", "cooked split export data segment"},
+    {".ubulk", "cooked split bulk data segment"},
+    {".uptnl", "cooked split optional bulk data segment"},
 };
 
 /**

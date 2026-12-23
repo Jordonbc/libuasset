@@ -19,7 +19,7 @@ extern "C" {
  */
 typedef struct lu_object_graph lu_object_graph;
 
-/** Kind of object reference edge extracted from a serialized property value. */
+/** Kind of object reference edge extracted from a serialized property value or native object field. */
 typedef enum lu_object_graph_ref_kind {
     /** Unknown or unclassified reference node. */
     LU_OBJECT_GRAPH_REF_UNKNOWN = 0,
@@ -42,6 +42,32 @@ typedef enum lu_object_graph_ref_kind {
     /** SoftClassProperty soft path reference. */
     LU_OBJECT_GRAPH_REF_SOFT_CLASS = 9
 } lu_object_graph_ref_kind;
+
+/** Native UStruct-family field carrying one package-index reference. */
+typedef enum lu_object_graph_native_field {
+    /** Edge comes from a tagged property value, not a native field. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_NONE = 0,
+    /** UStruct SuperStruct reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT = 1,
+    /** UStruct Children array entry. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_CHILD = 2,
+    /** UClass FuncMap function reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION = 3,
+    /** UClass ClassWithin reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN = 4,
+    /** UClass Interfaces entry class reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS = 5,
+    /** UClass ClassGeneratedBy reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY = 6,
+    /** UClass ClassDefaultObject reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_DEFAULT_OBJECT = 7,
+    /** UFunction EventGraphFunction reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_EVENT_GRAPH_FUNCTION = 8,
+    /** Schema property-list node primary object reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_OBJECT = 9,
+    /** Schema property-list node secondary object reference. */
+    LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_SECONDARY_OBJECT = 10
+} lu_object_graph_native_field;
 
 /**
  * Resolution state of a stored reference against this package's tables.
@@ -153,23 +179,28 @@ typedef struct lu_object_graph_node_info {
     uint8_t reserved3[7];
 } lu_object_graph_node_info;
 
-/** One serialized reference edge from an export property value to a target. */
+/** One serialized reference edge from an export property value or native object field. */
 typedef struct lu_object_graph_edge_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
     /** Source export table index. */
     uint32_t source_export_index;
-    /** Zero-based property tag ordinal within the decoded script stream. */
+    /** Zero-based property tag ordinal within the decoded script stream, or UINT32_MAX
+     * for a native-field edge. */
     uint32_t property_ordinal;
-    /** Node index within the decoded property value tree. */
+    /** Node index within the decoded property value tree; zero for native-field edges. */
     uint32_t value_node_index;
+    /** Native field kind (lu_object_graph_native_field); zero for property-value edges. */
+    uint32_t native_field;
+    /** Entry index within the native child/FuncMap/interface/schema collection, else zero. */
+    uint32_t native_entry_index;
     /** lu_object_graph_ref_kind. */
     uint32_t kind;
     /** Target resolution state (lu_object_graph_reference_resolution). */
     uint32_t target_resolution;
     /** Stored signed package index; zero for an explicit null reference. */
     int32_t target_package_index;
-    /** Top-level property name reference. */
+    /** Top-level property name reference; zero for native-field edges. */
     lu_name_ref property_name;
     /** Property GUID bytes when has_property_guid is nonzero. */
     uint8_t property_guid[16];

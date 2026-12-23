@@ -72,6 +72,54 @@ Status validate_nonnegative_section_count(std::int32_t count, std::string_view s
     return {};
 }
 
+Status validate_section_unsigned_field_offset(std::uint64_t offset, std::uint64_t header_limit,
+                                             std::string_view section, std::string_view field) {
+    if (offset > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(section_validation_error(
+            std::string(field) + " " + std::to_string(offset) +
+                " is negative or exceeds the signed int32 offset range",
+            section, field, "range=0..2147483647", offset, true));
+    }
+    return validate_section_field_offset(static_cast<std::int32_t>(offset), header_limit, section,
+                                         field);
+}
+
+Status validate_section_count_limit(std::int32_t count, std::uint64_t max_entries,
+                                    std::string_view section, std::string_view field) {
+    const Status nonnegative = validate_nonnegative_section_count(count, section, field);
+    if (!nonnegative) {
+        return nonnegative;
+    }
+    const std::uint64_t value = static_cast<std::uint64_t>(count);
+    if (value > max_entries) {
+        return std::unexpected(section_validation_error(
+            std::string(field) + " " + std::to_string(value) + " exceeds configured limit " +
+                std::to_string(max_entries),
+            section, field, "maximum=" + std::to_string(max_entries), 0U, false));
+    }
+    return {};
+}
+
+Status validate_section_range_bounds(std::uint64_t offset, std::uint64_t length,
+                                     std::uint64_t limit, std::string_view section,
+                                     std::string_view field) {
+    if (offset > limit) {
+        return std::unexpected(section_validation_error(
+            std::string(field) + " offset " + std::to_string(offset) +
+                " exceeds containing limit " + std::to_string(limit),
+            section, field, "maximum=" + std::to_string(limit), offset, true));
+    }
+    if (length > limit - offset) {
+        return std::unexpected(section_validation_error(
+            std::string(field) + " span [" + std::to_string(offset) + ", +" +
+                std::to_string(length) + ") exceeds containing limit " + std::to_string(limit),
+            section, field,
+            "maximum=" + std::to_string(length > limit - offset ? limit - offset : 0U),
+            offset, true));
+    }
+    return {};
+}
+
 Status validate_loc_metadata_value_type(std::int32_t type, std::uint64_t offset) {
     constexpr const char* kLocMetadataSection = "loc-metadata";
     constexpr const char* kLocMetadataPath = "LocMetadataValue.Type";

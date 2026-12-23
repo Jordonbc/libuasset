@@ -81,19 +81,10 @@ ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView
     return node;
 }
 
-/** Reads a tag ArrayIndex and rejects negative static-array indices. */
+/** Reads an optional tag ArrayIndex; nonnegative validation occurs on value decode. */
 Status read_tag_array_index(BinaryReader& reader, TaggedPropertyTag& tag) {
     tag.has_array_index = true;
-    const Status status = reader.read_i32(tag.array_index);
-    if (!status) {
-        return status;
-    }
-    if (tag.array_index < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          "Property tag ArrayIndex is negative", "property-tag",
-                                          reader.position() - kInt32Width));
-    }
-    return {};
+    return reader.read_i32(tag.array_index);
 }
 
 Status read_extension_block(BinaryReader& reader, TaggedPropertyTag& tag,

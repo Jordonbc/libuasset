@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "package_section_validation.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -23,6 +24,8 @@ constexpr std::uint64_t kFourCCSize = 4U;
 constexpr std::uint64_t kPackageEndTagSize = 4U;
 /** Supported offset table format version. */
 constexpr std::uint8_t kOffsetTableVersion = 1U;
+/** Fixed serialized size of the documented offset table header fields. */
+constexpr std::uint64_t kOffsetTableFixedHeaderSize = 16U;
 /** Minimum serialized size of one offset table entry. */
 constexpr std::uint8_t kOffsetTableMinEntrySize = 16U;
 /** Number of header-sized slots preceding offset table rows. */
@@ -33,18 +36,16 @@ constexpr std::uint64_t kOffsetTableHeaderSlots = 1U;
 Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                          std::uint64_t header_limit, const ParseLimits& limits,
                          Diagnostics& diagnostics) {
-    rows.clear();
-    table_offsets.clear();
-    table_ranges.clear();
-    present = false;
-    offset = table_offset;
+    OffsetTable parsed;
+    parsed.offset = table_offset;
     if (table_offset == 0) {
+        *this = std::move(parsed);
         return {};
     }
-    if (table_offset >= reader.size()) {
+    if (reader.size() < kPackageEndTagSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "Offset table offset is outside file", "offset-table",
-                                          table_offset));
+                                          "Package buffer is too small for offset table bounds",
+                                          "offset-table", table_offset));
     }
     std::vector<std::uint64_t> visited;
     std::uint64_t current = table_offset;
@@ -71,15 +72,18 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                                   "offset-table", current));
             }
         }
-        if (current >= reader.size()) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Offset table offset is outside file", "offset-table",
-                                              current));
+        const std::uint64_t allowed_limit =
+            primary ? header_limit : reader.size() - kPackageEndTagSize;
+        const char* const offset_field = primary ? "OffsetTableOffset" : "OverflowOffset";
+        const Status header_span = validate_section_range_bounds(
+            current, kOffsetTableFixedHeaderSize, allowed_limit, "offset-table", offset_field);
+        if (!header_span) {
+            return header_span;
         }
         visited.push_back(current);
         BinaryReader table_reader;
         const Status status =
-            make_reader_at(reader, current, reader.size() - current, "offset-table", table_reader);
+            make_reader_at(reader, current, allowed_limit - current, "offset-table", table_reader);
         if (!status) {
             return status;
         }
@@ -159,17 +163,10 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                               "offset-table", current));
         }
         const std::uint64_t table_bytes = static_cast<std::uint64_t>(size_low);
-        const std::uint64_t tail_limit = reader.size() - kPackageEndTagSize;
-        if (primary) {
-            if (current > header_limit || table_bytes > header_limit - current) {
-                return std::unexpected(make_error(
-                    ErrorCategory::malformed_structure,
-                    "Primary offset table exceeds TotalHeaderSize", "offset-table", current));
-            }
-        } else if (current > tail_limit || table_bytes > tail_limit - current) {
-            return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                              "Overflow offset table extends into package end tag",
-                                              "offset-table", current));
+        const Status table_span = validate_section_range_bounds(
+            current, table_bytes, allowed_limit, "offset-table", offset_field);
+        if (!table_span) {
+            return table_span;
         }
         if (entry_extension > table_reader.remaining()) {
             return std::unexpected(make_error(ErrorCategory::malformed_structure,
@@ -180,8 +177,8 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         if (!read_status) {
             return read_status;
         }
-        table_offsets.push_back(current);
-        table_ranges.push_back(OffsetTableRange{current, current + table_bytes});
+        parsed.table_offsets.push_back(current);
+        parsed.table_ranges.push_back(OffsetTableRange{current, current + table_bytes});
         for (std::uint64_t row_index = 0; row_index < row_count; ++row_index) {
             const std::uint64_t wire_offset = current + table_reader.position();
             std::span<const std::uint8_t> row_fourcc;
@@ -243,7 +240,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
                                                   "Offset table row span exceeds file bounds",
                                                   "offset-table", current));
             }
-            rows.push_back(row);
+            parsed.rows.push_back(row);
         }
         if (primary) {
             primary_end = current + table_bytes;
@@ -255,11 +252,12 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             current = next_overflow;
         }
     }
-    present = true;
-    version = table_version;
-    entry_size = table_entry_size;
-    overflow_offset = next_overflow;
-    end_offset = primary_end;
+    parsed.present = true;
+    parsed.version = table_version;
+    parsed.entry_size = table_entry_size;
+    parsed.overflow_offset = next_overflow;
+    parsed.end_offset = primary_end;
+    *this = std::move(parsed);
     (void)diagnostics;
     return {};
 }

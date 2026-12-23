@@ -158,10 +158,23 @@ lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t ind
                                  "Asset registry object index is out of range");
     }
     const libuasset::RegistryObjectEntry& entry = objects[index];
-    *out_tag_count = static_cast<uint32_t>(entry.tags.size());
     const std::string path = entry.object_path.to_utf8();
     const std::string class_name = entry.object_class_name.to_utf8();
-    return make_lu_strings({{&path, out_object_path}, {&class_name, out_class_name}}, error);
+    lu_string path_result{};
+    lu_string class_result{};
+    const lu_status path_status = make_lu_string(path, &path_result, error);
+    if (path_status != LU_OK) {
+        return path_status;
+    }
+    const lu_status class_status = make_lu_string(class_name, &class_result, error);
+    if (class_status != LU_OK) {
+        lu_string_release(&path_result);
+        return class_status;
+    }
+    *out_object_path = path_result;
+    *out_class_name = class_result;
+    *out_tag_count = static_cast<uint32_t>(entry.tags.size());
+    return LU_OK;
     });
 }
 
@@ -295,10 +308,14 @@ lu_status lu_package_get_metadata_object(lu_package* package, uint32_t index,
                                          ErrorCategory::invalid_argument,
                                          "Metadata object index is out of range");
             }
-            *out_tag_count = static_cast<uint32_t>(entries[index].tags.size());
             const std::string path =
                 format_soft_object_path(package->package, entries[index].object_path);
-            return make_lu_string(path, out_object_path, error);
+            const lu_status status = make_lu_string(path, out_object_path, error);
+            if (status != LU_OK) {
+                return status;
+            }
+            *out_tag_count = static_cast<uint32_t>(entries[index].tags.size());
+            return LU_OK;
         },
         "metadata-sections", "Unexpected metadata object read failure");
 }

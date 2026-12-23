@@ -36,6 +36,33 @@ Status validate_nonnegative_section_count(std::int32_t count, std::string_view s
                                           std::string_view field);
 
 /**
+ * Validates an unsigned section offset that originated from a signed summary field.
+ *
+ * Values above INT32_MAX indicate a negative signed field after widening and are
+ * rejected; otherwise bounds are checked like validate_section_field_offset.
+ */
+Status validate_section_unsigned_field_offset(std::uint64_t offset, std::uint64_t header_limit,
+                                             std::string_view section, std::string_view field);
+
+/**
+ * Validates a signed section count against zero and a configured maximum.
+ *
+ * Negative counts and counts above max_entries are rejected with structured
+ * path and limit diagnostics.
+ */
+Status validate_section_count_limit(std::int32_t count, std::uint64_t max_entries,
+                                    std::string_view section, std::string_view field);
+
+/**
+ * Validates that offset + length fits within a containing limit without overflow.
+ *
+ * Offsets beyond limit and ranges crossing limit are rejected as malformed.
+ */
+Status validate_section_range_bounds(std::uint64_t offset, std::uint64_t length,
+                                     std::uint64_t limit, std::string_view section,
+                                     std::string_view field);
+
+/**
  * Validates an ELocMetadataType discriminator decoded inside a metadata object.
  *
  * Accepted values are Boolean (1), String (2), Array (3) and Object (4).

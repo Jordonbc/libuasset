@@ -23,6 +23,7 @@ namespace {
 constexpr const char* GSection = "object-graph";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 constexpr std::uint32_t GNoExplicitCdo = UINT32_MAX;
+constexpr std::uint32_t GNativePropertyOrdinal = UINT32_MAX;
 constexpr std::size_t GReferenceValueBytes = 4U;
 
 /** Maps a plain top-level reference tag type name to its edge kind. */
@@ -399,23 +400,104 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
         static_cast<std::uint32_t>(out.edges.size()) - out.export_edge_ranges[start_slot].first;
 }
 
-/** Records explicit UClass ClassDefaultObject links when native decoding succeeds. */
-void scan_explicit_cdo_links(const Package& package, ObjectGraphSnapshot& out) {
-    out.explicit_cdo_by_export.assign(out.exports.size(), GNoExplicitCdo);
-    for (std::uint32_t index = 0U; index < out.exports.size(); ++index) {
-        if (out.exports[index].info.is_class_default_object != 0U) {
-            continue;
-        }
-        ValueResult<NativeObjectSnapshot> decoded = decode_native_object(package, index);
-        if (!decoded || decoded->info.kind != LU_NATIVE_OBJECT_CLASS ||
-            decoded->info.has_class_default_object == 0U ||
-            decoded->info.class_default_object <= 0) {
-            continue;
-        }
-        const std::uint32_t target =
-            static_cast<std::uint32_t>(decoded->info.class_default_object - 1);
+/** Appends one edge for a native UStruct-family package-index field. */
+void append_native_edge(const Package& package, std::uint32_t export_index,
+                        const std::vector<std::uint32_t>& import_resolutions,
+                        std::uint32_t native_field, std::uint32_t entry_index,
+                        lu_object_graph_ref_kind kind, std::int32_t target_index,
+                        ObjectGraphSnapshot& out) {
+    ObjectGraphEdgeRecord edge;
+    edge.info.struct_size = static_cast<std::uint32_t>(sizeof(edge.info));
+    edge.info.source_export_index = export_index;
+    edge.info.property_ordinal = GNativePropertyOrdinal;
+    edge.info.value_node_index = 0U;
+    edge.info.native_field = native_field;
+    edge.info.native_entry_index = entry_index;
+    edge.info.kind = static_cast<std::uint32_t>(kind);
+    edge.info.target_package_index = target_index;
+    edge.info.target_is_valid = valid_package_index(package, target_index) ? 1U : 0U;
+    edge.info.target_resolution =
+        resolve_reference_resolution(package, import_resolutions, target_index);
+    edge.info.soft_path_table_index = -1;
+    out.edges.push_back(std::move(edge));
+}
+
+/** Extracts native UStruct-family and schema descriptor references and CDO links. */
+void scan_native_object_edges(const Package& package, std::uint32_t export_index,
+                              const std::vector<std::uint32_t>& import_resolutions,
+                              ObjectGraphSnapshot& out) {
+    const ValueResult<NativeObjectSnapshot> decoded = decode_native_object(package, export_index);
+    if (!decoded) {
+        return;
+    }
+    const NativeObjectSnapshot& native = *decoded;
+    const lu_native_object_info& info = native.info;
+    if (info.kind == LU_NATIVE_OBJECT_CLASS && info.has_class_default_object != 0U &&
+        info.class_default_object > 0) {
+        const std::uint32_t target = static_cast<std::uint32_t>(info.class_default_object - 1);
         if (target < out.exports.size()) {
-            out.explicit_cdo_by_export[index] = target;
+            out.explicit_cdo_by_export[export_index] = target;
+        }
+    }
+    if (info.kind == LU_NATIVE_OBJECT_STRUCT || info.kind == LU_NATIVE_OBJECT_CLASS ||
+        info.kind == LU_NATIVE_OBJECT_FUNCTION) {
+        append_native_edge(package, export_index, import_resolutions,
+                           LU_OBJECT_GRAPH_NATIVE_FIELD_SUPER_STRUCT, 0U,
+                           LU_OBJECT_GRAPH_REF_OBJECT, info.super_struct, out);
+        for (std::size_t index = 0U; index < native.children.size(); ++index) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_CHILD,
+                               static_cast<std::uint32_t>(index), LU_OBJECT_GRAPH_REF_OBJECT,
+                               native.children[index], out);
+        }
+    }
+    if (info.kind == LU_NATIVE_OBJECT_CLASS) {
+        for (std::size_t index = 0U; index < native.func_map.size(); ++index) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_FUNC_MAP_FUNCTION,
+                               static_cast<std::uint32_t>(index), LU_OBJECT_GRAPH_REF_OBJECT,
+                               native.func_map[index].function_ref, out);
+        }
+        append_native_edge(package, export_index, import_resolutions,
+                           LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_WITHIN, 0U,
+                           LU_OBJECT_GRAPH_REF_CLASS, info.class_within, out);
+        for (std::size_t index = 0U; index < native.interfaces.size(); ++index) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_INTERFACE_CLASS,
+                               static_cast<std::uint32_t>(index), LU_OBJECT_GRAPH_REF_CLASS,
+                               native.interfaces[index].interface_class_ref, out);
+        }
+        if (info.has_class_generated_by != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_GENERATED_BY, 0U,
+                               LU_OBJECT_GRAPH_REF_OBJECT, info.class_generated_by, out);
+        }
+        if (info.has_class_default_object != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_CLASS_DEFAULT_OBJECT, 0U,
+                               LU_OBJECT_GRAPH_REF_OBJECT, info.class_default_object, out);
+        }
+    }
+    if (info.kind == LU_NATIVE_OBJECT_FUNCTION) {
+        if (info.has_event_graph != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_EVENT_GRAPH_FUNCTION, 0U,
+                               LU_OBJECT_GRAPH_REF_OBJECT, info.event_graph_function, out);
+        }
+    }
+    for (std::size_t index = 0U; index < native.schema.nodes.size(); ++index) {
+        const lu_schema_node_info& node = native.schema.nodes[index].info;
+        if (node.has_object_ref != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_OBJECT,
+                               static_cast<std::uint32_t>(index), LU_OBJECT_GRAPH_REF_OBJECT,
+                               node.object_ref, out);
+        }
+        if (node.has_secondary_object_ref != 0U) {
+            append_native_edge(package, export_index, import_resolutions,
+                               LU_OBJECT_GRAPH_NATIVE_FIELD_SCHEMA_SECONDARY_OBJECT,
+                               static_cast<std::uint32_t>(index), LU_OBJECT_GRAPH_REF_OBJECT,
+                               node.secondary_object_ref, out);
         }
     }
 }
@@ -508,11 +590,20 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package) {
         result.import_paths.push_back(path ? std::move(*path) : std::string());
     }
     result.export_edge_ranges.reserve(exports.size());
+    result.explicit_cdo_by_export.assign(result.exports.size(), GNoExplicitCdo);
     for (std::size_t index = 0U; index < exports.size(); ++index) {
         scan_export_edges(package, static_cast<std::uint32_t>(index), exports[index],
                           import_resolutions, result);
+        if (result.exports[index].info.is_class_default_object == 0U) {
+            scan_native_object_edges(package, static_cast<std::uint32_t>(index),
+                                     import_resolutions, result);
+        }
+        if (index < result.export_edge_ranges.size()) {
+            result.export_edge_ranges[index].second =
+                static_cast<std::uint32_t>(result.edges.size()) -
+                result.export_edge_ranges[index].first;
+        }
     }
-    scan_explicit_cdo_links(package, result);
     return result;
 }
 

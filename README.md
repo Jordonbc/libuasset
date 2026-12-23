@@ -463,11 +463,55 @@ development CLI are not consumer interfaces. The API includes:
 - `<libuasset/libuasset_metadata_views.h>` provides borrowed string views such
   as `lu_package_get_name_view`. Read the stored ANSI or UTF-16 units before
   mutating or releasing the package. Do not free the borrowed pointers.
+- `<libuasset/libuasset_capabilities.h>` exposes `lu_library_get_capabilities`
+  with package, section, property-type and structure feature masks, compiled
+  limits and version ranges. `LU_ABI_VERSION` and `LU_PACKAGE_INFO_VERSION`
+  remain `1`; capability bits are maintained independently of version numbers.
+- Additional read-only metadata and diagnostics headers include
+  `<libuasset/libuasset_summary_metadata.h>` (raw stored summary metadata),
+  `<libuasset/libuasset_name_table.h>` (version-gated duplicate groups, stored
+  hash words and empty/`None` entries), `<libuasset/libuasset_export_prefix.h>`
+  (export tagged-prefix detection), `<libuasset/libuasset_binary_primitives.h>`
+  (version-layout and packed-integer decoding),
+  `<libuasset/libuasset_string_validation.h>` (FString/UTF-8 wire validation),
+  `<libuasset/libuasset_alignment_inspection.h>` (alignment/padding spans and
+  validation), `<libuasset/libuasset_semantic_validation.h>`,
+  `<libuasset/libuasset_dependency_validation.h>`,
+  `<libuasset/libuasset_world_ownership_validation.h>` and
+  `<libuasset/libuasset_validation_report.h>` (layered structural, semantic,
+  dependency, ownership and compatibility diagnostics, optionally including
+  value-snapshot diagnostics). These readers never mutate stored bytes.
+- Decoded asset and structure readers also include
+  `<libuasset/libuasset_animation_blueprint.h>` (animation Blueprint reflected
+  fields and target skeleton),
+  `<libuasset/libuasset_animation_sequence_bounds.h>` (compressed animation
+  stream/bulk/codec-tail boundaries),
+  `<libuasset/libuasset_data_table_inspection.h>` and
+  `<libuasset/libuasset_data_table.h>` (DataTable fields, raw/typed rows and
+  caller-schema row values), `<libuasset/libuasset_data_asset.h>` (DataAsset/
+  PrimaryDataAsset composition and tagged spans),
+  `<libuasset/libuasset_audio_assets.h>`, `<libuasset/libuasset_texture_readers.h>`,
+  `<libuasset/libuasset_static_mesh_reader.h>`, `<libuasset/libuasset_umg.h>`,
+  `<libuasset/libuasset_ai_input_assets.h>`,
+  `<libuasset/libuasset_material_asset_readers.h>`,
+  `<libuasset/libuasset_asset_preservation.h>` (read-only asset preservation
+  report), `<libuasset/libuasset_world_partition_registry.h>` (package-local
+  ActorMetaData/ActorMetaDataClass discovery),
+  `<libuasset/libuasset_world_actor_members.h>` (actor/component member
+  arrays), `<libuasset/libuasset_world_levels.h>`,
+  `<libuasset/libuasset_tagged_stock_struct.h>` (schema-less tagged stock
+  classification) and `<libuasset/libuasset_struct_property_diagnostics.h>`
+  (struct redirect/mismatch/fallback diagnostics with raw preservation).
+  Unspecified native layouts remain opaque or rejected as documented below.
 - Dedicated decoded value readers include `<libuasset/libuasset_asset_animation.h>`
   (compressed-animation framing, track pairs and DDC/non-DDC curve names),
   `<libuasset/libuasset_frame_time.h>` (frame rate, time, qualified time and
   timecode), `<libuasset/libuasset_property_types.h>` (type-descriptor names and
-  aliases), `<libuasset/libuasset_enum_property.h>` (stored enum values and
+  aliases), `<libuasset/libuasset_container_values.h>` (schema-driven container
+  value decoding), `<libuasset/libuasset_tagged_bounds.h>` (tagged Box2D and
+  BoxSphereBounds layouts), `<libuasset/libuasset_world_semantics.h>`
+  (World Partition vs ordinary world classification),
+  `<libuasset/libuasset_enum_property.h>` (stored enum values and
   caller-supplied member/bitfield resolution),
   `<libuasset/libuasset_asset_registry.h>` (effective used-in-game defaults),
   `<libuasset/libuasset_audio_assets.h>` (sound-wave/cue boundaries and cooked
@@ -782,7 +826,7 @@ not change the normal Debug/Release presets or increase normal CI time.
   placeholder/zero `SavedHash`, name-hash words, GUIDs and engine versions).
 - **Unsupported or intentionally undecoded metadata.** Export payloads are
   opaque except for the explicitly supported bounded operations above.
-  Arbitrary native objects and Blueprint bytecode are not decoded;
+  Unspecified arbitrary native objects and Blueprint bytecode are not decoded;
   thumbnail image payloads and trailer payloads are preserved as opaque
   bytes. Legacy compressed chunk bodies cannot appear because package
   compression is rejected; cell tables, cooked data-resource tables, split
@@ -790,7 +834,7 @@ not change the normal Debug/Release presets or increase normal CI time.
   and text packages are rejected rather than partially decoded; and unknown
   custom-version GUIDs/names are preserved without semantic interpretation.
   Thumbnail image decoding, payload decompression, semantic comparison/merge
-  and asset-specific schemas are out of scope.
+  and unspecified asset-specific native schemas remain out of scope.
 - **Known format limitations and open research** (see specifications 30 and
   31): cooked packages, split segments, containers, encrypted/runtime formats,
   unversioned properties/packages and text packages are rejection-only.

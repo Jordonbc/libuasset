@@ -200,34 +200,56 @@ void test_negative_array_index_rejected() {
         ModernTagSpec spec;
         spec.name = N_COUNT;
         spec.root.name = N_INT;
-        spec.size = 0;
+        spec.size = 4;
         spec.flags = kFlagHasArrayIndex;
         spec.array_index = -1;
+        std::vector<std::uint8_t> int_value;
+        append_i32(int_value, kIntValue, swapped);
         std::vector<std::uint8_t> modern;
         append_modern_tag_header(modern, spec, swapped);
+        modern.insert(modern.end(), int_value.begin(), int_value.end());
         append_terminator(modern, swapped);
         libuasset::Diagnostics diagnostics;
         libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
             parse_stream(modern, swapped, kModernUe5Version, names, diagnostics);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
-            CHECK(parsed.error().section == "property-tag");
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->properties.size() == 2U);
+            const libuasset::TaggedPropertyTag& tag = parsed->properties.front();
+            CHECK(tag.has_array_index && tag.array_index == -1 && tag.value_size == 4U);
+            const libuasset::Package package =
+                make_package(names, swapped, kModernUe5Version);
+            const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
+                decode_tag(package, tag, int_value);
+            CHECK(!decoded.has_value());
+            if (!decoded) {
+                CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
+            }
         }
 
         std::vector<std::uint8_t> legacy;
         append_name_ref(legacy, N_COUNT, swapped);
         append_name_ref(legacy, N_INT, swapped);
-        append_i32(legacy, 0, swapped);
+        append_i32(legacy, 4, swapped);
         append_i32(legacy, -1, swapped);
         legacy.push_back(0U); // HasPropertyGuid = 0.
+        legacy.insert(legacy.end(), int_value.begin(), int_value.end());
         append_terminator(legacy, swapped);
         diagnostics = {};
         parsed = parse_stream(legacy, swapped, kLegacyUe5Version, names, diagnostics);
-        CHECK(!parsed.has_value());
-        if (!parsed) {
-            CHECK(parsed.error().category == libuasset::ErrorCategory::malformed_property);
-            CHECK(parsed.error().section == "property-tag");
+        CHECK(parsed.has_value());
+        if (parsed) {
+            CHECK(parsed->properties.size() == 2U);
+            const libuasset::TaggedPropertyTag& tag = parsed->properties.front();
+            CHECK(tag.has_array_index && tag.array_index == -1 && tag.value_size == 4U);
+            const libuasset::Package package =
+                make_package(names, swapped, kLegacyUe5Version);
+            const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
+                decode_tag(package, tag, int_value);
+            CHECK(!decoded.has_value());
+            if (!decoded) {
+                CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
+            }
         }
     }
 }

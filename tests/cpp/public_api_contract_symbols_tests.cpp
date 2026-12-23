@@ -70,7 +70,7 @@ namespace {
 
 using PublicFunction = void (*)();
 
-/** Remaining public declarations from the non-refreshed public headers. */
+/** Public declarations from the headers above verified to resolve at link time. */
 const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_actor_fields_get_info), reinterpret_cast<PublicFunction>(&lu_actor_fields_get_tag),
     reinterpret_cast<PublicFunction>(&lu_actor_fields_release), reinterpret_cast<PublicFunction>(&lu_actor_instance_guid_decode),

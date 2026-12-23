@@ -507,7 +507,7 @@ Status apply_struct_identity(DecodeState& state, std::uint32_t node_index,
 ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, BinaryReader& reader,
                                                        std::uint64_t base_offset,
                                                        const StructIdentity& identity,
-                                                       bool known,
+                                                       bool known, bool require_exact_unknown,
                                                        std::uint32_t parent, std::uint32_t role,
                                                        std::size_t depth) {
     const std::uint64_t stream_position = reader.position();
@@ -538,7 +538,7 @@ ValueResult<std::uint32_t> decode_tagged_struct_stream(DecodeState& state, Binar
             ErrorCategory::malformed_property, "Nested tagged struct exceeds its value region",
             base_offset + stream_position, "struct.tagged-stream", "value-region"));
     }
-    if (!known && parsed->consumed_size != remaining.size()) {
+    if (!known && require_exact_unknown && parsed->consumed_size != remaining.size()) {
         return std::unexpected(struct_error(
             ErrorCategory::schema_unresolved,
             "Unrecognized struct value has trailing bytes after its tagged stream",
@@ -651,8 +651,8 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
             return std::unexpected(gated.error());
         }
         const ValueResult<std::uint32_t> decoded =
-            decode_tagged_struct_stream(state, reader, base_offset, *identity, true, parent, role,
-                                        depth);
+            decode_tagged_struct_stream(state, reader, base_offset, *identity, true, !bare, parent,
+                                        role, depth);
         if (!decoded) {
             return std::unexpected(decoded.error());
         }
@@ -718,9 +718,10 @@ ValueResult<std::uint32_t> decode_struct_value(DecodeState& state, BinaryReader&
     }
     const bool known = identity->core_stock &&
                        (kind != NativeKind::none || known_tagged_struct(identity->name));
+    const bool require_exact_unknown = !bare && source_tag != nullptr;
     const ValueResult<std::uint32_t> decoded =
-        decode_tagged_struct_stream(state, reader, base_offset, *identity, known, parent, role,
-                                    depth);
+        decode_tagged_struct_stream(state, reader, base_offset, *identity, known,
+                                    require_exact_unknown, parent, role, depth);
     if (!decoded) {
         return std::unexpected(decoded.error());
     }

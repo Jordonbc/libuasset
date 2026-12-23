@@ -8,6 +8,7 @@
 
 #include "package_script_span.h"
 #include "package.h"
+#include "package_section_validation.h"
 #include "package_validation.h"
 #include "package_writer.h"
 #include "section_parse_util.h"
@@ -245,21 +246,23 @@ Status validate_programmatic_package(const Package& package) {
 Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
                               std::uint64_t header_limit, const ParseLimits& limits,
                               Diagnostics& diagnostics) {
-    entries.clear();
-    present = section_offset != 0;
-    offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
-    end_offset = offset;
+    ThumbnailSection parsed;
+    parsed.present = section_offset != 0;
+    parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
+    parsed.end_offset = parsed.offset;
     (void)diagnostics;
-    if (!present) {
+    if (!parsed.present) {
+        *this = std::move(parsed);
         return {};
     }
-    if (section_offset < 0) {
-        return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                          "ThumbnailTableOffset is negative", "thumbnails"));
+    const Status offset_status = validate_section_field_offset(
+        section_offset, header_limit, "thumbnails", "ThumbnailTableOffset");
+    if (!offset_status) {
+        return offset_status;
     }
     BinaryReader table_reader;
     const Status reader_status = make_header_reader(
-        reader, offset, header_limit, "thumbnails", kSectionCountFieldSize, table_reader);
+        reader, parsed.offset, header_limit, "thumbnails", kSectionCountFieldSize, table_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -269,7 +272,7 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
     if (!status) {
         return status;
     }
-    entries.reserve(static_cast<std::size_t>(count));
+    parsed.entries.reserve(static_cast<std::size_t>(count));
     for (std::int32_t index = 0; index < count; ++index) {
         ThumbnailTableEntry entry;
         ValueResult<FString> class_name = table_reader.read_fstring(limits);
@@ -286,15 +289,20 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         if (!status) {
             return status;
         }
-        if (entry.original_file_offset <= 0 ||
-            static_cast<std::uint64_t>(entry.original_file_offset) +
-                    kThumbnailPayloadHeaderSize >
-                header_limit) {
+        if (entry.original_file_offset <= 0) {
             return std::unexpected(make_error(
                 ErrorCategory::malformed_structure,
                 "Thumbnail payload offset " + std::to_string(entry.original_file_offset) +
-                    " is outside header bounds",
+                    " must be positive",
                 "thumbnails", entry.original_file_offset));
+        }
+        const std::string payload_field =
+            "Thumbnails[" + std::to_string(index) + "].FileOffset";
+        const Status payload_span = validate_section_range_bounds(
+            static_cast<std::uint64_t>(entry.original_file_offset), kThumbnailPayloadHeaderSize,
+            header_limit, "thumbnails", payload_field);
+        if (!payload_span) {
+            return payload_span;
         }
         BinaryReader payload_reader;
         const Status payload_status = make_header_reader(
@@ -345,9 +353,10 @@ Status ThumbnailSection::read(BinaryReader& reader, std::int32_t section_offset,
         entry.original_payload_offset = static_cast<std::uint64_t>(entry.original_file_offset);
         entry.original_payload_size =
             kThumbnailPayloadHeaderSize + static_cast<std::uint64_t>(data_size);
-        entries.push_back(std::move(entry));
+        parsed.entries.push_back(std::move(entry));
     }
-    end_offset = offset + table_reader.position();
+    parsed.end_offset = parsed.offset + table_reader.position();
+    *this = std::move(parsed);
     return {};
 }
 
