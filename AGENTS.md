@@ -14,6 +14,7 @@
 - Always use Doxygen documentation for source code.
 - Do not use `@brief` tags.
 - Always keep `IMPLEMENTATION_STATUS.md` up to date.
+- Keep `IMPLEMENTATION_STATUS.md` below 500 lines and no more than 3500 words.
 
 ## Naming and documentation hygiene
 - Never name files, directories, functions, classes, structures, variables,
