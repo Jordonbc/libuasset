@@ -90,6 +90,7 @@
   working tree for the user to review.
 
 ## Repository restrictions and build workflows
+- Do not use Python, Perl or Node.
 - Repository restrictions must never be bypassed through temporary files,
   temporary justfiles, wrapper scripts, alternative build entry points or
   indirect command execution.
