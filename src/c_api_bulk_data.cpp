@@ -10,6 +10,8 @@
 
 namespace {
 
+using libuasset::BulkPayloadBounds;
+using libuasset::BulkPayloadRange;
 using libuasset::BulkPlacement;
 using libuasset::BulkRecordInfo;
 using libuasset::EditorBulkDataInfo;
@@ -218,13 +220,20 @@ lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
                                     "Package, record and output are required", GSection);
             }
             const BulkRecordInfo internal = internal_record(*record);
+            const libuasset::Package& source = package->package;
             ValueResult<std::uint64_t> resolved = libuasset::resolve_bulk_payload_offset(
-                internal, package->package.summary.bulk_data_start_offset,
-                package->package.summary.versions.ue5);
+                internal, source.summary.bulk_data_start_offset, source.summary.versions.ue5);
             if (!resolved) {
                 return set_error(error, resolved.error());
             }
-            *out_file_offset = *resolved;
+            const BulkPayloadBounds bounds =
+                libuasset::bulk_payload_bounds_for_package(source);
+            ValueResult<BulkPayloadRange> span =
+                libuasset::validate_bulk_payload_range(internal, *resolved, bounds);
+            if (!span) {
+                return set_error(error, span.error());
+            }
+            *out_file_offset = span->file_offset;
             if (error != nullptr) {
                 lu_error_clear(error);
             }

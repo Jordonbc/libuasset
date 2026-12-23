@@ -721,7 +721,7 @@ lu_status lu_package_get_export_metadata(lu_package* package, uint32_t export_in
                 static_cast<std::size_t>(entry.script_serialization_end_offset -
                                          entry.script_serialization_start_offset));
             const libuasset::VersionView versions(p.summary.versions, p.summary.custom_versions);
-            libuasset::ParseLimits limits;
+            libuasset::ParseLimits limits = p.limits;
             libuasset::Diagnostics diagnostics;
             libuasset::ValueResult<libuasset::TaggedPropertyStream> parsed =
                 libuasset::parse_tagged_property_stream(stream_bytes, true, versions, p.names,

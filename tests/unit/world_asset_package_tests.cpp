@@ -155,10 +155,10 @@ void test_bulk_record_validation() {
           LU_ERROR_UNSUPPORTED_COMPRESSION);
     record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE | LU_BULK_FLAG_MEMORY_MAPPED_PAYLOAD;
     CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+          LU_ERROR_UNSUPPORTED_COOKED);
     record.flags = LU_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE;
     CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
-          LU_ERROR_UNSUPPORTED_OPERATION);
+          LU_ERROR_UNSUPPORTED_SEGMENT);
     record.flags = LU_BULK_FLAG_WORKSPACE_DOMAIN_PAYLOAD;
     CHECK(lu_package_validate_bulk_record(package, 0U, &record, 0U, &offset, &size, nullptr) ==
           LU_ERROR_UNSUPPORTED_OPERATION);

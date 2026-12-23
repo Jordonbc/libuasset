@@ -1,4 +1,5 @@
 #include <libuasset/libuasset_bulk_data.h>
+#include <libuasset/libuasset_bulk_editor.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -281,6 +282,15 @@ static void test_resolution_errors(void) {
               LU_ERROR_MALFORMED_STRUCTURE &&
           offset == 99U);
     record.offset = 5;
+    record.size_on_disk = -1;
+    lu_error error;
+    memset(&error, 0, sizeof(error));
+    CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &offset, &error) ==
+              LU_ERROR_MALFORMED_STRUCTURE &&
+          offset == 99U);
+    CHECK(strcmp(error.path, "BulkRecord.SizeOnDisk") == 0);
+    CHECK(strcmp(error.limit, "minimum=0") == 0);
+    record.size_on_disk = 0;
     CHECK(lu_package_resolve_bulk_payload_offset(package, &record, &offset, NULL) ==
               LU_ERROR_MALFORMED_STRUCTURE &&
           offset == 99U);
@@ -408,11 +418,65 @@ static void test_compressed_framing(void) {
           LU_ERROR_INVALID_ARGUMENT);
 }
 
+static void test_runtime_only_flags(void) {
+    const uint32_t runtime_flags[4] = {0x80000000U, 0x40000000U, 0x20000000U, 0x10000000U};
+    for (uint32_t endian = 0U; endian < 2U; ++endian) {
+        for (size_t index = 0U; index < 4U; ++index) {
+            uint8_t bytes[20] = {0};
+            const uint32_t flags = runtime_flags[index] | LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
+            if (endian != 0U) {
+                be32(bytes, flags);
+                be32(bytes + 4, 2U);
+                be32(bytes + 8, 4U);
+                be64(bytes + 12, 20U);
+            } else {
+                le32(bytes, flags);
+                le32(bytes + 4, 2U);
+                le32(bytes + 8, 4U);
+                le64(bytes + 12, 20U);
+            }
+            lu_bulk_record_info info;
+            memset(&info, 0, sizeof(info));
+            size_t consumed = 0U;
+            CHECK(lu_bulk_record_decode(endian != 0U ? 1U : 0U, bytes, sizeof(bytes), &info,
+                                        &consumed, NULL) == LU_OK);
+            CHECK(consumed == sizeof(bytes) && info.flags == flags &&
+                  info.is_compressed == 0U && info.has_unknown_flags == 1U);
+            lu_error error;
+            memset(&error, 0, sizeof(error));
+            CHECK(lu_bulk_record_validate_payload_support(&info, &error) ==
+                  LU_ERROR_MALFORMED_STRUCTURE);
+            CHECK(strcmp(error.category, "malformed-structure") == 0);
+            CHECK(strcmp(error.section, "bulk-data") == 0);
+            CHECK(strcmp(error.path, "BulkRecord.Flags") == 0);
+            CHECK(strcmp(error.limit, "runtime-only=0") == 0);
+            CHECK(strstr(error.message, "runtime-only") != NULL);
+            CHECK(error.no_output == 1U);
+            CHECK(lu_bulk_record_validate_placement_support(&info, &error) ==
+                  LU_ERROR_MALFORMED_STRUCTURE);
+            CHECK(strcmp(error.section, "bulk-editor") == 0);
+            CHECK(strcmp(error.path, "BulkRecord.Flags") == 0);
+            CHECK(strcmp(error.limit, "runtime-only=0") == 0);
+        }
+    }
+
+    uint8_t truncated[12] = {0};
+    le32(truncated, 0x80000000U);
+    le32(truncated + 4, 2U);
+    le32(truncated + 8, 4U);
+    lu_bulk_record_info truncated_info;
+    memset(&truncated_info, 0, sizeof(truncated_info));
+    size_t consumed = 0U;
+    CHECK(lu_bulk_record_decode(0U, truncated, sizeof(truncated), &truncated_info, &consumed,
+                                NULL) == LU_ERROR_MALFORMED_STRUCTURE);
+}
+
 int main(int argc, char** argv) {
     (void)argc;
     (void)argv;
     test_bulk_record_vectors();
     test_bulk_record_rejections();
+    test_runtime_only_flags();
     test_editor_bulk();
     test_resolution_errors();
     test_compressed_framing();

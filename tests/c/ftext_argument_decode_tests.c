@@ -56,10 +56,18 @@ static void test_public_ftext_abi(void) {
     lu_property_value_release(decoded);
     decoded = NULL;
 
-    /* FFormatArgumentData auto: name FString, variant type absent => Text value. */
+    /* FFormatArgumentData auto gates fail closed; explicit gates select layout. */
     uint8_t data[256] = {0};
     size_t ds = pv_fstring_ansi(data, 0, "Arg");
     ds = base_text(data, ds, "", "", "Body");
+    CHECK(lu_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
+                                                NULL) == LU_ERROR_SCHEMA_UNRESOLVED &&
+          decoded == NULL);
+    gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
+    CHECK(lu_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
+                                                NULL) == LU_ERROR_SCHEMA_UNRESOLVED &&
+          decoded == NULL);
+    gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
     CHECK(lu_package_decode_ftext_argument_data(package, data, ds, &gates, &decoded, &consumed,
                                                 NULL) == LU_OK && decoded != NULL &&
           consumed == ds);
@@ -271,9 +279,82 @@ static void test_argument_provenance_gates(void) {
     lu_package_release(package);
 }
 
+static void test_currency_and_options_gates(void) {
+    lu_package* package = lu_package_create(NULL);
+    CHECK(package != NULL);
+    if (package == NULL)
+        return;
+    lu_ftext_decode_gates gates;
+    memset(&gates, 0, sizeof(gates));
+    gates.struct_size = sizeof(gates);
+    lu_property_value* decoded = NULL;
+    size_t consumed = 0;
+    uint8_t currency[128] = {0};
+    size_t cs = pv_word(currency, 0, 0U);
+    currency[cs++] = 6U; /* AsCurrency */
+    cs = pv_fstring_ansi(currency, cs, "USD");
+    currency[cs++] = 0U; /* FFormatArgumentValue::Int */
+    cs = pv_u64(currency, cs, 42U);
+    cs = pv_word(currency, cs, 0U); /* bHasFormatOptions */
+    cs = pv_fstring_ansi(currency, cs, "en-US");
+    CHECK(lu_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed,
+                                        NULL) == LU_ERROR_SCHEMA_UNRESOLVED && decoded == NULL);
+    gates.currency_code_present = LU_FTEXT_GATE_PRESENT;
+    CHECK(lu_package_decode_ftext_value(package, currency, cs, &gates, &decoded, &consumed,
+                                        NULL) == LU_OK && decoded != NULL && consumed == cs);
+    if (decoded != NULL) {
+        lu_value_node_info info;
+        memset(&info, 0, sizeof(info));
+        CHECK(lu_property_value_get_node(decoded, 1U, &info, NULL) == LU_OK &&
+              info.kind == LU_VALUE_FSTRING);
+        lu_property_value_release(decoded);
+        decoded = NULL;
+    }
+    uint8_t no_currency[128] = {0};
+    size_t ns = pv_word(no_currency, 0, 0U);
+    no_currency[ns++] = 6U;
+    no_currency[ns++] = 0U;
+    ns = pv_u64(no_currency, ns, 42U);
+    ns = pv_word(no_currency, ns, 0U);
+    ns = pv_fstring_ansi(no_currency, ns, "en-US");
+    gates.currency_code_present = LU_FTEXT_GATE_ABSENT;
+    CHECK(lu_package_decode_ftext_value(package, no_currency, ns, &gates, &decoded, &consumed,
+                                        NULL) == LU_OK && decoded != NULL && consumed == ns);
+    if (decoded != NULL) {
+        lu_string label = {0};
+        CHECK(lu_property_value_get_property_name(decoded, 1U, &label, NULL) == LU_OK &&
+              pv_text_equals(&label, "SourceValue"));
+        lu_property_value_release(decoded);
+        decoded = NULL;
+    }
+    uint8_t options[128] = {0};
+    size_t os = pv_word(options, 0, 0U);
+    options[os++] = 4U; /* AsNumber */
+    options[os++] = 0U; /* FFormatArgumentValue::Int */
+    os = pv_u64(options, os, 5U);
+    os = pv_word(options, os, 1U); /* bHasFormatOptions */
+    os = pv_word(options, os, 1U); /* UseGrouping, without AlwaysSign */
+    options[os++] = 3U; /* RoundingMode */
+    os = pv_word(options, os, 1U);
+    os = pv_word(options, os, 2U);
+    os = pv_word(options, os, 3U);
+    os = pv_word(options, os, 4U);
+    os = pv_fstring_ansi(options, os, "en");
+    memset(&gates, 0, sizeof(gates));
+    gates.struct_size = sizeof(gates);
+    CHECK(lu_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed,
+                                        NULL) == LU_ERROR_SCHEMA_UNRESOLVED && decoded == NULL);
+    gates.options_always_sign = LU_FTEXT_GATE_ABSENT;
+    CHECK(lu_package_decode_ftext_value(package, options, os, &gates, &decoded, &consumed,
+                                        NULL) == LU_OK && decoded != NULL && consumed == os);
+    lu_property_value_release(decoded);
+    lu_package_release(package);
+}
+
 int main(void) {
     test_public_ftext_abi();
     test_argument_value_and_data_semantics();
     test_argument_provenance_gates();
+    test_currency_and_options_gates();
     return GFailures == 0 ? 0 : 1;
 }

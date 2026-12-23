@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string>
 #include <vector>
 
 #include "c_api_internal.h"
@@ -26,6 +27,7 @@ enum legacy_name {
     N_FIELD = PV_FIRST,
     N_OPTIONAL,
     N_BYTE,
+    N_BOOL,
     N_ENUM,
     N_OPTION,
     N_EVALUE,
@@ -33,14 +35,16 @@ enum legacy_name {
 };
 
 const char* const GNames[] = {
-    "Field", "OptionalProperty", "ByteProperty", "EnumProperty", "OptionProperty",
-    "EValue", "Running"
+    "Field", "OptionalProperty", "ByteProperty", "BoolProperty", "EnumProperty",
+    "OptionProperty", "EValue", "Running"
 };
 
 constexpr std::uint32_t kLegacyUe5WithExtensions = 1011U;
 constexpr std::uint32_t kOptionalPresent = 1U;
 constexpr std::uint32_t kArrayIndexDefault = 0U;
 constexpr std::uint8_t kLegacyBoolByte = 0U;
+constexpr std::uint8_t kLegacyBoolFalse = 0U;
+constexpr std::uint8_t kLegacyBoolTrue = 1U;
 constexpr std::uint8_t kLegacyExtensionMask = 0U;
 constexpr std::uint32_t kCoreEnumGateClosed = 1;
 constexpr std::uint8_t kPlainByteValue = 0x7FU;
@@ -76,6 +80,18 @@ std::vector<std::uint8_t> build_inner_tag(std::uint32_t inner_type, bool has_ext
                                           std::uint32_t extra, std::uint32_t value_size) {
     std::vector<std::uint8_t> tag;
     append_legacy_tag(tag, N_FIELD, inner_type, value_size, has_extra, extra, true);
+    return tag;
+}
+
+std::vector<std::uint8_t> build_legacy_bool_tag(std::uint8_t bool_value) {
+    std::vector<std::uint8_t> tag;
+    append_name(tag, N_FIELD);
+    append_name(tag, N_BOOL);
+    append_word(tag, 0U);
+    append_word(tag, kArrayIndexDefault);
+    tag.push_back(bool_value);
+    tag.push_back(kLegacyBoolByte);
+    tag.push_back(kLegacyExtensionMask);
     return tag;
 }
 
@@ -166,6 +182,16 @@ void expect_preserved_unset(const std::vector<std::uint8_t>& stream, bool enum_g
     pv_release(&fixture);
 }
 
+void test_legacy_optional_bool_destination_mismatch() {
+    for (const std::uint8_t bool_value : {kLegacyBoolFalse, kLegacyBoolTrue}) {
+        const std::vector<std::uint8_t> inner_tag = build_legacy_bool_tag(bool_value);
+        const std::vector<std::uint8_t> inner_value;
+        const std::vector<std::uint8_t> stream =
+            build_optional_stream(N_BYTE, inner_tag, inner_value);
+        expect_preserved_unset(stream, false, inner_value.size());
+    }
+}
+
 void test_legacy_optional_enums_and_byte_backed_enum() {
     const std::vector<std::uint8_t> running = encoded_name(N_RUNNING);
     const std::vector<std::uint8_t> enum_backed_byte_tag =
@@ -202,11 +228,39 @@ void test_legacy_optional_enums_and_byte_backed_enum() {
                            option_payload.size());
 }
 
+void test_legacy_optional_node_budget_propagates() {
+    const std::vector<std::uint8_t> inner_tag = build_inner_tag(N_BYTE, true, PV_NONE, 1U);
+    const std::vector<std::uint8_t> inner_value = {kPlainByteValue};
+    const std::vector<std::uint8_t> stream =
+        build_optional_stream(N_BYTE, inner_tag, inner_value);
+    pv_package fixture = make_fixture(stream, false);
+    CHECK(fixture.package != nullptr);
+    if (fixture.package == nullptr) {
+        pv_release(&fixture);
+        return;
+    }
+    fixture.package->package.limits.max_value_nodes = 1U;
+    lu_property_value* value = nullptr;
+    lu_error error{};
+    const lu_status status = lu_package_decode_property_value(
+        fixture.package, &fixture.range, 0U, &value, &error);
+    CHECK(status == LU_ERROR_UNSUPPORTED_OPERATION && value == nullptr);
+    CHECK(std::string(error.limit) == "max_value_nodes");
+    fixture.package->package.limits.max_value_nodes = 2U;
+    CHECK(lu_package_decode_property_value(fixture.package, &fixture.range, 0U, &value,
+                                           nullptr) == LU_OK &&
+          value != nullptr);
+    lu_property_value_release(value);
+    pv_release(&fixture);
+}
+
 } // namespace
 
 int main() {
     test_legacy_optional_plain_byte();
+    test_legacy_optional_bool_destination_mismatch();
     test_legacy_optional_enums_and_byte_backed_enum();
+    test_legacy_optional_node_budget_propagates();
     if (GFailures == 0) {
         std::printf("[PASS] unit.property_value_legacy_optional\n");
         return 0;

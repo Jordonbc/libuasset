@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "enum_schema.h"
 #include "error.h"
 #include "libuasset/libuasset_numeric.h"
 #include "package.h"
@@ -16,9 +17,9 @@ namespace libuasset {
 /** Maximum saved bytes for one decoded property value snapshot. */
 inline constexpr std::size_t GValueMaxBytes = 8U << 20;
 /** Maximum nodes materialized for one decoded property value tree. */
-inline constexpr std::size_t GValueMaxNodes = 65536U;
+inline constexpr std::size_t GValueMaxNodes = GDefaultMaxValueNodes;
 /** Maximum recursion depth for decoded property values. */
-inline constexpr std::size_t GValueMaxDepth = 64U;
+inline constexpr std::size_t GValueMaxDepth = GDefaultMaxValueDepth;
 /** Maximum string payload budget across one decoded property value. */
 inline constexpr std::size_t GValueMaxStringBytes = 4U << 20;
 /** Maximum number of characters in one decoded FText key. */
@@ -135,5 +136,16 @@ struct PropertyTypeSpec {
 ValueResult<DecodedPropertyValue>
 decode_tagged_property_value(const Package& package, const TaggedPropertyTag& tag,
                              std::span<const std::uint8_t> value_bytes, const ParseLimits& limits);
+
+/**
+ * Decodes one tagged property value using an optional caller enum schema
+ * resolver. Behavior matches decode_tagged_property_value; a present resolver
+ * may additionally attach numeric values to enum nodes.
+ */
+ValueResult<DecodedPropertyValue>
+decode_tagged_property_value_with_resolver(const Package& package, const TaggedPropertyTag& tag,
+                                           std::span<const std::uint8_t> value_bytes,
+                                           const ParseLimits& limits,
+                                           const EnumSchemaResolver& resolver);
 
 } // namespace libuasset

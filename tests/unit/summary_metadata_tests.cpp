@@ -78,6 +78,8 @@ constexpr std::int32_t GPreloadDependencyOffset = 647;
 constexpr std::int32_t GNamesReferencedFromExportDataCount = 7;
 constexpr std::int64_t GPayloadTocOffset = -1;
 constexpr std::int32_t GDataResourceOffset = -1;
+constexpr std::int64_t GPopulatedPayloadTocOffset = 16300;
+constexpr std::int32_t GStoredZeroDataResourceOffset = 0;
 constexpr std::uint64_t GExpectedSavedHashOffset = 24U;
 constexpr std::int32_t GHighUe4WithLocalization = libuasset::kCurrentUE4Version;
 constexpr std::int32_t GLowUe4WithoutLocalization =
@@ -149,7 +151,9 @@ void append_engine_version(std::vector<std::uint8_t>& out, bool swapped) {
     append_fstring(out, "", swapped);
 }
 
-std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue4, bool has_localization) {
+std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue4, bool has_localization,
+                                        std::int64_t payload_toc_offset,
+                                        std::int32_t data_resource_offset) {
     std::vector<std::uint8_t> out;
     append_u32(out, libuasset::kPackageFileTag, swapped);
     append_i32(out, libuasset::kCurrentLegacyFileVersion, swapped);
@@ -212,8 +216,8 @@ std::vector<std::uint8_t> build_summary(bool swapped, std::int32_t ue4, bool has
     append_i32(out, GPreloadDependencyCount, swapped);
     append_i32(out, GPreloadDependencyOffset, swapped);
     append_i32(out, GNamesReferencedFromExportDataCount, swapped);
-    append_i64(out, GPayloadTocOffset, swapped);
-    append_i32(out, GDataResourceOffset, swapped);
+    append_i64(out, payload_toc_offset, swapped);
+    append_i32(out, data_resource_offset, swapped);
     return out;
 }
 
@@ -225,8 +229,11 @@ parse_summary(const std::vector<std::uint8_t>& bytes) {
 }
 
 /** Builds a summary header with non-default raw counts, offsets and gates. */
-void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localization) {
-    const std::vector<std::uint8_t> bytes = build_summary(swapped, ue4, expected_localization);
+void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localization,
+                         std::int64_t payload_toc_offset, std::int32_t data_resource_offset) {
+    const std::vector<std::uint8_t> bytes =
+        build_summary(swapped, ue4, expected_localization, payload_toc_offset,
+                      data_resource_offset);
     const libuasset::ValueResult<libuasset::PackageSummary> parsed = parse_summary(bytes);
     CHECK(parsed.has_value());
     if (!parsed) {
@@ -274,6 +281,10 @@ void check_metadata_case(bool swapped, std::int32_t ue4, bool expected_localizat
     CHECK(metadata.world_tile_info_data_offset == GWorldTileInfoDataOffset);
     CHECK(metadata.preload_dependency_offset == GPreloadDependencyOffset);
     CHECK(metadata.has_localization_id == (expected_localization ? 1U : 0U));
+    CHECK(metadata.total_header_size == GTotalHeaderSize);
+    CHECK(metadata.bulk_data_start_offset == GBulkDataStartOffset);
+    CHECK(metadata.payload_toc_offset == payload_toc_offset);
+    CHECK(metadata.data_resource_offset == data_resource_offset);
 
     lu_package_info info{};
     CHECK(lu_package_get_info(&handle, &info, nullptr) == LU_OK);
@@ -307,10 +318,18 @@ void check_getter_errors() {
 } // namespace
 
 int main() {
-    check_metadata_case(false, GHighUe4WithLocalization, true);
-    check_metadata_case(true, GHighUe4WithLocalization, true);
-    check_metadata_case(false, GLowUe4WithoutLocalization, false);
-    check_metadata_case(true, GLowUe4WithoutLocalization, false);
+    check_metadata_case(false, GHighUe4WithLocalization, true, GPayloadTocOffset,
+                        GDataResourceOffset);
+    check_metadata_case(true, GHighUe4WithLocalization, true, GPayloadTocOffset,
+                        GDataResourceOffset);
+    check_metadata_case(false, GLowUe4WithoutLocalization, false, GPayloadTocOffset,
+                        GDataResourceOffset);
+    check_metadata_case(true, GLowUe4WithoutLocalization, false, GPayloadTocOffset,
+                        GDataResourceOffset);
+    check_metadata_case(false, GHighUe4WithLocalization, true, GPopulatedPayloadTocOffset,
+                        GStoredZeroDataResourceOffset);
+    check_metadata_case(true, GHighUe4WithLocalization, true, GPopulatedPayloadTocOffset,
+                        GStoredZeroDataResourceOffset);
     check_getter_errors();
     if (GFailures == 0) {
         std::printf("[PASS] unit.summary_metadata\n");

@@ -73,6 +73,10 @@ struct ExpectedStructIdentity {
 StoredStructIdentity extract_stored_struct_identity(const Package& package,
                                                     const TaggedPropertyTag& tag);
 
+/** Extracts original stored struct identity from one modern StructProperty type node. */
+StoredStructIdentity extract_struct_identity_from_node(const Package& package,
+                                                       const TypeNameNode& struct_node);
+
 /** Resolves expected struct identity from one schema StructProperty node. */
 ExpectedStructIdentity expected_struct_identity(const Package& package,
                                                 const std::vector<SchemaNodeRecord>& nodes,

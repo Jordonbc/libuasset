@@ -67,7 +67,7 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
     }
     if (type == "StrProperty") {
         BinaryReader reader(bytes, source.byte_swapped);
-        const ValueResult<FString> value = reader.read_fstring(ParseLimits{});
+        const ValueResult<FString> value = reader.read_fstring(source.limits);
         if (!value) {
             return std::unexpected(value.error());
         }
@@ -137,7 +137,7 @@ Status prove_offset_independent_uobject(const Package& package, const ExportEntr
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     const ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script, true, versions, package.names, ParseLimits{}, diagnostics, package.byte_swapped,
+        script, true, versions, package.names, package.limits, diagnostics, package.byte_swapped,
         false);
     if (!parsed) {
         return std::unexpected(parsed.error());

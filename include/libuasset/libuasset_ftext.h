@@ -11,10 +11,10 @@ extern "C" {
 /**
  * Tri-state layout gate values supplied to FText decoders.
  *
- * ZERO (auto) derives the gate from stored package versions when provable and
- * otherwise returns LU_ERROR_SCHEMA_UNRESOLVED. ONE selects the absent layout;
- * TWO selects the present layout. Public callers use 1 or 2 for gates whose
- * specification ordinal is not enumerated.
+ * ZERO (auto) resolves a gate only where specified data unambiguously determines
+ * the layout and otherwise returns LU_ERROR_SCHEMA_UNRESOLVED. ONE selects the
+ * absent layout; TWO selects the present layout. Public callers use 1 or 2 for
+ * gates whose specification ordinal is not enumerated.
  */
 #define LU_FTEXT_GATE_AUTO 0U
 #define LU_FTEXT_GATE_ABSENT 1U
@@ -59,12 +59,11 @@ typedef struct lu_ftext_decode_gates {
     uint8_t legacy_namespace_key;
     /** ArgumentFormat/FormatArgumentData ArgumentName is FString (1) or FText (2).
      * The specification names VER_UE4_K2NODE_VAR_REFERENCEGUIDS without
-     * enumerating its ordinal; auto resolves only for stock FileVersionUE4 522. */
+     * enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
     uint8_t argument_name_is_fstring;
     /** FFormatArgumentData Type byte is serialized (absent assumes Text). The
      * specification names FEditorObjectVersion::TextFormatArgumentDataIsVariant
-     * without enumerating its ordinal; auto treats an absent or zero stored
-     * FEditorObjectVersion as absent and otherwise returns SCHEMA_UNRESOLVED. */
+     * without enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
     uint8_t argument_data_has_variant_type;
     /** FFormatArgumentData Int width: absent = 32-bit, present = 64-bit.
      * Specification 12.3 section 1.5 gives the gate value
@@ -74,12 +73,11 @@ typedef struct lu_ftext_decode_gates {
     uint8_t argument_data_int64_support;
     /** FNumberFormattingOptions AlwaysSign bool is serialized. The
      * specification names FEditorObjectVersion::AddedAlwaysSignNumberFormattingOption
-     * without enumerating its ordinal; auto treats an absent or zero stored
-     * FEditorObjectVersion as absent and otherwise returns SCHEMA_UNRESOLVED. */
+     * without enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
     uint8_t options_always_sign;
     /** AsCurrency stores a leading CurrencyCode FString. The specification names
-     * VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT without enumerating its ordinal; auto
-     * resolves only for stock FileVersionUE4 522. */
+     * VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT without enumerating its ordinal, so
+     * auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
     uint8_t currency_code_present;
     /** FFormatArgumentData UInt width: absent = 32-bit, present = 64-bit.
      * Specification 12.3 section 1.5 omits a UInt width row, so auto always
@@ -135,7 +133,9 @@ LU_API lu_status lu_package_decode_ftext_argument_value(
  *
  * The gates argument_name_is_fstring, argument_data_has_variant_type,
  * argument_data_int64_support and argument_data_uint64_support select the
- * layout when stored versions cannot prove it. consumed reports bytes read.
+ * layout when stored versions cannot prove it. Gates whose specification
+ * ordinal is not enumerated must be supplied explicitly; auto returns
+ * LU_ERROR_SCHEMA_UNRESOLVED rather than guessing. consumed reports bytes read.
  */
 LU_API lu_status lu_package_decode_ftext_argument_data(
     const lu_package* package, const uint8_t* data, size_t size,

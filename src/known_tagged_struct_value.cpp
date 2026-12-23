@@ -79,7 +79,7 @@ Status StrictTaggedStructProof::validate_struct_tag(const Package& package,
                                            "Unproved tagged StructProperty type descriptor"));
     const TypeNameNode& name = root.children.front();
     if (!metadata_name(package, name) || name.children.empty() ||
-        name.children.size() > GValueMaxDepth)
+        name.children.size() > effective_max_nesting_depth(package.limits))
         return std::unexpected(proof_error(ErrorCategory::unsupported_operation,
                                            "Unproved tagged struct identity or outer path"));
     for (const TypeNameNode& outer : name.children)
@@ -219,7 +219,7 @@ inspect_known_tagged_struct_value(const Package& package,
         return std::unexpected(valid.error());
     const ValueResult<DecodedPropertyValue> decoded =
         value_detail::decode_tagged_property_value_with_proof(package, authoritative_outer, body,
-                                                              ParseLimits{}, observer);
+                                                              package.limits, observer);
     if (!decoded)
         return std::unexpected(decoded.error());
     if (decoded->nodes.empty() || decoded->nodes.front().kind != LU_VALUE_STRUCT ||

@@ -100,7 +100,10 @@ class SchemaParser {
      */
     SchemaParser(const Package& package, std::span<const std::uint8_t> data,
                  const SchemaRegistry* registry)
-        : reader_(data, package.byte_swapped), package_(package), limits_(), registry_(registry) {}
+        : reader_(data, package.byte_swapped),
+          package_(package),
+          limits_(package.limits),
+          registry_(registry) {}
 
     /**
      * Parses the whole schema property list and returns its node array.
@@ -279,7 +282,10 @@ class SchemaParser {
     Status parse_field(std::uint32_t parent, std::uint32_t role, std::size_t depth, bool allow_none,
                        std::uint32_t& out_index) {
         const std::uint64_t entry_start = reader_.position();
-        if (depth > kMaxNestingDepth) {
+        const std::size_t max_depth =
+            limits_.max_nesting_depth < kMaxNestingDepth ? limits_.max_nesting_depth
+                                                         : kMaxNestingDepth;
+        if (depth > max_depth) {
             return std::unexpected(
                 malformed_error("Schema nesting depth exceeds configured limit", entry_start));
         }

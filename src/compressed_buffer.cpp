@@ -173,8 +173,21 @@ ValueResult<CompressedBufferHeader> decode_compressed_buffer(
     if (!table) {
         return std::unexpected(table.error());
     }
+    const std::uint64_t metadata_bytes =
+        header.method == GMethodNone
+            ? 0U
+            : static_cast<std::uint64_t>(header.block_count) * GBlockTableEntryBytes;
+    if (metadata_bytes > bytes.size() - kCompressedBufferHeaderBytes) {
+        return std::unexpected(compressed_error(
+            ErrorCategory::malformed_structure,
+            "Compressed method metadata exceeds the buffer bounds",
+            "CompressedBuffer.BlockTable", "metadata<=buffer-bytes",
+            true, kCompressedBufferHeaderBytes));
+    }
+    const std::size_t crc_covered_size =
+        (kCompressedBufferHeaderBytes - GMethodOffset) + static_cast<std::size_t>(metadata_bytes);
     const std::span<const std::uint8_t> covered =
-        bytes.subspan(GMethodOffset, kCompressedBufferHeaderBytes - GMethodOffset);
+        bytes.subspan(GMethodOffset, crc_covered_size);
     const std::uint32_t computed = compute_crc32_fcompressed(covered, GCrcInitial);
     if (computed != header.crc32) {
         return std::unexpected(compressed_error(

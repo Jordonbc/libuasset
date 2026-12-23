@@ -146,6 +146,9 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
         decode_typed_value(state, *inner_reader, value_offset, *inner_type, *created,
                            LU_VALUE_ROLE_OPTIONAL_VALUE, depth + 1U, true, nullptr);
     if (!child) {
+        if (child.error().limit == GValueNodeLimitName) {
+            return std::unexpected(child.error());
+        }
         if (child.error().category == ErrorCategory::schema_unresolved ||
             child.error().category == ErrorCategory::unsupported_operation) {
             return preserve_unset();
@@ -161,7 +164,8 @@ ValueResult<std::uint32_t> decode_optional_value(DecodeState& state, BinaryReade
     const bool keep_inner_type = destination.legacy && destination.children.empty() &&
                                  destination.name == inner_type->name;
     if (!keep_inner_type) {
-        ConvertContext context{state.package, state.doc, state.diagnostics};
+        ConvertContext context{state.package, state.doc, state.diagnostics, state.enum_resolver,
+                               state.limits};
         bool converted = false;
         const Status conversion =
             convert_node(context, *child, *inner_type, destination, depth + 1U, converted);

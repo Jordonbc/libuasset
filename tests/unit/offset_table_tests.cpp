@@ -5,6 +5,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <span>
@@ -247,6 +248,11 @@ void test_direct_offset_table_parse() {
     if (table.table_offsets.size() == 1U) {
         CHECK(table.table_offsets[0] == table_offset);
     }
+    CHECK(table.table_ranges.size() == 1U);
+    if (table.table_ranges.size() == 1U) {
+        CHECK(table.table_ranges[0].offset == table_offset);
+        CHECK(table.table_ranges[0].end == table_offset + kOffsetTableBlockSize);
+    }
     CHECK(table.rows.size() == 2U);
     if (table.rows.size() == 2U) {
         CHECK(fourcc_equals(table.rows[0].fourcc, "nmap"));
@@ -290,6 +296,13 @@ void test_direct_offset_table_overflow_chain() {
     if (table.table_offsets.size() == 2U) {
         CHECK(table.table_offsets[0] == kOffsetTableHeaderSize);
         CHECK(table.table_offsets[1] == kOverflowHeaderOffset);
+    }
+    CHECK(table.table_ranges.size() == 2U);
+    if (table.table_ranges.size() == 2U) {
+        CHECK(table.table_ranges[0].offset == kOffsetTableHeaderSize);
+        CHECK(table.table_ranges[0].end == kOffsetTableHeaderSize + kOverflowHeaderSize);
+        CHECK(table.table_ranges[1].offset == kOverflowHeaderOffset);
+        CHECK(table.table_ranges[1].end == kOverflowHeaderOffset + kOverflowHeaderSize);
     }
     CHECK(table.rows.size() == 2U);
     if (table.rows.size() == 2U) {
@@ -562,6 +575,14 @@ void test_public_spot_resize(std::size_t replacement_size, bool with_payload_row
     CHECK(lu_package_write_memory(package.get(), nullptr, &data, &size, &error) == LU_OK);
     const CBuffer unchanged(data, lu_buffer_release);
     CHECK(data != nullptr && std::ranges::equal(std::span(data, size), input));
+    CHECK(lu_package_offset_table_range_count(package.get()) == 1U);
+    lu_offset_table_range_info table_range{};
+    std::memset(&table_range, 0xA5, sizeof(table_range));
+    CHECK(lu_package_get_offset_table_range(package.get(), 0U, &table_range, &error) == LU_OK);
+    CHECK(table_range.struct_size == static_cast<std::uint32_t>(sizeof(table_range)));
+    CHECK(table_range.reserved0 == 0U);
+    CHECK(table_range.offset == test_fixtures::kF1SummarySize);
+    CHECK(table_range.end == test_fixtures::kF1NameTableOffset + kOffsetTableShift);
 
     const std::vector<std::uint8_t> replacement(replacement_size, kReplacementByte);
     CHECK(lu_package_set_export_payload(package.get(), kFirstExport, replacement.data(),

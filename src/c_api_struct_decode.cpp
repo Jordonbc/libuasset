@@ -70,8 +70,15 @@ bool read_field_name(const char* text, std::string& out) {
 /** Recursively parses caller field descriptors with bounds checks. */
 Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_count,
                         std::size_t depth, std::uint64_t& total_values,
-                        std::vector<FieldSchema>& out) {
-    if (depth > GMaxSchemaDepth) {
+                        const ParseLimits& limits, std::vector<FieldSchema>& out) {
+    const std::size_t configured_depth = effective_max_nesting_depth(limits);
+    const std::size_t max_depth = configured_depth < GMaxSchemaDepth ? configured_depth
+                                                                     : GMaxSchemaDepth;
+    const std::uint64_t configured_nodes =
+        static_cast<std::uint64_t>(effective_max_value_nodes(limits));
+    const std::uint64_t max_nodes =
+        configured_nodes < GValueNodeBudget ? configured_nodes : GValueNodeBudget;
+    if (depth > max_depth) {
         return std::unexpected(libuasset::make_error(
             ErrorCategory::invalid_argument, "Immutable struct schema is too deep", GSection));
     }
@@ -100,7 +107,7 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
                 "Immutable struct field array_dim is out of range", GSection));
         }
         total_values += descriptor.array_dim;
-        if (total_values > GValueNodeBudget) {
+        if (total_values > max_nodes) {
             return std::unexpected(libuasset::make_error(
                 ErrorCategory::invalid_argument,
                 "Immutable struct schema exceeds the node budget", GSection));
@@ -116,7 +123,7 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
                 GSection));
         }
         const ValueResult<PropertyTypeSpec> type =
-            parse_value_type_descriptor(descriptor.type);
+            parse_value_type_descriptor(descriptor.type, limits);
         if (!type) {
             return std::unexpected(type.error());
         }
@@ -135,7 +142,7 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
             }
             const Status nested =
                 parse_field_list(descriptor.nested_fields, descriptor.nested_field_count,
-                                 depth + 1U, total_values, out[index].nested);
+                                 depth + 1U, total_values, limits, out[index].nested);
             if (!nested) {
                 return nested;
             }
@@ -152,7 +159,7 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
 Status decode_field_list(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
                          const std::vector<FieldSchema>& fields, std::uint32_t parent_node,
                          std::uint32_t role, std::size_t depth) {
-    if (depth > libuasset::GValueMaxDepth) {
+    if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(libuasset::make_error(
             ErrorCategory::malformed_property,
             "Immutable struct schema nesting exceeds the depth limit", GSection));
@@ -265,7 +272,8 @@ lu_status decode_immutable_common(const lu_package* package,
     }
     if (tag.skipped_serialize) {
         ValueResult<DecodedPropertyValue> skipped =
-            libuasset::decode_tagged_property_value(package->package, tag, {}, ParseLimits{});
+            libuasset::decode_tagged_property_value(package->package, tag, {},
+                                                    package->package.limits);
         if (!skipped) {
             return set_error(error, skipped.error());
         }
@@ -294,7 +302,7 @@ lu_status decode_immutable_common(const lu_package* package,
     if (!stored) {
         return set_error(error, stored.error());
     }
-    DecodeState state(package->package, ParseLimits{});
+    DecodeState state(package->package, package->package.limits);
     state.doc.byte_swapped = package->package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
     const ValueResult<std::uint32_t> root_index =
@@ -355,8 +363,10 @@ lu_status lu_package_decode_immutable_struct_value(const lu_package* package,
         [&]() -> lu_status {
             std::vector<FieldSchema> schema;
             std::uint64_t total_values = 0U;
+            const ParseLimits limits =
+                package != nullptr ? package->package.limits : ParseLimits{};
             const Status parsed_fields =
-                parse_field_list(fields, field_count, 0U, total_values, schema);
+                parse_field_list(fields, field_count, 0U, total_values, limits, schema);
             if (!parsed_fields) {
                 return set_error(error, parsed_fields.error());
             }

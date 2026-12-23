@@ -9,11 +9,11 @@
 #include <utility>
 #include <vector>
 
-#include "blake3.h"
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_tables.h"
 #include "package_validation.h"
+#include "saved_hash.h"
 #include "versioning.h"
 
 #include "package_writer_layout.h"
@@ -28,9 +28,6 @@ namespace {
 
 /** Serialized package file tag size in bytes. */
 constexpr std::uint64_t kPackageFileTagSize = sizeof(std::uint32_t);
-
-/** SavedHash digest length in bytes (truncated BLAKE3 output). */
-constexpr std::size_t kSavedHashSize = 20U;
 
 /** Extra capacity reserved beyond the end tag when assembling output. */
 constexpr std::size_t kOutputReserveSlack = 1024U;
@@ -687,19 +684,15 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             return std::unexpected(
                 make_error(ErrorCategory::internal_error, "SavedHash field is outside output"));
         }
-        for (std::size_t index = 0; index < kSavedHashSize; ++index) {
-            output[static_cast<std::size_t>(saved_hash_offset) + index] = 0;
-        }
-        const std::uint64_t hash_end =
-            (summary.payload_toc_offset > 0)
-                ? static_cast<std::uint64_t>(summary.payload_toc_offset)
-                : static_cast<std::uint64_t>(output.size());
-        if (hash_end > output.size() || hash_end < saved_hash_offset + kSavedHashSize) {
+        const SavedHashCoverage coverage =
+            compute_saved_hash_coverage(summary, static_cast<std::uint64_t>(output.size()));
+        if (!coverage.valid) {
             return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                               "SavedHash coverage range is invalid"));
         }
-        const std::array<std::uint8_t, kSavedHashSize> digest = blake3_20(
-            std::span<const std::uint8_t>(output.data(), static_cast<std::size_t>(hash_end)));
+        const std::array<std::uint8_t, kSavedHashSize> digest = compute_saved_hash_digest(
+            std::span<const std::uint8_t>(output.data(), output.size()), saved_hash_offset,
+            coverage.coverage_end);
         std::copy(digest.begin(), digest.end(),
                   output.begin() + static_cast<std::ptrdiff_t>(saved_hash_offset));
     }

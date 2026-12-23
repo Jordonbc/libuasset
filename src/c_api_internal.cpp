@@ -34,6 +34,43 @@ void copy_c_string(char* destination, std::size_t capacity, std::string_view sou
     destination[count] = '\0';
 }
 
+void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexcept {
+    std::memset(&out_info, 0, sizeof(out_info));
+    out_info.class_index = entry.class_index;
+    out_info.super_index = entry.super_index;
+    out_info.template_index = entry.template_index;
+    out_info.outer_index = entry.outer_index;
+    out_info.object_name = lu_name_ref{entry.object_name.index, entry.object_name.number};
+    out_info.object_flags = entry.object_flags;
+    out_info.serial_size = entry.serial_size;
+    out_info.serial_offset = entry.serial_offset;
+    out_info.forced_export = entry.forced_export ? 1U : 0U;
+    out_info.not_for_client = entry.not_for_client ? 1U : 0U;
+    out_info.not_for_server = entry.not_for_server ? 1U : 0U;
+    out_info.is_inherited_instance = entry.is_inherited_instance ? 1U : 0U;
+    out_info.not_always_loaded_for_editor_game =
+        entry.not_always_loaded_for_editor_game ? 1U : 0U;
+    out_info.is_asset = entry.is_asset ? 1U : 0U;
+    out_info.generate_public_hash = entry.generate_public_hash ? 1U : 0U;
+    out_info.has_script_offsets = entry.has_script_offsets ? 1U : 0U;
+    out_info.package_flags = entry.package_flags;
+    out_info.first_export_dependency = entry.first_export_dependency;
+    out_info.serialization_before_serialization_dependencies =
+        entry.serialization_before_serialization_dependencies;
+    out_info.create_before_serialization_dependencies =
+        entry.create_before_serialization_dependencies;
+    out_info.serialization_before_create_dependencies =
+        entry.serialization_before_create_dependencies;
+    out_info.create_before_create_dependencies = entry.create_before_create_dependencies;
+    out_info.script_serialization_start_offset = entry.script_serialization_start_offset;
+    out_info.script_serialization_end_offset = entry.script_serialization_end_offset;
+    out_info.package_guid_words[0] = entry.package_guid.a;
+    out_info.package_guid_words[1] = entry.package_guid.b;
+    out_info.package_guid_words[2] = entry.package_guid.c;
+    out_info.package_guid_words[3] = entry.package_guid.d;
+    out_info.has_package_guid = entry.has_package_guid ? 1U : 0U;
+}
+
 lu_status status_from_category(ErrorCategory category) {
     switch (category) {
     case ErrorCategory::none:

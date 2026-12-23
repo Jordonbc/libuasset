@@ -59,7 +59,8 @@ std::uint64_t metadata_budget_remaining(const LocMetadataBudget& budget) noexcep
 Status write_loc_metadata_value(BinaryWriter& writer, const LocMetadataValue& value);
 
 Status write_loc_metadata_object(BinaryWriter& writer, const LocMetadataObject& object) {
-    if (object.entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (object.entries.size() >
+        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Loc metadata object too large"));
     }
@@ -100,9 +101,9 @@ Status write_loc_metadata_object(BinaryWriter& writer, const LocMetadataObject& 
                 return status;
             }
         } else {
-            return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                              "Loc metadata value has invalid type " +
-                                                  std::to_string(entry.type)));
+            return std::unexpected(
+                make_error(ErrorCategory::invalid_argument,
+                           "Loc metadata value has invalid type " + std::to_string(entry.type)));
         }
     }
     return {};
@@ -134,27 +135,25 @@ Status write_loc_metadata_value(BinaryWriter& writer, const LocMetadataValue& va
     }
     if (value.type == kLocMetadataTypeObject) {
         if (!value.object_value) {
-            return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                              "Loc metadata object value is null"));
+            return std::unexpected(
+                make_error(ErrorCategory::invalid_argument, "Loc metadata object value is null"));
         }
         return write_loc_metadata_object(writer, *value.object_value);
     }
-    return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                      "Loc metadata value has invalid type " +
-                                          std::to_string(value.type)));
+    return std::unexpected(
+        make_error(ErrorCategory::invalid_argument,
+                   "Loc metadata value has invalid type " + std::to_string(value.type)));
 }
 
-ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& reader,
-                                                               std::int32_t type,
-                                                               const ParseLimits& limits,
-                                                               std::size_t depth,
-                                                               LocMetadataBudget& budget);
+ValueResult<LocMetadataValue>
+parse_loc_metadata_value_payload(BinaryReader& reader, std::int32_t type, const ParseLimits& limits,
+                                 std::size_t depth, LocMetadataBudget& budget);
 
 ValueResult<LocMetadataObject> parse_loc_metadata_object(BinaryReader& reader,
                                                          const ParseLimits& limits,
                                                          std::size_t depth,
                                                          LocMetadataBudget& budget) {
-    if (depth > limits.max_nesting_depth) {
+    if (depth > effective_max_nesting_depth(limits)) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Loc metadata nesting exceeds configured limit",
                                           "loc-metadata", reader.position()));
@@ -202,11 +201,9 @@ ValueResult<LocMetadataObject> parse_loc_metadata_object(BinaryReader& reader,
     return object;
 }
 
-ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& reader,
-                                                               std::int32_t type,
-                                                               const ParseLimits& limits,
-                                                               std::size_t depth,
-                                                               LocMetadataBudget& budget) {
+ValueResult<LocMetadataValue>
+parse_loc_metadata_value_payload(BinaryReader& reader, std::int32_t type, const ParseLimits& limits,
+                                 std::size_t depth, LocMetadataBudget& budget) {
     const std::uint64_t type_offset = reader.position() - kInt32Size;
     const Status type_status = validate_loc_metadata_value_type(type, type_offset);
     if (!type_status) {
@@ -230,10 +227,10 @@ ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& rea
         return value;
     }
     if (type == kLocMetadataTypeArray) {
-        if (depth > limits.max_nesting_depth) {
+        if (depth > effective_max_nesting_depth(limits)) {
             return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                              "Loc metadata array nesting too deep",
-                                              "loc-metadata", reader.position()));
+                                              "Loc metadata array nesting too deep", "loc-metadata",
+                                              reader.position()));
         }
         std::int32_t count = 0;
         std::uint64_t max_entries = limits.max_container_elements;
@@ -276,10 +273,10 @@ ValueResult<LocMetadataValue> parse_loc_metadata_value_payload(BinaryReader& rea
         value.object_value = std::make_shared<LocMetadataObject>(std::move(*object));
         return value;
     }
-    return std::unexpected(make_error(ErrorCategory::malformed_structure,
-                                      "LocMetadata type " + std::to_string(type) +
-                                          " was not handled",
-                                      "loc-metadata", reader.position()));
+    return std::unexpected(
+        make_error(ErrorCategory::malformed_structure,
+                   "LocMetadata type " + std::to_string(type) + " was not handled", "loc-metadata",
+                   reader.position()));
 }
 
 } // namespace
@@ -302,26 +299,26 @@ Status SearchableNamesSection::read(BinaryReader& reader, std::uint64_t section_
     if (!offset_status) {
         return offset_status;
     }
-    Status count_status = validate_nonnegative_section_count(
-        export_count, "searchable-names", "ExportCount");
+    Status count_status =
+        validate_nonnegative_section_count(export_count, "searchable-names", "ExportCount");
     if (!count_status) {
         return count_status;
     }
-    count_status = validate_nonnegative_section_count(
-        import_count, "searchable-names", "ImportCount");
+    count_status =
+        validate_nonnegative_section_count(import_count, "searchable-names", "ImportCount");
     if (!count_status) {
         return count_status;
     }
     BinaryReader section_reader;
-    const Status reader_status = make_header_reader(
-        reader, section_offset, header_limit, "searchable-names", kInt32Size, section_reader);
+    const Status reader_status = make_header_reader(reader, section_offset, header_limit,
+                                                    "searchable-names", kInt32Size, section_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::int32_t map_count = 0;
-    Status status = read_bounded_collection_count(
-        section_reader, map_count, kSearchableNameEntryMinSize, limits.max_section_entries,
-        "searchable-names");
+    Status status =
+        read_bounded_collection_count(section_reader, map_count, kSearchableNameEntryMinSize,
+                                      limits.max_section_entries, "searchable-names");
     if (!status) {
         return status;
     }
@@ -332,16 +329,15 @@ Status SearchableNamesSection::read(BinaryReader& reader, std::uint64_t section_
         if (!status) {
             return status;
         }
-        status = validate_package_index(entry.package_index, export_count, import_count,
-                                        "searchable-names key",
-                                        section_reader.position() - kInt32Size);
+        status =
+            validate_package_index(entry.package_index, export_count, import_count,
+                                   "searchable-names key", section_reader.position() - kInt32Size);
         if (!status) {
             return status;
         }
         std::int32_t name_count = 0;
-        status = read_bounded_collection_count(
-            section_reader, name_count, kNameRefSize, limits.max_section_entries,
-            "searchable-names");
+        status = read_bounded_collection_count(section_reader, name_count, kNameRefSize,
+                                               limits.max_section_entries, "searchable-names");
         if (!status) {
             return status;
         }
@@ -413,8 +409,8 @@ Status SoftPackageReferenceList::read(BinaryReader& reader, std::int32_t count,
     }
     BinaryReader section_reader;
     const Status reader_status = make_header_reader(
-        reader, static_cast<std::uint64_t>(section_offset), header_limit,
-        "soft-package-references", static_cast<std::uint64_t>(count) * kNameRefSize, section_reader);
+        reader, static_cast<std::uint64_t>(section_offset), header_limit, "soft-package-references",
+        static_cast<std::uint64_t>(count) * kNameRefSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
@@ -462,29 +458,27 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
         return offset_status;
     }
     BinaryReader section_reader;
-    const Status reader_status = make_header_reader(
-        reader, static_cast<std::uint64_t>(section_offset), header_limit, "package-metadata",
-        kMetadataHeaderSize, section_reader);
+    const Status reader_status =
+        make_header_reader(reader, static_cast<std::uint64_t>(section_offset), header_limit,
+                           "package-metadata", kMetadataHeaderSize, section_reader);
     if (!reader_status) {
         return reader_status;
     }
     std::int32_t object_count = 0;
     std::int32_t root_count = 0;
-    Status status = read_bounded_collection_count(
-        section_reader, object_count, kMetadataObjectEntryMinSize, limits.max_section_entries,
-        "package-metadata");
+    Status status =
+        read_bounded_collection_count(section_reader, object_count, kMetadataObjectEntryMinSize,
+                                      limits.max_section_entries, "package-metadata");
     if (!status) {
         return status;
     }
-    status = read_bounded_collection_count(
-        section_reader, root_count, kMetadataRootEntryMinSize, limits.max_section_entries,
-        "package-metadata");
+    status = read_bounded_collection_count(section_reader, root_count, kMetadataRootEntryMinSize,
+                                           limits.max_section_entries, "package-metadata");
     if (!status) {
         return status;
     }
     const bool indexed_soft_paths =
-        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) &&
-        !soft_paths.entries.empty();
+        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) && !soft_paths.entries.empty();
     parsed.object_entries.reserve(static_cast<std::size_t>(object_count));
     for (std::int32_t index = 0; index < object_count; ++index) {
         MetadataObjectEntry entry;
@@ -501,8 +495,9 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
                     "Package metadata soft object path index " + std::to_string(path_index) +
                         " is outside the soft object path table of " +
                         std::to_string(soft_paths.entries.size()) + " entries",
-                    "package-metadata", static_cast<std::uint64_t>(section_offset) +
-                                            section_reader.position() - kInt32Size));
+                    "package-metadata",
+                    static_cast<std::uint64_t>(section_offset) + section_reader.position() -
+                        kInt32Size));
             }
             entry.soft_object_path_index = path_index;
             entry.object_path = soft_paths.entries[static_cast<std::size_t>(path_index)];
@@ -515,9 +510,8 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
             entry.object_path = std::move(*path);
         }
         std::int32_t tag_count = 0;
-        status = read_bounded_collection_count(
-            section_reader, tag_count, kMetadataTagMinSize, limits.max_section_entries,
-            "package-metadata");
+        status = read_bounded_collection_count(section_reader, tag_count, kMetadataTagMinSize,
+                                               limits.max_section_entries, "package-metadata");
         if (!status) {
             return status;
         }
@@ -566,7 +560,8 @@ Status MetadataSection::read(BinaryReader& reader, std::int32_t section_offset,
 
 Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions,
                               const SoftObjectPathTable& soft_paths) const {
-    if (object_entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) ||
+    if (object_entries.size() >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) ||
         root_entries.size() > static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Package metadata section too large"));
@@ -574,8 +569,7 @@ Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions,
     writer.write_i32(static_cast<std::int32_t>(object_entries.size()));
     writer.write_i32(static_cast<std::int32_t>(root_entries.size()));
     const bool indexed_soft_paths =
-        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) &&
-        !soft_paths.entries.empty();
+        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList) && !soft_paths.entries.empty();
     for (const MetadataObjectEntry& entry : object_entries) {
         if (indexed_soft_paths) {
             std::int32_t path_index = entry.soft_object_path_index;
@@ -631,7 +625,7 @@ Status MetadataSection::write(BinaryWriter& writer, const VersionView& versions,
 Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
                                    std::int32_t section_offset, const VersionView& versions,
                                    std::uint64_t header_limit, const ParseLimits& limits,
-                                   Diagnostics& diagnostics) {
+                                   Diagnostics& diagnostics, bool filter_editor_only) {
     GatherableTextSection parsed;
     parsed.present = section_offset != 0 || count != 0;
     parsed.offset = static_cast<std::uint64_t>(section_offset < 0 ? 0 : section_offset);
@@ -657,14 +651,13 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
                                           "gatherable-text"));
     }
     BinaryReader section_reader;
-    const Status reader_status = make_header_reader(
-        reader, static_cast<std::uint64_t>(section_offset), header_limit, "gatherable-text",
-        kInt32Size, section_reader);
+    const Status reader_status =
+        make_header_reader(reader, static_cast<std::uint64_t>(section_offset), header_limit,
+                           "gatherable-text", kInt32Size, section_reader);
     if (!reader_status) {
         return reader_status;
     }
-    if (static_cast<std::uint64_t>(count) >
-        section_reader.remaining() / kGatherableEntryMinSize) {
+    if (static_cast<std::uint64_t>(count) > section_reader.remaining() / kGatherableEntryMinSize) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "Gatherable text entry count exceeds remaining input",
                                           "gatherable-text", section_reader.position()));
@@ -690,9 +683,9 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
         }
         entry.source_metadata = std::move(*source_metadata);
         std::int32_t context_count = 0;
-        Status status = read_bounded_collection_count(
-            section_reader, context_count, kGatherableContextMinSize, limits.max_section_entries,
-            "gatherable-text");
+        Status status =
+            read_bounded_collection_count(section_reader, context_count, kGatherableContextMinSize,
+                                          limits.max_section_entries, "gatherable-text");
         if (!status) {
             return status;
         }
@@ -717,7 +710,7 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
             if (!status) {
                 return status;
             }
-            if (versions.add_dev_notes_to_ftext()) {
+            if (versions.add_dev_notes_to_ftext() && !filter_editor_only) {
                 context.has_dev_notes = true;
                 ValueResult<FString> dev_notes = section_reader.read_fstring(limits);
                 if (!dev_notes) {
@@ -745,8 +738,8 @@ Status GatherableTextSection::read(BinaryReader& reader, std::int32_t count,
     *this = std::move(parsed);
     return {};
 }
-
-Status GatherableTextSection::write(BinaryWriter& writer, const VersionView& versions) const {
+Status GatherableTextSection::write(BinaryWriter& writer, const VersionView& versions,
+                                    bool filter_editor_only) const {
     for (const GatherableTextData& entry : entries) {
         Status status = writer.write_fstring(entry.namespace_name);
         if (!status) {
@@ -777,7 +770,7 @@ Status GatherableTextSection::write(BinaryWriter& writer, const VersionView& ver
             }
             writer.write_bool32(context.is_editor_only);
             writer.write_bool32(context.is_optional);
-            if (versions.add_dev_notes_to_ftext()) {
+            if (versions.add_dev_notes_to_ftext() && !filter_editor_only) {
                 status = writer.write_fstring(context.has_dev_notes ? context.dev_notes
                                                                     : FString::empty());
                 if (!status) {

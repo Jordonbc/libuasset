@@ -223,12 +223,19 @@ lu_status lu_encode_container_value(
             return report(error, LU_ERROR_INVALID_ARGUMENT,
                           "Missing container schema, nodes or output, or invalid byte order");
         }
-        if (schema_count > GContainerMaxDepth + 1U || node_count > GContainerMaxNodes) {
+        const Package* names = name_package != nullptr ? &name_package->package : nullptr;
+        const ParseLimits limits = names != nullptr ? names->limits : ParseLimits{};
+        const std::size_t configured_depth = effective_max_nesting_depth(limits);
+        const std::size_t max_depth =
+            configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
+        const std::size_t configured_nodes = effective_max_value_nodes(limits);
+        const std::size_t max_nodes =
+            configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
+        if (schema_count > max_depth + 1U || node_count > max_nodes) {
             return report(error, LU_ERROR_UNSUPPORTED_OPERATION,
                           "Container exceeds the schema depth or value node budget");
         }
 
-        const Package* names = name_package != nullptr ? &name_package->package : nullptr;
         const auto status = validate_schema({schema, schema_count}, swapped != 0U, names, error);
         if (status != LU_OK)
             return status;

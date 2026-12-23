@@ -61,7 +61,7 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
 ValueResult<DecodedPropertyValue> decode_ftext_impl(const Package& package,
                                                     std::span<const std::uint8_t> bytes,
                                                     bool swapped) {
-    value_detail::DecodeState state(package, ParseLimits{});
+    value_detail::DecodeState state(package, package.limits);
     state.byte_swapped = swapped;
     state.doc.byte_swapped = swapped;
     state.doc.value_bytes.assign(bytes.begin(), bytes.end());

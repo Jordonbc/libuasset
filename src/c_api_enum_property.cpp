@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "c_api_tagged_internal.h"
+#include "enum_schema.h"
 #include "numeric_types.h"
 #include "parse_limits.h"
 
@@ -247,232 +248,9 @@ lu_status lu_package_set_enum_property(lu_package* package, const lu_tagged_stre
 }
 
 namespace {
-constexpr char kFlagSeparator = '|';
-constexpr std::string_view kNoneEntryName = "None";
-constexpr uint32_t kDefaultStorageWidth = 8U;
-constexpr uint32_t kBitsPerByte = 8U;
-constexpr uint32_t kMaxStorageWidth = 8U;
-constexpr uint64_t kMaxUnsigned64 = UINT64_MAX;
-
-using EnumMemberMap = std::unordered_map<std::string_view, int64_t>;
-
-/** Validated lookup index reused for exact and bitfield member resolution. */
-struct EnumSchemaIndex {
-    EnumMemberMap members;
-    int64_t minimum_value = 0;
-    int64_t maximum_value = 0;
-    uint64_t allowed_mask = 0U;
-    bool is_flags = false;
-    bool has_negative_member = false;
-    uint32_t storage_width = kDefaultStorageWidth;
-    bool storage_unsigned = false;
-};
-
+/** Maps an invalid caller argument to the public error status. */
 lu_status invalid_argument(lu_error* error, const char* message) noexcept {
     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, message, kSection);
-}
-
-/** Scans at most limit + 1 bytes for a NUL terminator. */
-bool bounded_length(const char* text, std::size_t limit, std::size_t& out) noexcept {
-    if (text == nullptr)
-        return false;
-    for (std::size_t index = 0U; index <= limit; ++index) {
-        if (text[index] == '\0') {
-            out = index;
-            return true;
-        }
-    }
-    return false;
-}
-
-lu_status build_enum_schema_index(const lu_enum_schema* schema, const ParseLimits& limits,
-                                  EnumSchemaIndex& index, lu_error* error) {
-    if (schema == nullptr)
-        return invalid_argument(error, "Enum schema is required");
-    if (schema->struct_size != 0U && schema->struct_size < sizeof(lu_enum_schema))
-        return invalid_argument(error, "lu_enum_schema.struct_size is too small");
-    if (schema->reserved[0] != 0U || schema->reserved[1] != 0U || schema->reserved[2] != 0U ||
-        schema->reserved2[0] != 0U || schema->reserved2[1] != 0U)
-        return invalid_argument(error, "lu_enum_schema reserved bytes must be zero");
-    if (schema->is_flags > 1U)
-        return invalid_argument(error, "lu_enum_schema.is_flags must be 0 or 1");
-    if (schema->underlying_unsigned > 1U)
-        return invalid_argument(error, "lu_enum_schema.underlying_unsigned must be 0 or 1");
-    const uint32_t storage_width =
-        schema->underlying_width == 0U ? kDefaultStorageWidth : schema->underlying_width;
-    if (storage_width != 1U && storage_width != 2U && storage_width != 4U &&
-        storage_width != kMaxStorageWidth)
-        return invalid_argument(error, "lu_enum_schema.underlying_width must be 0, 1, 2, 4 or 8");
-    if (schema->members == nullptr || schema->member_count == 0U)
-        return invalid_argument(error, "Enum schema requires at least one member");
-    if (schema->member_count > limits.max_property_tags)
-        return invalid_argument(error, "Enum schema member count exceeds supported bounds");
-    index = EnumSchemaIndex{};
-    index.is_flags = schema->is_flags != 0U;
-    index.storage_width = storage_width;
-    index.storage_unsigned = schema->underlying_unsigned != 0U;
-    index.members.reserve(schema->member_count);
-    for (uint32_t member_index = 0U; member_index < schema->member_count; ++member_index) {
-        const lu_enum_member& member = schema->members[member_index];
-        std::size_t length = 0U;
-        if (!bounded_length(member.name, limits.max_name_characters, length))
-            return invalid_argument(error, "Enum schema member name exceeds supported length");
-        if (length == 0U)
-            return invalid_argument(error, "Enum schema member name is required");
-        const std::string_view name(member.name, length);
-        if (index.members.find(name) != index.members.end())
-            return invalid_argument(error, "Enum schema contains duplicate member names");
-        index.members.emplace(name, member.value);
-        if (member.value < 0)
-            index.has_negative_member = true;
-        index.allowed_mask |= static_cast<uint64_t>(member.value);
-        if (member_index == 0U || member.value > index.maximum_value)
-            index.maximum_value = member.value;
-        if (member_index == 0U || member.value < index.minimum_value)
-            index.minimum_value = member.value;
-    }
-    return LU_OK;
-}
-
-/** Resolve one stored entry name through the validated member index.
- *
- * Unknown-name fallback outcomes follow the descriptions in specification
- * 12.1 sections 3.2 and 4.2, but are library policy for this API rather than
- * proven wire-format behavior. Raw names are preserved by the package
- * resolution entry point; editor unknown-name tracking/fix-up is not emulated.
- */
-void resolve_enum_text(std::string_view text, bool is_none, const EnumSchemaIndex& index,
-                       lu_enum_resolved_value& out) noexcept {
-    out = lu_enum_resolved_value{};
-    out.struct_size = static_cast<uint32_t>(sizeof(out));
-    if (is_none) {
-        if (index.is_flags) {
-            out.resolution = LU_ENUM_RESOLUTION_NONE;
-            out.value = 0;
-        } else {
-            out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-            out.value = index.maximum_value;
-        }
-        return;
-    }
-    if (index.is_flags) {
-        const EnumMemberMap::const_iterator exact = index.members.find(text);
-        if (exact != index.members.end()) {
-            out.resolution = LU_ENUM_RESOLUTION_MEMBER;
-            out.value = exact->second;
-            return;
-        }
-        std::uint64_t combined = 0U;
-        std::size_t start = 0U;
-        std::size_t parts = 0U;
-        while (true) {
-            const std::size_t separator = text.find(kFlagSeparator, start);
-            const std::string_view part = separator == std::string_view::npos
-                                              ? text.substr(start)
-                                              : text.substr(start, separator - start);
-            if (part.empty()) {
-                out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-                out.value = 0;
-                return;
-            }
-            const EnumMemberMap::const_iterator member = index.members.find(part);
-            if (member == index.members.end()) {
-                out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-                out.value = 0;
-                return;
-            }
-            combined |= static_cast<std::uint64_t>(member->second);
-            ++parts;
-            if (separator == std::string_view::npos)
-                break;
-            start = separator + 1U;
-        }
-        out.resolution = parts > 1U ? LU_ENUM_RESOLUTION_BITFIELD : LU_ENUM_RESOLUTION_MEMBER;
-        out.value = static_cast<int64_t>(combined);
-        return;
-    }
-    const EnumMemberMap::const_iterator member = index.members.find(text);
-    if (member != index.members.end()) {
-        out.resolution = LU_ENUM_RESOLUTION_MEMBER;
-        out.value = member->second;
-    } else {
-        out.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-        out.value = index.maximum_value;
-    }
-}
-
-/** Returns the low-bit mask for one unsigned storage width. */
-uint64_t storage_width_mask(uint32_t width) noexcept {
-    if (width >= kMaxStorageWidth) {
-        return kMaxUnsigned64;
-    }
-    return (uint64_t{1U} << (width * kBitsPerByte)) - 1U;
-}
-
-/** Returns true when a signed logical value fits the destination storage type. */
-bool value_fits_storage(int64_t value, uint32_t width, bool is_unsigned) noexcept {
-    if (is_unsigned) {
-        if (value < 0) {
-            return false;
-        }
-        if (width >= kMaxStorageWidth) {
-            return true;
-        }
-        return static_cast<uint64_t>(value) <= storage_width_mask(width);
-    }
-    switch (width) {
-    case 1U:
-        return value >= std::numeric_limits<int8_t>::min() &&
-               value <= std::numeric_limits<int8_t>::max();
-    case 2U:
-        return value >= std::numeric_limits<int16_t>::min() &&
-               value <= std::numeric_limits<int16_t>::max();
-    case 4U:
-        return value >= std::numeric_limits<int32_t>::min() &&
-               value <= std::numeric_limits<int32_t>::max();
-    default:
-        return true;
-    }
-}
-
-/** Returns true when nonnegative bitfield bits fit the destination storage type. */
-bool bits_fit_storage(uint64_t bits, uint32_t width, bool is_unsigned) noexcept {
-    if (width >= kMaxStorageWidth) {
-        if (is_unsigned) {
-            return bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-        }
-        return bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-    }
-    const uint64_t mask = storage_width_mask(width);
-    if ((bits & ~mask) != 0U) {
-        return false;
-    }
-    if (!is_unsigned) {
-        const uint64_t signed_max = mask >> 1U;
-        return bits <= signed_max;
-    }
-    return true;
-}
-
-/** Validates schema member values against destination storage width for conversion. */
-lu_status validate_conversion_schema(const EnumSchemaIndex& index, lu_error* error) {
-    for (const std::pair<const std::string_view, int64_t>& member : index.members) {
-        if (!value_fits_storage(member.second, index.storage_width, index.storage_unsigned)) {
-            return invalid_argument(
-                error, "Enum schema member value does not fit destination storage width");
-        }
-    }
-    if (index.is_flags) {
-        if (index.has_negative_member) {
-            return invalid_argument(error, "Flag enum member values must be non-negative");
-        }
-        if (!bits_fit_storage(index.allowed_mask, index.storage_width,
-                              index.storage_unsigned)) {
-            return invalid_argument(
-                error, "Flag enum bitfield does not fit destination storage width");
-        }
-    }
-    return LU_OK;
 }
 
 /** Returns the serialized root type FName reference for a parsed tag. */
@@ -614,63 +392,9 @@ lu_status decode_stored_numeric(const Package& package, const NumericEnumField& 
         std::memcpy(&out_value, &out_bits, sizeof(out_value));
         break;
     default:
-        return invalid_argument(error, "Unsupported stored numeric kind");
+        return report(error, LU_ERROR_INVALID_ARGUMENT, "Unsupported stored numeric kind");
     }
     return LU_OK;
-}
-
-/** Resolves one stored numeric value through validated enum schema rules. */
-void convert_numeric_value(const EnumSchemaIndex& index, uint64_t raw_bits, int64_t stored_value,
-                           bool stored_unsigned, bool stored_negative,
-                           lu_enum_numeric_conversion_result& result) noexcept {
-    result = lu_enum_numeric_conversion_result{};
-    result.struct_size = static_cast<uint32_t>(sizeof(result));
-    result.destination_width = index.storage_width;
-    if (!index.is_flags) {
-        const bool representable =
-            !stored_unsigned ||
-            raw_bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-        const int64_t candidate =
-            stored_unsigned && representable ? static_cast<int64_t>(raw_bits) : stored_value;
-        if (representable && candidate >= index.minimum_value &&
-            candidate <= index.maximum_value) {
-            result.resolution = LU_ENUM_RESOLUTION_MEMBER;
-            result.warning = LU_ENUM_CONVERSION_WARNING_NONE;
-            result.value = candidate;
-        } else {
-            result.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-            result.warning = LU_ENUM_CONVERSION_WARNING_INVALID_NON_FLAG_MAXIMUM;
-            result.value = index.maximum_value;
-        }
-        return;
-    }
-    const bool representable =
-        raw_bits <= static_cast<uint64_t>(std::numeric_limits<int64_t>::max());
-    const bool within_mask = (raw_bits & ~index.allowed_mask) == 0U;
-    const bool valid =
-        !stored_negative && representable && within_mask &&
-        bits_fit_storage(raw_bits, index.storage_width, index.storage_unsigned);
-    if (!valid) {
-        result.resolution = LU_ENUM_RESOLUTION_FALLBACK;
-        result.warning = LU_ENUM_CONVERSION_WARNING_INVALID_FLAG_ZERO;
-        result.value = 0;
-        return;
-    }
-    result.warning = LU_ENUM_CONVERSION_WARNING_NONE;
-    result.value = static_cast<int64_t>(raw_bits);
-    if (raw_bits == 0U) {
-        result.resolution = LU_ENUM_RESOLUTION_NONE;
-        return;
-    }
-    bool exact_member = false;
-    for (const std::pair<const std::string_view, int64_t>& member : index.members) {
-        if (member.second >= 0 && static_cast<uint64_t>(member.second) == raw_bits) {
-            exact_member = true;
-            break;
-        }
-    }
-    result.resolution =
-        exact_member ? LU_ENUM_RESOLUTION_MEMBER : LU_ENUM_RESOLUTION_BITFIELD;
 }
 
 } // namespace
@@ -684,17 +408,17 @@ lu_status lu_enum_resolve_name(const char* entry_name, const lu_enum_schema* sch
                 return invalid_argument(error, "Enum entry name, schema and output are required");
             const ParseLimits limits{};
             EnumSchemaIndex index;
-            const lu_status validated = build_enum_schema_index(schema, limits, index, error);
-            if (validated != LU_OK)
-                return validated;
+            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            if (!validated)
+                return set_error(error, validated.error());
             std::size_t length = 0U;
-            if (!bounded_length(entry_name, limits.max_name_characters, length))
+            if (!bounded_enum_length(entry_name, limits.max_name_characters, length))
                 return invalid_argument(error, "Enum entry name exceeds supported length");
             if (length == 0U)
                 return invalid_argument(error, "Enum entry name must not be empty");
             const std::string_view text(entry_name, length);
             lu_enum_resolved_value result{};
-            resolve_enum_text(text, text == kNoneEntryName, index, result);
+            resolve_enum_text(text, text == GEnumNoneEntryName, index, result);
             *out = result;
             return LU_OK;
         },
@@ -712,11 +436,11 @@ lu_status lu_package_get_enum_property_resolved(
                 out_raw == nullptr || out_resolved == nullptr)
                 return invalid_argument(
                     error, "Package, range, schema and resolution outputs are required");
-            const ParseLimits limits{};
+            const ParseLimits limits = package->package.limits;
             EnumSchemaIndex index;
-            const lu_status validated = build_enum_schema_index(schema, limits, index, error);
-            if (validated != LU_OK)
-                return validated;
+            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            if (!validated)
+                return set_error(error, validated.error());
             lu_stored_enum_value raw{};
             const lu_status read =
                 lu_package_get_enum_property(package, range, ordinal, &raw, error);
@@ -757,15 +481,15 @@ lu_status lu_package_get_numeric_enum_property_converted(
                 return invalid_argument(
                     error, "Package, range, schema and conversion outputs are required");
             }
-            const ParseLimits limits{};
+            const ParseLimits limits = package->package.limits;
             EnumSchemaIndex index;
-            const lu_status validated = build_enum_schema_index(schema, limits, index, error);
-            if (validated != LU_OK) {
-                return validated;
+            const Status validated = build_enum_schema_index(schema, limits, index, kSection);
+            if (!validated) {
+                return set_error(error, validated.error());
             }
-            const lu_status schema_valid = validate_conversion_schema(index, error);
-            if (schema_valid != LU_OK) {
-                return schema_valid;
+            const Status schema_valid = validate_conversion_schema(index, kSection);
+            if (!schema_valid) {
+                return set_error(error, schema_valid.error());
             }
             const ValueResult<NumericEnumField> field =
                 locate_numeric_enum_field(package->package, *range, ordinal);
@@ -780,9 +504,9 @@ lu_status lu_package_get_numeric_enum_property_converted(
                 return decoded;
             }
             const bool stored_negative = !field->stored_unsigned && stored_value < 0;
-            lu_enum_numeric_conversion_result result{};
-            convert_numeric_value(index, raw_bits, stored_value, field->stored_unsigned,
-                                  stored_negative, result);
+            const lu_enum_numeric_conversion_result result =
+                convert_numeric_value(index, raw_bits, stored_value, field->stored_unsigned,
+                                      stored_negative);
             lu_numeric_enum_raw_value raw{};
             raw.struct_size = static_cast<uint32_t>(sizeof(raw));
             raw.stored_type = public_name(field->stored_type);

@@ -23,7 +23,7 @@ Status read_name(BinaryReader& reader, const Package& package, NameRef& out) {
     if (!status) {
         return status;
     }
-    return package.names.validate_reference(out, ParseLimits{});
+    return package.names.validate_reference(out, package.limits);
 }
 
 /** Reads a validated FName reference into a public name struct. */
@@ -194,7 +194,7 @@ Status read_soft_path(BinaryReader& reader, const Package& package, lu_wp_soft_p
     if (!status) {
         return status;
     }
-    ValueResult<FUtf8String> utf8 = reader.read_utf8_string(ParseLimits{});
+    ValueResult<FUtf8String> utf8 = reader.read_utf8_string(package.limits);
     if (!utf8) {
         return std::unexpected(utf8.error());
     }

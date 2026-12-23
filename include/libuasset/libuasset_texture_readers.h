@@ -211,6 +211,33 @@ typedef struct lu_texture_export_inspection {
     uint64_t lighting_guid_value_offset;
     /** Byte length of opaque LightingGuid value bytes when located. */
     uint64_t lighting_guid_value_size;
+    /** FEditorBulkData placement branch when a Source bulk prefix was classified. */
+    uint32_t source_bulk_branch;
+    /** Raw FEditorBulkData flags including unknown bits. */
+    uint32_t source_bulk_flags;
+    /**
+     * Nonzero when a StructProperty FTextureSource Source value is exactly
+     * one recognized FEditorBulkData record.
+     */
+    uint8_t has_source_bulk_prefix;
+    /** Nonzero when OffsetInFile is present in the classified prefix. */
+    uint8_t has_source_bulk_offset_in_file;
+    /** Nonzero when source payload lookup requires the package trailer by PayloadContentId. */
+    uint8_t source_bulk_requires_trailer_lookup;
+    /** Nonzero when a matching package trailer lookup entry was found. */
+    uint8_t has_source_bulk_trailer_entry;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[4];
+    /** Stored OffsetInFile when has_source_bulk_offset_in_file is nonzero. */
+    int64_t source_bulk_offset_in_file;
+    /** Serialized raw payload byte size from the classified prefix. */
+    int64_t source_bulk_payload_size;
+    /** Matching trailer lookup entry index, or -1 when no prefix or entry matched. */
+    int64_t source_bulk_trailer_entry_index;
+    /** Raw 20-byte PayloadContentId FIoHash bytes (not byte-swapped). */
+    uint8_t source_bulk_payload_content_id[20];
+    /** Reserved padding; zero. */
+    uint8_t reserved3[4];
 } lu_texture_export_inspection;
 
 /**
@@ -222,6 +249,18 @@ typedef struct lu_texture_export_inspection {
  * Source, AssetImportData and LightingGuid tagged properties are located only
  * as opaque value spans; their internal layouts are not parsed or normalized.
  * Cooked platform data remains opaque with only its boundary reported.
+ *
+ * Because the FTextureSource layout before its FEditorBulkData field is not
+ * specified, classification is only performed when the tagged property is
+ * the documented StructProperty FTextureSource schema and its entire value
+ * span is exactly one recognizable FEditorBulkData record prefix. Any
+ * non-struct property, other struct type, extra leading/trailing bytes,
+ * truncated record or invalid placement leaves the source_bulk_* fields at
+ * their defaults (branch and flags zero, trailer entry index -1) while the
+ * opaque Source span and inspection still succeed. Trailer entries are
+ * resolved by PayloadContentId through the package trailer lookup only when
+ * the classified branch requires it. Payload bytes are never copied,
+ * decompressed or decoded.
  *
  * @param package Non-NULL package handle.
  * @param export_index Texture or Texture2D export index.

@@ -4,7 +4,7 @@
 #include <memory>
 
 #include "c_api_tagged_internal.h"
-#include "libuasset/libuasset_fstring.h"
+#include "fstring_value_internal.h"
 
 namespace libuasset::c_api_detail::ftext_wire {
 
@@ -79,9 +79,10 @@ inline ValueResult<uint32_t> read_prefix(BinaryReader& reader, int8_t expected_h
 }
 
 /** Consume and validate one FString and return its exact raw wire range. */
-inline ValueResult<StringPosition> read_string_position(BinaryReader& reader) {
+inline ValueResult<StringPosition> read_string_position(BinaryReader& reader,
+                                                        const ParseLimits& limits) {
     const size_t start = static_cast<size_t>(reader.position());
-    const ValueResult<FString> parsed = reader.read_fstring(ParseLimits{});
+    const ValueResult<FString> parsed = reader.read_fstring(limits);
     if (!parsed)
         return std::unexpected(parsed.error());
     return StringPosition{start, static_cast<size_t>(reader.position()) - start};
@@ -89,10 +90,10 @@ inline ValueResult<StringPosition> read_string_position(BinaryReader& reader) {
 
 /** Decode a previously validated field into its existing owned FString ABI. */
 inline lu_status own_field(bool swapped, std::span<const uint8_t> wire, StringPosition part,
-                           FStringOwner& out, lu_error* error) {
+                           const ParseLimits& limits, FStringOwner& out, lu_error* error) {
     lu_fstring_value* value = nullptr;
-    const lu_status status =
-        lu_fstring_decode(swapped, wire.data() + part.offset, part.size, &value, error);
+    const lu_status status = decode_fstring_value_with_limits(
+        swapped, wire.data() + part.offset, part.size, limits, &value, error);
     if (status == LU_OK)
         out.reset(value);
     return status;

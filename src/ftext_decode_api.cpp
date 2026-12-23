@@ -18,7 +18,6 @@ using namespace libuasset::c_api_detail;
 using libuasset::value_detail::DecodeState;
 
 constexpr const char* GSection = "ftext-decode";
-constexpr std::uint64_t GValueWidthCheck = 0U;
 
 bool parse_gates(const lu_ftext_decode_gates* source, ftext_detail::DecodeGates& gates,
                  lu_error* error) {
@@ -97,7 +96,7 @@ lu_status decode_ftext_buffer(const Package& source, bool byte_swapped, const ui
                             "value 1 or 2",
                             GSection);
     BinaryReader reader(std::span<const std::uint8_t>(data, size), byte_swapped);
-    DecodeState state(source, ParseLimits{});
+    DecodeState state(source, source.limits);
     state.byte_swapped = byte_swapped;
     state.doc.byte_swapped = byte_swapped;
     const ValueResult<std::uint32_t> root = ftext_detail::decode_text_value_with_gates(
@@ -226,7 +225,7 @@ lu_status lu_package_decode_ftext_argument_value(const lu_package* package, cons
                 return LU_ERROR_INVALID_ARGUMENT;
             const Package& source = package->package;
             BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
-            DecodeState state(source, ParseLimits{});
+            DecodeState state(source, source.limits);
             state.doc.byte_swapped = source.byte_swapped;
             const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_value(
                 state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U, gates);
@@ -258,7 +257,7 @@ lu_status lu_package_decode_ftext_argument_data(const lu_package* package, const
                 return LU_ERROR_INVALID_ARGUMENT;
             const Package& source = package->package;
             BinaryReader reader(std::span<const std::uint8_t>(data, size), source.byte_swapped);
-            DecodeState state(source, ParseLimits{});
+            DecodeState state(source, source.limits);
             state.doc.byte_swapped = source.byte_swapped;
             const ValueResult<std::uint32_t> root = ftext_detail::decode_format_argument_data(
                 state, reader, 0U, LU_VALUE_NO_INDEX, LU_VALUE_ROLE_ROOT, 0U, gates);

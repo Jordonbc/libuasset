@@ -501,7 +501,7 @@ lu_status lu_package_decode_world_partition_cell_streaming_data(
                 data == nullptr ? std::span<const std::uint8_t>()
                                 : std::span<const std::uint8_t>(data, size);
             libuasset::BinaryReader reader(bytes, source.byte_swapped);
-            libuasset::ParseLimits limits;
+            libuasset::ParseLimits limits = source.limits;
             ValueResult<libuasset::FString> package_name = reader.read_fstring(limits);
             if (!package_name) {
                 return set_error(error, package_name.error());

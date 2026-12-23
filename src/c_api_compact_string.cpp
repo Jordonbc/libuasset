@@ -71,7 +71,7 @@ ValueResult<CompactField> read_field(const Package& package, const lu_tagged_str
     const size_t offset = static_cast<size_t>(range.offset + tag.value_offset);
     BinaryReader reader(parsed->payload.subspan(offset, static_cast<size_t>(tag.value_size)),
                         package.byte_swapped);
-    ValueResult<std::string> bytes = reader.read_compact_bytes(ParseLimits{});
+    ValueResult<std::string> bytes = reader.read_compact_bytes(package.limits);
     if (!bytes)
         return std::unexpected(bytes.error());
     if (reader.remaining() != 0)

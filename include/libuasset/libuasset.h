@@ -336,6 +336,12 @@ typedef struct lu_export_info {
     int64_t script_serialization_start_offset;
     /** Script serialization end offset within the payload. */
     int64_t script_serialization_end_offset;
+    /** Legacy per-export PackageGuid words A..D when has_package_guid is nonzero. */
+    uint32_t package_guid_words[4];
+    /** Nonzero when the legacy PackageGuid field was serialized (UE5 < 1005). */
+    uint8_t has_package_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
 } lu_export_info;
 
 /**

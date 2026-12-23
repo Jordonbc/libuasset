@@ -159,8 +159,8 @@ lu_status lu_package_lookup_export_properties(const lu_package* package, uint32_
                 libuasset::Diagnostics diagnostics;
                 ValueResult<libuasset::TaggedPropertyStream> parsed =
                     libuasset::parse_tagged_property_stream(
-                        script, true, versions, source.names, libuasset::ParseLimits{},
-                        diagnostics, source.byte_swapped, false);
+                        script, true, versions, source.names, source.limits, diagnostics,
+                        source.byte_swapped, false);
                 if (!parsed) {
                     return set_error(error, parsed.error());
                 }
@@ -271,7 +271,7 @@ lu_status lu_property_lookup_result_decode_value(const lu_package* package,
             ValueResult<libuasset::TaggedPropertyStream> parsed =
                 libuasset::parse_tagged_property_stream(
                     script, range.class_stream != 0U, versions, package->package.names,
-                    libuasset::ParseLimits{}, diagnostics, package->package.byte_swapped, false);
+                    package->package.limits, diagnostics, package->package.byte_swapped, false);
             if (!parsed) {
                 return set_error(error, parsed.error());
             }

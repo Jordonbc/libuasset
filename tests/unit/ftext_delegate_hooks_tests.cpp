@@ -496,10 +496,13 @@ void test_remaining_histories_and_options() {
     Owner p = make_package(522, 1018, false, -1);
     if (!p)
         return;
-    auto decode_history = [&](const std::vector<uint8_t>& value, bool swapped, int8_t history) {
+    auto decode_history = [&](const std::vector<uint8_t>& value, bool swapped, int8_t history,
+                              bool with_currency = false) {
         p->package.summary.byte_swapped = swapped;
         p->package.byte_swapped = swapped;
         lu_ftext_decode_gates g = gates();
+        if (with_currency)
+            g.currency_code_present = LU_FTEXT_GATE_PRESENT;
         lu_property_value* decoded = nullptr;
         size_t consumed = 0;
         const lu_status status =
@@ -547,7 +550,7 @@ void test_remaining_histories_and_options() {
         u64(value, 5U, swapped);
         word(value, 0U, swapped);
         fstring(value, "en", swapped);
-        CHECK(decode_history(value, swapped, 6));
+        CHECK(decode_history(value, swapped, 6, true));
         /* AsDate / AsTime / AsDateTime */
         value.clear();
         word(value, 0U, swapped);

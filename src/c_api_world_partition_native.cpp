@@ -130,7 +130,7 @@ lu_status lu_package_decode_world_partition_native(
                 decoded.generated_names.reserve(static_cast<std::size_t>(count));
                 for (std::int32_t index = 0; index < count; ++index) {
                     ValueResult<libuasset::FString> name =
-                        reader.read_fstring(libuasset::ParseLimits{});
+                        reader.read_fstring(source.limits);
                     if (!name) {
                         return set_error(error, name.error());
                     }

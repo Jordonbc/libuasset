@@ -60,6 +60,20 @@ typedef struct lu_offset_table_row_info {
 } lu_offset_table_row_info;
 
 /**
+ * Byte range of one primary or overflow offset-table block.
+ */
+typedef struct lu_offset_table_range_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved0;
+    /** Start offset of the table block in the package buffer. */
+    uint64_t offset;
+    /** End offset (exclusive) of the table block in the package buffer. */
+    uint64_t end;
+} lu_offset_table_range_info;
+
+/**
  * Location of a localization metadata object tied to a gatherable text entry.
  */
 typedef enum lu_loc_metadata_slot {
@@ -278,6 +292,16 @@ LU_API uint32_t lu_package_offset_table_row_count(lu_package* package);
 LU_API lu_status lu_package_get_offset_table_row(lu_package* package, uint32_t index,
                                                  lu_offset_table_row_info* out_info,
                                                  lu_error* error);
+/**
+ * Returns the number of primary/overflow offset-table block ranges.
+ */
+LU_API uint32_t lu_package_offset_table_range_count(lu_package* package);
+/**
+ * Copies one primary/overflow offset-table block range.
+ */
+LU_API lu_status lu_package_get_offset_table_range(lu_package* package, uint32_t index,
+                                                   lu_offset_table_range_info* out_info,
+                                                   lu_error* error);
 /**
  * Returns the number of nested offset table offsets.
  */

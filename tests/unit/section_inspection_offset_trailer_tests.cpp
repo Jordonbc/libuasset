@@ -212,6 +212,14 @@ void check_offset_table_inspection(const std::vector<std::uint8_t>& bytes,
     CHECK(lu_package_inspection_get_offset_table_nested_offset(inspection, 0U, &nested_offset,
                                                                 &error) == LU_OK);
     CHECK(nested_offset == table_offset);
+    CHECK(lu_package_inspection_offset_table_range_count(inspection) == 1U);
+    lu_offset_table_range_info range{};
+    std::memset(&range, kSentinelByte, sizeof(range));
+    CHECK(lu_package_inspection_get_offset_table_range(inspection, 0U, &range, &error) == LU_OK);
+    CHECK(range.struct_size == static_cast<std::uint32_t>(sizeof(range)));
+    CHECK(range.reserved0 == 0U);
+    CHECK(range.offset == table_offset);
+    CHECK(range.end == table_offset + kOffsetTableBlockSize);
     lu_package_inspection_release(inspection);
 }
 
@@ -389,6 +397,7 @@ void test_failure_outputs() {
     const std::vector<std::uint8_t> package = test_fixtures::build_metadata_rich_package();
     lu_error error{};
     CHECK(lu_package_inspection_offset_table_row_count(nullptr) == 0U);
+    CHECK(lu_package_inspection_offset_table_range_count(nullptr) == 0U);
     CHECK(lu_package_inspection_offset_table_nested_offset_count(nullptr) == 0U);
     CHECK(lu_package_inspection_trailer_entry_count(nullptr) == 0U);
 
@@ -403,6 +412,12 @@ void test_failure_outputs() {
         CHECK(lu_package_inspection_get_offset_table_row(names_only, 0U, &row, &error) ==
               LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&row, &row_sentinel, sizeof(row)) == 0);
+        lu_offset_table_range_info range{};
+        std::memset(&range, kSentinelByte, sizeof(range));
+        const lu_offset_table_range_info range_sentinel = range;
+        CHECK(lu_package_inspection_get_offset_table_range(names_only, 0U, &range, &error) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(std::memcmp(&range, &range_sentinel, sizeof(range)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
         CHECK(lu_package_inspection_get_offset_table_nested_offset(names_only, 0U, &nested_offset,
                                                                     &error) ==
@@ -456,6 +471,7 @@ void test_failure_outputs() {
         CHECK(lu_package_inspection_get_summary(offset_absent, &summary, &error) == LU_OK);
         CHECK(summary.has_offset_table == 0U);
         CHECK(lu_package_inspection_offset_table_row_count(offset_absent) == 0U);
+        CHECK(lu_package_inspection_offset_table_range_count(offset_absent) == 0U);
         CHECK(lu_package_inspection_offset_table_nested_offset_count(offset_absent) == 0U);
         lu_offset_table_row_info row{};
         std::memset(&row, kSentinelByte, sizeof(row));
@@ -485,6 +501,13 @@ void test_failure_outputs() {
         CHECK(lu_package_inspection_get_offset_table_row(offset_rows, kInvalidRowIndex, &row,
                                                          &error) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(std::memcmp(&row, &row_sentinel, sizeof(row)) == 0);
+        lu_offset_table_range_info range{};
+        std::memset(&range, kSentinelByte, sizeof(range));
+        const lu_offset_table_range_info range_sentinel = range;
+        CHECK(lu_package_inspection_get_offset_table_range(offset_rows, kInvalidNestedIndex,
+                                                           &range, &error) ==
+              LU_ERROR_INVALID_ARGUMENT);
+        CHECK(std::memcmp(&range, &range_sentinel, sizeof(range)) == 0);
         std::uint64_t nested_offset = kSentinelOffset;
         CHECK(lu_package_inspection_get_offset_table_nested_offset(
                   offset_rows, kInvalidNestedIndex, &nested_offset, &error) ==

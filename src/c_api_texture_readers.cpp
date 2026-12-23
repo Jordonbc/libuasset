@@ -3,20 +3,26 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <new>
 #include <span>
 #include <string>
 
 #include "binary_io.h"
+#include "bulk_data.h"
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
+#include "editor_bulk_data.h"
 #include "libuasset/libuasset_object_properties.h"
+#include "libuasset/libuasset_trailer_payloads.h"
 #include "package.h"
 #include "package_tables.h"
 
 namespace {
 
 using libuasset::BinaryReader;
+using libuasset::EditorBulkBranch;
+using libuasset::EditorBulkPlacement;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
@@ -28,6 +34,10 @@ constexpr const char* kTextureSection = "texture-readers";
 constexpr std::size_t kStripFlagsBytes = 2U;
 /** Serialized generic bool32 byte count. */
 constexpr std::size_t kBool32Bytes = 4U;
+/** FEditorBulkData prefix size when OffsetInFile is present (48 + 8). */
+constexpr std::uint64_t kEditorBulkOffsetPrefixBytes = 56U;
+/** Trailer lookup index reported when no entry matched or none was attempted. */
+constexpr std::int64_t kNoTrailerEntryIndex = -1;
 /** Documented global strip bits: editor-only, audio-visual, needed-for-cooking. */
 constexpr std::uint8_t kDocumentedGlobalStripMask = 0x07U;
 /** Bit 0 editor-only strip flag. */
@@ -38,6 +48,11 @@ constexpr std::uint8_t kAudioVisualStripBit = 0x02U;
 constexpr std::uint8_t kNeededForCookingStripBit = 0x04U;
 /** Tagged property name holding editor-only FTextureSource source data. */
 constexpr const char* kSourcePropertyName = "Source";
+/** Tagged root type required for an FTextureSource struct property. */
+constexpr const char* kStructPropertyTypeName = "StructProperty";
+/** Accepted serialized struct FName spellings for FTextureSource. */
+constexpr const char* kTextureSourceStructName = "FTextureSource";
+constexpr const char* kTextureSourceStructNameShort = "TextureSource";
 /** Documented texture import metadata property name. */
 constexpr const char* kAssetImportDataPropertyName = "AssetImportData";
 /** Documented texture lighting GUID property name. */
@@ -54,6 +69,92 @@ void classify_strip_flags(std::uint8_t global_flags, std::uint8_t class_flags,
     unknown_global = static_cast<std::uint8_t>(global_flags & ~kDocumentedGlobalStripMask);
     has_unknown = unknown_global != 0U ? 1U : 0U;
     (void)class_flags;
+}
+
+/** True when a name reference resolves to one of the texture source struct names. */
+bool is_texture_source_struct_name(const libuasset::Package& package,
+                                   const libuasset::NameRef& reference) {
+    const ValueResult<std::string> resolved = libuasset::resolve_name_ref(package, reference);
+    if (!resolved) {
+        return false;
+    }
+    return *resolved == kTextureSourceStructName || *resolved == kTextureSourceStructNameShort;
+}
+
+/** Extracts the struct type FName reference from a tagged StructProperty. */
+bool tagged_struct_name_reference(const lu_tagged_property_list* list, std::uint32_t ordinal,
+                                  const lu_tagged_property_info& info,
+                                  libuasset::NameRef& out) {
+    if (info.modern != 0U) {
+        if (lu_tagged_property_list_type_node_count(list, ordinal) < 2U) {
+            return false;
+        }
+        lu_tagged_type_node_info node;
+        std::memset(&node, 0, sizeof(node));
+        if (lu_tagged_property_list_get_type_node(list, ordinal, 1U, &node, nullptr) != LU_OK) {
+            return false;
+        }
+        out = libuasset::NameRef{node.name.index, node.name.number};
+        return true;
+    }
+    if (info.has_legacy_struct_name == 0U) {
+        return false;
+    }
+    out = libuasset::NameRef{info.legacy_struct_name.index, info.legacy_struct_name.number};
+    return true;
+}
+
+/** True when a tagged property is the documented StructProperty FTextureSource schema. */
+bool is_texture_source_schema(const libuasset::Package& package,
+                              const lu_tagged_property_list* list, std::uint32_t ordinal,
+                              const lu_tagged_property_info& info) {
+    const ValueResult<std::string> root = libuasset::resolve_name_ref(
+        package, libuasset::NameRef{info.root_type.index, info.root_type.number});
+    if (!root || *root != kStructPropertyTypeName) {
+        return false;
+    }
+    libuasset::NameRef struct_name{0, 0};
+    if (!tagged_struct_name_reference(list, ordinal, info, struct_name)) {
+        return false;
+    }
+    return is_texture_source_struct_name(package, struct_name);
+}
+
+/** True when a classified placement is a documented, structurally valid branch. */
+bool editor_bulk_placement_is_valid(const EditorBulkPlacement& placement) noexcept {
+    if (placement.branch == EditorBulkBranch::unknown ||
+        placement.conflicting_trailer_virtualized) {
+        return false;
+    }
+    const bool legacy_reference =
+        (placement.flags & libuasset::editor_bulk_flags::kReferencesLegacyFile) != 0U;
+    const bool legacy_compressed =
+        (placement.flags & libuasset::editor_bulk_flags::kLegacyFileIsCompressed) != 0U;
+    if (legacy_compressed && !legacy_reference) {
+        return false;
+    }
+    const std::uint32_t sidecar = libuasset::editor_bulk_flags::kHasPayloadSidecarFile;
+    const std::uint32_t conflicting_sidecar =
+        libuasset::editor_bulk_flags::kStoredInPackageTrailer |
+        libuasset::editor_bulk_flags::kIsVirtualized | libuasset::editor_bulk_flags::kIsCooked;
+    return (placement.flags & sidecar) == 0U ||
+           (placement.flags & conflicting_sidecar) == 0U;
+}
+
+/** Computes the absolute stream position immediately after a Source bulk prefix. */
+std::uint64_t source_bulk_stream_position(const libuasset::ExportEntry& entry,
+                                          std::uint64_t source_value_offset) noexcept {
+    std::uint64_t prefix_start = source_value_offset;
+    if (entry.serial_offset >= 0) {
+        const std::uint64_t serial_offset = static_cast<std::uint64_t>(entry.serial_offset);
+        if (serial_offset <= std::numeric_limits<std::uint64_t>::max() - source_value_offset) {
+            prefix_start = serial_offset + source_value_offset;
+        }
+    }
+    if (prefix_start <= std::numeric_limits<std::uint64_t>::max() - kEditorBulkOffsetPrefixBytes) {
+        return prefix_start + kEditorBulkOffsetPrefixBytes;
+    }
+    return prefix_start;
 }
 
 } // namespace
@@ -235,6 +336,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 return discovery;
             }
             bool source_present = false;
+            bool source_bulk_schema = false;
             std::uint64_t source_value_offset = 0U;
             std::uint64_t source_value_size = 0U;
             bool asset_import_data_present = false;
@@ -260,6 +362,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
                 }
                 if (*name == kSourcePropertyName) {
                     source_present = true;
+                    source_bulk_schema = is_texture_source_schema(source, list, ordinal, info);
                     if (info.has_value_bytes != 0U) {
                         source_value_offset = info.value_offset;
                         source_value_size = info.value_size;
@@ -289,6 +392,7 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             lu_texture_export_inspection result;
             std::memset(&result, 0, sizeof(result));
             result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+            result.source_bulk_trailer_entry_index = kNoTrailerEntryIndex;
             result.family = classification.family;
             result.has_property_frame = 1U;
             result.is_texture2d = classification.family == LU_ASSET_FAMILY_TEXTURE2D ? 1U : 0U;
@@ -306,6 +410,45 @@ lu_status lu_package_inspect_texture_export(const lu_package* package, uint32_t 
             result.asset_import_data_value_size = asset_import_data_value_size;
             result.lighting_guid_value_offset = lighting_guid_value_offset;
             result.lighting_guid_value_size = lighting_guid_value_size;
+            if (source_bulk_schema && source_value_size != 0U &&
+                source_value_offset <= payload.size() &&
+                source_value_size <= payload.size() - source_value_offset) {
+                const std::span<const std::uint8_t> source_span = payload.subspan(
+                    static_cast<std::size_t>(source_value_offset),
+                    static_cast<std::size_t>(source_value_size));
+                const std::uint64_t stream_position =
+                    source_bulk_stream_position(entry, source_value_offset);
+                EditorBulkPlacement placement;
+                const ValueResult<std::size_t> classified = libuasset::classify_editor_bulk(
+                    source_span, source.byte_swapped, stream_position, placement);
+                if (classified && *classified == source_value_size &&
+                    editor_bulk_placement_is_valid(placement)) {
+                    result.has_source_bulk_prefix = 1U;
+                    result.source_bulk_branch = static_cast<std::uint32_t>(placement.branch);
+                    result.source_bulk_flags = placement.flags;
+                    result.has_source_bulk_offset_in_file =
+                        placement.has_offset_in_file ? 1U : 0U;
+                    result.source_bulk_offset_in_file = placement.offset_in_file;
+                    result.source_bulk_payload_size = placement.payload_size;
+                    result.source_bulk_requires_trailer_lookup =
+                        placement.requires_trailer_lookup ? 1U : 0U;
+                    std::memcpy(result.source_bulk_payload_content_id,
+                                placement.payload_content_id.data(),
+                                sizeof(result.source_bulk_payload_content_id));
+                    if (placement.requires_trailer_lookup) {
+                        std::uint8_t found = 0U;
+                        std::uint32_t trailer_index = 0U;
+                        const lu_status lookup_status = lu_package_find_trailer_payload_by_id(
+                            package, placement.payload_content_id.data(), &found, &trailer_index,
+                            nullptr);
+                        if (lookup_status == LU_OK && found != 0U) {
+                            result.has_source_bulk_trailer_entry = 1U;
+                            result.source_bulk_trailer_entry_index =
+                                static_cast<std::int64_t>(trailer_index);
+                        }
+                    }
+                }
+            }
             size_t consumed = 0U;
             if (result.is_texture2d != 0U) {
                 lu_texture2d_native_info info;

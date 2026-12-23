@@ -15,22 +15,15 @@
 #include <windows.h>
 #endif
 
-#include "blake3.h"
 #include "package.h"
 #include "package_writer.h"
+#include "saved_hash.h"
 #include <libuasset/version.h>
 
 #include "c_api_internal.h"
 
 using libuasset::ErrorCategory;
 using namespace libuasset::c_api_detail;
-
-namespace {
-
-/** Stored SavedHash digest length in bytes. */
-constexpr std::size_t kSavedHashSize = 20U;
-
-} // namespace
 
 extern "C" {
 
@@ -258,7 +251,7 @@ lu_status lu_package_get_info(lu_package* package, lu_package_info* out_info, lu
     out_info->data_resource_offset = p.summary.data_resource_offset;
     out_info->has_saved_hash = p.summary.has_saved_hash ? 1U : 0U;
     out_info->saved_hash_verified = p.saved_hash_verified ? 1U : 0U;
-    std::memcpy(out_info->saved_hash, p.summary.saved_hash.data(), kSavedHashSize);
+    std::memcpy(out_info->saved_hash, p.summary.saved_hash.data(), libuasset::kSavedHashSize);
     out_info->has_trailer = p.has_trailer ? 1U : 0U;
     out_info->byte_swapped = p.byte_swapped ? 1U : 0U;
     out_info->diagnostic_count = static_cast<std::uint32_t>(p.diagnostics.items().size());
@@ -364,35 +357,7 @@ lu_status lu_package_get_export(lu_package* package, uint32_t export_index,
                                  ErrorCategory::invalid_argument, "Export index is out of range");
     }
     const libuasset::ExportEntry& entry = package->package.exports.entries()[export_index];
-    std::memset(out_info, 0, sizeof(*out_info));
-    out_info->class_index = entry.class_index;
-    out_info->super_index = entry.super_index;
-    out_info->template_index = entry.template_index;
-    out_info->outer_index = entry.outer_index;
-    out_info->object_name = lu_name_ref{entry.object_name.index, entry.object_name.number};
-    out_info->object_flags = entry.object_flags;
-    out_info->serial_size = entry.serial_size;
-    out_info->serial_offset = entry.serial_offset;
-    out_info->forced_export = entry.forced_export ? 1U : 0U;
-    out_info->not_for_client = entry.not_for_client ? 1U : 0U;
-    out_info->not_for_server = entry.not_for_server ? 1U : 0U;
-    out_info->is_inherited_instance = entry.is_inherited_instance ? 1U : 0U;
-    out_info->not_always_loaded_for_editor_game =
-        entry.not_always_loaded_for_editor_game ? 1U : 0U;
-    out_info->is_asset = entry.is_asset ? 1U : 0U;
-    out_info->generate_public_hash = entry.generate_public_hash ? 1U : 0U;
-    out_info->has_script_offsets = entry.has_script_offsets ? 1U : 0U;
-    out_info->package_flags = entry.package_flags;
-    out_info->first_export_dependency = entry.first_export_dependency;
-    out_info->serialization_before_serialization_dependencies =
-        entry.serialization_before_serialization_dependencies;
-    out_info->create_before_serialization_dependencies =
-        entry.create_before_serialization_dependencies;
-    out_info->serialization_before_create_dependencies =
-        entry.serialization_before_create_dependencies;
-    out_info->create_before_create_dependencies = entry.create_before_create_dependencies;
-    out_info->script_serialization_start_offset = entry.script_serialization_start_offset;
-    out_info->script_serialization_end_offset = entry.script_serialization_end_offset;
+    fill_export_info(entry, *out_info);
     return LU_OK;
 }
 

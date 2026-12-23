@@ -2,7 +2,6 @@
 #include "ftext_value_internal.h"
 
 #include <limits>
-#include <optional>
 #include <string>
 #include <string_view>
 
@@ -12,7 +11,6 @@
 namespace libuasset::ftext_detail {
 namespace {
 
-constexpr std::size_t GNameWireBytes = 8U;
 constexpr std::size_t GCountWireBytes = 4U;
 constexpr std::int8_t GHistoryBase = 0;
 constexpr std::int8_t GHistoryNamedFormat = 1;
@@ -42,7 +40,6 @@ constexpr std::int8_t GDateStyleCustom = 5;
 constexpr std::uint8_t GTransformToUpper = 1U;
 constexpr std::int32_t GEditorInvariantKeyStability =
     custom_version::kEditorCultureInvariantTextSerializationKeyStability;
-constexpr std::int32_t GCurrencyCodeGate = kCurrentUE4Version;
 
 } // namespace
 
@@ -186,10 +183,10 @@ ValueResult<std::uint32_t> decode_format_argument_value(DecodeState& state, Bina
 
 /** Decodes FFormatArgumentData using specification 12.3 section 1.5.
  * The ArgumentName string class and Type-field gates are named without
- * enumerated ordinals in specification 28 section 5, so auto mode resolves
- * only absent custom versions or stock FileVersionUE4 522. Int width needs
- * the unresolved FUE5ReleaseStreamObjectVersion GUID; UInt width is absent
- * from the specification and requires an explicit caller gate. */
+ * enumerated ordinals in specification 28 section 5, so auto mode returns
+ * schema_unresolved and callers must select both layouts explicitly. Int width
+ * needs the unresolved FUE5ReleaseStreamObjectVersion GUID; UInt width is absent
+ * from the specification and likewise requires an explicit caller gate. */
 ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, BinaryReader& reader,
                                                        std::uint64_t base_offset,
                                                        std::uint32_t parent, std::uint32_t role,
@@ -207,10 +204,9 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
 
     bool name_is_fstring = true;
     const Status name_gate = resolve_gate(
-        gates.argument_name_is_fstring,
-        state.versions.ue4_at_least(kCurrentUE4Version), true,
-        "ArgumentFormat ArgumentName string class gate VER_UE4_K2NODE_VAR_REFERENCEGUIDS is "
-        "unresolved for this version",
+        gates.argument_name_is_fstring, false, false,
+        "ArgumentFormat ArgumentName string class gate VER_UE4_K2NODE_VAR_REFERENCEGUIDS ordinal "
+        "is unresolved; supply argument_name_is_fstring",
         base_offset + reader.position(), name_is_fstring);
     if (!name_gate)
         return std::unexpected(name_gate.error());
@@ -223,11 +219,11 @@ ValueResult<std::uint32_t> decode_format_argument_data(DecodeState& state, Binar
         return std::unexpected(name_node.error());
 
     bool has_variant = true;
-    std::optional<std::int32_t> editor = state.versions.custom_version(kEditorObjectVersionKey);
-    const bool editor_provably_absent = !editor.has_value() || *editor == 0;
     const Status variant_gate = resolve_gate(
-        gates.argument_data_has_variant_type, editor_provably_absent, false,
-        "FFormatArgumentData Type field gate TextFormatArgumentDataIsVariant ordinal is unresolved",
+        gates.argument_data_has_variant_type, false, false,
+        "FFormatArgumentData Type field gate FEditorObjectVersion::"
+        "TextFormatArgumentDataIsVariant ordinal is unresolved; supply "
+        "argument_data_has_variant_type",
         base_offset + reader.position(), has_variant);
     if (!variant_gate)
         return std::unexpected(variant_gate.error());
@@ -307,7 +303,7 @@ ValueResult<std::uint32_t> decode_text_value_with_gates(DecodeState& state, Bina
                                                         std::size_t depth,
                                                         const DecodeGates& gates) {
     (void)type;
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(
             malformed("FText nesting exceeds the depth limit", base_offset + reader.position()));
     }
@@ -415,7 +411,10 @@ ValueResult<std::uint32_t> decode_text_value_with_gates(DecodeState& state, Bina
         const Status count_read = reader.read_i32(count);
         if (!count_read)
             return std::unexpected(normalized(count_read.error()));
-        if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments ||
+        const std::uint64_t argument_limit = GValueMaxTextArguments < state.limits.max_container_elements
+                                                 ? GValueMaxTextArguments
+                                                 : state.limits.max_container_elements;
+        if (count < 0 || static_cast<std::uint64_t>(count) > argument_limit ||
             static_cast<std::uint64_t>(count) > reader.remaining() / 2U)
             return std::unexpected(malformed("OrderedFormat argument count is invalid",
                                              args_start));
@@ -447,7 +446,10 @@ ValueResult<std::uint32_t> decode_text_value_with_gates(DecodeState& state, Bina
         const Status count_read = reader.read_i32(count);
         if (!count_read)
             return std::unexpected(normalized(count_read.error()));
-        if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments ||
+        const std::uint64_t argument_limit = GValueMaxTextArguments < state.limits.max_container_elements
+                                                 ? GValueMaxTextArguments
+                                                 : state.limits.max_container_elements;
+        if (count < 0 || static_cast<std::uint64_t>(count) > argument_limit ||
             static_cast<std::uint64_t>(count) > reader.remaining())
             return std::unexpected(malformed("ArgumentFormat argument count is invalid",
                                              args_start));
@@ -478,8 +480,9 @@ ValueResult<std::uint32_t> decode_text_value_with_gates(DecodeState& state, Bina
     case GHistoryAsCurrency: {
         bool has_currency = false;
         const Status currency_gate = resolve_gate(
-            gates.currency_code_present, state.versions.ue4_at_least(GCurrencyCodeGate), true,
-            "AsCurrency version gate VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT ordinal is unresolved",
+            gates.currency_code_present, false, false,
+            "AsCurrency CurrencyCode gate VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT ordinal is "
+            "unresolved; supply currency_code_present",
             base_offset + reader.position(), has_currency);
         if (!currency_gate)
             return std::unexpected(currency_gate.error());

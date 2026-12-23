@@ -136,9 +136,8 @@ lu_status lu_package_decode_enum_object(const lu_package* package, uint32_t expo
                 libuasset::Diagnostics diagnostics;
                 ValueResult<libuasset::TaggedPropertyStream> parsed =
                     libuasset::parse_tagged_property_stream(
-                        script, true, versions, package->package.names,
-                        libuasset::ParseLimits{}, diagnostics, package->package.byte_swapped,
-                        false);
+                        script, true, versions, package->package.names, package->package.limits,
+                        diagnostics, package->package.byte_swapped, false);
                 if (!parsed) {
                     return set_error(error, parsed.error());
                 }

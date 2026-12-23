@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -18,6 +19,7 @@
 #include "package_summary.h"
 #include "package_util.h"
 #include "package_validation.h"
+#include "saved_hash.h"
 #include "semantic_consistency_validation.h"
 #include "soft_dependency_validation.h"
 #include "versioning.h"
@@ -29,6 +31,7 @@ struct ReportEntry {
 
 struct lu_validation_report {
     std::vector<ReportEntry> entries;
+    lu_validation_saved_hash_info saved_hash{};
 };
 
 namespace {
@@ -103,8 +106,91 @@ Diagnostic diagnostic_from_error(const Error& error) {
     return diagnostic;
 }
 
+struct ReportOptions {
+    bool verify_saved_hash = false;
+};
+
+bool parse_report_options(const lu_validation_report_options* options, ReportOptions& out,
+                          std::string& error_message) {
+    if (options == nullptr) {
+        return true;
+    }
+    if (options->struct_size != 0U &&
+        options->struct_size < static_cast<std::uint32_t>(sizeof(lu_validation_report_options))) {
+        error_message = "lu_validation_report_options.struct_size is too small";
+        return false;
+    }
+    if (options->reserved[0] != 0U || options->reserved[1] != 0U ||
+        options->reserved[2] != 0U) {
+        error_message = "lu_validation_report_options reserved padding must be zero";
+        return false;
+    }
+    out.verify_saved_hash = options->verify_saved_hash != 0U;
+    return true;
+}
+
 void add_error(BucketArray& buckets, std::uint32_t layer, const Error& error) {
     buckets[layer].push_back(diagnostic_from_error(error));
+}
+
+lu_validation_saved_hash_info append_saved_hash_check(const Package& package, bool verify,
+                                                       BucketArray& buckets) {
+    lu_validation_saved_hash_info info{};
+    info.struct_size = static_cast<std::uint32_t>(sizeof(info));
+    const PackageSummary& summary = package.summary;
+    if (!summary.has_saved_hash) {
+        info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_ABSENT);
+        return info;
+    }
+    info.field_offset = summary.saved_hash_offset;
+    std::memcpy(info.stored_hash, summary.saved_hash.data(), sizeof(info.stored_hash));
+    const std::span<const std::uint8_t> bytes =
+        package.loaded_from_source
+            ? std::span<const std::uint8_t>(package.original_bytes.data(),
+                                            package.original_bytes.size())
+            : std::span<const std::uint8_t>();
+    const libuasset::SavedHashCoverage coverage = libuasset::compute_saved_hash_coverage(
+        summary, static_cast<std::uint64_t>(bytes.size()));
+    if (coverage.valid) {
+        info.coverage_offset = 0U;
+        info.coverage_size = coverage.coverage_end;
+    }
+    if (!verify) {
+        info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_UNVERIFIED);
+        return info;
+    }
+    if (!package.loaded_from_source || package.modified) {
+        info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_UNSUPPORTED);
+        return info;
+    }
+    const libuasset::SavedHashCheck check = libuasset::check_saved_hash(summary, bytes);
+    if (check.status == libuasset::SavedHashCheckStatus::verified) {
+        info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_VERIFIED);
+        std::memcpy(info.computed_hash, check.computed.data(), sizeof(info.computed_hash));
+        return info;
+    }
+    if (check.status == libuasset::SavedHashCheckStatus::mismatch) {
+        info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_MISMATCH);
+        std::memcpy(info.computed_hash, check.computed.data(), sizeof(info.computed_hash));
+        Error error = libuasset::make_error(
+            ErrorCategory::hash_mismatch,
+            "SavedHash mismatch: recomputed Blake3 digest does not match stored value",
+            "saved-hash", summary.saved_hash_offset);
+        error.path = "summary.SavedHash";
+        error.limit = "blake3-20-match";
+        add_error(buckets, GStructuralLayer, error);
+        return info;
+    }
+    info.state = static_cast<std::uint32_t>(LU_SAVED_HASH_INVALID);
+    info.coverage_size = 0U;
+    Error error = libuasset::make_error(
+        ErrorCategory::malformed_structure,
+        "SavedHash coverage range or hash field is outside package bounds", "saved-hash",
+        summary.saved_hash_offset);
+    error.path = "summary.SavedHash";
+    error.limit = "coverage=[0,PayloadTocOffset)|[0,fileSize)";
+    add_error(buckets, GStructuralLayer, error);
+    return info;
 }
 
 void append_structural_checks(const Package& package, BucketArray& buckets) {
@@ -267,12 +353,13 @@ void append_compatibility_checks(const Package& package, BucketArray& buckets) {
 }
 
 void build_report(const Package& package, const lu_property_value* value,
-                  lu_validation_report& report) {
+                  bool verify_saved_hash, lu_validation_report& report) {
     BucketArray buckets;
     for (const Diagnostic& diagnostic : package.diagnostics.items()) {
         buckets[classify_diagnostic(diagnostic)].push_back(diagnostic);
     }
     append_structural_checks(package, buckets);
+    report.saved_hash = append_saved_hash_check(package, verify_saved_hash, buckets);
     append_semantic_checks(package, buckets);
     if (value != nullptr) {
         for (const Diagnostic& diagnostic : value->document.diagnostics) {
@@ -311,15 +398,30 @@ lu_severity to_lu_severity(Severity severity) noexcept {
 
 } // namespace
 
+void lu_validation_report_options_init(lu_validation_report_options* options) {
+    if (options == nullptr) {
+        return;
+    }
+    std::memset(options, 0, sizeof(*options));
+    options->struct_size = static_cast<std::uint32_t>(sizeof(lu_validation_report_options));
+}
+
 lu_status lu_package_validate_layers(const lu_package* package,
                                      lu_validation_report** out_report, lu_error* error) {
-    return lu_package_validate_layers_with_value(package, nullptr, out_report, error);
+    return lu_package_validate_layers_with_options(package, nullptr, nullptr, out_report, error);
 }
 
 lu_status lu_package_validate_layers_with_value(const lu_package* package,
                                                 const lu_property_value* value,
                                                 lu_validation_report** out_report,
                                                 lu_error* error) {
+    return lu_package_validate_layers_with_options(package, value, nullptr, out_report, error);
+}
+
+lu_status lu_package_validate_layers_with_options(
+    const lu_package* package, const lu_property_value* value,
+    const lu_validation_report_options* options, lu_validation_report** out_report,
+    lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -327,8 +429,14 @@ lu_status lu_package_validate_layers_with_value(const lu_package* package,
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Package and validation report output are required", GSection);
             }
+            ReportOptions parsed;
+            std::string option_error;
+            if (!parse_report_options(options, parsed, option_error)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, option_error.c_str(),
+                                    GSection);
+            }
             std::unique_ptr<lu_validation_report> report = std::make_unique<lu_validation_report>();
-            build_report(package->package, value, *report);
+            build_report(package->package, value, parsed.verify_saved_hash, *report);
             *out_report = report.release();
             return LU_OK;
         },
@@ -370,6 +478,21 @@ lu_status lu_validation_report_layer_info(const lu_validation_report* report, st
                                                     : LU_VALIDATION_OUTCOME_PASS);
             info.finding_count = finding_count;
             *out_info = info;
+            return LU_OK;
+        });
+}
+
+lu_status lu_validation_report_saved_hash_info(const lu_validation_report* report,
+                                               lu_validation_saved_hash_info* out_info,
+                                               lu_error* error) {
+    return libuasset::c_api_detail::guard_c_api_operation(
+        error, GSection, "Unexpected validation saved hash info failure", [&]() -> lu_status {
+            if (report == nullptr || out_info == nullptr) {
+                return libuasset::c_api_detail::make_error_status(
+                    error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    "Validation report and saved hash info output are required", GSection);
+            }
+            *out_info = report->saved_hash;
             return LU_OK;
         });
 }

@@ -35,6 +35,10 @@ static uint32_t test_crc(const uint8_t* data, size_t size) {
     return crc;
 }
 
+static void patch_crc(uint8_t* out, size_t covered_size) {
+    be32(out + 4, test_crc(out + 8, covered_size));
+}
+
 static size_t build_header(uint8_t* out, uint8_t method, uint32_t block_count, uint64_t raw_size,
                            uint64_t compressed_size, const uint8_t* hash) {
     memset(out, 0, 64U);
@@ -47,7 +51,7 @@ static size_t build_header(uint8_t* out, uint8_t method, uint32_t block_count, u
     be64(out + 16, raw_size);
     be64(out + 24, compressed_size);
     memcpy(out + 32, hash, 32U);
-    be32(out + 4, test_crc(out + 8, 56U));
+    patch_crc(out, 56U);
     return 64U;
 }
 
@@ -104,6 +108,7 @@ static void test_compressed_block_table(void) {
     be32(buffer + size, 2U);
     be32(buffer + size + 4U, 1U);
     size += 8U;
+    patch_crc(buffer, 56U + 8U);
     buffer[size++] = 1U;
     buffer[size++] = 2U;
     buffer[size++] = 3U;
@@ -119,6 +124,7 @@ static void test_compressed_block_table(void) {
     size_t bad_size = build_header(bad, 3U, 1U, 5U, 72U, hash);
     be32(bad + bad_size, 3U);
     bad_size += 4U;
+    patch_crc(bad, 56U + 4U);
     bad[bad_size++] = 1U;
     bad[bad_size++] = 2U;
     bad[bad_size++] = 3U;

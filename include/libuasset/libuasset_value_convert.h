@@ -90,7 +90,15 @@ LU_API lu_status lu_property_value_get_conversion_diagnostic(
  * conversion, and explicit core struct float-variant widening (for example
  * Vector3f -> Vector; NaN is refused). Enum/byte-backed membership mapping and
  * untagged schema-driven struct fields require a resolved enum/struct schema
- * and are rejected with SCHEMA_UNRESOLVED rather than guessed.
+ * and are rejected with SCHEMA_UNRESOLVED rather than guessed. Callers may
+ * supply lu_value_decode_options with an enum_resolver to enable enum-backed
+ * byte or EnumProperty to numeric conversion and numeric to enum conversion
+ * with schema width/signedness validation and fallback diagnostics. Legacy
+ * EnumProperty descriptors resolve underlying storage only from the supplied
+ * enum schema (the legacy tag carries no underlying type); without a matching
+ * schema legacy conversion fails closed with SCHEMA_UNRESOLVED. Numeric-to-enum
+ * conversion attaches the resolved numeric value and LU_VALUE_FLAG_ENUM_RESOLVED
+ * but leaves name_ref and name_text empty because no stored FName exists.
  *
  * The snapshot preserves the exact original wire bytes (lu_property_value_get_wire)
  * while node kinds/values reflect the destination type; converted nodes carry
@@ -105,6 +113,19 @@ lu_package_decode_property_value_as(const lu_package* package,
                                     uint32_t property_ordinal,
                                     const lu_value_type_desc* destination_type,
                                     lu_property_value** out_value, lu_error* error);
+
+/**
+ * Decode and convert one tagged property value with optional enum schemas.
+ *
+ * Behaves like lu_package_decode_property_value_as and forwards options to
+ * enum name resolution during decoding and enum-backed numeric conversions.
+ * options may be NULL, matching the base function behavior. error may be NULL.
+ */
+LU_API lu_status lu_package_decode_property_value_as_with_options(
+    const lu_package* package, const lu_tagged_stream_range* range,
+    uint32_t property_ordinal, const lu_value_type_desc* destination_type,
+    const lu_value_decode_options* options, lu_property_value** out_value,
+    lu_error* error);
 
 #ifdef __cplusplus
 }

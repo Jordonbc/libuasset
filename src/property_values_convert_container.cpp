@@ -44,7 +44,7 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                               const PropertyTypeSpec& stored,
                               const PropertyTypeSpec& destination, std::size_t depth,
                               bool& changed) {
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(context.limits)) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Conversion nesting exceeds the depth limit",
                                           GConvertSection));
@@ -68,7 +68,8 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
             if (role == LU_VALUE_ROLE_MAP_REMOVAL) {
                 bool converted = false;
                 const Status status = convert_node(context, child, stored.children[0],
-                                                   destination.children[0], depth, converted);
+                                                   destination.children[0], depth + 1U,
+                                                   converted);
                 if (!status) {
                     return status;
                 }
@@ -107,7 +108,7 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
                     const Status status =
                         convert_map_pair(context, pair_child, stored.children[0],
                                          stored.children[1], destination.children[0],
-                                         destination.children[1], depth + 2U, converted);
+                                         destination.children[1], depth + 1U, converted);
                     if (!status) {
                         return status;
                     }
@@ -133,7 +134,7 @@ Status convert_container_node(ConvertContext const& context, std::uint32_t node_
         } else {
             bool converted = false;
             const Status status = convert_node(context, child, stored.children[0],
-                                               destination.children[0], depth, converted);
+                                               destination.children[0], depth + 1U, converted);
             if (!status) {
                 return status;
             }

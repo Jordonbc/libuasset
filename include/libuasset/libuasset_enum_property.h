@@ -41,7 +41,12 @@ typedef struct lu_stored_enum_value {
 typedef struct lu_enum_member {
     /** NUL-terminated UTF-8 entry name matched against resolved FName text. */
     const char* name;
-    /** Signed numeric enumerator value. */
+    /**
+     * Signed numeric enumerator value. Resolved values, bitfield masks and
+     * conversion results use int64_t, so unsigned 64-bit values above
+     * INT64_MAX (including bit 63) are not representable and are rejected for
+     * flag bitfields.
+     */
     int64_t value;
 } lu_enum_member;
 
@@ -53,7 +58,11 @@ typedef struct lu_enum_schema {
     const lu_enum_member* members;
     /** Number of member entries. */
     uint32_t member_count;
-    /** Nonzero for a flag/bitfield enum; zero for a non-flag enum. */
+    /**
+     * Nonzero for a flag/bitfield enum; zero for a non-flag enum. Flag member
+     * values must be non-negative and the combined mask must fit both the
+     * declared underlying storage and the signed 64-bit public value range.
+     */
     uint8_t is_flags;
     /** Reserved padding; zero. */
     uint8_t reserved[3];
@@ -83,7 +92,10 @@ typedef struct lu_enum_resolved_value {
     uint32_t struct_size;
     /** lu_enum_resolution_kind. */
     uint32_t resolution;
-    /** Signed numeric value after member/bitfield resolution or fallback. */
+    /**
+     * Signed numeric value after member/bitfield resolution or fallback.
+     * Unsigned 64-bit values above INT64_MAX cannot be represented.
+     */
     int64_t value;
 } lu_enum_resolved_value;
 
@@ -157,7 +169,10 @@ typedef struct lu_enum_numeric_conversion_result {
     uint32_t warning;
     /** Destination underlying storage width in bytes. */
     uint32_t destination_width;
-    /** Converted enum value, or documented fallback value. */
+    /**
+     * Converted enum value, or documented fallback value. Unsigned 64-bit
+     * values above INT64_MAX cannot be represented.
+     */
     int64_t value;
 } lu_enum_numeric_conversion_result;
 

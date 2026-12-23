@@ -2,9 +2,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
+
+#include <libuasset/libuasset.h>
 
 #include "binary_io.h"
 #include "error.h"
@@ -348,6 +352,98 @@ void test_metadata_fixture_preload_array_both_endian() {
     }
 }
 
+void test_metadata_fixture_preload_large_section_limit() {
+    for (const bool swapped : {false, true}) {
+        const std::vector<std::uint8_t> fixture =
+            swapped ? test_fixtures::build_metadata_rich_package_swapped()
+                    : test_fixtures::build_metadata_rich_package();
+        libuasset::OpenOptions options;
+        options.limits.max_section_entries =
+            static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) + 1U;
+        libuasset::ValueResult<libuasset::Package> loaded =
+            libuasset::load_package_from_memory(fixture, options);
+        CHECK(loaded.has_value());
+        if (!loaded) {
+            continue;
+        }
+        CHECK(loaded->summary.preload_dependency_count == kFixturePreloadCount);
+        CHECK(loaded->preload_dependencies.size() == 1U);
+        if (loaded->preload_dependencies.size() == 1U) {
+            CHECK(loaded->preload_dependencies[0] ==
+                  static_cast<std::int32_t>(kFixturePreloadDependency));
+        }
+    }
+}
+
+/** Verifies the C ABI exposes parsed legacy PackageGuid fields for both endians. */
+void test_public_export_package_guid() {
+    constexpr std::int32_t kPresentUe4 = kPreloadGateUe4;
+    for (const bool swapped : {false, true}) {
+        libuasset::ValueResult<libuasset::Package> created = libuasset::create_empty_package();
+        CHECK(created.has_value());
+        if (!created) {
+            continue;
+        }
+        created->byte_swapped = swapped;
+        created->summary.byte_swapped = swapped;
+        created->summary.versions.legacy_file_version = kLegacyVersionWithoutUe5Field;
+        created->summary.versions.ue4 = kPresentUe4;
+        created->summary.versions.ue5 = 0;
+        created->summary.versions.licensee = 0;
+        std::uint32_t name_index = 0U;
+        CHECK(created->add_name("GuidAsset", name_index).has_value());
+        libuasset::ExportEntry entry;
+        entry.object_name.index = static_cast<std::int32_t>(name_index);
+        entry.package_guid = libuasset::Guid{kExportGuidA, kExportGuidB, kExportGuidC,
+                                             kExportGuidD};
+        entry.has_package_guid = true;
+        entry.first_export_dependency = -1;
+        std::uint32_t export_index = 0U;
+        CHECK(created->add_export(entry, {}, export_index).has_value());
+        libuasset::ValueResult<libuasset::WriteResult> written =
+            libuasset::serialize_package(*created);
+        CHECK(written.has_value());
+        if (!written) {
+            continue;
+        }
+        lu_error error{};
+        lu_package* package =
+            lu_package_open_memory(written->bytes.data(), written->bytes.size(), nullptr, &error);
+        CHECK(package != nullptr);
+        if (package != nullptr) {
+            lu_export_info info{};
+            std::memset(&info, 0xA5, sizeof(info));
+            CHECK(lu_package_get_export(package, export_index, &info, &error) == LU_OK);
+            CHECK(info.has_package_guid == 1U);
+            CHECK(info.package_guid_words[0] == kExportGuidA);
+            CHECK(info.package_guid_words[1] == kExportGuidB);
+            CHECK(info.package_guid_words[2] == kExportGuidC);
+            CHECK(info.package_guid_words[3] == kExportGuidD);
+            CHECK(info.reserved[0] == 0U && info.reserved[1] == 0U && info.reserved[2] == 0U);
+            lu_package_release(package);
+        }
+    }
+    for (const bool swapped : {false, true}) {
+        const std::vector<std::uint8_t> fixture =
+            swapped ? test_fixtures::build_metadata_rich_package_swapped()
+                    : test_fixtures::build_metadata_rich_package();
+        lu_error error{};
+        lu_package* package =
+            lu_package_open_memory(fixture.data(), fixture.size(), nullptr, &error);
+        CHECK(package != nullptr);
+        if (package == nullptr) {
+            continue;
+        }
+        lu_export_info info{};
+        std::memset(&info, 0xA5, sizeof(info));
+        CHECK(lu_package_get_export(package, 0U, &info, &error) == LU_OK);
+        CHECK(info.has_package_guid == 0U);
+        CHECK(info.package_guid_words[0] == 0U && info.package_guid_words[1] == 0U &&
+              info.package_guid_words[2] == 0U && info.package_guid_words[3] == 0U);
+        lu_package_release(package);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -355,6 +451,8 @@ int main() {
     test_summary_preload_fields_gate();
     test_full_package_preload_fields_gate();
     test_metadata_fixture_preload_array_both_endian();
+    test_metadata_fixture_preload_large_section_limit();
+    test_public_export_package_guid();
     if (GFailures == 0) {
         std::cout << "[PASS] unit.export_dependency_fields\n";
         return 0;

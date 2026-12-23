@@ -55,6 +55,42 @@ void append_be_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
         append_u8(out, static_cast<std::uint8_t>((value >> byte_shift) & 0xFFU));
     }
 }
+void append_be_u16(std::vector<std::uint8_t>& out, std::uint16_t value) {
+    append_u8(out, static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
+    append_u8(out, static_cast<std::uint8_t>(value & 0xFFU));
+}
+void append_u16_order(std::vector<std::uint8_t>& out, std::uint16_t value,
+                      bool byte_swapped) {
+    if (byte_swapped) {
+        append_be_u16(out, value);
+    } else {
+        append_u16(out, value);
+    }
+}
+void append_u32_order(std::vector<std::uint8_t>& out, std::uint32_t value,
+                      bool byte_swapped) {
+    if (byte_swapped) {
+        append_be_u32(out, value);
+    } else {
+        append_u32(out, value);
+    }
+}
+void append_i32_order(std::vector<std::uint8_t>& out, std::int32_t value,
+                      bool byte_swapped) {
+    append_u32_order(out, static_cast<std::uint32_t>(value), byte_swapped);
+}
+void append_u64_order(std::vector<std::uint8_t>& out, std::uint64_t value,
+                      bool byte_swapped) {
+    if (byte_swapped) {
+        append_be_u64(out, value);
+    } else {
+        append_u64(out, value);
+    }
+}
+void append_i64_order(std::vector<std::uint8_t>& out, std::int64_t value,
+                      bool byte_swapped) {
+    append_u64_order(out, static_cast<std::uint64_t>(value), byte_swapped);
+}
 
 void update_saved_hash(std::vector<std::uint8_t>& bytes, std::size_t hash_end) {
     for (std::size_t index = kSavedHashOffset; index < kHashFieldEndOffset; ++index) {
@@ -125,36 +161,38 @@ std::vector<std::uint8_t> build_uncompressed_buffer(
 
 std::vector<std::uint8_t> build_trailer(
     std::int32_t version, const std::vector<TrailerEntry>& entries,
-    const std::vector<std::uint8_t>& payload_data) {
+    const std::vector<std::uint8_t>& payload_data, bool byte_swapped) {
     const std::uint64_t entry_width =
         version == 1 ? kTrailerEntryV1Size : kTrailerEntryV2Size;
     const std::uint32_t header_length = static_cast<std::uint32_t>(
         kTrailerHeaderFixedSize + entry_width * entries.size());
     std::vector<std::uint8_t> trailer;
-    append_u64(trailer, kTrailerHeaderMagic);
-    append_i32(trailer, version);
-    append_u32(trailer, header_length);
-    append_u64(trailer, static_cast<std::uint64_t>(payload_data.size()));
-    append_i32(trailer, static_cast<std::int32_t>(entries.size()));
+    append_u64_order(trailer, kTrailerHeaderMagic, byte_swapped);
+    append_i32_order(trailer, version, byte_swapped);
+    append_u32_order(trailer, header_length, byte_swapped);
+    append_u64_order(trailer, static_cast<std::uint64_t>(payload_data.size()), byte_swapped);
+    append_i32_order(trailer, static_cast<std::int32_t>(entries.size()), byte_swapped);
     for (const TrailerEntry& entry : entries) {
         for (std::uint8_t byte : entry.identifier) {
             trailer.push_back(byte);
         }
-        append_i64(trailer, entry.offset_in_file);
-        append_u64(trailer, entry.compressed_size);
-        append_u64(trailer, entry.raw_size);
+        append_i64_order(trailer, entry.offset_in_file, byte_swapped);
+        append_u64_order(trailer, entry.compressed_size, byte_swapped);
+        append_u64_order(trailer, entry.raw_size, byte_swapped);
         if (version == 2) {
-            append_u16(trailer, entry.flags);
-            append_u16(trailer, entry.filter_flags);
+            append_u16_order(trailer, entry.flags, byte_swapped);
+            append_u16_order(trailer, entry.filter_flags, byte_swapped);
         }
         append_u8(trailer, entry.access_mode);
     }
     trailer.insert(trailer.end(), payload_data.begin(), payload_data.end());
-    append_u64(trailer, kTrailerFooterMagic);
-    append_u64(trailer, static_cast<std::uint64_t>(header_length) +
-                            static_cast<std::uint64_t>(payload_data.size()) +
-                            kTrailerFooterSize);
-    append_u32(trailer, kPackageTag);
+    append_u64_order(trailer, kTrailerFooterMagic, byte_swapped);
+    append_u64_order(trailer,
+                     static_cast<std::uint64_t>(header_length) +
+                         static_cast<std::uint64_t>(payload_data.size()) +
+                         kTrailerFooterSize,
+                     byte_swapped);
+    append_u32_order(trailer, kPackageTag, byte_swapped);
     return trailer;
 }
 std::array<std::uint8_t, 20> make_identifier(std::uint8_t seed) {

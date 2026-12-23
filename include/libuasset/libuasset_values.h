@@ -1,6 +1,7 @@
 #ifndef LIBUASSET_LIBUASSET_VALUES_H
 #define LIBUASSET_LIBUASSET_VALUES_H
 
+#include "libuasset_enum_property.h"
 #include "libuasset_fstring.h"
 #include "libuasset_numeric.h"
 #include "libuasset_tagged.h"
@@ -113,7 +114,14 @@ typedef enum lu_value_node_flag {
     /** A null/None value was normalized to empty as specified. */
     LU_VALUE_FLAG_NORMALIZED_EMPTY = 1U << 8,
     /** The node was produced by an explicit load-time type conversion. */
-    LU_VALUE_FLAG_CONVERTED = 1U << 9
+    LU_VALUE_FLAG_CONVERTED = 1U << 9,
+    /**
+     * An enum node carries a resolved numeric value in numeric (kind
+     * LU_NUMERIC_INT64) supplied by the caller enum schema resolver. Decoded
+     * values retain name_ref/name_text; numeric-to-enum conversion sets this
+     * flag but leaves name_ref/name_text empty because no stored FName exists.
+     */
+    LU_VALUE_FLAG_ENUM_RESOLVED = 1U << 10
 } lu_value_node_flag;
 
 /** String wire-form identifiers stored in lu_value_node_info.string_form. */
@@ -137,7 +145,9 @@ typedef enum lu_value_string_form {
  * fixnum/byte values use numeric or byte_value. text_fields are meaningful
  * only for LU_VALUE_TEXT nodes. For Name/Enum nodes name_ref is the stored
  * FName and name_text (via lu_property_value_get_name_text) is its resolved
- * spelling. For Object-family nodes package_index is the stored package index;
+ * spelling. An Enum node with LU_VALUE_FLAG_ENUM_RESOLVED also carries the
+ * resolved signed numeric value in numeric.value.i64 (kind LU_NUMERIC_INT64).
+ * For Object-family nodes package_index is the stored package index;
  * lu_property_value_get_reference_path returns the resolved object path when
  * the index was valid at decode time. For Delegate nodes package_index is the
  * bound object and name_ref is the function FName. For FieldPath nodes
@@ -266,6 +276,41 @@ typedef struct lu_value_wire_view {
 } lu_value_wire_view;
 
 /**
+ * Callback resolving a caller enum schema for one stored enum path.
+ *
+ * The callback receives the complete rendered UTF-8 enum type path. A modern
+ * path preserves its outer parameters in serialized type-tree form, for
+ * example "EState" or "EMyEnum(MyGame)"; a legacy tag passes only its stored
+ * EnumName leaf. On success it must set out_schema to the matching
+ * caller-owned schema, or to NULL when no schema matches the path. The
+ * returned schema and its member array must remain valid until the decode or
+ * conversion call returns. The callback must not throw. On failure it returns
+ * a non-LU_OK status and may fill error; error may be NULL.
+ */
+typedef lu_status (*lu_value_enum_schema_resolver)(
+    void* user_data, const char* enum_path, const lu_enum_schema** out_schema,
+    lu_error* error);
+
+/**
+ * Options controlling tagged property value decoding and conversion.
+ *
+ * Initialize with zeroes; struct_size may be 0 or at least
+ * sizeof(lu_value_decode_options). reserved must be zero. A NULL or NULL
+ * enum_resolver callback leaves enum and enum-backed byte values as
+ * unresolved names with diagnostics and rejects enum-dependent conversions.
+ */
+typedef struct lu_value_decode_options {
+    /** Size of this structure in bytes, or zero. */
+    uint32_t struct_size;
+    /** Reserved field; must be zero. */
+    uint32_t reserved;
+    /** Opaque caller pointer passed unchanged to enum_resolver. */
+    void* user_data;
+    /** Optional enum schema resolver callback. */
+    lu_value_enum_schema_resolver enum_resolver;
+} lu_value_decode_options;
+
+/**
  * Decode one tagged property by zero-based ordinal from a caller-framed
  * stream. The range returned by lu_package_read_export_properties or a
  * caller-provided stream range are both accepted. The complete stored type
@@ -286,6 +331,22 @@ LU_API lu_status lu_package_decode_property_value(const lu_package* package,
                                                    lu_error* error);
 
 /**
+ * Decode one tagged property with optional caller-supplied enum schemas.
+ *
+ * Behaves like lu_package_decode_property_value. When options supplies an
+ * enum_resolver, matching enum and enum-backed ByteProperty names resolve to
+ * numeric values stored in numeric.value.i64 with LU_VALUE_FLAG_ENUM_RESOLVED;
+ * raw FName references, resolved name text and exact wire bytes are preserved.
+ * Unknown names and None follow the enum fallback policy with diagnostics, and
+ * malformed schemas or schema/property width/type mismatches fail closed.
+ * Without a matching schema the node remains name-only with a diagnostic.
+ * options may be NULL. error may be NULL.
+ */
+LU_API lu_status lu_package_decode_property_value_with_options(
+    const lu_package* package, const lu_tagged_stream_range* range, uint32_t property_ordinal,
+    const lu_value_decode_options* options, lu_property_value** out_value, lu_error* error);
+
+/**
  * Decodes one top-level exported property value after automatic frame discovery.
  *
  * This convenience entry point discovers the supported UObject script range
@@ -298,6 +359,17 @@ LU_API lu_status lu_package_decode_export_property_value(lu_package* package,
                                                          uint32_t property_ordinal,
                                                          lu_property_value** out_value,
                                                          lu_error* error);
+
+/**
+ * Decode one top-level exported property value with optional enum schemas.
+ *
+ * Discovers the export script range like lu_package_decode_export_property_value
+ * and forwards the same options, limits and error invariants. options may be
+ * NULL. error may be NULL.
+ */
+LU_API lu_status lu_package_decode_export_property_value_with_options(
+    lu_package* package, uint32_t export_index, uint32_t property_ordinal,
+    const lu_value_decode_options* options, lu_property_value** out_value, lu_error* error);
 
 /** Number of nodes in the decoded tree, including the root. NULL returns 0. */
 LU_API uint32_t lu_property_value_node_count(const lu_property_value* value);

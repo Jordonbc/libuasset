@@ -11,8 +11,11 @@ extern "C" {
  * Configurable parsing limits for untrusted package input.
  *
  * A zero field selects the compiled default for that field. struct_size may be
- * zero (all defaults) or at least sizeof(lu_parse_limits). Limits are copied
- * before parsing and do not affect later operations.
+ * zero (all defaults; no fields are read), the size of the previously published
+ * layout (fields through max_metadata_entries; appended fields use defaults),
+ * or at least sizeof(lu_parse_limits). Limits are copied into the opened
+ * package and remain in effect for later package-bound parsing and decoding
+ * operations.
  */
 typedef struct lu_parse_limits {
     /** Size of this structure in bytes. */
@@ -35,6 +38,10 @@ typedef struct lu_parse_limits {
     uint64_t max_section_entries;
     /** Maximum metadata entries; 0 uses default. */
     uint64_t max_metadata_entries;
+    /** Maximum nodes per decoded property value tree; 0 uses default (65,536). */
+    uint64_t max_value_nodes;
+    /** Maximum recursion depth for decoded property values; 0 uses default (64). */
+    uint64_t max_value_depth;
 } lu_parse_limits;
 
 /** Initializes limits with struct_size and the compiled default values. */

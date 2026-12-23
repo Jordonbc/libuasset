@@ -115,7 +115,7 @@ lu_status decode_record(const Package& package, BinaryReader& reader,
     NameRef function{};
     if (!reader.read_name_ref(function))
         return malformed(error, "Truncated FScriptDelegate function FName");
-    if (!package.names.validate_reference(function, ParseLimits{}))
+    if (!package.names.validate_reference(function, package.limits))
         return malformed(error, "Delegate function FName is outside the name table");
 
     lu_script_delegate_value result{};
@@ -211,7 +211,7 @@ lu_status decode_multicast(const lu_package* package, std::span<const std::uint8
         versions.delegate_payload_version() == GPayloadMarkerVersion
             ? GMinDelegateBytes + GPayloadMarkerBytes
             : GMinDelegateBytes;
-    if (static_cast<std::uint64_t>(count) > ParseLimits{}.max_container_elements ||
+    if (static_cast<std::uint64_t>(count) > source.limits.max_container_elements ||
         static_cast<std::uint64_t>(count) > reader.remaining() / minimum_record)
         return malformed(error, "Multicast delegate count exceeds remaining wire bounds");
     out.entries.reserve(static_cast<std::size_t>(count));

@@ -86,7 +86,8 @@ ValueResult<ContainerField> find_tagged_container(const Package& package,
     const std::size_t size = static_cast<std::size_t>(tag.value_size);
     ValueResult<ContainerLayout> layout = libuasset::read_container_layout(
         tag.type_tree.front(), parsed->payload.subspan(offset, size), package.byte_swapped,
-        allow_fixed_leaves ? &package : nullptr, mode == ContainerLeafMode::string);
+        allow_fixed_leaves ? &package : nullptr, mode == ContainerLeafMode::string,
+        &package.limits);
     if (!layout) {
         return std::unexpected(layout.error());
     }

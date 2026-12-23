@@ -52,7 +52,8 @@ ValueResult<NoneLayout> none_layout(const Package& package, std::span<const uint
                                               "FText invariant string marker must be 0 or 1",
                                               GSection));
         if (marker == GPresentString) {
-            const ValueResult<StringPosition> part = read_string_position(reader);
+            const ValueResult<StringPosition> part =
+                read_string_position(reader, package.limits);
             if (!part)
                 return std::unexpected(part.error());
             result.invariant_string = *part;
@@ -88,7 +89,7 @@ lu_status lu_package_get_ftext_none(lu_package* package, const lu_tagged_stream_
             if (parsed->invariant_string) {
                 const lu_status status =
                     own_field(package->package.byte_swapped, wire, *parsed->invariant_string,
-                              value->invariant_string, error);
+                              package->package.limits, value->invariant_string, error);
                 if (status != LU_OK)
                     return status;
             }

@@ -23,9 +23,9 @@
 #include <unistd.h>
 #endif
 
-#include "blake3.h"
 #include "package.h"
 #include "package_writer.h"
+#include "saved_hash.h"
 #include <libuasset/version.h>
 
 #include "c_api_internal.h"
@@ -35,7 +35,6 @@ using namespace libuasset::c_api_detail;
 
 namespace {
 
-constexpr std::size_t kSavedHashSize = 20;
 constexpr std::size_t kMinimumAllocationSize = 1;
 constexpr const char* kTempFileSuffix = ".libuasset-tmp-";
 constexpr std::size_t kMaxTempFileAttempts = 1024;
@@ -240,20 +239,13 @@ lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash, lu
     if (!p.summary.has_saved_hash) {
         return LU_OK;
     }
-    const std::uint64_t file_size = static_cast<std::uint64_t>(p.original_bytes.size());
-    const std::uint64_t hash_end = p.summary.payload_toc_offset > 0
-                                       ? static_cast<std::uint64_t>(p.summary.payload_toc_offset)
-                                       : file_size;
-    if (hash_end > file_size || p.summary.saved_hash_offset + kSavedHashSize > hash_end) {
+    const libuasset::SavedHashCheck hash_check =
+        libuasset::check_saved_hash(p.summary, std::span<const std::uint8_t>(p.original_bytes));
+    if (hash_check.status == libuasset::SavedHashCheckStatus::invalid_range) {
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash coverage range is invalid");
     }
-    const std::array<std::uint8_t, kSavedHashSize> computed =
-        libuasset::blake3_20_with_zeroed_range(
-            std::span<const std::uint8_t>(p.original_bytes.data(),
-                                          static_cast<std::size_t>(hash_end)),
-            static_cast<std::size_t>(p.summary.saved_hash_offset), kSavedHashSize);
-    if (computed != p.summary.saved_hash) {
+    if (hash_check.status == libuasset::SavedHashCheckStatus::mismatch) {
         return make_error_status(error, LU_ERROR_HASH_MISMATCH, ErrorCategory::hash_mismatch,
                                  "SavedHash mismatch: recomputed Blake3 digest does not match "
                                  "stored value");

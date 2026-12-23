@@ -73,16 +73,16 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
     blobs.has_gatherable_field = versions.ue4_at_least(ue4_version::kSerializeTextInPackages);
     if (blobs.has_gatherable_field) {
         BinaryWriter writer(swapped);
-        status = package.gatherable_text.write(writer, view);
+        status =
+            package.gatherable_text.write(writer, view, package.summary.is_filter_editor_only());
         if (!status) {
             return status;
         }
         blobs.gatherable = writer.take_bytes();
     }
 
-    blobs.has_metadata_field =
-        versions.ue5_at_least(ue5_version::kMetadataSerializationOffset) &&
-        (package.metadata.present || package.programmatic);
+    blobs.has_metadata_field = versions.ue5_at_least(ue5_version::kMetadataSerializationOffset) &&
+                               (package.metadata.present || package.programmatic);
     blobs.metadata_section = package.metadata;
     if (blobs.has_metadata_field) {
         BinaryWriter writer(swapped);
@@ -220,8 +220,8 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
         const SectionRange& range = package.world_tile_range;
         if (range.offset > package.original_bytes.size() ||
             range.end > package.original_bytes.size() || range.end < range.offset) {
-            return std::unexpected(make_error(
-                ErrorCategory::preservation, "World tile info source range is invalid"));
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "World tile info source range is invalid"));
         }
         blobs.world_tile.assign(
             package.original_bytes.begin() + static_cast<std::ptrdiff_t>(range.offset),
@@ -333,8 +333,8 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
                                           "be preserved"));
     }
     if (summary.legacy_unpacked.offset_table_offset != 0 && !package.offset_table.present) {
-        return std::unexpected(make_error(ErrorCategory::preservation,
-                                          "Offset table state is inconsistent"));
+        return std::unexpected(
+            make_error(ErrorCategory::preservation, "Offset table state is inconsistent"));
     }
     const std::uint64_t header_size = static_cast<std::uint64_t>(summary.total_header_size);
     if (header_size > package.original_bytes.size() || header_size < summary.summary_end_offset) {
@@ -344,8 +344,7 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
     const VersionView view(summary.versions, summary.custom_versions);
 
     if (blobs.names.size() != package.name_range.size()) {
-        return std::unexpected(
-            make_error(ErrorCategory::preservation, "Name table size changed"));
+        return std::unexpected(make_error(ErrorCategory::preservation, "Name table size changed"));
     }
     offsets.name_offset = static_cast<std::uint64_t>(summary.name_offset);
 
@@ -361,8 +360,7 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
             return std::unexpected(
                 make_error(ErrorCategory::preservation, "Gatherable text section size changed"));
         }
-        offsets.gatherable_offset =
-            static_cast<std::uint64_t>(summary.gatherable_text_data_offset);
+        offsets.gatherable_offset = static_cast<std::uint64_t>(summary.gatherable_text_data_offset);
     }
     if (blobs.has_metadata_field) {
         if (blobs.metadata.size() != package.metadata_range.size()) {
@@ -405,8 +403,8 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
     }
     if (blobs.has_soft_refs_field) {
         if (blobs.soft_refs.size() != package.soft_ref_range.size()) {
-            return std::unexpected(
-                make_error(ErrorCategory::preservation, "Soft package reference list size changed"));
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Soft package reference list size changed"));
         }
         offsets.soft_ref_offset =
             static_cast<std::uint64_t>(summary.soft_package_references_offset);
@@ -431,17 +429,15 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
     }
     if (blobs.has_ith_field) {
         if (blobs.ith.size() != package.ith_range.size()) {
-            return std::unexpected(make_error(
-                ErrorCategory::preservation, "Import type hierarchy section size changed"));
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Import type hierarchy section size changed"));
         }
-        offsets.ith_offset =
-            static_cast<std::uint64_t>(summary.import_type_hierarchies_offset);
+        offsets.ith_offset = static_cast<std::uint64_t>(summary.import_type_hierarchies_offset);
     } else if (!blobs.ith.empty()) {
         return std::unexpected(
             make_error(ErrorCategory::preservation, "Import type hierarchy presence changed"));
     } else {
-        offsets.ith_offset =
-            static_cast<std::uint64_t>(summary.import_type_hierarchies_offset);
+        offsets.ith_offset = static_cast<std::uint64_t>(summary.import_type_hierarchies_offset);
     }
     std::uint64_t thumbnail_table_end = 0;
     std::uint64_t thumbnail_payload_end = 0;
@@ -456,14 +452,14 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
                 kThumbnailPayloadHeaderSize +
                 static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
             if (payload_total > std::numeric_limits<std::uint64_t>::max() - payload_size) {
-                return std::unexpected(make_error(ErrorCategory::preservation,
-                                                  "Thumbnail payload sizes overflow"));
+                return std::unexpected(
+                    make_error(ErrorCategory::preservation, "Thumbnail payload sizes overflow"));
             }
             payload_total += payload_size;
         }
         if (payload_total > blobs.thumbnail_placeholder.size()) {
-            return std::unexpected(make_error(ErrorCategory::preservation,
-                                              "Thumbnail section blob is inconsistent"));
+            return std::unexpected(
+                make_error(ErrorCategory::preservation, "Thumbnail section blob is inconsistent"));
         }
         const std::uint64_t table_size = blobs.thumbnail_placeholder.size() - payload_total;
         if (package.thumbnail_table_range.offset !=
@@ -475,8 +471,8 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
         offsets.thumbnail_offset = package.thumbnail_table_range.offset;
         if (offsets.thumbnail_offset > header_size ||
             table_size > header_size - offsets.thumbnail_offset) {
-            return std::unexpected(make_error(
-                ErrorCategory::preservation, "Thumbnail table extends beyond TotalHeaderSize"));
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Thumbnail table extends beyond TotalHeaderSize"));
         }
         thumbnail_table_end = offsets.thumbnail_offset + table_size;
         if (package.thumbnail_payload_ranges.size() != blobs.thumbnails.entries.size()) {
@@ -530,11 +526,9 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
             return std::unexpected(
                 make_error(ErrorCategory::preservation, "World tile info section size changed"));
         }
-        offsets.world_tile_offset =
-            static_cast<std::uint64_t>(summary.world_tile_info_data_offset);
+        offsets.world_tile_offset = static_cast<std::uint64_t>(summary.world_tile_info_data_offset);
     } else {
-        offsets.world_tile_offset =
-            static_cast<std::uint64_t>(summary.world_tile_info_data_offset);
+        offsets.world_tile_offset = static_cast<std::uint64_t>(summary.world_tile_info_data_offset);
     }
     if (blobs.preload.size() != package.preload_range.size()) {
         return std::unexpected(
@@ -558,12 +552,9 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
                   offsets.depends_offset + blobs.depends.size(),
                   offsets.soft_ref_offset + blobs.soft_refs.size(),
                   offsets.searchable_offset + blobs.searchable.size(),
-                  offsets.ith_offset + blobs.ith.size(),
-                  thumbnail_table_end,
-                  thumbnail_payload_end,
+                  offsets.ith_offset + blobs.ith.size(), thumbnail_table_end, thumbnail_payload_end,
                   offsets.registry_offset + blobs.registry_placeholder.size(),
-                  offsets.world_tile_offset + blobs.world_tile.size(),
-                  preload_end});
+                  offsets.world_tile_offset + blobs.world_tile.size(), preload_end});
     if (max_end > offsets.total_header_size) {
         return std::unexpected(make_error(
             ErrorCategory::preservation, "Original header section extends beyond TotalHeaderSize"));
@@ -621,12 +612,12 @@ Status check_unknown_header_bytes(const Package& package, std::uint64_t old_head
             for (std::uint64_t offset = cursor; offset < start; ++offset) {
                 if (offset < package.original_bytes.size() &&
                     package.original_bytes[static_cast<std::size_t>(offset)] != 0U) {
-                    return std::unexpected(make_error(
-                        ErrorCategory::preservation,
-                        "Uninterpreted nonzero bytes exist in header gap [" +
-                            std::to_string(cursor) + ", " + std::to_string(start) +
-                            "); refusing to drop them while relocating header sections",
-                        "package-writer", offset));
+                    return std::unexpected(
+                        make_error(ErrorCategory::preservation,
+                                   "Uninterpreted nonzero bytes exist in header gap [" +
+                                       std::to_string(cursor) + ", " + std::to_string(start) +
+                                       "); refusing to drop them while relocating header sections",
+                                   "package-writer", offset));
                 }
             }
         }
@@ -666,8 +657,8 @@ Status check_unknown_tail_gaps(const Package& package, std::uint64_t old_header_
         }
         const std::uint64_t start = static_cast<std::uint64_t>(offset);
         const std::uint64_t end = start + static_cast<std::uint64_t>(size);
-        intervals.push_back(Interval{std::max(start, old_header_size),
-                                     std::min(end, old_end_tag_offset)});
+        intervals.push_back(
+            Interval{std::max(start, old_header_size), std::min(end, old_end_tag_offset)});
     }
     std::sort(intervals.begin(), intervals.end(), [](const Interval& left, const Interval& right) {
         if (left.start != right.start) {
@@ -715,9 +706,9 @@ Status get_payload_span(const Package& package, std::size_t export_index,
             make_error(ErrorCategory::internal_error, "Export index exceeds uint32"));
     }
     if (!package.get_export_payload(static_cast<std::uint32_t>(export_index), out)) {
-        return std::unexpected(make_error(
-            ErrorCategory::invalid_argument,
-            "Unable to access payload bytes for export " + std::to_string(export_index)));
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Unable to access payload bytes for export " +
+                                              std::to_string(export_index)));
     }
     return {};
 }
@@ -746,9 +737,8 @@ bool normalize_programmatic_package(const Package& package, PackageSummary& summ
     summary.has_saved_hash = versions.ue5 >= ue5_version::kPackageSavedHash;
     summary.has_legacy_guid = !summary.has_saved_hash;
     summary.has_persistent_guid = versions.ue4 >= ue4_version::kPackageOwner;
-    summary.has_owner_persistent_guid =
-        versions.ue4 >= ue4_version::kPackageOwner &&
-        versions.ue4 < ue4_version::kNonOuterPackageImport;
+    summary.has_owner_persistent_guid = versions.ue4 >= ue4_version::kPackageOwner &&
+                                        versions.ue4 < ue4_version::kNonOuterPackageImport;
     summary.localization_id = FString::empty();
     summary.package_name = FString::empty();
     summary.additional_packages_to_cook.clear();

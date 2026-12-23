@@ -10,8 +10,8 @@
 #include "binary_io.h"
 #include "binary_types.h"
 #include "error.h"
-#include "parse_limits.h"
 #include "package_tables.h"
+#include "parse_limits.h"
 #include "versioning.h"
 
 namespace libuasset {
@@ -273,13 +273,24 @@ struct GatherableTextSection {
      * @param header_limit End of the header region.
      * @param limits Parsing limits.
      * @param diagnostics Receives non-fatal warnings.
+     * @param filter_editor_only True when the package has PKG_FilterEditorOnly,
+     *        so editor-only DevNotes bytes are absent from the record.
      * @return Empty Status on success or a structural error.
      */
     Status read(BinaryReader& reader, std::int32_t count, std::int32_t section_offset,
-                const VersionView& versions, std::uint64_t header_limit,
-                const ParseLimits& limits, Diagnostics& diagnostics);
-    /** Serializes the section using version-dependent encoding rules. */
-    Status write(BinaryWriter& writer, const VersionView& versions) const;
+                const VersionView& versions, std::uint64_t header_limit, const ParseLimits& limits,
+                Diagnostics& diagnostics, bool filter_editor_only = false);
+    /**
+     * Serializes the section using version-dependent encoding rules.
+     *
+     * @param writer Destination writer.
+     * @param versions Version view controlling encoding rules.
+     * @param filter_editor_only True when editor-only DevNotes fields must be
+     *        omitted from each context record.
+     * @return Empty Status on success or a serialization error.
+     */
+    Status write(BinaryWriter& writer, const VersionView& versions,
+                 bool filter_editor_only = false) const;
 };
 
 /**
@@ -596,8 +607,8 @@ struct AssetRegistrySection {
      */
     Status read(BinaryReader& reader, std::int32_t section_offset,
                 const PackageFileVersion& versions, std::int32_t import_count,
-                std::int32_t soft_package_count, const NameTable& names,
-                std::uint64_t header_limit, const ParseLimits& limits, Diagnostics& diagnostics,
+                std::int32_t soft_package_count, const NameTable& names, std::uint64_t header_limit,
+                const ParseLimits& limits, Diagnostics& diagnostics,
                 bool filter_editor_only = false);
     /**
      * Serializes the registry section using section_file_offset as base.

@@ -13,6 +13,7 @@ namespace {
 
 using libuasset::BulkRecordInfo;
 using libuasset::EditorBulkPlacement;
+using libuasset::EditorBulkValidation;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::set_error;
@@ -47,32 +48,17 @@ lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* r
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Record is required",
                                     GSection);
             }
-            if (has_flag(record->flags, libuasset::bulk_flags::kSerializeCompressedZLIB) ||
-                record->is_compressed != 0U) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_COMPRESSION,
-                                       "Compressed bulk payload form SerializeCompressedZLIB "
-                                       "(0x00000002) is unsupported",
-                                       "BulkRecord.Flags", "SerializeCompressedZLIB=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kPayloadInSeparateFile)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_SEGMENT,
-                                       "Separate-file/split bulk payload form is unsupported",
-                                       "BulkRecord.Flags", "PayloadInSeparateFile=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kMemoryMappedPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_COOKED,
-                                       "Memory-mapped cooked bulk payload form is unsupported",
-                                       "BulkRecord.Flags", "MemoryMappedPayload=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kDuplicateNonOptionalPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Duplicate payload extension is not decoded",
-                                       "BulkRecord.Flags", "DuplicateNonOptionalPayload=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kWorkspaceDomainPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Workspace-domain sidecar payload form is unsupported",
-                                       "BulkRecord.Flags", "WorkspaceDomainPayload=0");
+            BulkRecordInfo internal;
+            internal.flags = record->flags;
+            internal.is_compressed = record->is_compressed != 0U;
+            const libuasset::Status support = libuasset::validate_bulk_placement_support(internal);
+            if (!support) {
+                const libuasset::Error& failure = support.error();
+                return placement_error(error,
+                                       libuasset::c_api_detail::status_from_category(
+                                           failure.category),
+                                       failure.message.c_str(), failure.path.c_str(),
+                                       failure.limit.c_str());
             }
             return LU_OK;
         },
@@ -120,6 +106,50 @@ lu_status lu_editor_bulk_classify(uint8_t swapped, const uint8_t* data, size_t s
         GSection, "Unexpected editor bulk classification failure");
 }
 
+lu_status lu_package_validate_editor_bulk_data(
+    const lu_package* package, uint8_t swapped, const uint8_t* data, size_t size,
+    uint64_t stream_position_after_record, lu_editor_bulk_validation_info* out,
+    size_t* out_consumed, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out == nullptr || out_consumed == nullptr ||
+                (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, input and outputs are required", GSection);
+            }
+            const std::span<const std::uint8_t> bytes =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            EditorBulkValidation validation;
+            ValueResult<std::size_t> consumed = libuasset::validate_editor_bulk_in_package(
+                package->package, bytes, swapped != 0U, stream_position_after_record, validation);
+            if (!consumed) {
+                return set_error(error, consumed.error());
+            }
+            lu_editor_bulk_validation_info result;
+            std::memset(&result, 0, sizeof(result));
+            result.struct_size = sizeof(result);
+            result.branch = static_cast<uint32_t>(validation.placement.branch);
+            result.resolution = static_cast<uint32_t>(validation.resolution);
+            result.flags = validation.placement.flags;
+            result.has_offset_in_file = validation.placement.has_offset_in_file ? 1U : 0U;
+            result.payload_content_id_verified =
+                validation.payload_content_id_verified ? 1U : 0U;
+            result.has_trailer_entry = validation.has_trailer_entry ? 1U : 0U;
+            result.offset_in_file = validation.placement.offset_in_file;
+            result.payload_size = validation.placement.payload_size;
+            result.trailer_entry_index = validation.trailer_entry_index;
+            result.payload_file_offset = validation.payload_file_offset;
+            result.stored_payload_offset = validation.stored_payload_offset;
+            result.stored_payload_size = validation.stored_payload_size;
+            *out = result;
+            *out_consumed = *consumed;
+            return LU_OK;
+        },
+        GSection, "Unexpected editor bulk payload validation failure");
+}
+
 lu_status lu_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
                                                  uint8_t legacy_key_was_guid_derived,
                                                  uint32_t* out_editor_flags, lu_error* error) {
@@ -127,8 +157,8 @@ lu_status lu_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
         error,
         [&]() -> lu_status {
             if (out_editor_flags == nullptr) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Output flags are required", GSection);
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Output flags are required",
+                                    GSection);
             }
             *out_editor_flags = libuasset::legacy_editor_bulk_flags(
                 legacy_bulk_flags, legacy_key_was_guid_derived != 0U);
@@ -138,8 +168,7 @@ lu_status lu_editor_bulk_legacy_conversion_flags(uint32_t legacy_bulk_flags,
 }
 
 lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t export_index,
-                                          const lu_bulk_record_info* record,
-                                          uint64_t record_offset,
+                                          const lu_bulk_record_info* record, uint64_t record_offset,
                                           uint64_t* out_payload_file_offset,
                                           uint64_t* out_payload_size, lu_error* error) {
     return guard_tagged_operation(
@@ -171,30 +200,9 @@ lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t ex
             internal.size_on_disk = record->size_on_disk;
             internal.offset = record->offset;
             internal.is_compressed = record->is_compressed != 0U;
-            const libuasset::Status support =
-                libuasset::validate_bulk_payload_support(internal);
+            const libuasset::Status support = libuasset::validate_bulk_placement_support(internal);
             if (!support) {
                 return set_error(error, support.error());
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kDuplicateNonOptionalPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Duplicate payload extension is not decoded",
-                                       "BulkRecord.Flags", "DuplicateNonOptionalPayload=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kMemoryMappedPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Memory-mapped bulk payload form is unsupported",
-                                       "BulkRecord.Flags", "MemoryMappedPayload=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kPayloadInSeparateFile)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Separate-file bulk payload form is unsupported",
-                                       "BulkRecord.Flags", "PayloadInSeparateFile=0");
-            }
-            if (has_flag(record->flags, libuasset::bulk_flags::kWorkspaceDomainPayload)) {
-                return placement_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
-                                       "Workspace-domain bulk payload form is unsupported",
-                                       "BulkRecord.Flags", "WorkspaceDomainPayload=0");
             }
             const std::uint64_t payload_size = static_cast<std::uint64_t>(record->size_on_disk);
             if (has_flag(record->flags, libuasset::bulk_flags::kForceInlinePayload)) {
@@ -247,27 +255,23 @@ lu_status lu_package_validate_bulk_record(const lu_package* package, uint32_t ex
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "File-range validation requires a loaded package", GSection);
             }
-            if (*resolved > source.original_bytes.size() ||
-                payload_size > source.original_bytes.size() - *resolved) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Bulk payload lies outside the package file", GSection);
+            const libuasset::BulkPayloadBounds bounds =
+                libuasset::bulk_payload_bounds_for_package(source);
+            ValueResult<libuasset::BulkPayloadRange> span = libuasset::validate_bulk_payload_range(
+                internal, *resolved, bounds);
+            if (!span) {
+                return set_error(error, span.error());
             }
-            if (source.end_tag_offset != 0U && (*resolved > source.end_tag_offset ||
-                                                payload_size > source.end_tag_offset - *resolved)) {
-                return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                    "Bulk payload overlaps the package end tag", GSection);
-            }
-            *out_payload_file_offset = *resolved;
-            *out_payload_size = payload_size;
+            *out_payload_file_offset = span->file_offset;
+            *out_payload_size = span->size_on_disk;
             return LU_OK;
         },
         GSection, "Unexpected bulk payload validation failure");
 }
 
 lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export_index,
-                                      const lu_bulk_record_info* record,
-                                      uint64_t record_offset, const uint8_t** out_data,
-                                      size_t* out_size, lu_error* error) {
+                                      const lu_bulk_record_info* record, uint64_t record_offset,
+                                      const uint8_t** out_data, size_t* out_size, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -278,9 +282,8 @@ lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export
             }
             uint64_t file_offset = 0U;
             uint64_t payload_size = 0U;
-            const lu_status validation =
-                lu_package_validate_bulk_record(package, export_index, record, record_offset,
-                                                &file_offset, &payload_size, error);
+            const lu_status validation = lu_package_validate_bulk_record(
+                package, export_index, record, record_offset, &file_offset, &payload_size, error);
             if (validation != LU_OK) {
                 return validation;
             }
@@ -310,8 +313,7 @@ lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t export
                     if (!source.loaded_from_source || file_offset > source.original_bytes.size() ||
                         size > source.original_bytes.size() - offset) {
                         return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                            "Bulk payload lies outside the package file",
-                                            GSection);
+                                            "Bulk payload lies outside the package file", GSection);
                     }
                     payload_data = source.original_bytes.data() + offset;
                 }

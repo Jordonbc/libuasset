@@ -24,17 +24,17 @@ ValueResult<std::uint32_t> decode_legacy_text_value(DecodeState& state, BinaryRe
         const std::span<const std::uint8_t> remaining(reader.data() + reader.position(),
                                                       static_cast<std::size_t>(reader.remaining()));
         BinaryReader probe(remaining, reader.byte_swapped());
-        const ValueResult<FString> source = probe.read_fstring(ParseLimits{});
+        const ValueResult<FString> source = probe.read_fstring(state.limits);
         if (!source)
             return std::unexpected(normalized(source.error()));
         if (probe.at_end()) {
             has_namespace_key = false;
         } else {
-            const ValueResult<FString> name_space = probe.read_fstring(ParseLimits{});
+            const ValueResult<FString> name_space = probe.read_fstring(state.limits);
             if (!name_space)
                 return std::unexpected(malformed("Pre-history FText namespace string is malformed",
                                                  start));
-            const ValueResult<FString> key = probe.read_fstring(ParseLimits{});
+            const ValueResult<FString> key = probe.read_fstring(state.limits);
             if (!key)
                 return std::unexpected(malformed("Pre-history FText key string is malformed",
                                                  start));

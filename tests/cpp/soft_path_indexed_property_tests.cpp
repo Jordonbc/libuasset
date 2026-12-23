@@ -57,6 +57,13 @@ void word(std::vector<uint8_t>& out, uint32_t n) {
         out.push_back(static_cast<uint8_t>(n >> (i * 8U)));
 }
 
+std::array<uint8_t, 4> wire_word(uint32_t value, bool swapped) {
+    std::array<uint8_t, 4> bytes{};
+    for (size_t i = 0; i < bytes.size(); ++i)
+        bytes[i] = static_cast<uint8_t>(value >> ((swapped ? 3U - i : i) * 8U));
+    return bytes;
+}
+
 void name(std::vector<uint8_t>& out, NameIndex n) {
     word(out, n);
     word(out, 0);
@@ -195,6 +202,61 @@ void indexed_roundtrip() {
     CHECK(std::memcmp(sentinel.data(), &path, sizeof(path)) == 0);
 }
 
+void pre_list_indexed_table_and_malformed() {
+    constexpr uint32_t GOutOfRangeIndexValue = 2;
+    for (const bool swapped : {false, true}) {
+        PackageHandle p = fixture_context();
+        if (!p)
+            continue;
+        p->package.summary.versions.ue5 = GFirstModernPath;
+        p->package.summary.byte_swapped = swapped;
+        p->package.byte_swapped = swapped;
+        libuasset::SoftObjectPath first;
+        first.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+        first.package_name = {NTargetPackage, 0};
+        first.asset_name = {NTargetAsset, 0};
+        first.sub_path.bytes = "first";
+        p->package.soft_object_paths.entries.push_back(first);
+        libuasset::SoftObjectPath second;
+        second.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+        second.package_name = {NTargetPackage, 1};
+        second.asset_name = {NTargetAsset, 2};
+        second.sub_path.bytes = "second";
+        p->package.soft_object_paths.entries.push_back(second);
+        p->package.summary.soft_object_paths_count = 2;
+
+        const std::array<uint8_t, 4> selected = wire_word(1U, swapped);
+        lu_soft_path_value path{};
+        CHECK(lu_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
+                                                nullptr) == LU_OK);
+        CHECK(path.table_index == 1 && path.package_name.index == NTargetPackage &&
+              path.package_name.number == 1 && path.asset_name.index == NTargetAsset &&
+              path.asset_name.number == 2 && path.sub_path.length == 6 && path.sub_path.data &&
+              std::memcmp(path.sub_path.data, "second", 6) == 0);
+        lu_string_release(&path.sub_path);
+
+        const std::array<uint8_t, 4> out_of_range = wire_word(GOutOfRangeIndexValue, swapped);
+        CHECK(lu_package_decode_soft_path_value(p.get(), out_of_range.data(), out_of_range.size(),
+                                                &path, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        const std::array<uint8_t, 4> negative = wire_word(UINT32_MAX, swapped);
+        CHECK(lu_package_decode_soft_path_value(p.get(), negative.data(), negative.size(), &path,
+                                                nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(lu_package_decode_soft_path_value(p.get(), selected.data(), 3U, &path, nullptr) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+        std::array<uint8_t, 5> trailing{};
+        std::memcpy(trailing.data(), selected.data(), selected.size());
+        CHECK(lu_package_decode_soft_path_value(p.get(), trailing.data(), trailing.size(), &path,
+                                                nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = 1;
+        CHECK(lu_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
+                                                nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = -1;
+        CHECK(lu_package_decode_soft_path_value(p.get(), selected.data(), selected.size(), &path,
+                                                nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = 2;
+    }
+}
+
 void raw_layout_boundary() {
     PackageHandle p = fixture_context();
     if (!p)
@@ -214,6 +276,7 @@ void raw_layout_boundary() {
 
 int main() {
     indexed_roundtrip();
+    pre_list_indexed_table_and_malformed();
     raw_layout_boundary();
     return GFailures ? 1 : 0;
 }

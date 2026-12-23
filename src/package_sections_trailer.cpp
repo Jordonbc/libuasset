@@ -201,6 +201,10 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
     }
     const std::uint64_t entry_width =
         version == kTrailerVersionTwo ? kTrailerEntrySizeV2 : kTrailerEntrySizeV1;
+    // The stored version selects the serialized entry width. Version 1 is
+    // tightly packed as 28 + 45 * NumPayloads, even when that is smaller than
+    // the loose 49 * NumPayloads allowance for older formats; version 2 uses
+    // 49-byte entries, for which the loose bound is implied by this check.
     if (header_length < kTrailerHeaderSize ||
         static_cast<std::uint64_t>(num_payloads) >
             (header_length - kTrailerHeaderSize) / entry_width) {

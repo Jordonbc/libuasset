@@ -12,6 +12,23 @@ constexpr const char* GValidationSection = "property-validation";
 constexpr std::uint64_t GFnvOffset = 1469598103934665603ULL;
 constexpr std::uint64_t GFnvPrime = 1099511628211ULL;
 
+/** True when a node is synthetic framing that does not consume logical value depth. */
+bool synthetic_depth_node(const DecodedValueNode& node) noexcept {
+    if (node.kind == LU_VALUE_MAP_PAIR) {
+        return true;
+    }
+    switch (node.role) {
+    case LU_VALUE_ROLE_OVERRIDE_REPLACED:
+    case LU_VALUE_ROLE_OVERRIDE_REMOVED:
+    case LU_VALUE_ROLE_OVERRIDE_MODIFIED:
+    case LU_VALUE_ROLE_OVERRIDE_SHADOWED:
+    case LU_VALUE_ROLE_OVERRIDE_ADDED:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /** Mixes one 64-bit value into an FNV-1a style hash. */
 void hash_word(std::uint64_t& hash, std::uint64_t value) noexcept {
     for (std::size_t index = 0; index < sizeof(value); ++index) {
@@ -104,16 +121,19 @@ bool wire_equal(const DecodedPropertyValue& document, const DecodedValueNode& le
                        static_cast<std::size_t>(left.value_size)) == 0;
 }
 
-/** Compares two decoded nodes semantically without following external schemas. */
-bool node_equal(const DecodedPropertyValue& document, std::uint32_t left_index,
-                std::uint32_t right_index, std::size_t depth) {
+/** Physical bounded recursive semantic node comparison. */
+bool node_equal_bounded(const DecodedPropertyValue& document, std::uint32_t left_index,
+                        std::uint32_t right_index, std::size_t depth, std::size_t max_depth,
+                        std::size_t physical_depth, std::size_t& remaining_nodes) {
     if (left_index == right_index) {
         return true;
     }
-    if (depth > GValueMaxDepth || left_index >= document.nodes.size() ||
+    if (depth > max_depth || physical_depth > GValueValidationPhysicalDepth ||
+        remaining_nodes == 0U || left_index >= document.nodes.size() ||
         right_index >= document.nodes.size()) {
         return false;
     }
+    --remaining_nodes;
     const DecodedValueNode& left = document.nodes[left_index];
     const DecodedValueNode& right = document.nodes[right_index];
     if (left.kind != right.kind || left.child_count != right.child_count) {
@@ -165,7 +185,10 @@ bool node_equal(const DecodedPropertyValue& document, std::uint32_t left_index,
         if (left_child == LU_VALUE_NO_INDEX || right_child == LU_VALUE_NO_INDEX) {
             return false;
         }
-        if (!node_equal(document, left_child, right_child, depth + 1U)) {
+        if (!node_equal_bounded(document, left_child, right_child,
+                                synthetic_depth_node(document.nodes[left_child]) ? depth
+                                                                                  : depth + 1U,
+                                max_depth, physical_depth + 1U, remaining_nodes)) {
             return false;
         }
         left_child = document.nodes[left_child].next_sibling;
@@ -174,12 +197,23 @@ bool node_equal(const DecodedPropertyValue& document, std::uint32_t left_index,
     return true;
 }
 
-/** Computes a bounded structural hash used only to bucket duplicate checks. */
-std::uint64_t node_hash(const DecodedPropertyValue& document, std::uint32_t node_index,
-                        std::size_t depth) {
-    if (depth > GValueMaxDepth || node_index >= document.nodes.size()) {
+/** Compares two decoded nodes semantically without following external schemas. */
+bool node_equal(const DecodedPropertyValue& document, std::uint32_t left_index,
+                std::uint32_t right_index, std::size_t depth, std::size_t max_depth) {
+    std::size_t remaining_nodes = GValueValidationPhysicalNodes;
+    return node_equal_bounded(document, left_index, right_index, depth, max_depth, 0U,
+                              remaining_nodes);
+}
+
+/** Physical bounded structural hash used only to bucket duplicate checks. */
+std::uint64_t node_hash_bounded(const DecodedPropertyValue& document, std::uint32_t node_index,
+                                std::size_t depth, std::size_t max_depth,
+                                std::size_t physical_depth, std::size_t& remaining_nodes) {
+    if (depth > max_depth || physical_depth > GValueValidationPhysicalDepth ||
+        remaining_nodes == 0U || node_index >= document.nodes.size()) {
         return 0U;
     }
+    --remaining_nodes;
     const DecodedValueNode& node = document.nodes[node_index];
     std::uint64_t hash = GFnvOffset;
     hash_word(hash, node.kind);
@@ -245,10 +279,20 @@ std::uint64_t node_hash(const DecodedPropertyValue& document, std::uint32_t node
     }
     std::uint32_t child = node.first_child;
     while (child != LU_VALUE_NO_INDEX) {
-        hash_word(hash, node_hash(document, child, depth + 1U));
-        child = document.nodes[child].next_sibling;
+        const DecodedValueNode& child_node = document.nodes[child];
+        hash_word(hash, node_hash_bounded(document, child,
+                                          synthetic_depth_node(child_node) ? depth : depth + 1U,
+                                          max_depth, physical_depth + 1U, remaining_nodes));
+        child = child_node.next_sibling;
     }
     return hash;
+}
+
+/** Computes a bounded structural hash used only to bucket duplicate checks. */
+std::uint64_t node_hash(const DecodedPropertyValue& document, std::uint32_t node_index,
+                        std::size_t depth, std::size_t max_depth) {
+    std::size_t remaining_nodes = GValueValidationPhysicalNodes;
+    return node_hash_bounded(document, node_index, depth, max_depth, 0U, remaining_nodes);
 }
 
 /** Emits one semantic warning at a value offset. */
@@ -273,11 +317,13 @@ void validate_map(DecodeState& state, std::uint32_t map_index) {
     }
     std::unordered_map<std::uint64_t, std::vector<std::uint32_t>> buckets;
     for (const std::uint32_t key_index : keys) {
-        const std::uint64_t hash = node_hash(document, key_index, 0U);
+        const std::uint64_t hash =
+            node_hash(document, key_index, 0U, effective_max_value_depth(state.limits));
         std::vector<std::uint32_t>& bucket = buckets[hash];
         bool duplicate = false;
         for (const std::uint32_t previous : bucket) {
-            if (node_equal(document, previous, key_index, 0U)) {
+            if (node_equal(document, previous, key_index, 0U,
+                           effective_max_value_depth(state.limits))) {
                 duplicate = true;
                 break;
             }
@@ -305,11 +351,13 @@ void validate_set(DecodeState& state, std::uint32_t set_index) {
             table = &removal_buckets;
         }
         if (table != nullptr) {
-            const std::uint64_t hash = node_hash(document, child, 0U);
+            const std::uint64_t hash =
+                node_hash(document, child, 0U, effective_max_value_depth(state.limits));
             std::vector<std::uint32_t>& bucket = (*table)[hash];
             bool duplicate = false;
             for (const std::uint32_t previous : bucket) {
-                if (node_equal(document, previous, child, 0U)) {
+                if (node_equal(document, previous, child, 0U,
+                               effective_max_value_depth(state.limits))) {
                     duplicate = true;
                     break;
                 }
@@ -359,10 +407,14 @@ void validate_struct_fields(DecodeState& state, std::uint32_t struct_index) {
 }
 
 /** Recursively checks container/struct nodes for semantic duplicates. */
-void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t depth) {
-    if (depth > GValueMaxDepth || node_index >= state.doc.nodes.size()) {
+void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t depth,
+                      std::size_t physical_depth, std::size_t& remaining_nodes) {
+    if (depth > effective_max_value_depth(state.limits) ||
+        physical_depth > GValueValidationPhysicalDepth || remaining_nodes == 0U ||
+        node_index >= state.doc.nodes.size()) {
         return;
     }
+    --remaining_nodes;
     const DecodedValueNode& node = state.doc.nodes[node_index];
     if (node.kind == LU_VALUE_MAP) {
         validate_map(state, node_index);
@@ -373,8 +425,11 @@ void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t 
     }
     std::uint32_t child = node.first_child;
     while (child != LU_VALUE_NO_INDEX) {
-        const std::uint32_t next = state.doc.nodes[child].next_sibling;
-        validate_subtree(state, child, depth + 1U);
+        const DecodedValueNode& child_node = state.doc.nodes[child];
+        const std::uint32_t next = child_node.next_sibling;
+        validate_subtree(state, child,
+                         synthetic_depth_node(child_node) ? depth : depth + 1U,
+                         physical_depth + 1U, remaining_nodes);
         child = next;
     }
 }
@@ -382,7 +437,8 @@ void validate_subtree(DecodeState& state, std::uint32_t node_index, std::size_t 
 } // namespace
 
 void validate_decoded_value(DecodeState& state, std::uint32_t root_index) {
-    validate_subtree(state, root_index, 0U);
+    std::size_t remaining_nodes = GValueValidationPhysicalNodes;
+    validate_subtree(state, root_index, 0U, 0U, remaining_nodes);
 }
 
 } // namespace libuasset::value_detail

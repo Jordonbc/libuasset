@@ -47,11 +47,14 @@ int main(void) {
     CHECK(LU_CAP_PACKAGE_NAME_TABLE_DIAGNOSTICS == (1ULL << 53));
     CHECK(LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY == (1ULL << 54));
     CHECK(LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION == (1ULL << 55));
+    CHECK(LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION == (1ULL << 56));
+    CHECK(LU_CAP_PACKAGE_VALIDATION_SAVED_HASH == (1ULL << 57));
     CHECK(LU_CAP_STRUCT_ANIMATION_BLUEPRINT_READERS == (1ULL << 37));
     CHECK(LU_CAP_STRUCT_ANIMATION_COMPRESSED_BOUNDS == (1ULL << 38));
     CHECK(LU_CAP_STRUCT_WORLD_ACTOR_MEMBERS == (1ULL << 39));
     CHECK(LU_CAP_STRUCT_TAGGED_STOCK_STRUCT == (1ULL << 40));
     CHECK(LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS == (1ULL << 34));
+    CHECK(LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION == (1ULL << 35));
 
     const uint64_t package_bits[] = {
         LU_CAP_PACKAGE_SECTION_INSPECTION,
@@ -66,6 +69,8 @@ int main(void) {
         LU_CAP_PACKAGE_NAME_TABLE_DIAGNOSTICS,
         LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY,
         LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION,
+        LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION,
+        LU_CAP_PACKAGE_VALIDATION_SAVED_HASH,
     };
     const uint64_t struct_bits[] = {
         LU_CAP_STRUCT_FRAME_TIMING,
@@ -81,6 +86,7 @@ int main(void) {
         LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION,
         LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING,
         LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS,
+        LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION,
     };
 
     lu_capabilities caps;
@@ -91,6 +97,10 @@ int main(void) {
     CHECK(caps.struct_size == sizeof(caps));
     CHECK(caps.abi_version == LU_ABI_VERSION);
     CHECK(caps.file_format_version == LU_PACKAGE_INFO_VERSION);
+    CHECK(caps.max_name_characters == 1024U);
+    CHECK(caps.max_section_entries == (1U << 24));
+    CHECK(caps.max_metadata_entries == (1U << 20));
+    CHECK(caps.max_property_depth == 64U);
     CHECK(error.code == LU_OK && error.severity == LU_SEVERITY_INFO);
 
     check_feature_bits(caps.package_features, package_bits,

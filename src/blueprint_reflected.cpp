@@ -358,7 +358,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
         result.stream_bytes, frame.stream.class_stream != 0U, versions, package.names,
-        ParseLimits{}, diagnostics, package.byte_swapped, true);
+        package.limits, diagnostics, package.byte_swapped, true);
     if (!parsed) {
         return std::unexpected(parsed.error());
     }
@@ -398,7 +398,7 @@ ValueResult<ReflectedObject> parse_reflected_object(const Package& package,
             result.stream_bytes.data() + static_cast<std::size_t>(tag.value_offset),
             static_cast<std::size_t>(tag.value_size));
         ValueResult<DecodedPropertyValue> decoded =
-            decode_tagged_property_value(package, tag, value_bytes, ParseLimits{});
+            decode_tagged_property_value(package, tag, value_bytes, package.limits);
         if (decoded) {
             record.document = std::move(*decoded);
             const bool root_unknown =

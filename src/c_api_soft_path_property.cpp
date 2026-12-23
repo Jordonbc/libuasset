@@ -50,7 +50,16 @@ lu_status export_path(const SoftObjectPath& path, int32_t index, lu_soft_path_va
     return allocated;
 }
 
-/** Decode the storage chosen by the package archive, never by input length. */
+/** Decode the storage chosen by the package summary count and parsed table
+ * (08-Object-References §6.3), never by input length. Table presence is
+ * package data; the summary count is validated against the parsed table size
+ * without re-applying a separate FileVersionUE5 gate.
+ * @param package Source package with stored versions, names, summary and table.
+ * @param bytes Caller-bounded soft-path value bytes.
+ * @param out Receives the decoded public value on success.
+ * @param error Optional error output.
+ * @return LU_OK or a classified error.
+ */
 lu_status decode_value(const Package& package, std::span<const uint8_t> bytes,
                        lu_soft_path_value* out, lu_error* error) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
@@ -62,9 +71,7 @@ lu_status decode_value(const Package& package, std::span<const uint8_t> bytes,
 
     const int32_t declared = package.summary.soft_object_paths_count;
     const std::vector<SoftObjectPath>& entries = package.soft_object_paths.entries;
-    const bool table_available = versions.ue5_at_least(ue5_version::kAddSoftObjectPathList);
-    if (declared < 0 || static_cast<size_t>(declared) != entries.size() ||
-        (!table_available && declared != 0))
+    if (declared < 0 || static_cast<size_t>(declared) != entries.size())
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                             "Soft object path table does not match its declared count", GSection);
     BinaryReader reader(bytes, package.byte_swapped);
@@ -84,7 +91,7 @@ lu_status decode_value(const Package& package, std::span<const uint8_t> bytes,
 
     Diagnostics diagnostics;
     const ValueResult<SoftObjectPath> path =
-        read_soft_object_path(reader, versions, package.names, ParseLimits{}, diagnostics);
+        read_soft_object_path(reader, versions, package.names, package.limits, diagnostics);
     if (!path)
         return report_framing(error, path.error());
     if (!reader.at_end())
@@ -306,7 +313,7 @@ lu_status lu_package_set_soft_path_property_inline(lu_package* package,
                                     "Inline soft path must keep its exact encoded width", GSection);
             const NameRef replacement{asset_name.index, asset_name.number};
             if (replacement.number < 0 || p.names.is_none(replacement) ||
-                !p.names.validate_reference(replacement, ParseLimits{}))
+                !p.names.validate_reference(replacement, p.limits))
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Invalid inline soft path replacement asset FName", GSection);
 

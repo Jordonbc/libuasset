@@ -91,7 +91,7 @@ Status read_name_field(const Package& package, BinaryReader& reader, const char*
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " is truncated", GSection, offset));
     }
-    const Status valid = package.names.validate_reference(out, ParseLimits{});
+    const Status valid = package.names.validate_reference(out, package.limits);
     if (!valid) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " name index is out of range",
@@ -566,7 +566,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
             static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
         Diagnostics diagnostics;
         const ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-            script_bytes, true, versions, package.names, ParseLimits{}, diagnostics,
+            script_bytes, true, versions, package.names, package.limits, diagnostics,
             package.byte_swapped, false);
         if (!parsed) {
             return std::unexpected(parsed.error());
@@ -599,7 +599,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
                                           "Native field offset is beyond payload", GSection));
     }
     if (*class_kind != LU_NATIVE_OBJECT_FIELD) {
-        Status status = read_uobject_struct_base(package, reader, ParseLimits{}, versions, result,
+        Status status = read_uobject_struct_base(package, reader, package.limits, versions, result,
                                                  payload, registry);
         if (!status) {
             return std::unexpected(status.error());
@@ -620,7 +620,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         break;
     }
     case LU_NATIVE_OBJECT_CLASS:
-        status = read_class_fields(package, reader, ParseLimits{}, versions, result);
+        status = read_class_fields(package, reader, package.limits, versions, result);
         if (!status) {
             return std::unexpected(status.error());
         }

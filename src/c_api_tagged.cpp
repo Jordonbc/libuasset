@@ -35,9 +35,9 @@ libuasset::c_api_detail::parse_tagged_export(const Package& package,
                                                            static_cast<std::size_t>(range.length));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
-    ValueResult<TaggedPropertyStream> parsed =
+    const ValueResult<TaggedPropertyStream> parsed =
         parse_tagged_property_stream(bytes, range.class_stream != 0, versions, package.names,
-                                     ParseLimits{}, diagnostics, package.byte_swapped, false);
+                                     package.limits, diagnostics, package.byte_swapped, false);
     if (!parsed)
         return std::unexpected(parsed.error());
     if (parsed->consumed_size != range.length) {

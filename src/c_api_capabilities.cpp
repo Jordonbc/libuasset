@@ -54,9 +54,14 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
             result.max_property_tags = static_cast<std::uint32_t>(defaults.max_property_tags);
             result.max_container_elements =
                 static_cast<std::uint32_t>(defaults.max_container_elements);
-            result.max_property_value_bytes = static_cast<std::uint32_t>(libuasset::GValueMaxBytes);
-            result.max_property_nodes = static_cast<std::uint32_t>(libuasset::GValueMaxNodes);
+                    result.max_property_value_bytes = static_cast<std::uint32_t>(libuasset::GValueMaxBytes);
+            result.max_property_nodes = static_cast<std::uint32_t>(defaults.max_value_nodes);
             result.max_schema_nodes = GSchemaMaxNodes;
+            result.max_name_characters = static_cast<std::uint32_t>(defaults.max_name_characters);
+            result.max_section_entries = static_cast<std::uint32_t>(defaults.max_section_entries);
+            result.max_metadata_entries =
+                static_cast<std::uint32_t>(defaults.max_metadata_entries);
+            result.max_property_depth = static_cast<std::uint32_t>(defaults.max_value_depth);
 
             result.package_features =
                 LU_CAP_PACKAGE_OPEN_MEMORY | LU_CAP_PACKAGE_OPEN_FILE | LU_CAP_PACKAGE_OPEN_STREAM |
@@ -92,7 +97,9 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PACKAGE_DATA_TABLE_INSPECTION | LU_CAP_PACKAGE_SUMMARY_METADATA |
                 LU_CAP_PACKAGE_EXPORT_PREFIX_DETECTION | LU_CAP_PACKAGE_NAME_TABLE_DIAGNOSTICS |
                 LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY |
-                LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION;
+                LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION |
+                LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION |
+                LU_CAP_PACKAGE_VALIDATION_SAVED_HASH;
             result.section_features =
                 LU_CAP_SECTION_NAMES | LU_CAP_SECTION_IMPORTS | LU_CAP_SECTION_EXPORTS |
                 LU_CAP_SECTION_SOFT_OBJECT_PATHS | LU_CAP_SECTION_GATHERABLE_TEXT |
@@ -125,7 +132,8 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_PROPERTY_DELEGATE_PAYLOAD_HOOKS |
                 LU_CAP_PROPERTY_SEMANTIC_DUPLICATE_WARNINGS |
                 LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION | LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING |
-                LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS;
+                LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS |
+                LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION;
             result.struct_features = LU_CAP_STRUCT_NATIVE_MATH | LU_CAP_STRUCT_NATIVE_GEOMETRY |
                                      LU_CAP_STRUCT_NATIVE_CORE | LU_CAP_STRUCT_TAGGED_STREAM |
                                      LU_CAP_STRUCT_LWC_VARIANTS | LU_CAP_STRUCT_SCHEMA_LIST |

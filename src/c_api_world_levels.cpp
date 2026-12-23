@@ -167,7 +167,7 @@ lu_status lu_package_decode_world_native(const lu_package* package, uint32_t exp
                     return set_error(error, current_status.error());
                 }
                 decoded.current_level = current_level;
-                libuasset::ParseLimits limits;
+                libuasset::ParseLimits limits = source.limits;
                 ValueResult<libuasset::FString> url = reader.read_fstring(limits);
                 if (!url) {
                     return set_error(error, url.error());

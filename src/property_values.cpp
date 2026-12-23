@@ -60,9 +60,7 @@ const ScalarInfo* scalar_info(std::string_view name) noexcept {
     }
     return nullptr;
 }
-
 } // namespace
-
 /** Normalizes a structural read into a property-value diagnostic. */
 Error value_error(Error error) {
     if (error.category == ErrorCategory::malformed_structure) {
@@ -223,13 +221,13 @@ Status DecodeState::set_text(ValueTextSpan& slot, std::string_view text) {
 
 ValueResult<std::uint32_t> DecodeState::create_node(std::uint32_t parent, std::uint32_t kind,
                                                     std::uint32_t role, std::uint32_t flags) {
-    if (doc.nodes.size() >= GValueMaxNodes) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Decoded value node budget exceeded", GValueSection));
+    if (doc.nodes.size() >= effective_max_value_nodes(limits)) {
+        return std::unexpected(
+            value_node_limit_error("Decoded value node budget exceeded", GValueSection));
     }
     if (doc.nodes.size() >= static_cast<std::size_t>(std::numeric_limits<std::uint32_t>::max())) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Decoded value node index overflow", GValueSection));
+        return std::unexpected(
+            value_node_limit_error("Decoded value node index overflow", GValueSection));
     }
     DecodedValueNode node;
     node.kind = kind;
@@ -485,7 +483,7 @@ ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& 
                                               std::uint32_t parent, std::uint32_t role,
                                               std::size_t depth, bool bare,
                                               const TaggedPropertyTag* source_tag) {
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(state.malformed("Property value nesting exceeds the depth limit",
                                                 base_offset + reader.position()));
     }
@@ -642,7 +640,7 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
         return std::unexpected(state.malformed("Property value range exceeds the export payload",
                                                 field_offset));
     }
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(state.malformed("Property value nesting exceeds the depth limit",
                                                 field_offset));
     }
@@ -701,7 +699,8 @@ ValueResult<std::uint32_t> decode_tagged_field(DecodeState& state, const TaggedP
     ValueResult<std::uint32_t> decoded =
         decode_typed_value(state, reader, field_offset, type, parent, role, depth, false, &tag);
     if (!decoded) {
-        if (state.strict_struct_proof || !is_unsupported_error(decoded.error())) {
+        if (state.strict_struct_proof || !is_unsupported_error(decoded.error()) ||
+            state.enum_resolution_failed) {
             return std::unexpected(decoded.error());
         }
         state.rollback(node_mark, text_mark);
@@ -750,7 +749,7 @@ namespace {
 ValueResult<DecodedPropertyValue> decode_value_impl(
     const Package& package, const TaggedPropertyTag& tag,
     std::span<const std::uint8_t> value_bytes, const ParseLimits& limits,
-    c_api_detail::StrictTaggedStructProof* observer) {
+    c_api_detail::StrictTaggedStructProof* observer, const EnumSchemaResolver& resolver) {
     if (tag.terminator) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument,
                                           "Cannot decode the None terminator as a property",
@@ -768,6 +767,7 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
     }
     value_detail::DecodeState state(package, limits);
     state.strict_struct_proof = observer;
+    state.enum_resolver = resolver;
     state.doc.byte_swapped = package.byte_swapped;
     state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
     const ValueResult<std::uint32_t> root = value_detail::decode_tagged_field(
@@ -780,19 +780,20 @@ ValueResult<DecodedPropertyValue> decode_value_impl(
     state.doc.diagnostics = state.diagnostics.items();
     return std::move(state.doc);
 }
-
 } // namespace
-
 ValueResult<DecodedPropertyValue> decode_tagged_property_value(
-    const Package& package, const TaggedPropertyTag& tag,
-    std::span<const std::uint8_t> value_bytes, const ParseLimits& limits) {
-    return decode_value_impl(package, tag, value_bytes, limits, nullptr);
+    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
+    const ParseLimits& limits) {
+    return decode_value_impl(package, tag, value_bytes, limits, nullptr, EnumSchemaResolver{});
 }
-
+ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_resolver(
+    const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
+    const ParseLimits& limits, const EnumSchemaResolver& resolver) {
+    return decode_value_impl(package, tag, value_bytes, limits, nullptr, resolver);
+}
 ValueResult<DecodedPropertyValue> value_detail::decode_tagged_property_value_with_proof(
     const Package& package, const TaggedPropertyTag& tag, std::span<const std::uint8_t> value_bytes,
     const ParseLimits& limits, c_api_detail::StrictTaggedStructProof& observer) {
-    return decode_value_impl(package, tag, value_bytes, limits, &observer);
+    return decode_value_impl(package, tag, value_bytes, limits, &observer, EnumSchemaResolver{});
 }
-
 } // namespace libuasset

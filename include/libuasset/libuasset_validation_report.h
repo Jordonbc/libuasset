@@ -41,6 +41,42 @@ typedef struct lu_validation_layer_info {
     uint32_t finding_count;
 } lu_validation_layer_info;
 
+/** Independent SavedHash verification outcome for a validation report. */
+typedef enum lu_saved_hash_state {
+    /** Summary does not carry a SavedHash field (legacy GUID layout). */
+    LU_SAVED_HASH_ABSENT = 0,
+    /** SavedHash field is present but verification was not requested. */
+    LU_SAVED_HASH_UNVERIFIED = 1,
+    /** Recomputed Blake3 digest matches the stored SavedHash. */
+    LU_SAVED_HASH_VERIFIED = 2,
+    /** Recomputed Blake3 digest differs from the stored SavedHash. */
+    LU_SAVED_HASH_MISMATCH = 3,
+    /** SavedHash field or coverage range is outside package bounds. */
+    LU_SAVED_HASH_INVALID = 4,
+    /** Package bytes are not available for read-only recomputation. */
+    LU_SAVED_HASH_UNSUPPORTED = 5
+} lu_saved_hash_state;
+
+/** Summary of SavedHash field location, coverage and verification result. */
+typedef struct lu_validation_saved_hash_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** lu_saved_hash_state value. */
+    uint32_t state;
+    /** File offset of the stored 20-byte SavedHash field, or zero when absent. */
+    uint64_t field_offset;
+    /** Start offset of the hashed coverage range (zero for the specified format). */
+    uint64_t coverage_offset;
+    /** Byte length of the hashed coverage range; zero when absent or invalid. */
+    uint64_t coverage_size;
+    /** Stored 20-byte Blake3 SavedHash digest; zero-filled when absent. */
+    uint8_t stored_hash[20];
+    /** Recomputed 20-byte digest for verified/mismatch states; otherwise zero. */
+    uint8_t computed_hash[20];
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} lu_validation_saved_hash_info;
+
 /** One read-only validation finding with layer separation. */
 typedef struct lu_validation_finding_info {
     /** Size of this structure in bytes, set by the library. */
@@ -69,6 +105,19 @@ typedef struct lu_validation_finding_info {
 
 /** Owned read-only layered validation report for one package. */
 typedef struct lu_validation_report lu_validation_report;
+
+/** Options controlling optional checks in a layered validation report. */
+typedef struct lu_validation_report_options {
+    /** Size of this structure in bytes, set by lu_validation_report_options_init. */
+    uint32_t struct_size;
+    /** Nonzero requests SavedHash coverage validation and digest verification. */
+    uint8_t verify_saved_hash;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[3];
+} lu_validation_report_options;
+
+/** Initializes validation report options with SavedHash verification disabled. */
+LU_API void lu_validation_report_options_init(lu_validation_report_options* options);
 
 /**
  * Builds a read-only layered validation report for an already parsed package.
@@ -106,6 +155,29 @@ LU_API lu_status lu_package_validate_layers_with_value(const lu_package* package
                                                        lu_validation_report** out_report,
                                                        lu_error* error);
 
+/**
+ * Builds the layered report with optional value diagnostics and report options.
+ *
+ * value may be NULL for the package-only report. options may be NULL or
+ * zero-initialized for defaults. When verify_saved_hash is nonzero and the
+ * package carries a SavedHash field backed by original source bytes, the
+ * stored 20-byte Blake3 digest is recomputed over the specification coverage
+ * range [0, PayloadTocOffset) or [0, fileSize) with the hash field zeroed; a
+ * mismatch adds a structural hash-mismatch finding, while an out-of-bounds
+ * hash field or coverage range adds a structural malformed-structure finding
+ * without comparing digests. Either records the corresponding
+ * lu_saved_hash_state. Default verification remains disabled so existing
+ * report behavior and finding lists are unchanged.
+ *
+ * On success caller owns *out_report and releases it with
+ * lu_validation_report_release. On failure *out_report is unchanged;
+ * error may be NULL.
+ */
+LU_API lu_status lu_package_validate_layers_with_options(
+    const lu_package* package, const lu_property_value* value,
+    const lu_validation_report_options* options, lu_validation_report** out_report,
+    lu_error* error);
+
 /** Returns the total number of findings, or 0 for NULL. */
 LU_API uint32_t lu_validation_report_count(const lu_validation_report* report);
 
@@ -119,6 +191,16 @@ LU_API lu_status lu_validation_report_layer_info(const lu_validation_report* rep
                                                  uint32_t layer,
                                                  lu_validation_layer_info* out_info,
                                                  lu_error* error);
+
+/**
+ * Copies the report's SavedHash field, coverage and verification summary.
+ *
+ * The SavedHash state defaults to LU_SAVED_HASH_UNVERIFIED when the field is
+ * present and verification was not requested. Output remains unchanged on
+ * invalid arguments; error may be NULL.
+ */
+LU_API lu_status lu_validation_report_saved_hash_info(
+    const lu_validation_report* report, lu_validation_saved_hash_info* out_info, lu_error* error);
 
 /**
  * Copies one finding in layer-ordered report order.

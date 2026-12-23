@@ -73,6 +73,14 @@ typedef struct lu_package_summary_metadata {
     uint8_t has_localization_id;
     /** Reserved padding; zero. */
     uint8_t reserved1[7];
+    /** Raw stored TotalHeaderSize from the summary. */
+    int32_t total_header_size;
+    /** Raw stored BulkDataStartOffset from the summary, negative when absent. */
+    int64_t bulk_data_start_offset;
+    /** Raw stored PayloadTocOffset from the summary, negative when absent. */
+    int64_t payload_toc_offset;
+    /** Raw stored DataResourceOffset from the summary, negative when absent. */
+    int32_t data_resource_offset;
 } lu_package_summary_metadata;
 
 /**

@@ -90,7 +90,7 @@ ValueResult<ExportTable> read_exact_original_exports(const Package& package,
     Diagnostics diagnostics;
     std::uint64_t end = 0;
     const Status read = table.read(reader, summary.export_count, summary.export_offset,
-                                   summary.versions, package.names, header_size, ParseLimits{},
+                                   summary.versions, package.names, header_size, package.limits,
                                    diagnostics, end);
     if (!read || end != export_range.end) {
         return std::unexpected(refused("The original export table could not be consumed exactly"));

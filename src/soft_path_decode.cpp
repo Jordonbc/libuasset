@@ -125,15 +125,23 @@ lu_status export_path(const Package& package, const SoftObjectPath& path, int32_
     return LU_OK;
 }
 
+/** Decode one archive soft-path value using the package's stored summary
+ * count and parsed table entries to choose indexed or inline storage
+ * (08-Object-References §6.3). Table presence is package data; the summary
+ * count is validated against the parsed table size without re-applying a
+ * separate FileVersionUE5 gate.
+ * @param package Source package with stored versions, names, summary and table.
+ * @param bytes Caller-bounded soft-path value bytes.
+ * @param out Receives the decoded public record on success.
+ * @param error Optional error output.
+ * @return LU_OK or a normalized property error.
+ */
 lu_status decode_compat(const Package& package, std::span<const std::uint8_t> bytes,
                         lu_soft_path_decoded& out, lu_error* error) {
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     const int32_t declared = package.summary.soft_object_paths_count;
     const std::vector<SoftObjectPath>& entries = package.soft_object_paths.entries;
-    const bool table_available =
-        versions.ue5_at_least(ue5_version::kAddSoftObjectPathList);
-    if (declared < 0 || static_cast<std::size_t>(declared) != entries.size() ||
-        (!table_available && declared != 0))
+    if (declared < 0 || static_cast<std::size_t>(declared) != entries.size())
         return malformed(error, "Soft object path table does not match its declared count");
 
     lu_soft_path_decoded result{};
@@ -160,7 +168,7 @@ lu_status decode_compat(const Package& package, std::span<const std::uint8_t> by
     BinaryReader reader(bytes, package.byte_swapped);
     Diagnostics diagnostics;
     const ValueResult<SoftObjectPath> path = read_soft_object_path(
-        reader, versions, package.names, ParseLimits{}, diagnostics);
+        reader, versions, package.names, package.limits, diagnostics);
     if (!path)
         return normalize_error(error, path.error());
     if (!reader.at_end())

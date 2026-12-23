@@ -364,6 +364,39 @@ lu_status lu_package_inspection_get_offset_table_row(const lu_package_inspection
     return LU_OK;
 }
 
+uint32_t lu_package_inspection_offset_table_range_count(
+    const lu_package_inspection* inspection) {
+    if (inspection == nullptr ||
+        !loaded(inspection->snapshot, LU_INSPECTION_OFFSET_TABLE)) {
+        return 0U;
+    }
+    return static_cast<uint32_t>(inspection->snapshot.offset_table.table_ranges.size());
+}
+
+lu_status lu_package_inspection_get_offset_table_range(
+    const lu_package_inspection* inspection, uint32_t index,
+    lu_offset_table_range_info* out_info, lu_error* error) {
+    const lu_status ready =
+        section_ready(inspection, LU_INSPECTION_OFFSET_TABLE, "Offset table", error);
+    if (ready != LU_OK) {
+        return ready;
+    }
+    if (out_info == nullptr) {
+        return invalid_get_argument(error, "Inspection and output info must be non-NULL");
+    }
+    const std::vector<libuasset::OffsetTableRange>& ranges =
+        inspection->snapshot.offset_table.table_ranges;
+    if (index >= ranges.size()) {
+        return invalid_get_argument(error, "Offset table range index is out of range");
+    }
+    lu_offset_table_range_info range{};
+    range.struct_size = static_cast<uint32_t>(sizeof(range));
+    range.offset = ranges[index].offset;
+    range.end = ranges[index].end;
+    *out_info = range;
+    return LU_OK;
+}
+
 uint32_t lu_package_inspection_offset_table_nested_offset_count(
     const lu_package_inspection* inspection) {
     if (inspection == nullptr ||

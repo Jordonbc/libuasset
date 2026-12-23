@@ -38,7 +38,7 @@ ValueResult<TableLayout> table_layout(const Package& package, std::span<const ui
     const ValueResult<NameRef> id = read_bare_name_property(package, *name_bytes);
     if (!id)
         return std::unexpected(id.error());
-    const ValueResult<StringPosition> key = read_string_position(reader);
+    const ValueResult<StringPosition> key = read_string_position(reader, package.limits);
     if (!key)
         return std::unexpected(key.error());
     if (reader.remaining() != 0)
@@ -69,8 +69,8 @@ lu_status lu_package_get_ftext_table(lu_package* package, const lu_tagged_stream
             std::unique_ptr<lu_ftext_table_value> value = std::make_unique<lu_ftext_table_value>();
             value->flags = table->flags;
             value->table_id = {table->table_id.index, table->table_id.number};
-            const lu_status status =
-                own_field(package->package.byte_swapped, wire, table->key, value->key, error);
+            const lu_status status = own_field(package->package.byte_swapped, wire, table->key,
+                                               package->package.limits, value->key, error);
             if (status != LU_OK)
                 return status;
             *out = value.release();

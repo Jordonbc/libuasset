@@ -81,10 +81,39 @@ std::vector<uint8_t> wrap(std::span<const uint8_t> bytes, Name scope = NScope, u
     return result;
 }
 
+std::vector<uint8_t> wrap_with_path_depth(std::span<const uint8_t> bytes, uint32_t depth) {
+    std::vector<uint8_t> result;
+    name(result, NRecord);
+    type(result, NStruct, 1);
+    type(result, NType, depth);
+    for (uint32_t index = 0U; index < depth; ++index) {
+        type(result, NScope, 0);
+    }
+    word(result, static_cast<uint32_t>(bytes.size()));
+    result.push_back(0);
+    result.insert(result.end(), bytes.begin(), bytes.end());
+    name(result, NNone);
+    return result;
+}
+
 /** Byte fixtures are hand encoded, but the source tag is actually parsed. */
 ValueResult<TaggedPropertyTag> outer(const Package& package, std::span<const uint8_t> bytes,
                                      Name scope = NScope) {
     const std::vector<uint8_t> wrapped = wrap(bytes, scope);
+    Diagnostics diagnostics;
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    const ValueResult<TaggedPropertyStream> parsed =
+        parse_tagged_property_stream(wrapped, false, versions, package.names, ParseLimits{},
+                                     diagnostics, package.byte_swapped, false);
+    if (!parsed)
+        return std::unexpected(parsed.error());
+    return parsed->properties.front();
+}
+
+ValueResult<TaggedPropertyTag> outer_with_path_depth(const Package& package,
+                                                     std::span<const uint8_t> bytes,
+                                                     uint32_t path_depth) {
+    const std::vector<uint8_t> wrapped = wrap_with_path_depth(bytes, path_depth);
     Diagnostics diagnostics;
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     const ValueResult<TaggedPropertyStream> parsed =
@@ -248,6 +277,21 @@ void run(lu_package* package) {
     CHECK(deep && !deep->ordered_records.empty());
     const ValueResult<KnownTaggedStructShape> too_deep = prove(package->package, nested_empty(65U));
     CHECK(!too_deep && too_deep.error().category == ErrorCategory::malformed_property);
+
+    const ValueResult<TaggedPropertyTag> path_tag =
+        outer_with_path_depth(package->package, old, 3U);
+    CHECK(path_tag.has_value());
+    if (path_tag) {
+        StrictTaggedStructProof path_proof(old.size());
+        package->package.limits = ParseLimits{};
+        package->package.limits.max_value_depth = 1U;
+        CHECK(path_proof.validate_struct_tag(package->package, *path_tag).has_value());
+        package->package.limits = ParseLimits{};
+        package->package.limits.max_nesting_depth = 2U;
+        const Status limited = path_proof.validate_struct_tag(package->package, *path_tag);
+        CHECK(!limited.has_value());
+        package->package.limits = ParseLimits{};
+    }
 
     constexpr std::uint64_t GWrappedCoordinate = std::numeric_limits<std::uint64_t>::max();
     const StrictTaggedStructProof bounds(old.size());

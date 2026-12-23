@@ -91,6 +91,7 @@ static void test_capabilities(void) {
     CHECK((caps.package_features & LU_CAP_PACKAGE_SEMANTIC_CONSISTENCY) != 0U);
     CHECK((caps.package_features & LU_CAP_PACKAGE_DEPENDENCY_VALIDATION) != 0U);
     CHECK((caps.package_features & LU_CAP_PACKAGE_VALIDATION_LAYERS) != 0U);
+    CHECK((caps.package_features & LU_CAP_PACKAGE_VALIDATION_SAVED_HASH) != 0U);
     CHECK((caps.package_features & LU_CAP_PACKAGE_WORLD_OWNERSHIP_VALIDATION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_FRAME_TIMING) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_STRING_WIRE_VALIDATION) != 0U);
@@ -109,9 +110,14 @@ static void test_capabilities(void) {
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS) != 0U);
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_ENUM_MEMBER_RESOLUTION) != 0U);
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING) != 0U);
+    CHECK((caps.property_type_features & LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_BLUEPRINT_GRAPH_VALIDATION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_WORLD_PARTITION_OFPA) != 0U);
     CHECK(caps.max_property_value_bytes == (8U << 20) && caps.max_property_nodes == 65536U);
+    CHECK(caps.max_property_depth == 64U);
+    CHECK(caps.max_name_characters == 1024U);
+    CHECK(caps.max_section_entries == (1U << 24));
+    CHECK(caps.max_metadata_entries == (1U << 20));
     lu_capabilities unchanged = caps;
     CHECK(lu_library_get_capabilities(NULL, NULL) == LU_ERROR_INVALID_ARGUMENT);
     lu_error error = {0};
@@ -193,6 +199,7 @@ static void test_stream_and_raw(void) {
     memset(&limits, 0x5A, sizeof(limits));
     lu_parse_limits_init(&limits);
     CHECK(limits.struct_size == sizeof(limits) && limits.max_string_characters > 0U);
+    CHECK(limits.max_value_nodes == 65536U && limits.max_value_depth == 64U);
     lu_parse_limits small = limits;
     small.max_name_characters = 1U;
     lu_error error = {0};

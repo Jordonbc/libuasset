@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "package.h"
 #include "versioning.h"
 
 namespace libuasset {
@@ -25,12 +26,16 @@ constexpr unsigned kBitsPerByte = 8U;
 
 /** Checks a field range and provides a deterministic truncation error. */
 class ByteCursor {
-public:
+  public:
     ByteCursor(std::span<const std::uint8_t> data, bool swapped) noexcept
         : data_(data), swapped_(swapped) {}
 
-    std::size_t position() const noexcept { return position_; }
-    std::size_t remaining() const noexcept { return data_.size() - position_; }
+    std::size_t position() const noexcept {
+        return position_;
+    }
+    std::size_t remaining() const noexcept {
+        return data_.size() - position_;
+    }
 
     bool read_u8(std::uint8_t& out) noexcept {
         if (!require(kUint8Size)) {
@@ -111,7 +116,7 @@ public:
         return true;
     }
 
-private:
+  private:
     bool require(std::size_t count) const noexcept {
         return count <= data_.size() - position_;
     }
@@ -122,8 +127,8 @@ private:
 };
 
 /** Builds a bulk diagnostic with structured path/limit and optional offset. */
-Error bulk_error(ErrorCategory category, std::string message, std::string path,
-                 std::string limit, bool has_offset = false, std::size_t offset = 0U) {
+Error bulk_error(ErrorCategory category, std::string message, std::string path, std::string limit,
+                 bool has_offset = false, std::size_t offset = 0U) {
     Error error = make_error(category, std::move(message), "bulk-data");
     error.path = std::move(path);
     error.limit = std::move(limit);
@@ -157,6 +162,31 @@ BulkPlacement derive_placement(std::uint32_t flags) noexcept {
         return BulkPlacement::end_of_package;
     }
     return BulkPlacement::unknown;
+}
+
+/** Returns comma-separated names of documented runtime-only flags in a mask. */
+std::string describe_runtime_only_flags(std::uint32_t runtime_only) {
+    struct NamedFlag {
+        std::uint32_t bit;
+        const char* name;
+    };
+    constexpr NamedFlag kFlags[] = {
+        {bulk_flags::kUsesIoDispatcher, "UsesIoDispatcher"},
+        {bulk_flags::kDataIsMemoryMapped, "DataIsMemoryMapped"},
+        {bulk_flags::kHasAsyncReadPending, "HasAsyncReadPending"},
+        {bulk_flags::kAlwaysAllowDiscard, "AlwaysAllowDiscard"},
+    };
+    std::string names;
+    for (const NamedFlag& flag : kFlags) {
+        if ((runtime_only & flag.bit) == 0U) {
+            continue;
+        }
+        if (!names.empty()) {
+            names += ", ";
+        }
+        names += flag.name;
+    }
+    return names;
 }
 
 } // namespace
@@ -309,6 +339,55 @@ Status validate_bulk_payload_support(const BulkRecordInfo& record) {
             "compressed payload bytes are not decoded",
             "BulkRecord.Flags", "SerializeCompressedZLIB=0"));
     }
+    const std::uint32_t runtime_only = record.flags & bulk_flags::kRuntimeOnlyMask;
+    if (runtime_only != 0U) {
+        return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                          "Bulk record Flags contain runtime-only bits (" +
+                                              describe_runtime_only_flags(runtime_only) +
+                                              ") that must not be persisted on disk",
+                                          "BulkRecord.Flags", "runtime-only=0"));
+    }
+    return {};
+}
+
+Status validate_bulk_placement_support(const BulkRecordInfo& record) {
+    if ((record.flags & bulk_flags::kSerializeCompressedZLIB) != 0U || record.is_compressed) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::unsupported_compression,
+            "Compressed bulk payload form SerializeCompressedZLIB (0x00000002) is unsupported",
+            "BulkRecord.Flags", "SerializeCompressedZLIB=0"));
+    }
+    const std::uint32_t runtime_only = record.flags & bulk_flags::kRuntimeOnlyMask;
+    if (runtime_only != 0U) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::malformed_structure,
+            "Bulk record Flags contain documented runtime-only bits (" +
+                describe_runtime_only_flags(runtime_only) + ") that must not be persisted",
+            "BulkRecord.Flags", "runtime-only=0"));
+    }
+    if ((record.flags & bulk_flags::kPayloadInSeparateFile) != 0U) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::unsupported_segment,
+            "Separate-file/split bulk payload form is unsupported", "BulkRecord.Flags",
+            "PayloadInSeparateFile=0"));
+    }
+    if ((record.flags & bulk_flags::kMemoryMappedPayload) != 0U) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::unsupported_cooked,
+            "Memory-mapped cooked bulk payload form is unsupported", "BulkRecord.Flags",
+            "MemoryMappedPayload=0"));
+    }
+    if ((record.flags & bulk_flags::kDuplicateNonOptionalPayload) != 0U) {
+        return std::unexpected(bulk_error(ErrorCategory::unsupported_operation,
+                                          "Duplicate payload extension is not decoded",
+                                          "BulkRecord.Flags",
+                                          "DuplicateNonOptionalPayload=0"));
+    }
+    if ((record.flags & bulk_flags::kWorkspaceDomainPayload) != 0U) {
+        return std::unexpected(bulk_error(ErrorCategory::unsupported_operation,
+                                          "Workspace-domain sidecar payload form is unsupported",
+                                          "BulkRecord.Flags", "WorkspaceDomainPayload=0"));
+    }
     return {};
 }
 
@@ -317,10 +396,10 @@ ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& rec
                                                        std::int32_t file_version_ue5) {
     const std::uint32_t flags = record.flags;
     if ((flags & bulk_flags::kForceInlinePayload) != 0U) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::unsupported_operation,
-            "Inline bulk payload has no package-file bulk-region offset", "BulkRecord.Flags",
-            "ForceInlinePayload=0"));
+        return std::unexpected(
+            bulk_error(ErrorCategory::unsupported_operation,
+                       "Inline bulk payload has no package-file bulk-region offset",
+                       "BulkRecord.Flags", "ForceInlinePayload=0"));
     }
     if ((flags & bulk_flags::kPayloadInSeparateFile) != 0U) {
         return std::unexpected(bulk_error(
@@ -335,30 +414,32 @@ ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& rec
             "BulkRecord.Flags", "WorkspaceDomainPayload=0"));
     }
     if ((flags & bulk_flags::kPayloadAtEndOfFile) == 0U) {
-        return std::unexpected(bulk_error(
-            ErrorCategory::unsupported_operation,
-            "Bulk record is not marked as an end-of-package payload", "BulkRecord.Flags",
-            "PayloadAtEndOfFile=1"));
+        return std::unexpected(bulk_error(ErrorCategory::unsupported_operation,
+                                          "Bulk record is not marked as an end-of-package payload",
+                                          "BulkRecord.Flags", "PayloadAtEndOfFile=1"));
     }
     if (record.offset < 0) {
         return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
                                           "Bulk payload offset is negative", "BulkRecord.Offset",
                                           "minimum=0"));
     }
-
-    const bool no_fix_up = (flags & bulk_flags::kNoOffsetFixUp) != 0U;
-    const bool absolute_offset =
-        no_fix_up && file_version_ue5 < ue5_version::kDataResources;
-    if (absolute_offset) {
-        return static_cast<std::uint64_t>(record.offset);
+    if (record.size_on_disk < 0) {
+        return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                          "Bulk payload size on disk is negative",
+                                          "BulkRecord.SizeOnDisk", "minimum=0"));
     }
+
     if (bulk_data_start_offset <= 0) {
         return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
                                           "Package has no bulk data start offset",
                                           "Package.BulkDataStartOffset", "positive-required"));
     }
-    if (record.offset >
-        std::numeric_limits<std::int64_t>::max() - bulk_data_start_offset) {
+    const bool no_fix_up = (flags & bulk_flags::kNoOffsetFixUp) != 0U;
+    const bool absolute_offset = no_fix_up && file_version_ue5 < ue5_version::kDataResources;
+    if (absolute_offset) {
+        return static_cast<std::uint64_t>(record.offset);
+    }
+    if (record.offset > std::numeric_limits<std::int64_t>::max() - bulk_data_start_offset) {
         return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
                                           "Bulk payload offset exceeds int64 range",
                                           "BulkRecord.Offset", "int64-range"));
@@ -366,8 +447,78 @@ ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& rec
     return static_cast<std::uint64_t>(bulk_data_start_offset + record.offset);
 }
 
-ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
-    std::span<const std::uint8_t> data, bool swapped) {
+BulkPayloadBounds bulk_payload_bounds_for_package(const Package& package) {
+    BulkPayloadBounds bounds;
+    bounds.file_size = static_cast<std::uint64_t>(package.original_bytes.size());
+    bounds.end_tag_offset = package.end_tag_offset;
+    const std::int64_t bulk_start = package.summary.bulk_data_start_offset;
+    bounds.region_start = bulk_start > 0 ? static_cast<std::uint64_t>(bulk_start) : 0U;
+    const std::uint64_t header_end =
+        package.summary.total_header_size > 0
+            ? static_cast<std::uint64_t>(package.summary.total_header_size)
+            : 0U;
+    const std::uint64_t minimum_offset =
+        bounds.region_start > 0U ? bounds.region_start : header_end;
+    std::uint64_t region_end = package_payload_region_end(package, minimum_offset);
+    const std::array<char, 4> bulk_fourcc = {'b', 'u', 'l', 'k'};
+    for (const OffsetTableRow& row : package.offset_table.rows) {
+        if (row.fourcc != bulk_fourcc || row.offset > bounds.file_size ||
+            row.size > bounds.file_size - row.offset) {
+            continue;
+        }
+        const std::uint64_t row_end = row.offset + row.size;
+        if (row.offset > bounds.region_start && row.offset < region_end) {
+            bounds.region_start = row.offset;
+        }
+        if (row_end >= bounds.region_start && row_end < region_end) {
+            region_end = row_end;
+        }
+    }
+    bounds.region_end = region_end;
+    return bounds;
+}
+
+ValueResult<BulkPayloadRange> validate_bulk_payload_range(const BulkRecordInfo& record,
+                                                          std::uint64_t file_offset,
+                                                          const BulkPayloadBounds& bounds) {
+    if (record.size_on_disk < 0) {
+        return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                          "Bulk payload size on disk is negative",
+                                          "BulkRecord.SizeOnDisk", "minimum=0"));
+    }
+    const std::uint64_t payload_size = static_cast<std::uint64_t>(record.size_on_disk);
+    const std::uint64_t region_end =
+        bounds.region_end != 0U ? bounds.region_end
+                                : payload_region_end(bounds.file_size, bounds.end_tag_offset);
+    if (file_offset < bounds.region_start) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::malformed_structure,
+            "Bulk payload offset precedes the package bulk data region", "BulkRecord.Offset",
+            "Offset>=BulkDataStartOffset"));
+    }
+    if (file_offset > region_end) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::malformed_structure,
+            "Bulk payload offset lies outside the package payload region", "BulkRecord.Offset",
+            "Offset<=region-end"));
+    }
+    if (payload_size > std::numeric_limits<std::uint64_t>::max() - file_offset) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::malformed_structure,
+            "Bulk payload offset+size exceeds uint64 range", "BulkRecord.SizeOnDisk",
+            "Offset+SizeOnDisk<=uint64-max"));
+    }
+    if (payload_size > region_end - file_offset) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::malformed_structure,
+            "Bulk payload offset+size exceeds the package payload region",
+            "BulkRecord.SizeOnDisk", "Offset+SizeOnDisk<=region-end"));
+    }
+    return BulkPayloadRange{file_offset, payload_size};
+}
+
+ValueResult<BulkCompressedFraming>
+decode_bulk_compressed_framing(std::span<const std::uint8_t> data, bool swapped) {
     // Field offsets documented in 15 section 5.2. Values themselves are not
     // package-gated, so no custom-version gates apply here.
     constexpr std::uint64_t GPackageFileTagValue = 0x9E2A83C1ULL;
@@ -393,25 +544,23 @@ ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
     if (!is_v2 && !is_v1) {
         return std::unexpected(bulk_error(
             ErrorCategory::malformed_structure,
-            "Legacy compressed bulk header tag is not recognized",
-            "BulkCompressed.Header.Tag", "PACKAGE_FILE_TAG|ARCHIVE_V2_HEADER_TAG", true,
-            GHeaderPairOffset));
+            "Legacy compressed bulk header tag is not recognized", "BulkCompressed.Header.Tag",
+            "PACKAGE_FILE_TAG|ARCHIVE_V2_HEADER_TAG", true, GHeaderPairOffset));
     }
     if (is_v2) {
         result.format = BulkCompressedFormat::v2;
         if (first_uncompressed <= 0) {
             return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure,
-                "Legacy compressed bulk chunk size is invalid", "BulkCompressed.ChunkSize",
-                "positive-required", true, GHeaderChunkSizeOffset));
+                ErrorCategory::malformed_structure, "Legacy compressed bulk chunk size is invalid",
+                "BulkCompressed.ChunkSize", "positive-required", true, GHeaderChunkSizeOffset));
         }
         result.chunk_size = first_uncompressed;
         NameRef compressor;
         if (!cursor.read_i32(compressor.index) || !cursor.read_i32(compressor.number)) {
-            return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure,
-                "Truncated legacy compressed bulk compressor name",
-                "BulkCompressed.CompressorName", "8-bytes", true, cursor.position()));
+            return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                              "Truncated legacy compressed bulk compressor name",
+                                              "BulkCompressed.CompressorName", "8-bytes", true,
+                                              cursor.position()));
         }
         result.has_compressor_name = true;
         result.compressor_name = compressor;
@@ -419,15 +568,14 @@ ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
         std::int64_t summary_uncompressed = 0;
         if (!cursor.read_i64(summary_compressed) || !cursor.read_i64(summary_uncompressed)) {
             return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure,
-                "Truncated legacy compressed bulk summary", "BulkCompressed.Summary",
-                "16-bytes", true, cursor.position()));
+                ErrorCategory::malformed_structure, "Truncated legacy compressed bulk summary",
+                "BulkCompressed.Summary", "16-bytes", true, cursor.position()));
         }
         if (summary_compressed < 0 || summary_uncompressed < 0) {
-            return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure,
-                "Legacy compressed bulk summary size is negative", "BulkCompressed.Summary",
-                "minimum=0", true, cursor.position()));
+            return std::unexpected(bulk_error(ErrorCategory::malformed_structure,
+                                              "Legacy compressed bulk summary size is negative",
+                                              "BulkCompressed.Summary", "minimum=0", true,
+                                              cursor.position()));
         }
         result.summary_compressed_size = summary_compressed;
         result.summary_uncompressed_size = summary_uncompressed;
@@ -438,12 +586,11 @@ ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
             (raw_chunk_size == GPackageFileTagValue || raw_chunk_size == GPackageFileTagSwapped)
                 ? GLegacyDefaultChunkSize
                 : raw_chunk_size;
-        if (chunk_size == 0U || chunk_size > static_cast<std::uint64_t>(
-                                                std::numeric_limits<std::int64_t>::max())) {
+        if (chunk_size == 0U ||
+            chunk_size > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
             return std::unexpected(bulk_error(
-                ErrorCategory::malformed_structure,
-                "Legacy compressed bulk chunk size is invalid", "BulkCompressed.ChunkSize",
-                "positive-required", true, GHeaderChunkSizeOffset));
+                ErrorCategory::malformed_structure, "Legacy compressed bulk chunk size is invalid",
+                "BulkCompressed.ChunkSize", "positive-required", true, GHeaderChunkSizeOffset));
         }
         result.chunk_size = static_cast<std::int64_t>(chunk_size);
     }

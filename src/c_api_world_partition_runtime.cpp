@@ -37,7 +37,7 @@ libuasset::Status read_name(libuasset::BinaryReader& reader, const libuasset::Pa
     if (!status) {
         return status;
     }
-    return package.names.validate_reference(out, libuasset::ParseLimits{});
+    return package.names.validate_reference(out, package.limits);
 }
 
 /** Reads a validated FName reference into a public name struct. */

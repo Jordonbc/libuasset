@@ -1,10 +1,6 @@
 #include "ftext_decode_util.h"
 #include "ftext_value_internal.h"
 
-#include <optional>
-
-#include "versioning.h"
-
 namespace libuasset::ftext_detail {
 
 Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint64_t base_offset,
@@ -18,12 +14,10 @@ Status decode_number_options(DecodeState& state, BinaryReader& reader, std::uint
     const std::uint32_t options = *created;
 
     bool always_sign = false;
-    std::optional<std::int32_t> editor = state.versions.custom_version(kEditorObjectVersionKey);
-    const bool editor_provably_absent = !editor.has_value() || *editor == 0;
     const Status always_sign_gate = resolve_gate(
-        gates.options_always_sign, editor_provably_absent, false,
-        "FNumberFormattingOptions AddedAlwaysSign ordinal is unresolved for stored Dev-Editor "
-        "versions",
+        gates.options_always_sign, false, false,
+        "FNumberFormattingOptions AlwaysSign gate FEditorObjectVersion::"
+        "AddedAlwaysSignNumberFormattingOption ordinal is unresolved; supply options_always_sign",
         base_offset + reader.position(), always_sign);
     if (!always_sign_gate)
         return std::unexpected(always_sign_gate.error());

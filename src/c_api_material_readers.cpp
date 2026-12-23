@@ -70,8 +70,8 @@ lu_status decode_cached_stream(const lu_package* package, const uint8_t* data, s
                 ValueResult<TaggedPropertyStream> stream =
                     libuasset::parse_tagged_property_stream(
                         std::span<const std::uint8_t>(data + consumed, size - consumed), false,
-                        versions, source.names, libuasset::ParseLimits{}, diagnostics,
-                        source.byte_swapped, false);
+                        versions, source.names, source.limits, diagnostics, source.byte_swapped,
+                        false);
                 if (!stream) {
                     return set_error(error, stream.error());
                 }

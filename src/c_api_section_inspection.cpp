@@ -23,6 +23,7 @@ using libuasset::ErrorCategory;
 using libuasset::ParseLimits;
 using libuasset::SectionInspectionSnapshot;
 using libuasset::c_api_detail::make_error_status;
+using libuasset::c_api_detail::fill_export_info;
 using libuasset::c_api_detail::set_error;
 using namespace libuasset::inspection_api;
 
@@ -39,40 +40,6 @@ void fill_import_info(const libuasset::ImportEntry& entry, lu_import_info& out_i
     out_info.package_name = lu_name_ref{entry.package_name.index, entry.package_name.number};
     out_info.has_package_name = entry.has_package_name ? 1U : 0U;
     out_info.import_optional = entry.import_optional ? 1U : 0U;
-}
-
-/** Writes one export entry into the public aggregate. */
-void fill_export_info(const libuasset::ExportEntry& entry, lu_export_info& out_info) noexcept {
-    std::memset(&out_info, 0, sizeof(out_info));
-    out_info.class_index = entry.class_index;
-    out_info.super_index = entry.super_index;
-    out_info.template_index = entry.template_index;
-    out_info.outer_index = entry.outer_index;
-    out_info.object_name = lu_name_ref{entry.object_name.index, entry.object_name.number};
-    out_info.object_flags = entry.object_flags;
-    out_info.serial_size = entry.serial_size;
-    out_info.serial_offset = entry.serial_offset;
-    out_info.forced_export = entry.forced_export ? 1U : 0U;
-    out_info.not_for_client = entry.not_for_client ? 1U : 0U;
-    out_info.not_for_server = entry.not_for_server ? 1U : 0U;
-    out_info.is_inherited_instance = entry.is_inherited_instance ? 1U : 0U;
-    out_info.not_always_loaded_for_editor_game =
-        entry.not_always_loaded_for_editor_game ? 1U : 0U;
-    out_info.is_asset = entry.is_asset ? 1U : 0U;
-    out_info.generate_public_hash = entry.generate_public_hash ? 1U : 0U;
-    out_info.has_script_offsets = entry.has_script_offsets ? 1U : 0U;
-    out_info.package_flags = entry.package_flags;
-    out_info.first_export_dependency = entry.first_export_dependency;
-    out_info.serialization_before_serialization_dependencies =
-        entry.serialization_before_serialization_dependencies;
-    out_info.create_before_serialization_dependencies =
-        entry.create_before_serialization_dependencies;
-    out_info.serialization_before_create_dependencies =
-        entry.serialization_before_create_dependencies;
-    out_info.create_before_create_dependencies =
-        entry.create_before_create_dependencies;
-    out_info.script_serialization_start_offset = entry.script_serialization_start_offset;
-    out_info.script_serialization_end_offset = entry.script_serialization_end_offset;
 }
 
 } // namespace

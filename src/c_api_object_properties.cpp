@@ -139,7 +139,7 @@ lu_status read_legacy_native_frame(const Package& source, const ExportEntry& ent
     const VersionView versions(source.summary.versions, source.summary.custom_versions);
     Diagnostics diagnostics;
     const auto parsed = parse_tagged_property_stream(payload, true, versions, source.names,
-                                                       ParseLimits{}, diagnostics,
+                                                       source.limits, diagnostics,
                                                        source.byte_swapped, false);
     if (!parsed) {
         return set_error(error, parsed.error());

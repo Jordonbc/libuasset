@@ -22,7 +22,7 @@ typedef struct lu_soft_path_value {
 /** Decode a caller-bounded archive FSoftObjectPath value. Requires the
  * modern two-FName layout (UE5 >= 1007) and FortniteMain custom version
  * >= 193, so historical string fallback and NUL trimming are not guessed.
- * When the package's validated soft path list is nonempty (UE5 >= 1008),
+ * When the package's validated soft path list is nonempty (summary count > 0),
  * the input must be exactly one in-range int32 index. Otherwise it must
  * be exactly one inline path. No fallback between the two encodings.
  * On error out is unchanged. This does not edit any package bytes.

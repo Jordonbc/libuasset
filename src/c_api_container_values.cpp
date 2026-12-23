@@ -103,7 +103,8 @@ lu_status lu_package_decode_container_value_with_schema(
                                     "Tagged stream exceeds the bounded decode stream size",
                                     GSection);
             }
-            const ValueResult<PropertyTypeSpec> schema = parse_value_type_descriptor(stored_schema);
+            const ValueResult<PropertyTypeSpec> schema =
+                parse_value_type_descriptor(stored_schema, package->package.limits);
             if (!schema) {
                 return set_error(error, schema.error());
             }
@@ -147,7 +148,7 @@ lu_status lu_package_decode_container_value_with_schema(
                 return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
                                     "Property value exceeds the decoded byte budget", GSection);
             }
-            DecodeState state(package->package, ParseLimits{});
+            DecodeState state(package->package, package->package.limits);
             state.doc.byte_swapped = package->package.byte_swapped;
             state.doc.value_bytes.assign(value_bytes.begin(), value_bytes.end());
             const ValueResult<std::uint32_t> root = decode_tagged_field(

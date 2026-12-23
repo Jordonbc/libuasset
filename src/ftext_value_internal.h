@@ -12,9 +12,10 @@ namespace libuasset::ftext_detail {
 using DecodeState = value_detail::DecodeState;
 
 /** Tri-state choice for an FText layout gate that the specification names
- * without a usable numeric/version value. Zero derives from stored package
- * versions when provable; one selects the absent form; two selects the
- * present form. */
+ * without a usable numeric/version value. Zero resolves only when specified
+ * data unambiguously determines the layout and otherwise returns
+ * schema_unresolved; one selects the absent form; two selects the present
+ * form. */
 enum GateValue : std::uint8_t {
     kGateAuto = 0,
     kGateAbsent = 1,

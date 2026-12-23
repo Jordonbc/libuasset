@@ -1,10 +1,13 @@
 #include <libuasset/libuasset_texture_readers.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
 #include <vector>
+
+#include <libuasset/libuasset_bulk_editor.h>
 
 #include "c_api_internal.h"
 #include "unit/world_asset_fixture.h"
@@ -31,6 +34,29 @@ constexpr std::uint8_t kGlobalAudioBit = 0x02U;
 constexpr std::uint8_t kGlobalCookingBit = 0x04U;
 constexpr std::uint8_t kClassFlags = 0x82U;
 constexpr std::uint32_t kSourceValue = 0x12345678U;
+constexpr std::uint32_t kEnginePackageNameIndex = 4U;
+constexpr std::uint32_t kSourcePropertyNameIndex = 6U;
+constexpr std::uint32_t kIntPropertyNameIndex = 7U;
+constexpr std::uint32_t kAssetImportDataPropertyNameIndex = 8U;
+constexpr std::uint32_t kStructPropertyNameIndex = 10U;
+constexpr std::uint32_t kTextureSourceStructNameIndex = 11U;
+constexpr std::uint32_t kOtherStructNameIndex = 12U;
+constexpr std::size_t kRootControlBytes = 1U;
+constexpr std::size_t kStructPropertyTagHeaderBytes = 49U;
+constexpr std::size_t kSourceValueOffset =
+    kRootControlBytes + kStructPropertyTagHeaderBytes;
+constexpr std::size_t kEditorBulkFixedPrefixBytes = 48U;
+constexpr std::size_t kEditorBulkOffsetBytes = 8U;
+constexpr std::size_t kEditorBulkOffsetPrefixBytes =
+    kEditorBulkFixedPrefixBytes + kEditorBulkOffsetBytes;
+constexpr std::uint32_t kEditorBulkTrailerFlag = 0x00000200U;
+constexpr std::uint32_t kEditorBulkVirtualizedFlag = 0x00000001U;
+constexpr std::uint32_t kEditorBulkLegacyFlag = 0x00000004U;
+constexpr std::uint32_t kEditorBulkLegacyCompressedFlag = 0x00000008U;
+constexpr std::int64_t kTrailerRawSize = 1234;
+constexpr std::int64_t kOffsetRawSize = 42;
+constexpr std::uint64_t kAdditionalDataOffsetDelta = 128U;
+constexpr std::int64_t kNoTrailerEntryIndex = -1;
 
 void put_u32_swapped(std::vector<std::uint8_t>& out, std::uint32_t value) {
     for (unsigned int shift = 32U; shift > 0U; shift -= 8U) {
@@ -46,10 +72,11 @@ PackageOwner make_engine_texture_package(const char* class_name,
     if (!package) {
         return package;
     }
-    const char* const names[] = {"None",     "/Script/CoreUObject", "Class",
-                                 "Package",  "/Script/Engine",      class_name,
-                                 "Source",   "IntProperty",         "AssetImportData",
-                                 "LightingGuid"};
+    const char* const names[] = {"None",       "/Script/CoreUObject", "Class",
+                                 "Package",    "/Script/Engine",      class_name,
+                                 "Source",     "IntProperty",         "AssetImportData",
+                                 "LightingGuid", "StructProperty",    "FTextureSource",
+                                 "OtherStruct"};
     for (const char* name : names) {
         if (add_name(package.get(), name) == 0xFFFFFFFFU) {
             return PackageOwner(nullptr, lu_package_release);
@@ -236,6 +263,87 @@ void put_int_tag_order(std::vector<std::uint8_t>& out, std::uint32_t name, std::
     put_word_order(out, value, swapped);
 }
 
+void put_u64_order(std::vector<std::uint8_t>& out, std::uint64_t value, bool swapped) {
+    if (swapped) {
+        for (unsigned int shift = 64U; shift > 0U; shift -= 8U) {
+            out.push_back(static_cast<std::uint8_t>((value >> (shift - 8U)) & 0xFFU));
+        }
+        return;
+    }
+    put_word_order(out, static_cast<std::uint32_t>(value & 0xFFFFFFFFU), false);
+    put_word_order(out, static_cast<std::uint32_t>(value >> 32U), false);
+}
+
+void put_blob_tag_order(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t type,
+                        const std::vector<std::uint8_t>& value, bool swapped) {
+    put_name_order(out, name, swapped);
+    put_name_order(out, type, swapped);
+    put_word_order(out, 0U, swapped); // Modern inner count.
+    put_word_order(out, static_cast<std::uint32_t>(value.size()), swapped);
+    out.push_back(0U); // Flags.
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+void put_struct_blob_tag_order(std::vector<std::uint8_t>& out, std::uint32_t name,
+                               std::uint32_t struct_type, std::uint32_t outer_name,
+                               const std::vector<std::uint8_t>& value, bool swapped) {
+    put_name_order(out, name, swapped);
+    put_name_order(out, kStructPropertyNameIndex, swapped);
+    put_word_order(out, 1U, swapped); // Root type tree node has one child.
+    put_name_order(out, struct_type, swapped);
+    put_word_order(out, 1U, swapped); // Struct node has one outer path child.
+    put_name_order(out, outer_name, swapped);
+    put_word_order(out, 0U, swapped); // Outer node is a leaf.
+    put_word_order(out, static_cast<std::uint32_t>(value.size()), swapped);
+    out.push_back(0U); // Flags.
+    out.insert(out.end(), value.begin(), value.end());
+}
+
+std::array<std::uint8_t, 20> make_content_id(std::uint8_t seed) {
+    std::array<std::uint8_t, 20> identifier{};
+    for (std::size_t index = 0U; index < identifier.size(); ++index) {
+        identifier[index] = static_cast<std::uint8_t>(seed + index);
+    }
+    return identifier;
+}
+
+void append_editor_bulk_prefix(std::vector<std::uint8_t>& out, std::uint32_t flags,
+                               const std::array<std::uint8_t, 20>& content_id,
+                               std::int64_t payload_size, bool with_offset, std::int64_t offset,
+                               bool swapped) {
+    put_word_order(out, flags, swapped);
+    for (std::uint32_t word = 0U; word < 4U; ++word) {
+        put_word_order(out, word + 1U, swapped);
+    }
+    out.insert(out.end(), content_id.begin(), content_id.end());
+    put_u64_order(out, static_cast<std::uint64_t>(payload_size), swapped);
+    if (with_offset) {
+        put_u64_order(out, static_cast<std::uint64_t>(offset), swapped);
+    }
+}
+
+std::vector<std::uint8_t> build_texture2d_payload_with_tags(
+    const std::vector<std::uint8_t>& tags, bool swapped, std::size_t& script_end) {
+    std::vector<std::uint8_t> payload;
+    payload.push_back(0U); // Root class-control byte.
+    payload.insert(payload.end(), tags.begin(), tags.end());
+    put_name_order(payload, 0U, swapped); // None terminator.
+    script_end = payload.size();
+    put_word_order(payload, 0U, swapped); // Lazy GUID marker false.
+    payload.push_back(0U);                // Global strip flags.
+    payload.push_back(kClassFlags);       // Class strip flags.
+    put_word_order(payload, 0U, swapped); // bCooked false.
+    return payload;
+}
+
+std::vector<std::uint8_t> build_texture2d_payload_with_source(
+    const std::vector<std::uint8_t>& source_value, bool swapped, std::size_t& script_end) {
+    std::vector<std::uint8_t> tags;
+    put_struct_blob_tag_order(tags, kSourcePropertyNameIndex, kTextureSourceStructNameIndex,
+                              kEnginePackageNameIndex, source_value, swapped);
+    return build_texture2d_payload_with_tags(tags, swapped, script_end);
+}
+
 void test_tagged_metadata_property_spans_both_endian() {
     constexpr std::uint32_t kAssetImportValue = 0x55667788U;
     constexpr std::uint32_t kLightingValue = 0x99AABBCCU;
@@ -399,6 +507,279 @@ void test_package_texture_exports() {
           LU_ERROR_INVALID_ARGUMENT);
 }
 
+void test_source_bulk_classification() {
+    const std::uint64_t inline_offset =
+        static_cast<std::uint64_t>(kSourceValueOffset) +
+        static_cast<std::uint64_t>(kEditorBulkOffsetPrefixBytes);
+    for (int swapped_value = 0; swapped_value <= 1; ++swapped_value) {
+        const bool swap = swapped_value != 0;
+        const std::array<std::uint8_t, 20> content_id = make_content_id(0x40U);
+        const std::array<std::uint8_t, 20> other_id = make_content_id(0x80U);
+
+        std::vector<std::uint8_t> source;
+        append_editor_bulk_prefix(source, kEditorBulkTrailerFlag, content_id, kTrailerRawSize,
+                                  false, 0, swap);
+        CHECK(source.size() == kEditorBulkFixedPrefixBytes);
+        std::size_t script_end = 0U;
+        std::vector<std::uint8_t> payload =
+            build_texture2d_payload_with_source(source, swap, script_end);
+        PackageOwner package = make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(package != nullptr);
+        if (package == nullptr) {
+            continue;
+        }
+        package->package.byte_swapped = swap;
+        package->package.summary.byte_swapped = swap;
+        package->package.trailer.present = true;
+        package->package.trailer.entries.resize(2U);
+        package->package.trailer.entries[0].identifier = other_id;
+        package->package.trailer.entries[1].identifier = content_id;
+        package->package.trailer.entries[1].access_mode = 0U;
+        lu_texture_export_inspection info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+        CHECK(info.struct_size == sizeof(info));
+        CHECK(info.has_source_bulk_prefix == 1U &&
+              info.source_bulk_branch ==
+                  static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_TRAILER));
+        CHECK(info.source_bulk_flags == kEditorBulkTrailerFlag &&
+              info.has_source_bulk_offset_in_file == 0U &&
+              info.source_bulk_offset_in_file == 0 &&
+              info.source_bulk_payload_size == kTrailerRawSize &&
+              info.source_bulk_requires_trailer_lookup == 1U);
+        CHECK(std::memcmp(info.source_bulk_payload_content_id, content_id.data(),
+                          content_id.size()) == 0);
+        CHECK(info.has_source_bulk_trailer_entry == 1U &&
+              info.source_bulk_trailer_entry_index == 1);
+
+        package->package.trailer.entries[1].identifier = other_id;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) == LU_OK);
+        CHECK(info.has_source_bulk_prefix == 1U &&
+              info.source_bulk_requires_trailer_lookup == 1U &&
+              info.has_source_bulk_trailer_entry == 0U &&
+              info.source_bulk_trailer_entry_index == kNoTrailerEntryIndex);
+
+        std::vector<std::uint8_t> inline_source;
+        append_editor_bulk_prefix(inline_source, 0U, content_id, kOffsetRawSize, true,
+                                  static_cast<std::int64_t>(inline_offset), swap);
+        CHECK(inline_source.size() == kEditorBulkOffsetPrefixBytes);
+        payload = build_texture2d_payload_with_source(inline_source, swap, script_end);
+        PackageOwner inline_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(inline_package != nullptr);
+        if (inline_package != nullptr) {
+            inline_package->package.byte_swapped = swap;
+            inline_package->package.summary.byte_swapped = swap;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(inline_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_bulk_prefix == 1U &&
+                  info.source_bulk_branch ==
+                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_SELF_CONTAINED_INLINE));
+            CHECK(info.source_bulk_flags == 0U && info.has_source_bulk_offset_in_file == 1U &&
+                  info.source_bulk_offset_in_file ==
+                      static_cast<std::int64_t>(inline_offset) &&
+                  info.source_bulk_payload_size == kOffsetRawSize &&
+                  info.source_bulk_requires_trailer_lookup == 0U &&
+                  info.has_source_bulk_trailer_entry == 0U &&
+                  info.source_bulk_trailer_entry_index == kNoTrailerEntryIndex);
+            CHECK(std::memcmp(info.source_bulk_payload_content_id, content_id.data(),
+                              content_id.size()) == 0);
+        }
+
+        const std::uint64_t additional_offset = inline_offset + kAdditionalDataOffsetDelta;
+        std::vector<std::uint8_t> additional_source;
+        append_editor_bulk_prefix(additional_source, 0U, content_id, kOffsetRawSize, true,
+                                  static_cast<std::int64_t>(additional_offset), swap);
+        payload = build_texture2d_payload_with_source(additional_source, swap, script_end);
+        PackageOwner additional_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(additional_package != nullptr);
+        if (additional_package != nullptr) {
+            additional_package->package.byte_swapped = swap;
+            additional_package->package.summary.byte_swapped = swap;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(additional_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_bulk_prefix == 1U &&
+                  info.source_bulk_branch ==
+                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_ADDITIONAL_DATA));
+            CHECK(info.has_source_bulk_offset_in_file == 1U &&
+                  info.source_bulk_offset_in_file ==
+                      static_cast<std::int64_t>(additional_offset) &&
+                  info.source_bulk_payload_size == kOffsetRawSize);
+        }
+
+        std::vector<std::uint8_t> legacy_source;
+        append_editor_bulk_prefix(legacy_source,
+                                  kEditorBulkLegacyFlag | kEditorBulkLegacyCompressedFlag,
+                                  content_id, kOffsetRawSize, true,
+                                  static_cast<std::int64_t>(inline_offset), swap);
+        payload = build_texture2d_payload_with_source(legacy_source, swap, script_end);
+        PackageOwner legacy_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(legacy_package != nullptr);
+        if (legacy_package != nullptr) {
+            legacy_package->package.byte_swapped = swap;
+            legacy_package->package.summary.byte_swapped = swap;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(legacy_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_bulk_prefix == 1U &&
+                  info.source_bulk_branch ==
+                      static_cast<std::uint32_t>(LU_EDITOR_BULK_BRANCH_LEGACY_REFERENCE));
+            CHECK(info.source_bulk_flags ==
+                      (kEditorBulkLegacyFlag | kEditorBulkLegacyCompressedFlag) &&
+                  info.has_source_bulk_offset_in_file == 1U &&
+                  info.source_bulk_offset_in_file ==
+                      static_cast<std::int64_t>(inline_offset) &&
+                  info.source_bulk_payload_size == kOffsetRawSize);
+        }
+    }
+}
+
+bool source_bulk_is_default(const lu_texture_export_inspection& info) {
+    if (info.has_source_bulk_prefix != 0U || info.source_bulk_branch != 0U ||
+        info.source_bulk_flags != 0U || info.has_source_bulk_offset_in_file != 0U ||
+        info.source_bulk_offset_in_file != 0 || info.source_bulk_payload_size != 0 ||
+        info.source_bulk_requires_trailer_lookup != 0U ||
+        info.has_source_bulk_trailer_entry != 0U ||
+        info.source_bulk_trailer_entry_index != kNoTrailerEntryIndex) {
+        return false;
+    }
+    for (std::size_t index = 0U; index < 20U; ++index) {
+        if (info.source_bulk_payload_content_id[index] != 0U) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void test_source_bulk_fallback() {
+    for (int swapped_value = 0; swapped_value <= 1; ++swapped_value) {
+        const bool swap = swapped_value != 0;
+        std::vector<std::vector<std::uint8_t>> sources;
+        sources.emplace_back(4U, 0xAAU);
+        sources.emplace_back(kEditorBulkOffsetPrefixBytes, 0xFFU);
+        std::vector<std::uint8_t> unknown_placement;
+        append_editor_bulk_prefix(unknown_placement, 0U, make_content_id(0x40U), 10, true, -5,
+                                  swap);
+        sources.push_back(unknown_placement);
+        std::vector<std::uint8_t> conflicting_flags;
+        append_editor_bulk_prefix(conflicting_flags,
+                                  kEditorBulkTrailerFlag | kEditorBulkVirtualizedFlag,
+                                  make_content_id(0x40U), 20, false, 0, swap);
+        sources.push_back(conflicting_flags);
+        std::vector<std::uint8_t> compressed_without_legacy;
+        append_editor_bulk_prefix(compressed_without_legacy, kEditorBulkLegacyCompressedFlag,
+                                  make_content_id(0x40U), 64, true, 512, swap);
+        sources.push_back(compressed_without_legacy);
+        std::vector<std::uint8_t> trailing_extra;
+        append_editor_bulk_prefix(trailing_extra, kEditorBulkTrailerFlag,
+                                  make_content_id(0x40U), kTrailerRawSize, false, 0, swap);
+        trailing_extra.push_back(0U);
+        sources.push_back(trailing_extra);
+        for (const std::vector<std::uint8_t>& source : sources) {
+            std::size_t script_end = 0U;
+            const std::vector<std::uint8_t> payload =
+                build_texture2d_payload_with_source(source, swap, script_end);
+            PackageOwner package =
+                make_engine_texture_package("Texture2D", payload, script_end);
+            CHECK(package != nullptr);
+            if (package == nullptr) {
+                continue;
+            }
+            package->package.byte_swapped = swap;
+            package->package.summary.byte_swapped = swap;
+            lu_texture_export_inspection info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(package.get(), 0U, 0U, &info, nullptr) ==
+                  LU_OK);
+            CHECK(info.has_source_property == 1U &&
+                  info.source_value_size == static_cast<std::uint64_t>(source.size()));
+            CHECK(info.has_texture_prefix == 1U && info.b_cooked == 0U);
+            CHECK(source_bulk_is_default(info));
+        }
+    }
+}
+
+void test_source_bulk_schema_gate() {
+    for (int swapped_value = 0; swapped_value <= 1; ++swapped_value) {
+        const bool swap = swapped_value != 0;
+        const std::array<std::uint8_t, 20> content_id = make_content_id(0x40U);
+        std::vector<std::uint8_t> valid_prefix;
+        append_editor_bulk_prefix(valid_prefix, kEditorBulkTrailerFlag, content_id,
+                                  kTrailerRawSize, false, 0, swap);
+        CHECK(valid_prefix.size() == kEditorBulkFixedPrefixBytes);
+
+        std::vector<std::uint8_t> int_source_tags;
+        put_blob_tag_order(int_source_tags, kSourcePropertyNameIndex, kIntPropertyNameIndex,
+                           valid_prefix, swap);
+        std::size_t script_end = 0U;
+        std::vector<std::uint8_t> payload =
+            build_texture2d_payload_with_tags(int_source_tags, swap, script_end);
+        PackageOwner int_source_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(int_source_package != nullptr);
+        if (int_source_package != nullptr) {
+            int_source_package->package.byte_swapped = swap;
+            int_source_package->package.summary.byte_swapped = swap;
+            lu_texture_export_inspection info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(int_source_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_property == 1U &&
+                  info.source_value_size ==
+                      static_cast<std::uint64_t>(valid_prefix.size()));
+            CHECK(source_bulk_is_default(info));
+        }
+
+        std::vector<std::uint8_t> wrong_struct_tags;
+        put_struct_blob_tag_order(wrong_struct_tags, kSourcePropertyNameIndex,
+                                  kOtherStructNameIndex, kEnginePackageNameIndex, valid_prefix,
+                                  swap);
+        payload = build_texture2d_payload_with_tags(wrong_struct_tags, swap, script_end);
+        PackageOwner wrong_struct_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(wrong_struct_package != nullptr);
+        if (wrong_struct_package != nullptr) {
+            wrong_struct_package->package.byte_swapped = swap;
+            wrong_struct_package->package.summary.byte_swapped = swap;
+            lu_texture_export_inspection info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(wrong_struct_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_property == 1U &&
+                  info.source_value_size ==
+                      static_cast<std::uint64_t>(valid_prefix.size()));
+            CHECK(source_bulk_is_default(info));
+        }
+
+        std::vector<std::uint8_t> other_name_tags;
+        put_struct_blob_tag_order(other_name_tags, kAssetImportDataPropertyNameIndex,
+                                  kTextureSourceStructNameIndex, kEnginePackageNameIndex,
+                                  valid_prefix, swap);
+        payload = build_texture2d_payload_with_tags(other_name_tags, swap, script_end);
+        PackageOwner other_name_package =
+            make_engine_texture_package("Texture2D", payload, script_end);
+        CHECK(other_name_package != nullptr);
+        if (other_name_package != nullptr) {
+            other_name_package->package.byte_swapped = swap;
+            other_name_package->package.summary.byte_swapped = swap;
+            lu_texture_export_inspection info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_inspect_texture_export(other_name_package.get(), 0U, 0U, &info,
+                                                    nullptr) == LU_OK);
+            CHECK(info.has_source_property == 0U &&
+                  info.has_asset_import_data_property == 1U &&
+                  info.asset_import_data_value_size ==
+                      static_cast<std::uint64_t>(valid_prefix.size()));
+            CHECK(source_bulk_is_default(info));
+        }
+    }
+}
+
 } // namespace
 
 int main() {
@@ -406,6 +787,9 @@ int main() {
     test_texture2d_decode();
     test_tagged_metadata_property_spans_both_endian();
     test_package_texture_exports();
+    test_source_bulk_classification();
+    test_source_bulk_fallback();
+    test_source_bulk_schema_gate();
     if (GFailures == 0) {
         std::cout << "[PASS] unit.texture_readers\n";
         return 0;

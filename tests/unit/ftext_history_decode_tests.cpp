@@ -362,12 +362,15 @@ void test_argument_data_gates() {
                                                      &consumed, error);
     };
 
-    /* Stored editor absent: type assumed Text, name is FString for UE4=522. */
+    /* Explicit gates select the FString name and absent Type layout. */
     std::vector<uint8_t> auto_bytes;
     fstring_ansi(auto_bytes, "Arg");
     text_base_bytes(auto_bytes, "Val", false);
     lu_property_value* value = nullptr;
-    CHECK(decode_data(auto_bytes, nullptr, &value) == LU_OK && value != nullptr);
+    lu_ftext_decode_gates arg_text_gates = gates();
+    arg_text_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
+    arg_text_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
+    CHECK(decode_data(auto_bytes, &arg_text_gates, &value) == LU_OK && value != nullptr);
     if (value != nullptr) {
         lu_value_node_info info{};
         CHECK(lu_property_value_get_node(value, 0U, &info, nullptr) == LU_OK &&
@@ -379,7 +382,6 @@ void test_argument_data_gates() {
         lu_property_value_release(value);
         value = nullptr;
     }
-
     /* Explicit gates: FText name, explicit variant Type, 64-bit Int. */
     lu_ftext_decode_gates explicit_gates = gates();
     explicit_gates.argument_name_is_fstring = LU_FTEXT_GATE_ABSENT;
@@ -405,11 +407,8 @@ void test_argument_data_gates() {
     bytes.push_back(0U);
     word(bytes, 42U);
     CHECK(decode_data(bytes, &explicit_gates, &value) == LU_OK && value != nullptr);
-    if (value != nullptr) {
-        lu_property_value_release(value);
-        value = nullptr;
-    }
-
+    lu_property_value_release(value);
+    value = nullptr;
     /* Auto 64-bit gate is unresolved for Int values. */
     lu_ftext_decode_gates auto_int = gates();
     auto_int.argument_name_is_fstring = LU_FTEXT_GATE_ABSENT;
@@ -419,7 +418,6 @@ void test_argument_data_gates() {
     bytes.push_back(0U);
     u64(bytes, 1U);
     CHECK(decode_data(bytes, &auto_int, &value) == LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
-
     /* UInt width omission is diagnosed, not guessed. */
     auto_int.argument_data_int64_support = LU_FTEXT_GATE_PRESENT;
     bytes.clear();
@@ -439,7 +437,6 @@ void test_argument_data_gates() {
                                                     &consumed, nullptr) ==
               LU_ERROR_SCHEMA_UNRESOLVED && value == nullptr);
     }
-
     /* Malformed type and truncated tail. */
     lu_ftext_decode_gates malformed_gates = gates();
     malformed_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
@@ -469,10 +466,16 @@ void test_argument_format_history() {
         text_base_bytes(value, "Val", swapped);
         lu_property_value* decoded = nullptr;
         lu_error error{};
-        const lu_status status = decode_tagged(p, value, swapped, &decoded, &error);
+        lu_ftext_decode_gates explicit_format_gates = gates();
+        explicit_format_gates.argument_name_is_fstring = LU_FTEXT_GATE_PRESENT;
+        explicit_format_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
+        size_t consumed = 0;
+        const lu_status status = lu_package_decode_ftext_value(
+            p.get(), value.data(), value.size(), &explicit_format_gates, &decoded, &consumed,
+            &error);
         if (status != LU_OK)
             std::fprintf(stderr, "ArgumentFormat decode: %s\n", error.message);
-        CHECK(status == LU_OK && decoded != nullptr);
+        CHECK(status == LU_OK && decoded != nullptr && consumed == value.size());
         if (decoded != nullptr) {
             CHECK(child_text(decoded, 1U) == "FormatText");
             uint32_t args_index = 0;
@@ -483,7 +486,6 @@ void test_argument_format_history() {
             lu_property_value_release(decoded);
             decoded = nullptr;
         }
-
         /* Known count zero decodes to an empty argument array. */
         std::vector<uint8_t> empty;
         word(empty, 0U, swapped);

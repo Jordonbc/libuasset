@@ -16,7 +16,8 @@ Status decode_named_format_arguments(DecodeState& state, BinaryReader& reader,
     const Status count_read = reader.read_i32(count);
     if (!count_read)
         return std::unexpected(normalized(count_read.error()));
-    if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments)
+    if (count < 0 || static_cast<std::uint64_t>(count) > GValueMaxTextArguments ||
+        static_cast<std::uint64_t>(count) > state.limits.max_container_elements)
         return std::unexpected(malformed("NamedFormat argument count is invalid", count_start));
 
     const ValueResult<std::uint32_t> args =

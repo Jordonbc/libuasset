@@ -85,7 +85,8 @@ void write_offset_header(std::vector<std::uint8_t>& bytes, std::uint64_t offset,
     bytes[static_cast<std::size_t>(offset + 2U)] = static_cast<std::uint8_t>('O');
     bytes[static_cast<std::size_t>(offset + 3U)] = static_cast<std::uint8_t>('T');
     bytes[static_cast<std::size_t>(offset + 4U)] = 1U;
-    bytes[static_cast<std::size_t>(offset + 5U)] = static_cast<std::uint8_t>(kOffsetTableHeaderSize);
+    bytes[static_cast<std::size_t>(offset + 5U)] =
+        static_cast<std::uint8_t>(kOffsetTableHeaderSize);
     bytes[static_cast<std::size_t>(offset + 6U)] = 0U;
     bytes[static_cast<std::size_t>(offset + 7U)] = 0U;
     write_u32_at(bytes, offset + 8U, overflow_low, swapped);
@@ -117,6 +118,24 @@ libuasset::VersionView make_versions(libuasset::PackageFileVersion& files,
     files.ue5 = kCurrentUe5;
     custom = {};
     return libuasset::VersionView(files, custom);
+}
+
+/** Appends one gatherable entry with optional DevNotes string bytes. */
+void put_gatherable_entry(std::vector<std::uint8_t>& out, bool swapped, bool include_dev_notes,
+                          const char* dev_notes) {
+    put_fstring(out, "", swapped); /* namespace */
+    put_fstring(out, "", swapped); /* source */
+    put_i32(out, 0, swapped);      /* source metadata entry count */
+    put_i32(out, 1, swapped);      /* context count */
+    put_fstring(out, "", swapped); /* context key */
+    put_fstring(out, "", swapped); /* site description */
+    put_u32(out, 0U, swapped);     /* IsEditorOnly */
+    put_u32(out, 0U, swapped);     /* IsOptional */
+    if (include_dev_notes) {
+        put_fstring(out, dev_notes, swapped);
+    }
+    put_i32(out, 0, swapped); /* InfoMetaData entry count */
+    put_i32(out, 0, swapped); /* KeyMetaData entry count */
 }
 
 /** Checks for a structured malformed error with expected section/path/limit. */
@@ -158,9 +177,8 @@ void test_searchable_bounds(bool swapped) {
         std::vector<std::uint8_t> bytes(32U, 0U);
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::SearchableNamesSection section;
-        const libuasset::Status status =
-            section.read(reader, static_cast<std::uint64_t>(-1), 1, 0, names, 16U, limits,
-                         diagnostics);
+        const libuasset::Status status = section.read(reader, static_cast<std::uint64_t>(-1), 1, 0,
+                                                      names, 16U, limits, diagnostics);
         check_section_error(status, "searchable-names", "SearchableNamesOffset", "negative", true);
         CHECK(section.entries.empty() && !section.present);
     }
@@ -168,8 +186,8 @@ void test_searchable_bounds(bool swapped) {
         std::vector<std::uint8_t> bytes(64U, 0U);
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::SearchableNamesSection section;
-        const libuasset::Status status = section.read(reader, 48U, 1, 0, names, 16U, limits,
-                                                      diagnostics);
+        const libuasset::Status status =
+            section.read(reader, 48U, 1, 0, names, 16U, limits, diagnostics);
         check_section_error(status, "searchable-names", "SearchableNamesOffset", "outside", true);
         CHECK(section.entries.empty() && !section.present);
     }
@@ -182,7 +200,8 @@ void test_searchable_bounds(bool swapped) {
         libuasset::SearchableNamesSection section;
         const libuasset::Status status =
             section.read(reader, kSectionOffset, 1, 0, names, bytes.size(), limits, diagnostics);
-        check_section_error(status, "searchable-names", nullptr, "Negative collection count", false);
+        check_section_error(status, "searchable-names", nullptr, "Negative collection count",
+                            false);
         CHECK(section.entries.empty());
     }
     {
@@ -257,10 +276,11 @@ void test_metadata_bounds(bool swapped) {
         bytes.insert(bytes.end(), content.begin(), content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::MetadataSection section;
-        const libuasset::Status status = section.read(
-            reader, static_cast<std::int32_t>(kSectionOffset), versions, names, soft_paths,
-            bytes.size(), limits, diagnostics);
-        check_section_error(status, "package-metadata", nullptr, "Negative collection count", false);
+        const libuasset::Status status =
+            section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, names,
+                         soft_paths, bytes.size(), limits, diagnostics);
+        check_section_error(status, "package-metadata", nullptr, "Negative collection count",
+                            false);
         CHECK(section.object_entries.empty() && section.root_entries.empty());
     }
     {
@@ -272,9 +292,9 @@ void test_metadata_bounds(bool swapped) {
         bytes.insert(bytes.end(), content.begin(), content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::MetadataSection section;
-        const libuasset::Status status = section.read(
-            reader, static_cast<std::int32_t>(kSectionOffset), versions, names, soft_paths,
-            bytes.size(), limits, diagnostics);
+        const libuasset::Status status =
+            section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, names,
+                         soft_paths, bytes.size(), limits, diagnostics);
         check_section_error(status, "package-metadata", nullptr, "exceeds limit", false);
         CHECK(section.object_entries.empty() && section.root_entries.empty());
         limits.max_section_entries = kDefaultSectionEntries;
@@ -293,9 +313,9 @@ void test_metadata_bounds(bool swapped) {
         bytes.insert(bytes.end(), content.begin(), content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::MetadataSection section;
-        const libuasset::Status status = section.read(
-            reader, static_cast<std::int32_t>(kSectionOffset), versions, names, soft_paths,
-            bytes.size(), limits, diagnostics);
+        const libuasset::Status status =
+            section.read(reader, static_cast<std::int32_t>(kSectionOffset), versions, names,
+                         soft_paths, bytes.size(), limits, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -318,7 +338,8 @@ void test_gatherable_bounds(bool swapped) {
         libuasset::GatherableTextSection section;
         const libuasset::Status status =
             section.read(reader, 0, -1, versions, 16U, limits, diagnostics);
-        check_section_error(status, "gatherable-text", "GatherableTextDataOffset", "negative", true);
+        check_section_error(status, "gatherable-text", "GatherableTextDataOffset", "negative",
+                            true);
         CHECK(section.entries.empty() && !section.present);
     }
     {
@@ -396,6 +417,120 @@ void test_gatherable_bounds(bool swapped) {
     }
 }
 
+/** Verifies DevNotes gating by AddDevNotesToFText and editor-only filtering. */
+void test_gatherable_dev_notes_gate(bool swapped) {
+    libuasset::PackageFileVersion files;
+    files.ue4 = kCurrentUe4;
+    files.ue5 = kCurrentUe5;
+    libuasset::CustomVersionContainer custom;
+    custom.set(libuasset::kFortniteMainBranchObjectVersionKey,
+               libuasset::custom_version::kFortniteMainAddDevNotesToFText);
+    const libuasset::VersionView versions(files, custom);
+    CHECK(versions.add_dev_notes_to_ftext());
+    libuasset::ParseLimits limits;
+    libuasset::Diagnostics diagnostics;
+    constexpr const char* kDevNotes = "Notes";
+
+    std::vector<std::uint8_t> unfiltered_content;
+    put_gatherable_entry(unfiltered_content, swapped, true, kDevNotes);
+    std::vector<std::uint8_t> unfiltered_bytes(kSectionOffset, 0U);
+    unfiltered_bytes.insert(unfiltered_bytes.end(), unfiltered_content.begin(),
+                            unfiltered_content.end());
+
+    std::vector<std::uint8_t> filtered_content;
+    put_gatherable_entry(filtered_content, swapped, false, kDevNotes);
+    std::vector<std::uint8_t> filtered_bytes(kSectionOffset, 0U);
+    filtered_bytes.insert(filtered_bytes.end(), filtered_content.begin(), filtered_content.end());
+
+    {
+        libuasset::BinaryReader reader(unfiltered_bytes, swapped);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         unfiltered_bytes.size(), limits, diagnostics, false);
+        CHECK(status.has_value());
+        CHECK(section.entries.size() == 1U);
+        if (section.entries.size() == 1U && section.entries[0].contexts.size() == 1U) {
+            const libuasset::TextSourceSiteContext& context = section.entries[0].contexts[0];
+            CHECK(context.has_dev_notes);
+            CHECK(context.dev_notes.to_utf8() == kDevNotes);
+        }
+        CHECK(section.end_offset == unfiltered_bytes.size());
+    }
+    {
+        libuasset::BinaryReader reader(filtered_bytes, swapped);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         filtered_bytes.size(), limits, diagnostics, true);
+        CHECK(status.has_value());
+        CHECK(section.entries.size() == 1U);
+        if (section.entries.size() == 1U && section.entries[0].contexts.size() == 1U) {
+            const libuasset::TextSourceSiteContext& context = section.entries[0].contexts[0];
+            CHECK(!context.has_dev_notes && context.dev_notes.to_utf8().empty());
+        }
+        CHECK(section.end_offset == filtered_bytes.size());
+    }
+    {
+        /* Filtered reads must not consume unfiltered DevNotes bytes. */
+        libuasset::BinaryReader reader(unfiltered_bytes, swapped);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         unfiltered_bytes.size(), limits, diagnostics, true);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        }
+        CHECK(section.entries.empty() && !section.present);
+    }
+    {
+        /* Unfiltered reads require the DevNotes field to be present. */
+        libuasset::BinaryReader reader(filtered_bytes, swapped);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         filtered_bytes.size(), limits, diagnostics, false);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        }
+        CHECK(section.entries.empty() && !section.present);
+    }
+    {
+        /* Truncated DevNotes bytes remain malformed when unfiltered. */
+        std::vector<std::uint8_t> truncated = unfiltered_bytes;
+        truncated.resize(truncated.size() - 8U);
+        libuasset::BinaryReader reader(truncated, swapped);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         truncated.size(), limits, diagnostics, false);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
+        }
+        CHECK(section.entries.empty() && !section.present);
+    }
+    {
+        libuasset::GatherableTextSection section;
+        libuasset::GatherableTextData entry;
+        libuasset::TextSourceSiteContext context;
+        context.has_dev_notes = true;
+        context.dev_notes = libuasset::FString::from_ascii(kDevNotes);
+        entry.contexts.push_back(std::move(context));
+        section.entries.push_back(std::move(entry));
+
+        libuasset::BinaryWriter unfiltered_writer(swapped);
+        CHECK(section.write(unfiltered_writer, versions, false).has_value());
+        CHECK(unfiltered_writer.take_bytes() == unfiltered_content);
+
+        libuasset::BinaryWriter filtered_writer(swapped);
+        CHECK(section.write(filtered_writer, versions, true).has_value());
+        CHECK(filtered_writer.take_bytes() == filtered_content);
+    }
+}
+
 /** Verifies thumbnail bounds and transactional failures in one byte order. */
 void test_thumbnail_bounds(bool swapped) {
     libuasset::ParseLimits limits;
@@ -423,9 +558,8 @@ void test_thumbnail_bounds(bool swapped) {
         bytes.insert(bytes.end(), content.begin(), content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::ThumbnailSection section;
-        const libuasset::Status status =
-            section.read(reader, static_cast<std::int32_t>(kSectionOffset), bytes.size(), limits,
-                         diagnostics);
+        const libuasset::Status status = section.read(
+            reader, static_cast<std::int32_t>(kSectionOffset), bytes.size(), limits, diagnostics);
         check_section_error(status, "thumbnails", nullptr, "Negative collection count", false);
         CHECK(section.entries.empty());
     }
@@ -437,9 +571,8 @@ void test_thumbnail_bounds(bool swapped) {
         bytes.insert(bytes.end(), content.begin(), content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::ThumbnailSection section;
-        const libuasset::Status status =
-            section.read(reader, static_cast<std::int32_t>(kSectionOffset), bytes.size(), limits,
-                         diagnostics);
+        const libuasset::Status status = section.read(
+            reader, static_cast<std::int32_t>(kSectionOffset), bytes.size(), limits, diagnostics);
         check_section_error(status, "thumbnails", nullptr, "exceeds limit", false);
         CHECK(section.entries.empty());
         limits.max_section_entries = kDefaultSectionEntries;
@@ -455,9 +588,8 @@ void test_thumbnail_bounds(bool swapped) {
                      content.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::ThumbnailSection section;
-        const libuasset::Status status =
-            section.read(reader, static_cast<std::int32_t>(kSectionOffset), 80U, limits,
-                         diagnostics);
+        const libuasset::Status status = section.read(
+            reader, static_cast<std::int32_t>(kSectionOffset), 80U, limits, diagnostics);
         check_file_offset_error(status);
         CHECK(section.entries.empty() && !section.present);
     }
@@ -479,9 +611,8 @@ void test_thumbnail_bounds(bool swapped) {
                      table.end());
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::ThumbnailSection section;
-        const libuasset::Status status =
-            section.read(reader, static_cast<std::int32_t>(kTableOffset),
-                         kHeaderLimit, limits, diagnostics);
+        const libuasset::Status status = section.read(
+            reader, static_cast<std::int32_t>(kTableOffset), kHeaderLimit, limits, diagnostics);
         CHECK(!status.has_value());
         if (!status) {
             CHECK(status.error().category == libuasset::ErrorCategory::malformed_structure);
@@ -500,8 +631,7 @@ void test_offset_table_bounds(bool swapped) {
         write_offset_header(bytes, 64U, 0U, 32U, swapped);
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, 64U, 32U, limits, diagnostics);
+        const libuasset::Status status = table.read(reader, 64U, 32U, limits, diagnostics);
         check_section_error(status, "offset-table", "OffsetTableOffset", "exceeds", true);
         CHECK(table.rows.empty() && table.table_offsets.empty() && !table.present);
     }
@@ -510,8 +640,7 @@ void test_offset_table_bounds(bool swapped) {
         write_offset_header(bytes, 24U, 0U, 32U, swapped);
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::OffsetTable table;
-        const libuasset::Status status =
-            table.read(reader, 24U, 32U, limits, diagnostics);
+        const libuasset::Status status = table.read(reader, 24U, 32U, limits, diagnostics);
         check_section_error(status, "offset-table", "OffsetTableOffset", "exceeds", true);
         CHECK(table.rows.empty() && table.table_offsets.empty());
     }
@@ -540,12 +669,12 @@ void test_offset_table_bounds(bool swapped) {
     }
     {
         std::vector<std::uint8_t> bytes(80U, 0U);
-        write_offset_header(bytes, kSectionOffset, static_cast<std::uint32_t>(kOverflowOffset),
-                            32U, swapped);
+        write_offset_header(bytes, kSectionOffset, static_cast<std::uint32_t>(kOverflowOffset), 32U,
+                            swapped);
         libuasset::BinaryReader reader(bytes, swapped);
         libuasset::OffsetTable table;
-        const libuasset::Status status = table.read(reader, kSectionOffset, 48U, limits,
-                                                     diagnostics);
+        const libuasset::Status status =
+            table.read(reader, kSectionOffset, 48U, limits, diagnostics);
         check_section_error(status, "offset-table", "OverflowOffset", "exceeds", true);
         CHECK(table.rows.empty() && table.table_offsets.empty() && !table.present);
     }
@@ -569,6 +698,7 @@ int main() {
         test_searchable_bounds(modes[index]);
         test_metadata_bounds(modes[index]);
         test_gatherable_bounds(modes[index]);
+        test_gatherable_dev_notes_gate(modes[index]);
         test_thumbnail_bounds(modes[index]);
         test_offset_table_bounds(modes[index]);
     }

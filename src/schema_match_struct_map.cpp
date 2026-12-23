@@ -101,6 +101,35 @@ void copy_guid(const Guid& guid, std::uint8_t (&out)[GGuidBytes]) noexcept {
     }
 }
 
+StoredStructIdentity extract_struct_identity_from_node(const Package& package,
+                                                       const TypeNameNode& struct_node) {
+    StoredStructIdentity result;
+    const std::vector<TypeNameNode>& children = struct_node.children;
+    if (children.empty() || children.size() > 2U) {
+        return result;
+    }
+    const TypeNameNode& path_node = children[0];
+    result.present = true;
+    result.name = path_node.name;
+    result.leaf = path_node.name_text.empty() ? resolve_name_text(package, path_node.name)
+                                              : path_node.name_text;
+    result.rendered = render_type_path(package, path_node);
+    result.folded_leaf = fold_ascii(result.leaf);
+    result.folded_rendered = fold_ascii(result.rendered);
+    if (children.size() == 2U) {
+        const TypeNameNode& guid_node = children[1];
+        result.modern_guid = guid_node.name_text.empty()
+                                 ? resolve_name_text(package, guid_node.name)
+                                 : guid_node.name_text;
+        if (!result.modern_guid.empty()) {
+            result.has_modern_guid = true;
+            result.modern_guid_name = guid_node.name;
+            result.folded_modern_guid = fold_ascii(result.modern_guid);
+        }
+    }
+    return result;
+}
+
 StoredStructIdentity extract_stored_struct_identity(const Package& package,
                                                     const TaggedPropertyTag& tag) {
     StoredStructIdentity result;
@@ -111,30 +140,7 @@ StoredStructIdentity extract_stored_struct_identity(const Package& package,
         if (tag.type_tree.empty()) {
             return result;
         }
-        const std::vector<TypeNameNode>& children = tag.type_tree.front().children;
-        if (children.empty()) {
-            return result;
-        }
-        const TypeNameNode& path_node = children[0];
-        result.present = true;
-        result.name = path_node.name;
-        result.leaf = path_node.name_text.empty() ? resolve_name_text(package, path_node.name)
-                                                  : path_node.name_text;
-        result.rendered = render_type_path(package, path_node);
-        result.folded_leaf = fold_ascii(result.leaf);
-        result.folded_rendered = fold_ascii(result.rendered);
-        if (children.size() == 2U) {
-            const TypeNameNode& guid_node = children[1];
-            result.modern_guid = guid_node.name_text.empty()
-                                     ? resolve_name_text(package, guid_node.name)
-                                     : guid_node.name_text;
-            if (!result.modern_guid.empty()) {
-                result.has_modern_guid = true;
-                result.modern_guid_name = guid_node.name;
-                result.folded_modern_guid = fold_ascii(result.modern_guid);
-            }
-        }
-        return result;
+        return extract_struct_identity_from_node(package, tag.type_tree.front());
     }
     if (tag.has_legacy_struct_name) {
         result.present = true;

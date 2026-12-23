@@ -307,7 +307,7 @@ Status load_preload_dependencies(Package& package, BinaryReader& reader, std::ui
         package.preload_dependencies.clear();
         return {};
     }
-    if (count > static_cast<std::int32_t>(limits.max_section_entries)) {
+    if (static_cast<std::uint64_t>(count) > limits.max_section_entries) {
         return std::unexpected(make_error(ErrorCategory::malformed_structure,
                                           "PreloadDependencyCount exceeds configured limit",
                                           "preload-dependencies"));

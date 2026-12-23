@@ -147,7 +147,7 @@ Status validate_script_stream(const Package& package,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script_bytes, true, versions, package.names, ParseLimits{}, diagnostics,
+        script_bytes, true, versions, package.names, package.limits, diagnostics,
         package.byte_swapped, false);
     if (!parsed) {
         return std::unexpected(parsed.error());
@@ -316,7 +316,7 @@ ValueResult<ObjectPayloadSnapshot> decode_legacy_object(const Package& package,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        payload, true, versions, package.names, ParseLimits{}, diagnostics,
+        payload, true, versions, package.names, package.limits, diagnostics,
         package.byte_swapped, false);
     if (!parsed) {
         return std::unexpected(parsed.error());

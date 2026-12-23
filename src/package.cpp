@@ -1,6 +1,7 @@
 #include "package.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <fstream>
 #include <limits>
@@ -9,27 +10,24 @@
 #include <string>
 #include <utility>
 
-#include "blake3.h"
 #include "package_input_validation.h"
 #include "package_script_span.h"
 #include "package_util.h"
 #include "package_validation.h"
+#include "saved_hash.h"
 #include "section_util.h"
 
 namespace libuasset {
 
-
 constexpr std::size_t kMinimumPackageSize = 32;
 constexpr std::uint64_t kPackageEndTagSize = 4;
-constexpr std::size_t kSavedHashSize = 20;
 
 namespace {
 
 /** Formats an engine version for compatibility-gate diagnostics. */
 std::string describe_engine_version(const EngineVersion& version) {
     std::string text = std::to_string(version.major) + "." + std::to_string(version.minor) + "." +
-                       std::to_string(version.patch) + " CL " +
-                       std::to_string(version.changelist);
+                       std::to_string(version.patch) + " CL " + std::to_string(version.changelist);
     if (!version.branch.is_semantically_empty()) {
         text += " branch '" + version.branch.to_utf8() + "'";
     }
@@ -44,8 +42,8 @@ std::string describe_engine_version(const EngineVersion& version) {
  * (Specifications/03-Package-Summary.md section 7).
  */
 EngineVersion effective_compatible_engine_version(const PackageSummary& summary) {
-    if (!summary.has_compatible_with_engine_version &&
-        summary.has_legacy_engine_changelist && summary.engine_changelist != 0) {
+    if (!summary.has_compatible_with_engine_version && summary.has_legacy_engine_changelist &&
+        summary.engine_changelist != 0) {
         EngineVersion legacy{};
         legacy.major = 4U;
         legacy.changelist = static_cast<std::uint32_t>(summary.engine_changelist);
@@ -83,13 +81,12 @@ bool Package::get_export_payload(std::uint32_t export_index,
     return true;
 }
 
-Status Package::set_export_payload(std::uint32_t export_index,
-                                   std::span<const std::uint8_t> bytes,
+Status Package::set_export_payload(std::uint32_t export_index, std::span<const std::uint8_t> bytes,
                                    std::int64_t script_start, std::int64_t script_end) {
     if (export_index >= exports.entries().size()) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                          "Export index " + std::to_string(export_index) +
-                                              " is out of range"));
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument,
+                       "Export index " + std::to_string(export_index) + " is out of range"));
     }
     if (bytes.size() > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())) {
         return std::unexpected(
@@ -97,9 +94,10 @@ Status Package::set_export_payload(std::uint32_t export_index,
     }
     const bool stores_offsets =
         summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-    if (const char* problem = export_script_span_error(stores_offsets, script_start, script_end,
-                                                        bytes.size())) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument, problem, "export-table"));
+    if (const char* problem =
+            export_script_span_error(stores_offsets, script_start, script_end, bytes.size())) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, problem, "export-table"));
     }
 
     // Complete validation and copy the new bytes before publishing metadata.
@@ -155,7 +153,8 @@ Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
             return {};
         }
     }
-    if (names.entries().size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (names.entries().size() >=
+        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Name table is full"));
     }
     NameEntry entry;
@@ -174,25 +173,26 @@ Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
             "Adding import entries to a loaded package is not supported without full index "
             "remapping of opaque export data"));
     }
-    Status status = names.validate_reference(entry.class_package, ParseLimits{});
+    Status status = names.validate_reference(entry.class_package, limits);
     if (!status) {
         return status;
     }
-    status = names.validate_reference(entry.class_name, ParseLimits{});
+    status = names.validate_reference(entry.class_name, limits);
     if (!status) {
         return status;
     }
-    status = names.validate_reference(entry.object_name, ParseLimits{});
+    status = names.validate_reference(entry.object_name, limits);
     if (!status) {
         return status;
     }
     if (entry.has_package_name) {
-        status = names.validate_reference(entry.package_name, ParseLimits{});
+        status = names.validate_reference(entry.package_name, limits);
         if (!status) {
             return status;
         }
     }
-    if (imports.entries().size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (imports.entries().size() >=
+        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Import table is full"));
     }
     const std::uint32_t index = static_cast<std::uint32_t>(imports.entries().size());
@@ -218,7 +218,7 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
             ErrorCategory::invalid_argument,
             "TemplateIndex must be 0 for a newly authored uncooked export", "export-table"));
     }
-    Status status = names.validate_reference(entry.object_name, ParseLimits{});
+    Status status = names.validate_reference(entry.object_name, limits);
     if (!status) {
         return status;
     }
@@ -228,12 +228,14 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     }
     const bool stores_offsets =
         summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
-    if (const char* problem = export_script_span_error(
-            stores_offsets, entry.script_serialization_start_offset,
-            entry.script_serialization_end_offset, payload.size())) {
-        return std::unexpected(make_error(ErrorCategory::invalid_argument, problem, "export-table"));
+    if (const char* problem =
+            export_script_span_error(stores_offsets, entry.script_serialization_start_offset,
+                                     entry.script_serialization_end_offset, payload.size())) {
+        return std::unexpected(
+            make_error(ErrorCategory::invalid_argument, problem, "export-table"));
     }
-    if (exports.entries().size() >= static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+    if (exports.entries().size() >=
+        static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
         return std::unexpected(make_error(ErrorCategory::invalid_argument, "Export table is full"));
     }
     const std::uint32_t index = static_cast<std::uint32_t>(exports.entries().size());
@@ -245,8 +247,7 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     if (export_payload_overrides.size() < exports.entries().size()) {
         export_payload_overrides.resize(exports.entries().size());
     }
-    export_payload_overrides[index] =
-        std::vector<std::uint8_t>(payload.begin(), payload.end());
+    export_payload_overrides[index] = std::vector<std::uint8_t>(payload.begin(), payload.end());
     summary.export_count = static_cast<std::int32_t>(exports.entries().size());
     if (depends_map.export_dependencies.size() < exports.entries().size()) {
         depends_map.export_dependencies.resize(exports.entries().size());
@@ -254,6 +255,36 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     depends_map.present = true;
     out_index = index;
     return {};
+}
+
+std::uint64_t payload_region_end(std::uint64_t file_size, std::uint64_t end_tag_offset) noexcept {
+    if (end_tag_offset != 0U && end_tag_offset < file_size) {
+        return end_tag_offset;
+    }
+    return file_size;
+}
+
+std::uint64_t package_payload_region_end(const Package& package,
+                                         std::uint64_t minimum_offset) noexcept {
+    const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
+    std::uint64_t end = payload_region_end(file_size, package.end_tag_offset);
+    if (!package.offset_table.present) {
+        return end;
+    }
+    const std::array<char, 4> bulk_fourcc = {'b', 'u', 'l', 'k'};
+    for (const OffsetTableRange& range : package.offset_table.table_ranges) {
+        if (range.offset >= minimum_offset && range.offset < end) {
+            end = range.offset;
+        }
+    }
+    for (const OffsetTableRow& row : package.offset_table.rows) {
+        if (row.size == 0U || row.offset < minimum_offset || row.offset >= end ||
+            row.fourcc == bulk_fourcc) {
+            continue;
+        }
+        end = row.offset;
+    }
+    return end;
 }
 
 ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOptions& options) {
@@ -265,6 +296,7 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
             effective.source_name));
     }
     Package package;
+    package.limits = effective.limits;
     package.loaded_from_source = true;
     package.original_bytes = std::move(storage);
     const Status early_custom_versions =
@@ -275,16 +307,16 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
     BinaryReader reader(package.original_bytes);
 
-    ValueResult<PackageSummary> summary_result =
-        read_package_summary(reader, effective.limits, SummaryReadOptions{false, effective.source_name});
+    ValueResult<PackageSummary> summary_result = read_package_summary(
+        reader, effective.limits, SummaryReadOptions{false, effective.source_name});
     if (!summary_result) {
         return std::unexpected(add_source_context(summary_result.error(), effective.source_name));
     }
     package.summary = std::move(*summary_result);
     package.byte_swapped = package.summary.byte_swapped;
 
-    Status status = validate_custom_version_container(package.summary.custom_versions,
-                                                      package.diagnostics);
+    Status status =
+        validate_custom_version_container(package.summary.custom_versions, package.diagnostics);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
@@ -298,21 +330,22 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         const EngineVersion compatible_version =
             effective_compatible_engine_version(package.summary);
         if (!engine_version_is_compatible(compatible_version, effective.target_engine)) {
-            return std::unexpected(add_source_context(
-                make_error(ErrorCategory::unsupported_version,
-                           "CompatibleWithEngineVersion " +
-                               describe_engine_version(compatible_version) +
-                               " is incompatible with target engine " +
-                               describe_engine_version(effective.target_engine),
-                           "summary.CompatibleWithEngineVersion"),
-                effective.source_name));
+            return std::unexpected(
+                add_source_context(make_error(ErrorCategory::unsupported_version,
+                                              "CompatibleWithEngineVersion " +
+                                                  describe_engine_version(compatible_version) +
+                                                  " is incompatible with target engine " +
+                                                  describe_engine_version(effective.target_engine),
+                                              "summary.CompatibleWithEngineVersion"),
+                                   effective.source_name));
         }
     }
     package.summary_range = SectionRange{0, package.summary.summary_end_offset, true};
 
     const std::uint64_t file_size = static_cast<std::uint64_t>(package.original_bytes.size());
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
-    const std::uint64_t header_limit = static_cast<std::uint64_t>(package.summary.total_header_size);
+    const std::uint64_t header_limit =
+        static_cast<std::uint64_t>(package.summary.total_header_size);
 
     if (package.summary.payload_toc_offset > 0) {
         const std::uint64_t trailer_offset =
@@ -344,7 +377,8 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         package.end_tag_offset = trailer_offset - kPackageEndTagSize;
         ValueResult<PackageTrailerInfo> trailer = PackageTrailerInfo{};
         PackageTrailerInfo info;
-        status = info.read(reader, trailer_offset, file_size, effective.limits, package.diagnostics);
+        status =
+            info.read(reader, trailer_offset, file_size, effective.limits, package.diagnostics);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -371,8 +405,8 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         if (end_tag != kPackageFileTag) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::malformed_structure,
-                           "Final 4 bytes of package do not match the package end tag",
-                           "end-tag", package.end_tag_offset),
+                           "Final 4 bytes of package do not match the package end tag", "end-tag",
+                           package.end_tag_offset),
                 effective.source_name));
         }
     }
@@ -381,11 +415,11 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         const std::uint64_t table_offset =
             static_cast<std::uint64_t>(package.summary.legacy_unpacked.offset_table_offset);
         if (table_offset < package.summary.summary_end_offset || table_offset > header_limit) {
-            return std::unexpected(add_source_context(
-                make_error(ErrorCategory::malformed_structure,
-                           "Packed offset-table location is outside the header", "offset-table",
-                           table_offset),
-                effective.source_name));
+            return std::unexpected(
+                add_source_context(make_error(ErrorCategory::malformed_structure,
+                                              "Packed offset-table location is outside the header",
+                                              "offset-table", table_offset),
+                                   effective.source_name));
         }
         status = package.offset_table.read(reader, table_offset, header_limit, effective.limits,
                                            package.diagnostics);
@@ -406,10 +440,10 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
 
     if (versions.ue5_at_least(ue5_version::kAddSoftObjectPathList)) {
         std::uint64_t end = static_cast<std::uint64_t>(package.summary.soft_object_paths_offset);
-        status = package.soft_object_paths.read(
-            reader, package.summary.soft_object_paths_count,
-            package.summary.soft_object_paths_offset, versions, package.names, header_limit,
-            effective.limits, package.diagnostics, end);
+        status = package.soft_object_paths.read(reader, package.summary.soft_object_paths_count,
+                                                package.summary.soft_object_paths_offset, versions,
+                                                package.names, header_limit, effective.limits,
+                                                package.diagnostics, end);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -419,17 +453,16 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
 
     if (versions.ue4_at_least(ue4_version::kSerializeTextInPackages)) {
-        status = package.gatherable_text.read(
-            reader, package.summary.gatherable_text_data_count,
-            package.summary.gatherable_text_data_offset, versions, header_limit, effective.limits,
-            package.diagnostics);
+        status = package.gatherable_text.read(reader, package.summary.gatherable_text_data_count,
+                                              package.summary.gatherable_text_data_offset, versions,
+                                              header_limit, effective.limits, package.diagnostics,
+                                              package.summary.is_filter_editor_only());
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
-        package.gatherable_range =
-            SectionRange{static_cast<std::uint64_t>(package.summary.gatherable_text_data_offset),
-                         package.gatherable_text.end_offset,
-                         package.summary.gatherable_text_data_count != 0};
+        package.gatherable_range = SectionRange{
+            static_cast<std::uint64_t>(package.summary.gatherable_text_data_offset),
+            package.gatherable_text.end_offset, package.summary.gatherable_text_data_count != 0};
     }
 
     if (versions.ue5_at_least(ue5_version::kMetadataSerializationOffset)) {
@@ -445,11 +478,10 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
 
     std::uint64_t import_end = 0;
-    status = package.imports.read(reader, package.summary.import_count,
-                                  package.summary.import_offset, package.summary.versions,
-                                  package.names, header_limit, effective.limits,
-                                  package.diagnostics, import_end,
-                                  package.summary.is_filter_editor_only());
+    status = package.imports.read(
+        reader, package.summary.import_count, package.summary.import_offset,
+        package.summary.versions, package.names, header_limit, effective.limits,
+        package.diagnostics, import_end, package.summary.is_filter_editor_only());
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
@@ -459,10 +491,10 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     package.original_export_offsets.clear();
     package.original_export_sizes.clear();
     std::uint64_t export_end = 0;
-    status = package.exports.read(reader, package.summary.export_count,
-                                  package.summary.export_offset, package.summary.versions,
-                                  package.names, header_limit, effective.limits,
-                                  package.diagnostics, export_end);
+    status =
+        package.exports.read(reader, package.summary.export_count, package.summary.export_offset,
+                             package.summary.versions, package.names, header_limit,
+                             effective.limits, package.diagnostics, export_end);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
@@ -476,19 +508,19 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     }
 
     std::uint64_t depends_end = 0;
-    status = package.depends_map.read(reader, package.summary.export_count,
-                                      package.summary.depends_offset, package.summary.import_count,
-                                      header_limit, effective.limits, package.diagnostics,
-                                      depends_end);
+    status =
+        package.depends_map.read(reader, package.summary.export_count,
+                                 package.summary.depends_offset, package.summary.import_count,
+                                 header_limit, effective.limits, package.diagnostics, depends_end);
     if (!status) {
         return std::unexpected(add_source_context(status.error(), effective.source_name));
     }
-    package.depends_range =
-        SectionRange{static_cast<std::uint64_t>(package.summary.depends_offset), depends_end,
-                     package.depends_map.present};
+    package.depends_range = SectionRange{static_cast<std::uint64_t>(package.summary.depends_offset),
+                                         depends_end, package.depends_map.present};
 
     if (versions.ue4_at_least(ue4_version::kSoftPackageReferences)) {
-        std::uint64_t end = static_cast<std::uint64_t>(package.summary.soft_package_references_offset);
+        std::uint64_t end =
+            static_cast<std::uint64_t>(package.summary.soft_package_references_offset);
         status = package.soft_package_references.read(
             reader, package.summary.soft_package_references_count,
             package.summary.soft_package_references_offset, package.names, header_limit,
@@ -496,16 +528,16 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
-        package.soft_ref_range = SectionRange{
-            static_cast<std::uint64_t>(package.summary.soft_package_references_offset), end,
-            package.soft_package_references.present};
+        package.soft_ref_range =
+            SectionRange{static_cast<std::uint64_t>(package.summary.soft_package_references_offset),
+                         end, package.soft_package_references.present};
     }
 
     if (versions.ue4_at_least(ue4_version::kSearchableNames)) {
         status = package.searchable_names.read(
             reader, static_cast<std::uint64_t>(package.summary.searchable_names_offset),
-            package.summary.export_count, package.summary.import_count, package.names,
-            header_limit, effective.limits, package.diagnostics);
+            package.summary.export_count, package.summary.import_count, package.names, header_limit,
+            effective.limits, package.diagnostics);
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
@@ -523,10 +555,9 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         if (!status) {
             return std::unexpected(add_source_context(status.error(), effective.source_name));
         }
-        package.ith_range =
-            SectionRange{static_cast<std::uint64_t>(package.summary.import_type_hierarchies_offset),
-                         package.import_type_hierarchies.end_offset,
-                         package.import_type_hierarchies.present};
+        package.ith_range = SectionRange{
+            static_cast<std::uint64_t>(package.summary.import_type_hierarchies_offset),
+            package.import_type_hierarchies.end_offset, package.import_type_hierarchies.present};
     }
 
     if (package.summary.thumbnail_table_offset != 0) {
@@ -539,9 +570,9 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
             SectionRange{static_cast<std::uint64_t>(package.summary.thumbnail_table_offset),
                          package.thumbnails.end_offset, package.thumbnails.present};
         for (const ThumbnailTableEntry& entry : package.thumbnails.entries) {
-            package.thumbnail_payload_ranges.push_back(SectionRange{
-                entry.original_payload_offset,
-                entry.original_payload_offset + entry.original_payload_size, true});
+            package.thumbnail_payload_ranges.push_back(
+                SectionRange{entry.original_payload_offset,
+                             entry.original_payload_offset + entry.original_payload_size, true});
         }
     }
 
@@ -557,9 +588,9 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
             SectionRange{static_cast<std::uint64_t>(package.summary.asset_registry_data_offset),
                          package.asset_registry.end_offset, package.asset_registry.present};
         if (package.asset_registry.dependency.present) {
-            package.registry_dep_range = SectionRange{
-                package.asset_registry.dependency.offset,
-                package.asset_registry.dependency.end_offset, true};
+            package.registry_dep_range =
+                SectionRange{package.asset_registry.dependency.offset,
+                             package.asset_registry.dependency.end_offset, true};
         }
     }
 
@@ -605,27 +636,23 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
     package.export_payload_overrides.resize(package.exports.entries().size());
 
     if (effective.verify_saved_hash && package.summary.has_saved_hash) {
-        const std::uint64_t hash_end = package.summary.payload_toc_offset > 0
-                                           ? static_cast<std::uint64_t>(
-                                                 package.summary.payload_toc_offset)
-                                           : file_size;
-        if (hash_end > file_size ||
-            package.summary.saved_hash_offset + kSavedHashSize > hash_end) {
+        const SavedHashCheck hash_check =
+            check_saved_hash(package.summary,
+                             std::span<const std::uint8_t>(package.original_bytes.data(),
+                                                           package.original_bytes.size()));
+        if (hash_check.status == SavedHashCheckStatus::invalid_range) {
             return std::unexpected(add_source_context(
                 make_error(ErrorCategory::hash_mismatch,
                            "SavedHash coverage range or hash field is outside package bounds",
                            "saved-hash"),
                 effective.source_name));
         }
-        const std::array<std::uint8_t, kSavedHashSize> computed = blake3_20_with_zeroed_range(
-            std::span<const std::uint8_t>(package.original_bytes.data(),
-                                          static_cast<std::size_t>(hash_end)),
-            static_cast<std::size_t>(package.summary.saved_hash_offset), kSavedHashSize);
-        if (computed != package.summary.saved_hash) {
+        if (hash_check.status == SavedHashCheckStatus::mismatch) {
             return std::unexpected(add_source_context(
-                make_error(ErrorCategory::hash_mismatch,
-                           "SavedHash mismatch: recomputed Blake3 digest does not match stored value",
-                           "saved-hash", package.summary.saved_hash_offset),
+                make_error(
+                    ErrorCategory::hash_mismatch,
+                    "SavedHash mismatch: recomputed Blake3 digest does not match stored value",
+                    "saved-hash", package.summary.saved_hash_offset),
                 effective.source_name));
         }
         package.saved_hash_verified = true;
@@ -655,6 +682,7 @@ ValueResult<Package> load_package_from_mapped_memory(std::span<const std::uint8_
 }
 ValueResult<Package> create_empty_package() {
     Package package;
+    package.limits = ParseLimits{};
     package.programmatic = true;
     package.loaded_from_source = false;
     package.summary = make_default_summary();
@@ -688,6 +716,5 @@ ValueResult<Package> create_empty_package() {
     package.soft_package_references.present = true;
     return package;
 }
-
 
 } // namespace libuasset

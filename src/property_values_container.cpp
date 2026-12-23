@@ -10,6 +10,7 @@ namespace {
 constexpr const char* GContainerSection = "property-container";
 constexpr std::int32_t GReplaceMapSentinel = -1;
 constexpr std::uint64_t GMinElementWire = 1U;
+constexpr std::uint64_t GMinMapPairWire = GMinElementWire * 2U;
 
 /** Builds a container diagnostic with structured path and limit context. */
 Error container_error(ErrorCategory category, std::string message, std::uint64_t offset,
@@ -38,8 +39,8 @@ bool is_plain_leaf_type(std::string_view name) noexcept {
 
 /** Rejects malformed container/struct/enum child shapes before fallback. */
 Status validate_type_shape(const PropertyTypeSpec& type, std::uint64_t offset,
-                           std::size_t depth) {
-    if (depth > GValueMaxDepth) {
+                           std::size_t depth, const ParseLimits& limits) {
+    if (depth > effective_max_nesting_depth(limits)) {
         return std::unexpected(container_error(ErrorCategory::malformed_property,
                                                "Container type tree nesting exceeds the depth limit",
                                                offset, "container.type", "maximum-depth"));
@@ -115,7 +116,7 @@ Status validate_type_shape(const PropertyTypeSpec& type, std::uint64_t offset,
                                           GContainerSection, offset));
     }
     for (const PropertyTypeSpec& child : type.children) {
-        const Status validated = validate_type_shape(child, offset, depth + 1U);
+        const Status validated = validate_type_shape(child, offset, depth + 1U, limits);
         if (!validated) {
             return validated;
         }
@@ -390,7 +391,7 @@ ValueResult<std::uint32_t> decode_override_map(DecodeState& state, BinaryReader&
     }
     const std::uint32_t root = *created;
     const ValueResult<std::int32_t> replaced =
-        read_count(state, reader, base_offset, GMinElementWire * 2U, true);
+        read_count(state, reader, base_offset, GMinMapPairWire, true);
     if (!replaced) {
         return std::unexpected(replaced.error());
     }
@@ -436,21 +437,21 @@ ValueResult<std::uint32_t> decode_override_map(DecodeState& state, BinaryReader&
     }
     status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
                                      LU_VALUE_ROLE_OVERRIDE_MODIFIED, "Modified",
-                                     GMinElementWire * 2U, depth);
+                                     GMinMapPairWire, depth);
     if (!status) {
         return std::unexpected(status.error());
     }
     if (state.versions.ue5_at_least(ue5_version::kOsSubObjectShadowSerialization)) {
         status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
                                          LU_VALUE_ROLE_OVERRIDE_SHADOWED, "Shadowed",
-                                         GMinElementWire * 2U, depth);
+                                         GMinMapPairWire, depth);
         if (!status) {
             return std::unexpected(status.error());
         }
     }
     status = decode_map_pair_section(state, reader, base_offset, key_type, value_type, root,
                                      LU_VALUE_ROLE_OVERRIDE_ADDED, "Added",
-                                     GMinElementWire * 2U, depth);
+                                     GMinMapPairWire, depth);
     if (!status) {
         return std::unexpected(status.error());
     }
@@ -665,7 +666,7 @@ ValueResult<std::uint32_t> decode_map(DecodeState& state, BinaryReader& reader,
         }
     }
     const ValueResult<std::int32_t> entries =
-        read_count(state, reader, base_offset, GMinElementWire * 2U, false);
+        read_count(state, reader, base_offset, GMinMapPairWire, false);
     if (!entries) {
         return std::unexpected(entries.error());
     }
@@ -705,7 +706,7 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
                                                   std::size_t depth,
                                                   const TaggedPropertyTag* source_tag) {
     const Status shape =
-        validate_type_shape(type, base_offset + reader.position(), 0U);
+        validate_type_shape(type, base_offset + reader.position(), 0U, state.limits);
     if (!shape) {
         return std::unexpected(shape.error());
     }

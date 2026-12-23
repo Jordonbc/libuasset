@@ -77,7 +77,7 @@ Status validate_package_ref(const Package& package, std::int32_t raw_index, cons
 ValueResult<std::string> decode_name_text(BinaryReader& reader, const Package& package,
                                           bool use_fname, const char* field) {
     if (!use_fname) {
-        return decode_fstring_utf8(reader, ParseLimits{}, field);
+        return decode_fstring_utf8(reader, package.limits, field);
     }
     NameRef reference;
     const Status name_status = reader.read_name_ref(reference);
@@ -102,7 +102,7 @@ ValueResult<NameRef> decode_validated_name_ref(BinaryReader& reader, const Packa
     if (!read_status) {
         return std::unexpected(reader_error(read_status.error(), field));
     }
-    const Status validation = package.names.validate_reference(reference, ParseLimits{});
+    const Status validation = package.names.validate_reference(reference, package.limits);
     if (!validation) {
         Error converted = validation.error();
         converted.category = ErrorCategory::malformed_property;

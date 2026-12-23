@@ -39,6 +39,40 @@ LU_API lu_status lu_package_decode_data_table_row_values(
     const lu_schema_list* row_struct_schema, lu_data_table_row_values** out_values,
     lu_error* error);
 
+/**
+ * Decodes one UDataTable row using the schema of its package-local RowStruct.
+ *
+ * This additive entry point resolves the decoded RowStruct object reference
+ * stored in rows to a package-local UScriptStruct export and decodes its
+ * schema property list before applying the same matching and value-decoding
+ * rules as lu_package_decode_data_table_row_values. Only a direct local export
+ * whose class is the exact /Script/CoreUObject.ScriptStruct import chain is
+ * resolved; cross-package struct imports are never followed. The schema decode
+ * is a single property-list decode and does not recursively resolve nested
+ * StructProperty references.
+ *
+ * A missing RowStruct property, null RowStruct reference, imported RowStruct,
+ * local export that is not an exact ScriptStruct, inherited RowStruct with a
+ * non-null SuperStruct whose complete schema is not resolved, or otherwise
+ * unresolved RowStruct schema returns LU_ERROR_SCHEMA_UNRESOLVED. An
+ * out-of-range RowStruct package index or malformed struct payload returns a
+ * malformed structure/property status, and legacy/pre-FProperties or otherwise
+ * unsupported local struct layouts return LU_ERROR_UNSUPPORTED_OPERATION. On
+ * any failure *out_values is unchanged. On success *out_values owns the decoded
+ * fields and must be released with lu_data_table_row_values_release.
+ * error may be NULL.
+ *
+ * @param package Package the rows were decoded from.
+ * @param rows Decoded DataTable rows belonging to package.
+ * @param row_index Row index within rows.
+ * @param out_values Receives owned decoded row values on success; unchanged on failure.
+ * @param error Optional error output.
+ * @return LU_OK or a public status code.
+ */
+LU_API lu_status lu_package_decode_data_table_row_values_resolved(
+    const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
+    lu_data_table_row_values** out_values, lu_error* error);
+
 /** Returns the number of present decoded row fields, or 0 for NULL. */
 LU_API uint32_t lu_data_table_row_values_count(const lu_data_table_row_values* values);
 

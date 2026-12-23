@@ -72,7 +72,7 @@ ValueResult<TaggedPropertyStream> parse_script(const Package& package,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = libuasset::parse_tagged_property_stream(
-        script_bytes, true, versions, package.names, libuasset::ParseLimits{}, diagnostics,
+        script_bytes, true, versions, package.names, package.limits, diagnostics,
         package.byte_swapped, false);
     if (!parsed) {
         return parsed;

@@ -5,6 +5,7 @@
 
 #include <libuasset/libuasset_string_containers.h>
 
+#include "parse_limits.h"
 #include "properties.h"
 
 namespace libuasset {
@@ -41,6 +42,7 @@ struct ContainerLayout {
  */
 ValueResult<ContainerLayout>
 read_container_layout(const TypeNameNode& schema, std::span<const std::uint8_t> value,
-                      bool byte_swapped, const Package* fixed_package, bool allow_strings = false);
+                      bool byte_swapped, const Package* fixed_package, bool allow_strings = false,
+                      const ParseLimits* limits_override = nullptr);
 
 } // namespace libuasset

@@ -22,6 +22,10 @@ struct SchemaSource {
     const lu_schema_list* list = nullptr;
     /** Native object snapshot schema when list is null. */
     const lu_native_object* native = nullptr;
+    /** Effective maximum schema type nesting depth. */
+    std::size_t max_depth = GMaxSchemaDepth;
+    /** Effective maximum expanded schema value count. */
+    std::uint64_t max_values = GValueNodeBudget;
 };
 
 /** Fetches one schema node through the active public provider. */
@@ -132,7 +136,7 @@ Status split_object_path(const Package& package, std::int32_t object_ref, std::s
 Status build_type_from_schema_node(const SchemaSource& source, const lu_schema_node_info& info,
                                    std::size_t depth, std::uint32_t& node_budget,
                                    PropertyTypeSpec& out) {
-    if (depth > GMaxSchemaDepth) {
+    if (depth > source.max_depth) {
         return std::unexpected(make_error(
             ErrorCategory::schema_unresolved, "Schema type tree nesting exceeds its bound",
             GSchemaSection));
@@ -364,12 +368,13 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
         }
         field.name = *text;
         field.array_dim = static_cast<std::uint32_t>(child_info.array_dim);
-        total_values += field.array_dim;
-        if (total_values > GValueNodeBudget) {
+        if (total_values > source.max_values ||
+            field.array_dim > source.max_values - total_values) {
             return std::unexpected(make_error(
                 ErrorCategory::invalid_argument, "Schema expands beyond the node budget",
                 GSchemaSection));
         }
+        total_values += field.array_dim;
         const Status built = build_type_from_schema_node(
             source, child_info, 0U, node_budget, field.type);
         if (!built) {
@@ -383,10 +388,23 @@ Status build_fields_from_source(const SchemaSource& source, std::uint32_t struct
 
 } // namespace
 
+/** Builds a source carrying effective package limits for bounded schema expansion. */
+SchemaSource make_source(const Package& package, const lu_schema_list* schema,
+                         const lu_native_object* native) {
+    SchemaSource source{package, schema, native};
+    const std::size_t configured_depth = effective_max_nesting_depth(package.limits);
+    source.max_depth = configured_depth < GMaxSchemaDepth ? configured_depth : GMaxSchemaDepth;
+    const std::uint64_t configured_values =
+        static_cast<std::uint64_t>(effective_max_value_nodes(package.limits));
+    source.max_values = configured_values < GValueNodeBudget ? configured_values
+                                                              : GValueNodeBudget;
+    return source;
+}
+
 Status build_fields_from_schema(const Package& package, const lu_schema_list* schema,
                                 std::uint32_t struct_node_index,
                                 std::vector<FieldSchema>& out) {
-    const SchemaSource source{package, schema, nullptr};
+    const SchemaSource source = make_source(package, schema, nullptr);
     return build_fields_from_source(source, struct_node_index, out);
 }
 
@@ -394,7 +412,7 @@ Status build_fields_from_native_schema(const Package& package,
                                        const lu_native_object* schema_object,
                                        std::uint32_t struct_node_index,
                                        std::vector<FieldSchema>& out) {
-    const SchemaSource source{package, nullptr, schema_object};
+    const SchemaSource source = make_source(package, nullptr, schema_object);
     return build_fields_from_source(source, struct_node_index, out);
 }
 

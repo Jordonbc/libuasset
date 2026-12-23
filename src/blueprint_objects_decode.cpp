@@ -275,8 +275,8 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
         const VersionView versions(package.summary.versions, package.summary.custom_versions);
         Diagnostics diagnostics;
         ValueResult<TaggedPropertyStream> element = parse_tagged_property_stream(
-            remaining, false, versions, package.names, ParseLimits{}, diagnostics, format.swapped,
-            true);
+            remaining, false, versions, package.names, package.limits, diagnostics,
+            format.swapped, true);
         if (!element) {
             return std::unexpected(element.error());
         }
@@ -317,7 +317,8 @@ Status decode_property_ids(const Package& package, const BlueprintFormat& format
                                                       "PropertyIDs name field is malformed",
                                                       GSection));
                 }
-                const Status valid = package.names.validate_reference(name, ParseLimits{});
+                const Status valid =
+                    package.names.validate_reference(name, package.limits);
                 if (!valid) {
                     return std::unexpected(make_error(ErrorCategory::malformed_property,
                                                       "PropertyIDs name reference is out of range",

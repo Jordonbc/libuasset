@@ -46,7 +46,7 @@ ValueResult<Layout> base_layout(const Package& package, std::span<const uint8_t>
         return std::unexpected(flags.error());
     layout.flags = *flags;
     for (StringPosition* part : {&layout.name_space, &layout.key, &layout.source}) {
-        const ValueResult<StringPosition> field = read_string_position(reader);
+        const ValueResult<StringPosition> field = read_string_position(reader, package.limits);
         if (!field)
             return std::unexpected(field.error());
         *part = *field;
@@ -54,7 +54,7 @@ ValueResult<Layout> base_layout(const Package& package, std::span<const uint8_t>
     layout.has_dev_notes =
         versions.add_dev_notes_to_ftext() && !package.summary.is_filter_editor_only();
     if (layout.has_dev_notes) {
-        const ValueResult<StringPosition> notes = read_string_position(reader);
+        const ValueResult<StringPosition> notes = read_string_position(reader, package.limits);
         if (!notes)
             return std::unexpected(notes.error());
         layout.dev_notes = *notes;
@@ -90,14 +90,16 @@ lu_status lu_package_get_ftext_base(lu_package* package, const lu_tagged_stream_
             for (const PartOwner& field_owner : {PartOwner{layout->name_space, &value->name_space},
                                                  {layout->key, &value->key},
                                                  {layout->source, &value->source}}) {
-                const lu_status status =
-                    own_field(swapped, wire, field_owner.first, *field_owner.second, error);
+                const lu_status status = own_field(swapped, wire, field_owner.first,
+                                                   package->package.limits, *field_owner.second,
+                                                   error);
                 if (status != LU_OK)
                     return status;
             }
             if (layout->has_dev_notes) {
-                const lu_status status =
-                    own_field(swapped, wire, layout->dev_notes, value->dev_notes, error);
+                const lu_status status = own_field(swapped, wire, layout->dev_notes,
+                                                   package->package.limits, value->dev_notes,
+                                                   error);
                 if (status != LU_OK)
                     return status;
             }

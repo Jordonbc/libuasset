@@ -232,7 +232,7 @@ lu_status decode_default_value(const Package& package, const lu_property_delta_f
         bytes = {};
     }
     ValueResult<DecodedPropertyValue> decoded =
-        libuasset::decode_tagged_property_value(package, tag, bytes, libuasset::ParseLimits{});
+        libuasset::decode_tagged_property_value(package, tag, bytes, package.limits);
     if (!decoded) {
         return set_error(error, decoded.error());
     }
@@ -362,8 +362,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 libuasset::Diagnostics diagnostics;
                 ValueResult<libuasset::TaggedPropertyStream> parsed =
                     libuasset::parse_tagged_property_stream(
-                        script, true, versions, source.names, libuasset::ParseLimits{},
-                        diagnostics, source.byte_swapped, false);
+                        script, true, versions, source.names, source.limits, diagnostics,
+                        source.byte_swapped, false);
                 if (!parsed) {
                     return set_error(error, parsed.error());
                 }
@@ -572,7 +572,7 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 }
                 ValueResult<DecodedPropertyValue> decoded =
                     libuasset::decode_tagged_property_value(source, tag, value_bytes,
-                                                            libuasset::ParseLimits{});
+                                                            source.limits);
                 if (!decoded) {
                     return set_error(error, decoded.error());
                 }

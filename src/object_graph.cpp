@@ -323,7 +323,7 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        script, true, versions, package.names, ParseLimits{}, diagnostics,
+        script, true, versions, package.names, package.limits, diagnostics,
         package.byte_swapped, false);
     if (!parsed || parsed->consumed_size != script.size()) {
         return;
@@ -342,7 +342,7 @@ void scan_export_edges(const Package& package, std::uint32_t export_index,
         const std::span<const std::uint8_t> value_bytes = script.subspan(
             static_cast<std::size_t>(tag.value_offset), static_cast<std::size_t>(tag.value_size));
         ValueResult<DecodedPropertyValue> decoded =
-            decode_tagged_property_value(package, tag, value_bytes, ParseLimits{});
+            decode_tagged_property_value(package, tag, value_bytes, package.limits);
         if (!decoded) {
             if (is_plain_reference_tag(tag)) {
                 append_raw_reference_edge(package, export_index, ordinal, tag, value_bytes,

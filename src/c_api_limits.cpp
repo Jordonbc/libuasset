@@ -60,6 +60,8 @@ void lu_parse_limits_init(lu_parse_limits* limits) {
     limits->max_property_tags = defaults.max_property_tags;
     limits->max_section_entries = defaults.max_section_entries;
     limits->max_metadata_entries = defaults.max_metadata_entries;
+    limits->max_value_nodes = defaults.max_value_nodes;
+    limits->max_value_depth = defaults.max_value_depth;
 }
 
 lu_package* lu_package_open_memory_with_limits(const uint8_t* data, size_t size,

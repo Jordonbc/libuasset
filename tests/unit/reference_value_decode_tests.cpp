@@ -102,8 +102,8 @@ Owner make_package(int32_t ue4 = 522, int32_t ue5 = 1018, bool swapped = false) 
     return p;
 }
 
-void add_stream_export(Owner& p, const std::vector<uint8_t>& export_bytes, size_t script_begin,
-                       size_t script_end) {
+uint32_t add_stream_export(Owner& p, const std::vector<uint8_t>& export_bytes,
+                           size_t script_begin, size_t script_end) {
     lu_export_info entry{};
     entry.class_index = -2;
     entry.object_name.index = N_HOLDER;
@@ -115,6 +115,7 @@ void add_stream_export(Owner& p, const std::vector<uint8_t>& export_bytes, size_
     uint32_t index = 0;
     CHECK(lu_package_add_export(p.get(), &entry, export_bytes.data(), export_bytes.size(), &index,
                                 nullptr) == LU_OK);
+    return index;
 }
 
 void legacy_tag(std::vector<uint8_t>& out, uint32_t prop, uint32_t type, uint32_t size,
@@ -126,6 +127,21 @@ void legacy_tag(std::vector<uint8_t>& out, uint32_t prop, uint32_t type, uint32_
     out.push_back(0);      /* has property GUID = 0 */
     if (extension)
         out.push_back(0);  /* extension mask = 0 */
+}
+
+lu_tagged_stream_range add_legacy_soft_value_export(Owner& p,
+                                                    const std::vector<uint8_t>& value_bytes,
+                                                    bool swapped) {
+    std::vector<uint8_t> stream{0xd1};
+    const size_t script_begin = stream.size();
+    legacy_tag(stream, N_REF, N_SOFT, static_cast<uint32_t>(value_bytes.size()), swapped, false);
+    stream.insert(stream.end(), value_bytes.begin(), value_bytes.end());
+    name(stream, N_NONE, 0, swapped);
+    const size_t script_end = stream.size();
+    word(stream, 0, swapped); /* lazy annotation absent */
+    stream.push_back(0xdf);
+    const uint32_t export_index = add_stream_export(p, stream, script_begin, script_end);
+    return lu_tagged_stream_range{script_begin, script_end - script_begin, export_index, 0};
 }
 
 void test_generalized_reference_legacy() {
@@ -357,6 +373,129 @@ void test_soft_path_historical() {
     }
 }
 
+void test_soft_path_compat_indexed_pre_list_and_malformed() {
+    constexpr int32_t kPreSoftPathListUe5 = 1007;
+    for (const bool swapped : {false, true}) {
+        Owner p = make_package(522, kPreSoftPathListUe5, swapped);
+        if (!p)
+            continue;
+        p->package.summary.custom_versions.set(GFortnite, 193);
+        libuasset::SoftObjectPath entry;
+        entry.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+        entry.package_name = {N_LEGACY_PATH, 1};
+        entry.asset_name = {N_ASSET, 2};
+        entry.sub_path.bytes = "indexed";
+        p->package.soft_object_paths.entries.push_back(entry);
+        p->package.summary.soft_object_paths_count = 1;
+
+        std::vector<uint8_t> index_bytes;
+        word(index_bytes, 0U, swapped);
+        lu_soft_path_decoded out{};
+        CHECK(lu_package_decode_soft_path_compat(p.get(), index_bytes.data(), index_bytes.size(),
+                                                  &out, nullptr) == LU_OK);
+        CHECK(out.encoding == LU_SOFT_PATH_ENCODING_MODERN && out.table_index == 0 &&
+              out.package_name.index == N_LEGACY_PATH && out.package_name.number == 1 &&
+              out.asset_name.index == N_ASSET && out.asset_name.number == 2 &&
+              out.sub_path.data != nullptr && std::string(out.sub_path.data) == "indexed");
+        lu_soft_path_decoded_release(&out);
+
+        const lu_tagged_stream_range range = add_legacy_soft_value_export(p, index_bytes, swapped);
+        lu_soft_path_decoded property_out{};
+        CHECK(lu_package_get_soft_path_property_compat(p.get(), &range, 0, &property_out,
+                                                       nullptr) == LU_OK);
+        CHECK(property_out.table_index == 0 && property_out.asset_name.number == 2 &&
+              property_out.sub_path.data != nullptr &&
+              std::string(property_out.sub_path.data) == "indexed");
+        lu_soft_path_decoded_release(&property_out);
+
+        std::vector<uint8_t> out_of_range;
+        word(out_of_range, 1U, swapped);
+        CHECK(lu_package_decode_soft_path_compat(p.get(), out_of_range.data(), out_of_range.size(),
+                                                  &out, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        std::vector<uint8_t> negative_index;
+        word(negative_index, 0xffffffffU, swapped);
+        CHECK(lu_package_decode_soft_path_compat(p.get(), negative_index.data(),
+                                                  negative_index.size(), &out, nullptr) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+        CHECK(lu_package_decode_soft_path_compat(p.get(), index_bytes.data(), 3U, &out, nullptr) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+        std::vector<uint8_t> trailing = index_bytes;
+        trailing.push_back(0U);
+        CHECK(lu_package_decode_soft_path_compat(p.get(), trailing.data(), trailing.size(), &out,
+                                                  nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+
+        p->package.summary.soft_object_paths_count = 2;
+        CHECK(lu_package_decode_soft_path_compat(p.get(), index_bytes.data(), index_bytes.size(),
+                                                  &out, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = -1;
+        CHECK(lu_package_decode_soft_path_compat(p.get(), index_bytes.data(), index_bytes.size(),
+                                                  &out, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = 1;
+    }
+}
+
+void test_soft_path_table_before_summary_version_gate() {
+    constexpr int32_t kPreSoftPathListUe5 = 1007;
+    for (const bool swapped : {false, true}) {
+        Owner p = make_package(522, kPreSoftPathListUe5, swapped);
+        if (!p)
+            continue;
+        libuasset::SoftObjectPath entry_path;
+        entry_path.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+        entry_path.package_name = {N_LEGACY_PATH, 0};
+        entry_path.asset_name = {N_ASSET, 2};
+        entry_path.sub_path.bytes = "indexed";
+        p->package.soft_object_paths.entries.push_back(entry_path);
+        p->package.summary.soft_object_paths_count = 1;
+
+        std::vector<uint8_t> index_bytes;
+        word(index_bytes, 0U, swapped);
+        const lu_tagged_stream_range range =
+            add_legacy_soft_value_export(p, index_bytes, swapped);
+        lu_error error{};
+        lu_property_value* decoded = nullptr;
+        CHECK(lu_package_decode_property_value(p.get(), &range, 0, &decoded, &error) == LU_OK &&
+              decoded != nullptr);
+        if (decoded != nullptr) {
+            lu_value_node_info info{};
+            CHECK(lu_property_value_get_node(decoded, 0, &info, nullptr) == LU_OK);
+            CHECK(info.kind == LU_VALUE_SOFT_OBJECT_REF && info.table_index == 0 &&
+                  info.has_soft_path_names != 0U &&
+                  info.soft_package_name.index == static_cast<int32_t>(N_LEGACY_PATH) &&
+                  info.soft_asset_name.index == static_cast<int32_t>(N_ASSET) &&
+                  info.soft_asset_name.number == 2);
+            lu_property_value_release(decoded);
+        }
+
+        std::vector<uint8_t> out_of_range_bytes;
+        word(out_of_range_bytes, 1U, swapped);
+        const lu_tagged_stream_range out_of_range =
+            add_legacy_soft_value_export(p, out_of_range_bytes, swapped);
+        CHECK(lu_package_decode_property_value(p.get(), &out_of_range, 0, &decoded, &error) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+
+        std::vector<uint8_t> negative_index_bytes;
+        word(negative_index_bytes, 0xffffffffU, swapped);
+        const lu_tagged_stream_range negative_index =
+            add_legacy_soft_value_export(p, negative_index_bytes, swapped);
+        CHECK(lu_package_decode_property_value(p.get(), &negative_index, 0, &decoded, &error) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+
+        const lu_tagged_stream_range truncated =
+            add_legacy_soft_value_export(p, std::vector<uint8_t>{0U, 0U, 0U}, swapped);
+        CHECK(lu_package_decode_property_value(p.get(), &truncated, 0, &decoded, &error) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+
+        p->package.summary.soft_object_paths_count = 2;
+        CHECK(lu_package_decode_property_value(p.get(), &range, 0, &decoded, &error) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = -1;
+        CHECK(lu_package_decode_property_value(p.get(), &range, 0, &decoded, &error) ==
+              LU_ERROR_MALFORMED_PROPERTY);
+        p->package.summary.soft_object_paths_count = 1;
+    }
+}
+
 void test_number_options_and_lazy_annotation_swapped() {
     Owner p = make_package(522, 1018, true);
     if (!p)
@@ -432,6 +571,7 @@ void test_ftext_options_without_always_sign() {
     word(value, 6U);
     fstring_ansi(value, "en-US");
 
+    /* Auto gate fails closed; generic property decode preserves opaque bytes. */
     std::vector<uint8_t> stream{0xc3};
     const size_t begin = stream.size();
     stream.push_back(0); /* root control */
@@ -458,6 +598,25 @@ void test_ftext_options_without_always_sign() {
     }
     lu_value_node_info root_info{};
     CHECK(decoded != nullptr);
+    if (decoded == nullptr)
+        return;
+    CHECK(lu_property_value_get_node(decoded, 0, &root_info, nullptr) == LU_OK &&
+          root_info.kind == LU_VALUE_UNKNOWN &&
+          lu_property_value_diagnostic_count(decoded) > 0U);
+    lu_property_value_release(decoded);
+    decoded = nullptr;
+
+    /* Explicit absent gate selects the AlwaysSign-less options layout. */
+    lu_ftext_decode_gates gates{};
+    gates.struct_size = sizeof(gates);
+    size_t consumed = 0;
+    CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &gates, &decoded,
+                                        &consumed, nullptr) ==
+          LU_ERROR_SCHEMA_UNRESOLVED && decoded == nullptr);
+    gates.options_always_sign = LU_FTEXT_GATE_ABSENT;
+    CHECK(lu_package_decode_ftext_value(p.get(), value.data(), value.size(), &gates, &decoded,
+                                        &consumed, nullptr) == LU_OK &&
+          decoded != nullptr && consumed == value.size());
     if (decoded == nullptr)
         return;
     CHECK(lu_property_value_get_node(decoded, 0, &root_info, nullptr) == LU_OK &&
@@ -488,6 +647,8 @@ int main() {
     test_generalized_reference_legacy();
     test_numbered_legacy_reference_type();
     test_soft_path_historical();
+    test_soft_path_compat_indexed_pre_list_and_malformed();
+    test_soft_path_table_before_summary_version_gate();
     test_number_options_and_lazy_annotation_swapped();
     test_ftext_options_without_always_sign();
     return Failures == 0 ? 0 : 1;

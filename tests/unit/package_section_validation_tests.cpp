@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -196,6 +197,80 @@ std::vector<std::uint8_t> build_gatherable_metadata_type(std::int32_t type) {
     return bytes;
 }
 
+void append_nested_loc_metadata_object(std::vector<std::uint8_t>& out, std::size_t levels) {
+    append_le_i32(out, levels == 0U ? 0 : 1);
+    if (levels == 0U) {
+        return;
+    }
+    append_le_i32(out, 0);  // Entry key FString.
+    append_le_i32(out, 4);  // Object value type.
+    append_nested_loc_metadata_object(out, levels - 1U);
+}
+
+std::vector<std::uint8_t> build_deep_gatherable_metadata(std::size_t levels) {
+    std::vector<std::uint8_t> content;
+    append_le_i32(content, 0);  // Namespace FString.
+    append_le_i32(content, 0);  // Source string FString.
+    append_nested_loc_metadata_object(content, levels);
+    append_le_i32(content, 0);  // Context count.
+    std::vector<std::uint8_t> bytes(kSectionOffset, 0U);
+    bytes.insert(bytes.end(), content.begin(), content.end());
+    return bytes;
+}
+
+void test_loc_metadata_nesting_limits() {
+    libuasset::PackageFileVersion files;
+    files.legacy_file_version = -9;
+    files.ue4 = kCurrentUE4;
+    files.ue5 = 1018;
+    libuasset::CustomVersionContainer custom;
+    libuasset::VersionView versions(files, custom);
+    libuasset::Diagnostics diagnostics;
+
+    {
+        libuasset::ParseLimits limits;
+        limits.max_nesting_depth = std::numeric_limits<std::size_t>::max();
+        const std::vector<std::uint8_t> bytes =
+            build_deep_gatherable_metadata(libuasset::GAbsoluteMaxNestingDepth + 1U);
+        libuasset::BinaryReader reader(bytes);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         bytes.size(), limits, diagnostics);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_property);
+            CHECK(status.error().section == "loc-metadata");
+        }
+    }
+    {
+        libuasset::ParseLimits limits;
+        limits.max_nesting_depth = std::numeric_limits<std::size_t>::max();
+        const std::vector<std::uint8_t> bytes =
+            build_deep_gatherable_metadata(libuasset::GAbsoluteMaxNestingDepth);
+        libuasset::BinaryReader reader(bytes);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         bytes.size(), limits, diagnostics);
+        CHECK(status.has_value());
+    }
+    {
+        libuasset::ParseLimits limits;
+        limits.max_nesting_depth = 2U;
+        const std::vector<std::uint8_t> bytes = build_deep_gatherable_metadata(3U);
+        libuasset::BinaryReader reader(bytes);
+        libuasset::GatherableTextSection section;
+        const libuasset::Status status =
+            section.read(reader, 1, static_cast<std::int32_t>(kSectionOffset), versions,
+                         bytes.size(), limits, diagnostics);
+        CHECK(!status.has_value());
+        if (!status) {
+            CHECK(status.error().category == libuasset::ErrorCategory::malformed_property);
+        }
+    }
+}
+
 void test_loc_metadata_type_validation() {
     libuasset::PackageFileVersion files;
     files.legacy_file_version = -9;
@@ -347,6 +422,7 @@ void test_package_open_rejects_invalid_thumbnail_dimensions() {
 
 int main() {
     test_offset_and_count_validations();
+    test_loc_metadata_nesting_limits();
     test_loc_metadata_type_validation();
     test_thumbnail_structure_validation();
     test_package_open_rejects_invalid_thumbnail_dimensions();

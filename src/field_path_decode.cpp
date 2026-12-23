@@ -85,7 +85,7 @@ lu_status decode_field_path(const Package& package, std::span<const std::uint8_t
         return malformed(error, "Truncated FieldPath segment count");
     if (count < 0)
         return malformed(error, "FieldPath segment count is negative");
-    const ParseLimits limits{};
+    const ParseLimits& limits = package.limits;
     if (static_cast<std::uint64_t>(count) > limits.max_container_elements ||
         static_cast<std::uint64_t>(count) > reader.remaining() / GNameWireBytes)
         return malformed(error, "FieldPath segment count exceeds remaining wire bounds");

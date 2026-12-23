@@ -10,8 +10,11 @@
 
 namespace libuasset {
 
+struct Package;
+
 /** FBulkData / FBulkMetaResource flag bit values. */
 namespace bulk_flags {
+inline constexpr std::uint32_t kNone = 0x00000000U;
 inline constexpr std::uint32_t kPayloadAtEndOfFile = 0x00000001U;
 inline constexpr std::uint32_t kSerializeCompressedZLIB = 0x00000002U;
 inline constexpr std::uint32_t kForceSingleElementSerialization = 0x00000004U;
@@ -31,13 +34,23 @@ inline constexpr std::uint32_t kNoOffsetFixUp = 0x00010000U;
 inline constexpr std::uint32_t kWorkspaceDomainPayload = 0x00020000U;
 inline constexpr std::uint32_t kLazyLoadable = 0x00040000U;
 
+/** Documented runtime-only FBulkData flag bits that must not be persisted. */
+inline constexpr std::uint32_t kUsesIoDispatcher = 0x80000000U;
+inline constexpr std::uint32_t kDataIsMemoryMapped = 0x40000000U;
+inline constexpr std::uint32_t kHasAsyncReadPending = 0x20000000U;
+inline constexpr std::uint32_t kAlwaysAllowDiscard = 0x10000000U;
+
 /** Union of all documented on-disk FBulkData flag bits. */
 inline constexpr std::uint32_t kKnownMask =
-    kPayloadAtEndOfFile | kSerializeCompressedZLIB | kForceSingleElementSerialization |
-    kSingleUse | kUnused | kForceInlinePayload | kForceStreamPayload |
-    kPayloadInSeparateFile | kSerializeCompressedBitWindow | kForceNotInlinePayload |
-    kOptionalPayload | kMemoryMappedPayload | kSize64Bit | kDuplicateNonOptionalPayload |
-    kBadDataVersion | kNoOffsetFixUp | kWorkspaceDomainPayload | kLazyLoadable;
+    kPayloadAtEndOfFile | kSerializeCompressedZLIB | kForceSingleElementSerialization | kSingleUse |
+    kUnused | kForceInlinePayload | kForceStreamPayload | kPayloadInSeparateFile |
+    kSerializeCompressedBitWindow | kForceNotInlinePayload | kOptionalPayload |
+    kMemoryMappedPayload | kSize64Bit | kDuplicateNonOptionalPayload | kBadDataVersion |
+    kNoOffsetFixUp | kWorkspaceDomainPayload | kLazyLoadable;
+
+/** Union of documented runtime-only FBulkData flag bits invalid on disk. */
+inline constexpr std::uint32_t kRuntimeOnlyMask =
+    kUsesIoDispatcher | kDataIsMemoryMapped | kHasAsyncReadPending | kAlwaysAllowDiscard;
 } // namespace bulk_flags
 
 /** FEditorBulkData persisted flag bit values. */
@@ -57,10 +70,9 @@ inline constexpr std::uint32_t kWasDetached = 0x00000800U;
 
 /** Union of all documented FEditorBulkData flag bits. */
 inline constexpr std::uint32_t kKnownMask =
-    kIsVirtualized | kHasPayloadSidecarFile | kReferencesLegacyFile |
-    kLegacyFileIsCompressed | kDisablePayloadCompression | kLegacyKeyWasGuidDerived |
-    kHasRegistered | kIsTornOff | kReferencesWorkspaceDomain | kStoredInPackageTrailer |
-    kIsCooked | kWasDetached;
+    kIsVirtualized | kHasPayloadSidecarFile | kReferencesLegacyFile | kLegacyFileIsCompressed |
+    kDisablePayloadCompression | kLegacyKeyWasGuidDerived | kHasRegistered | kIsTornOff |
+    kReferencesWorkspaceDomain | kStoredInPackageTrailer | kIsCooked | kWasDetached;
 
 /** Transient flags that must never affect package semantics. */
 inline constexpr std::uint32_t kTransientMask = kHasRegistered | kIsTornOff | kWasDetached;
@@ -90,6 +102,7 @@ struct BulkRecordInfo {
     std::int64_t duplicate_offset = 0;
     BulkPlacement placement = BulkPlacement::none;
     bool is_compressed = false;
+    /** True when flags contain bits outside kKnownMask, including runtime-only bits. */
     bool has_unknown_flags = false;
 };
 
@@ -136,15 +149,34 @@ ValueResult<std::size_t> decode_editor_bulk_data(std::span<const std::uint8_t> d
 /**
  * Checks whether raw payload decoding/validation is supported for a record.
  *
+ * Compressed records are rejected as unsupported_compression. Persisted
+ * records carrying documented runtime-only flag bits (kRuntimeOnlyMask) are
+ * rejected as malformed_structure because those bits must not appear on disk.
+ *
  * @param record Decoded bulk record metadata.
- * @return Empty Status when supported or unsupported_compression Error.
+ * @return Empty Status when supported, unsupported_compression for compressed
+ *         payloads, or malformed_structure for runtime-only persisted flags.
  */
 Status validate_bulk_payload_support(const BulkRecordInfo& record);
 
 /**
- * Resolves an end-of-package bulk payload offset.
+ * Validates documented placement/form support for one generic bulk record.
+ *
+ * Rejects compressed payloads as unsupported_compression, runtime-only
+ * persisted bits as malformed_structure, separate-file/split payloads as
+ * unsupported_segment, memory-mapped cooked payloads as unsupported_cooked,
+ * and duplicate or workspace-domain extensions as unsupported_operation.
+ * Unknown non-runtime flag bits remain accepted.
  *
  * @param record Decoded bulk record metadata.
+ * @return Empty Status when supported or a structured rejection Error.
+ */
+Status validate_bulk_placement_support(const BulkRecordInfo& record);
+
+/**
+ * Resolves an end-of-package bulk payload offset.
+ *
+ * @param record Decoded bulk record metadata; SizeOnDisk must be nonnegative.
  * @param bulk_data_start_offset Package summary BulkDataStartOffset; nonpositive
  *        means the bulk region is absent.
  * @param file_version_ue5 Package FileVersionUE5 controlling NoOffsetFixUp.
@@ -154,6 +186,55 @@ Status validate_bulk_payload_support(const BulkRecordInfo& record);
 ValueResult<std::uint64_t> resolve_bulk_payload_offset(const BulkRecordInfo& record,
                                                        std::int64_t bulk_data_start_offset,
                                                        std::int32_t file_version_ue5);
+
+/** Validated absolute byte span of one same-package bulk payload. */
+struct BulkPayloadRange {
+    /** Resolved payload start offset in the package file. */
+    std::uint64_t file_offset = 0U;
+    /** Validated payload byte size on disk. */
+    std::uint64_t size_on_disk = 0U;
+};
+
+/** Package-file bounds used to validate a resolved bulk payload span. */
+struct BulkPayloadBounds {
+    /** Total package buffer byte count. */
+    std::uint64_t file_size = 0U;
+    /** Trailing package end-tag offset, or zero when absent. */
+    std::uint64_t end_tag_offset = 0U;
+    /** First byte of the same-file bulk payload region. */
+    std::uint64_t region_start = 0U;
+    /** Tightened payload-region end; zero derives from file_size/end-tag. */
+    std::uint64_t region_end = 0U;
+};
+
+/**
+ * Derives same-file bulk payload bounds from a loaded package layout.
+ *
+ * @param package Package supplying original byte count, end-tag offset and
+ *        summary BulkDataStartOffset.
+ * @return Bounds for validate_bulk_payload_range.
+ */
+BulkPayloadBounds bulk_payload_bounds_for_package(const Package& package);
+
+/**
+ * Validates a resolved same-package bulk payload span against package bounds.
+ *
+ * The resolved offset must lie in [region_start, region_end], and
+ * offset + SizeOnDisk must not overflow or exceed region_end. region_end uses
+ * bounds.region_end when nonzero, otherwise the end-tag offset when it
+ * precedes file_size, otherwise file_size. Zero-size payloads are accepted at
+ * region_end. Negative SizeOnDisk, starts outside the region and overflowing
+ * or out-of-range end offsets are rejected as malformed_structure with
+ * structured path and limit fields.
+ *
+ * @param record Decoded bulk record metadata; SizeOnDisk must be nonnegative.
+ * @param file_offset Resolved absolute payload offset.
+ * @param bounds Package-file and bulk-region bounds.
+ * @return Validated payload span or a malformed_structure Error.
+ */
+ValueResult<BulkPayloadRange> validate_bulk_payload_range(const BulkRecordInfo& record,
+                                                          std::uint64_t file_offset,
+                                                          const BulkPayloadBounds& bounds);
 
 /** Framing version of a legacy compressed bulk stream. */
 enum class BulkCompressedFormat : std::uint32_t {
@@ -202,7 +283,7 @@ struct BulkCompressedFraming {
  * @param swapped True for byte-swapped multi-byte fields.
  * @return Decoded framing metadata or a malformed_structure Error.
  */
-ValueResult<BulkCompressedFraming> decode_bulk_compressed_framing(
-    std::span<const std::uint8_t> data, bool swapped);
+ValueResult<BulkCompressedFraming>
+decode_bulk_compressed_framing(std::span<const std::uint8_t> data, bool swapped);
 
 } // namespace libuasset

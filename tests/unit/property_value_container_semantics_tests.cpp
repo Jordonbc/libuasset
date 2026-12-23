@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -434,6 +435,37 @@ void test_malformed_diagnostics() {
                 CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
                 CHECK(decoded.error().path == "container.count");
                 CHECK(decoded.error().limit == "remaining-bytes");
+            }
+        }
+        {
+            std::vector<std::uint8_t> value;
+            append_i32(value, 0, swapped);
+            append_i32(value, 2, swapped);
+            value.insert(value.end(), {0x11U, 0x22U, 0x33U});
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size());
+            const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
+                decode(package, tag, value);
+            CHECK(!decoded.has_value());
+            if (!decoded) {
+                CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
+                CHECK(decoded.error().path == "container.count");
+                CHECK(decoded.error().limit == "remaining-bytes");
+            }
+        }
+        {
+            std::vector<std::uint8_t> value;
+            append_i32(value, 0, swapped);
+            append_i32(value, std::numeric_limits<std::int32_t>::max(), swapped);
+            const libuasset::TaggedPropertyTag tag =
+                make_modern_tag(N_VALUE, map_type(N_INT, N_INT), value.size());
+            const libuasset::ValueResult<libuasset::DecodedPropertyValue> decoded =
+                decode(package, tag, value);
+            CHECK(!decoded.has_value());
+            if (!decoded) {
+                CHECK(decoded.error().category == libuasset::ErrorCategory::malformed_property);
+                CHECK(decoded.error().path == "container.count");
+                CHECK(decoded.error().limit.rfind("maximum=", 0U) == 0U);
             }
         }
         {

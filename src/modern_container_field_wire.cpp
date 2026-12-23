@@ -71,9 +71,15 @@ lu_status prepare_modern_container_field(
         }
         if (schema.size() < 2U || schema.size() != type_names.size() || nodes.empty())
             return invalid(error, "Missing or mismatched container schema, type names, or nodes");
-        if (schema.size() > GContainerMaxDepth + 1U || schema.size() > remaining.type_steps ||
+        const std::size_t configured_depth = effective_max_nesting_depth(context.limits);
+        const std::size_t max_depth =
+            configured_depth < GContainerMaxDepth ? configured_depth : GContainerMaxDepth;
+        const std::size_t configured_nodes = effective_max_value_nodes(context.limits);
+        const std::size_t max_nodes =
+            configured_nodes < GContainerMaxNodes ? configured_nodes : GContainerMaxNodes;
+        if (schema.size() > max_depth + 1U || schema.size() > remaining.type_steps ||
             schema.size() > remaining.wire_bytes / GTypeNodeBytes ||
-            nodes.size() > remaining.value_nodes || nodes.size() > GContainerMaxNodes) {
+            nodes.size() > remaining.value_nodes || nodes.size() > max_nodes) {
             return unsupported(error, "Container child exceeds the enclosing struct budget");
         }
 

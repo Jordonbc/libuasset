@@ -49,6 +49,10 @@ lu_status lu_package_get_summary_metadata(const lu_package* package,
          summary.versions.ue4_at_least(libuasset::ue4_version::kLocalizationId))
             ? 1U
             : 0U;
+    result.total_header_size = summary.total_header_size;
+    result.bulk_data_start_offset = summary.bulk_data_start_offset;
+    result.payload_toc_offset = summary.payload_toc_offset;
+    result.data_resource_offset = summary.data_resource_offset;
     *out_metadata = result;
     return LU_OK;
 }

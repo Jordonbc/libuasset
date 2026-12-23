@@ -188,7 +188,7 @@ static void test_bulk_payload_borrow(void) {
           data == sentinel_data && size == 77U);
     record.flags = LU_BULK_FLAG_PAYLOAD_IN_SEPARATE_FILE;
     CHECK(lu_package_get_bulk_payload(package, export_index, &record, 0U, &data, &size, NULL) ==
-              LU_ERROR_UNSUPPORTED_OPERATION &&
+              LU_ERROR_UNSUPPORTED_SEGMENT &&
           data == sentinel_data && size == 77U);
     record.flags = LU_BULK_FLAG_PAYLOAD_AT_END_OF_FILE;
     CHECK(lu_package_get_bulk_payload(package, export_index, &record, 0U, &data, &size, NULL) ==

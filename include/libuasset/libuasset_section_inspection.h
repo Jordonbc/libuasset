@@ -536,6 +536,17 @@ LU_API lu_status lu_package_inspection_get_offset_table_row(
     const lu_package_inspection* inspection, uint32_t index,
     lu_offset_table_row_info* out_info, lu_error* error);
 
+/** Returns the number of decoded offset-table block ranges, or 0 when not loaded. */
+LU_API uint32_t
+lu_package_inspection_offset_table_range_count(const lu_package_inspection* inspection);
+
+/**
+ * Copies one decoded offset-table block range. The output is unchanged on error.
+ */
+LU_API lu_status lu_package_inspection_get_offset_table_range(
+    const lu_package_inspection* inspection, uint32_t index,
+    lu_offset_table_range_info* out_info, lu_error* error);
+
 /** Returns the number of decoded offset-table block offsets, or 0 when not loaded. */
 LU_API uint32_t
 lu_package_inspection_offset_table_nested_offset_count(const lu_package_inspection* inspection);

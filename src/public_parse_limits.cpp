@@ -30,12 +30,20 @@ bool parse_public_parse_limits(const lu_parse_limits* limits, ParseLimits& out) 
     if (limits == nullptr) {
         return true;
     }
-    if (limits->struct_size != 0U && limits->struct_size < sizeof(lu_parse_limits)) {
+    constexpr std::size_t GLegacySize = offsetof(lu_parse_limits, max_value_nodes);
+    const std::uint32_t struct_size = limits->struct_size;
+    if (struct_size == 0U) {
+        return true;
+    }
+    if (struct_size != GLegacySize && struct_size < sizeof(lu_parse_limits)) {
         return false;
     }
     if (limits->reserved0 != 0U) {
         return false;
     }
+    const bool includes_value_limits = struct_size >= sizeof(lu_parse_limits);
+    const std::uint64_t max_value_nodes = includes_value_limits ? limits->max_value_nodes : 0U;
+    const std::uint64_t max_value_depth = includes_value_limits ? limits->max_value_depth : 0U;
     return convert_public_limit(limits->max_string_characters, defaults.max_string_characters,
                                 out.max_string_characters) &&
            convert_public_limit(limits->max_name_characters, defaults.max_name_characters,
@@ -51,7 +59,9 @@ bool parse_public_parse_limits(const lu_parse_limits* limits, ParseLimits& out) 
            convert_public_limit(limits->max_section_entries, defaults.max_section_entries,
                                 out.max_section_entries) &&
            convert_public_limit(limits->max_metadata_entries, defaults.max_metadata_entries,
-                                out.max_metadata_entries);
+                                out.max_metadata_entries) &&
+           convert_public_limit(max_value_nodes, defaults.max_value_nodes, out.max_value_nodes) &&
+           convert_public_limit(max_value_depth, defaults.max_value_depth, out.max_value_depth);
 }
 
 } // namespace libuasset

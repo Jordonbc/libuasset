@@ -496,6 +496,9 @@ void test_bulk_placement_validation() {
     CHECK(lu_bulk_record_validate_placement_support(&record, nullptr) ==
           LU_ERROR_UNSUPPORTED_OPERATION);
     record.flags = 0x80000000U;
+    CHECK(lu_bulk_record_validate_placement_support(&record, nullptr) ==
+          LU_ERROR_MALFORMED_STRUCTURE);
+    record.flags = 0x00080000U; /* Unknown non-runtime bit remains accepted. */
     CHECK(lu_bulk_record_validate_placement_support(&record, nullptr) == LU_OK);
     CHECK(lu_bulk_record_validate_placement_support(nullptr, nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }

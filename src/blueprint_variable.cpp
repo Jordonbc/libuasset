@@ -99,7 +99,7 @@ ValueResult<NameRef> parse_name_value(const Package& package,
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           std::string(field) + " has trailing bytes", GSection));
     }
-    const Status valid = package.names.validate_reference(reference, ParseLimits{});
+    const Status valid = package.names.validate_reference(reference, package.limits);
     if (!valid) {
         Error converted = valid.error();
         converted.category = ErrorCategory::malformed_property;
@@ -156,7 +156,7 @@ Status decode_metadata_element(const Package& package, const BlueprintFormat& fo
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        bytes, false, versions, package.names, ParseLimits{}, diagnostics, format.swapped, true);
+        bytes, false, versions, package.names, package.limits, diagnostics, format.swapped, true);
     if (!parsed) {
         return std::unexpected(normalize_stream_error(parsed.error()));
     }
@@ -230,8 +230,8 @@ Status decode_metadata_array(const Package& package, const BlueprintFormat& form
         const VersionView versions(package.summary.versions, package.summary.custom_versions);
         Diagnostics diagnostics;
         ValueResult<TaggedPropertyStream> element = parse_tagged_property_stream(
-            remaining, false, versions, package.names, ParseLimits{}, diagnostics, format.swapped,
-            true);
+            remaining, false, versions, package.names, package.limits, diagnostics,
+            format.swapped, true);
         if (!element) {
             return std::unexpected(normalize_stream_error(element.error()));
         }
@@ -504,7 +504,7 @@ ValueResult<DecodedVariable> decode_variable(const Package& package,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed = parse_tagged_property_stream(
-        data, false, versions, package.names, ParseLimits{}, diagnostics, format.swapped, true);
+        data, false, versions, package.names, package.limits, diagnostics, format.swapped, true);
     if (!parsed) {
         return std::unexpected(normalize_stream_error(parsed.error()));
     }

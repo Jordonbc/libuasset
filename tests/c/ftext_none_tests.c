@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_ftext_none.h>
+#include <libuasset/libuasset_limits.h>
 #include <libuasset/libuasset_metadata_sections.h>
 #include <libuasset/libuasset_offset_table.h>
 
@@ -237,6 +238,34 @@ static void reject(int32_t version, uint8_t history, uint32_t flags, int marker_
     lu_package_release(p);
 }
 
+static void specialized_string_limit(void) {
+    const uint8_t original[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
+    uint8_t wire[160] = {0x33, 0x56};
+    const size_t n = stream(wire + 2, GHistoryNone, 0, 1, 1, original, sizeof(original));
+    const lu_tagged_stream_range range = {2, n, 0, 0};
+    wire[2 + n] = 0xe8;
+    lu_package* p = fixture(wire, n + 3, &range, 32);
+    if (!p)
+        return;
+    uint8_t* bytes = NULL;
+    size_t count = 0U;
+    CHECK(lu_package_write_memory(p, NULL, &bytes, &count, NULL) == LU_OK);
+    lu_package_release(p);
+    lu_parse_limits limits;
+    lu_parse_limits_init(&limits);
+    limits.max_string_characters = 2U;
+    lu_package* loaded = lu_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
+    CHECK(loaded != NULL);
+    if (loaded != NULL) {
+        lu_ftext_none_value* value = NULL;
+        CHECK(lu_package_get_ftext_none(loaded, &range, 0, &value, NULL) != LU_OK);
+        CHECK(value == NULL);
+        lu_ftext_none_release(value);
+        lu_package_release(loaded);
+    }
+    lu_buffer_release(bytes);
+}
+
 int main(void) {
     const uint8_t valid[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
     const uint8_t no_nul[] = {4, 0, 0, 0, 'o', 'l', 'd', 'x'};
@@ -259,5 +288,6 @@ int main(void) {
     reject(32, 254, 0, 1, 0, NULL, 0);
     reject(32, 0, 0, 1, 0, NULL, 0);
     reject(32, GHistoryNone, 0x20, 1, 0, NULL, 0);
+    specialized_string_limit();
     return GFailures != 0;
 }

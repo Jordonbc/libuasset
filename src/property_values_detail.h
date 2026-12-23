@@ -15,6 +15,20 @@ class StrictTaggedStructProof;
 }
 namespace libuasset::value_detail {
 
+/** Diagnostic limit token for decoded value node-budget failures. */
+inline constexpr const char* GValueNodeLimitName = "max_value_nodes";
+/** Independent physical recursion ceiling for decoded-value semantic validation. */
+inline constexpr std::size_t GValueValidationPhysicalDepth = 256U;
+/** Independent physical node-visit budget for one semantic validation traversal. */
+inline constexpr std::size_t GValueValidationPhysicalNodes = 1U << 17;
+
+/** Builds a tagged decoded-value node-budget unsupported-operation error. */
+inline Error value_node_limit_error(const char* message, std::string section) {
+    Error error = make_error(ErrorCategory::unsupported_operation, message, std::move(section));
+    error.limit = GValueNodeLimitName;
+    return error;
+}
+
 /** True when the error means the value is bounded but unsupported. */
 bool is_unsupported_error(const Error& error) noexcept;
 
@@ -39,6 +53,10 @@ struct DecodeState {
     std::size_t string_bytes = 0;
     /** Optional private write provenance; normal public decoding leaves it null. */
     c_api_detail::StrictTaggedStructProof* strict_struct_proof = nullptr;
+    /** Optional caller enum schema resolver propagated to nested values. */
+    EnumSchemaResolver enum_resolver;
+    /** True when enum resolution failed with a schema error that must propagate. */
+    bool enum_resolution_failed = false;
 
     /**
      * Creates decoding state for one bounded value region.
@@ -125,7 +143,7 @@ struct DecodeState {
  * descriptors return invalid_argument.
  */
 ValueResult<PropertyTypeSpec> parse_value_type_descriptor(
-    const ::lu_value_type_desc* descriptor);
+    const ::lu_value_type_desc* descriptor, const ParseLimits& limits = ParseLimits{});
 
 /** Extracts the struct name from a StructProperty type descriptor. */
 bool struct_type_name(const PropertyTypeSpec& type, std::string& out);
@@ -212,6 +230,22 @@ Status validate_enum_type_path(const PropertyTypeSpec& path, std::uint64_t offse
 /** Returns true when type is an integral leaf property accepted beneath EnumProperty. */
 bool is_enum_underlying_type(const PropertyTypeSpec& type) noexcept;
 
+/** Declared integer storage width and signedness for a modern byte/enum descriptor. */
+struct EnumUnderlyingStorage {
+    /** Underlying storage width in bytes. */
+    std::uint32_t width = 2U;
+    /** True when the declared underlying type is unsigned. */
+    bool is_unsigned = false;
+};
+
+/**
+ * Extracts the declared underlying numeric storage for an enum or enum-backed
+ * byte descriptor. Legacy EnumProperty tags do not carry an underlying type,
+ * so they return an empty optional and resolve storage from the caller schema.
+ */
+ValueResult<std::optional<EnumUnderlyingStorage>>
+enum_underlying_storage(const PropertyTypeSpec& type);
+
 /** Decodes one bare value of a type descriptor from the current reader position. */
 ValueResult<std::uint32_t> decode_typed_value(DecodeState& state, BinaryReader& reader,
                                               std::uint64_t base_offset,
@@ -285,7 +319,7 @@ ValueResult<std::uint32_t> decode_container_value(DecodeState& state, BinaryRead
 Status convert_decoded_value(const Package& package, DecodedPropertyValue& document,
                              const PropertyTypeSpec& stored_type,
                              const PropertyTypeSpec& destination_type,
-                             Diagnostics& diagnostics);
+                             const EnumSchemaResolver& enum_resolver, Diagnostics& diagnostics);
 
 /** The ordinary canonical decoder with a private same-extent provenance observer. */
 ValueResult<DecodedPropertyValue> decode_tagged_property_value_with_proof(

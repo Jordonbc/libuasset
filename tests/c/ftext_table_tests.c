@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_ftext_table.h>
+#include <libuasset/libuasset_limits.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -176,6 +177,34 @@ static void rejected(uint8_t history, uint32_t table, uint32_t flags, const uint
     lu_package_release(p);
 }
 
+static void specialized_string_limit(void) {
+    const uint8_t old[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
+    uint8_t wire[200] = {0x35, 0xe0};
+    const size_t n = stream(wire + 2, TABLE_HISTORY, TABLE_INDEX, TEXT_FLAGS, old, sizeof(old));
+    const lu_tagged_stream_range range = {2, n, 0, 0};
+    wire[2 + n] = 0x97;
+    lu_package* p = fixture(wire, n + 3, &range);
+    if (!p)
+        return;
+    uint8_t* bytes = NULL;
+    size_t count = 0U;
+    CHECK(lu_package_write_memory(p, NULL, &bytes, &count, NULL) == LU_OK);
+    lu_package_release(p);
+    lu_parse_limits limits;
+    lu_parse_limits_init(&limits);
+    limits.max_string_characters = 2U;
+    lu_package* loaded = lu_package_open_memory_with_limits(bytes, count, NULL, &limits, NULL);
+    CHECK(loaded != NULL);
+    if (loaded != NULL) {
+        lu_ftext_table_value* value = NULL;
+        CHECK(lu_package_get_ftext_table(loaded, &range, 0, &value, NULL) != LU_OK);
+        CHECK(value == NULL);
+        lu_ftext_table_release(value);
+        lu_package_release(loaded);
+    }
+    lu_buffer_release(bytes);
+}
+
 int main(void) {
     const uint8_t key[] = {4, 0, 0, 0, 'o', 'l', 'd', 0};
     const uint8_t unterminated[] = {4, 0, 0, 0, 'o', 'l', 'd', 'x'};
@@ -189,5 +218,6 @@ int main(void) {
     rejected(TABLE_HISTORY, TABLE_INDEX, TEXT_FLAGS, key, sizeof(key) - 1);
     rejected(TABLE_HISTORY, TABLE_INDEX, TEXT_FLAGS, unterminated, sizeof(unterminated));
     rejected(TABLE_HISTORY, TABLE_INDEX, TEXT_FLAGS, surplus, sizeof(surplus));
+    specialized_string_limit();
     return GFailures != 0;
 }

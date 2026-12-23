@@ -4,12 +4,12 @@
 #include <string>
 #include <string_view>
 
+#include "saved_hash.h"
+
 namespace libuasset {
 
 namespace {
 
-/** Size of the SavedHash digest in bytes. */
-constexpr std::uint64_t kSavedHashSize = 20U;
 /** Sentinel stored for absent offsets and counts in the summary. */
 constexpr std::int32_t kAbsentOffsetSentinel = -1;
 /** Serialized size of the package end tag immediately before a trailer. */

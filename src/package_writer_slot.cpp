@@ -97,7 +97,7 @@ Status verify_pinned_shrink_header(const Package& package, const ExportTable& fi
     const PackageSummary& summary = package.summary;
     Status status =
         expected.read(source_reader, summary.export_count, summary.export_offset, summary.versions,
-                      package.names, header.size(), ParseLimits{}, diagnostics, parsed_end);
+                      package.names, header.size(), package.limits, diagnostics, parsed_end);
     if (!status || parsed_end != range.end || index >= expected.size() ||
         index >= final_exports.size()) {
         return refuse_slot_shrink("Cannot verify original export entries for in-place shrink");

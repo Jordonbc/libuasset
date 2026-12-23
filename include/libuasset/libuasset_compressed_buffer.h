@@ -21,8 +21,9 @@ typedef enum lu_compressed_method {
  * is the stored big-endian CRC-32 and ``crc_matches`` reports whether the
  * FCompressedBuffer CRC variant (polynomial 0x04C11DB7, MSB-first, initial
  * 0xFFFFFFFF, no reflection, no final XOR) over header view bytes [8, 64)
- * matched it. The raw hash is preserved verbatim as 32 bytes; no decompression
- * or Blake3 validation is performed. */
+ * followed by the method block-size table for Oodle/LZ4. The raw hash is
+ * preserved verbatim as 32 bytes; no decompression or Blake3 validation is
+ * performed. */
 typedef struct lu_compressed_buffer_info {
     /** Size of this structure in bytes, set by the library. */
     uint32_t struct_size;
@@ -80,8 +81,9 @@ LU_API lu_status lu_compressed_buffer_decode(const uint8_t* data, size_t size,
  *
  * Polynomial 0x04C11DB7 is applied MSB-first with initial value 0xFFFFFFFF,
  * no reflection and no final XOR (CRC-32/MPEG-2 when initial is 0xFFFFFFFF;
- * check value 0x0376E6E7 for "123456789"). Feeding header bytes [8, 64)
- * reproduces the stored FCompressedBuffer CRC.
+ * check value 0x0376E6E7 for "123456789"). For method None, feeding header
+ * bytes [8, 64) reproduces the stored FCompressedBuffer CRC; Oodle/LZ4 include
+ * the following big-endian block-size table as method metadata.
  */
 LU_API lu_status lu_crc32_mpeg(const uint8_t* data, size_t size, uint32_t initial,
                                uint32_t* out, lu_error* error);

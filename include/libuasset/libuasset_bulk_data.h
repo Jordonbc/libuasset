@@ -195,9 +195,11 @@ LU_API lu_status lu_bulk_record_decode(uint8_t swapped, const uint8_t* data, siz
  *
  * @param record Non-NULL decoded or caller-populated bulk record metadata.
  * @param error Optional structured error output.
- * @return LU_OK for a record without the compression flag,
- *         LU_ERROR_INVALID_ARGUMENT for NULL record, or
- *         LU_ERROR_UNSUPPORTED_COMPRESSION when SerializeCompressedZLIB is set.
+ * @return LU_OK for a record without the compression flag or runtime-only
+ *         bits, LU_ERROR_INVALID_ARGUMENT for NULL record,
+ *         LU_ERROR_UNSUPPORTED_COMPRESSION when SerializeCompressedZLIB is
+ *         set, or LU_ERROR_MALFORMED_STRUCTURE when persisted flags contain
+ *         documented runtime-only bits.
  */
 LU_API lu_status lu_bulk_record_validate_payload_support(const lu_bulk_record_info* record,
                                                          lu_error* error);
@@ -260,9 +262,9 @@ typedef struct lu_bulk_compressed_framing_info {
  * @return LU_OK, LU_ERROR_INVALID_ARGUMENT, or LU_ERROR_MALFORMED_STRUCTURE.
  */
 LU_API lu_status lu_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data,
-                                                    size_t size,
-                                                    lu_bulk_compressed_framing_info* out,
-                                                    lu_error* error);
+                                                   size_t size,
+                                                   lu_bulk_compressed_framing_info* out,
+                                                   lu_error* error);
 
 /**
  * Decodes one persistent FEditorBulkData prefix from raw bytes.
@@ -286,16 +288,19 @@ LU_API lu_status lu_editor_bulk_data_decode(uint8_t swapped, const uint8_t* data
                                             lu_error* error);
 
 /**
- * Resolves a record's payload file offset for end-of-package placement.
+ * Resolves and range-validates a record's payload file offset.
  *
  * Inline, separate-file and workspace-domain records are rejected as
  * unsupported. End-of-package records add the package's BulkDataStartOffset
  * unless NoOffsetFixUp is set for a pre-UE5-1009 package, where the stored
- * offset is already absolute. Negative offsets, arithmetic overflow and a
- * missing bulk region are rejected as malformed. On failure out_file_offset is
- * unchanged.
+ * offset is already absolute. Negative offsets or sizes, arithmetic overflow,
+ * offsets before the bulk data region, a missing bulk region and a payload span
+ * extending past the package payload region (bounded by the trailing end tag
+ * when present and otherwise by the file size) are rejected as malformed. The
+ * payload may end exactly at the region end, and a zero-size payload is valid
+ * at the region end. On failure out_file_offset is unchanged.
  *
- * @param package Non-NULL open or created package handle.
+ * @param package Non-NULL package handle; range checks use loaded source bytes.
  * @param record Non-NULL decoded bulk record metadata.
  * @param out_file_offset Required destination receiving the resolved offset.
  * @param error Optional structured error output.

@@ -81,6 +81,10 @@ extern "C" {
 #define LU_CAP_PACKAGE_WORLD_PARTITION_REGISTRY_DISCOVERY (1ULL << 54)
 /** Read-only asset preservation inspection report. */
 #define LU_CAP_PACKAGE_ASSET_PRESERVATION_INSPECTION (1ULL << 55)
+/** Package-aware persisted FEditorBulkData flag/bounds/trailer validation. */
+#define LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION (1ULL << 56)
+/** Layered validation SavedHash coverage reporting and opt-in verification. */
+#define LU_CAP_PACKAGE_VALIDATION_SAVED_HASH (1ULL << 57)
 
 /* Parsed package section feature bits (lu_capabilities.section_features). */
 #define LU_CAP_SECTION_NAMES (1ULL << 0)
@@ -146,6 +150,8 @@ extern "C" {
 #define LU_CAP_PROPERTY_STRUCT_IDENTITY_MAPPING (1ULL << 33)
 /** Struct-property redirect/mismatch/fallback diagnostics with raw preservation. */
 #define LU_CAP_PROPERTY_STRUCT_PROPERTY_DIAGNOSTICS (1ULL << 34)
+/** Caller enum schema resolution for decoded values and enum conversions. */
+#define LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION (1ULL << 35)
 
 /* Native structure / object feature bits. */
 #define LU_CAP_STRUCT_NATIVE_MATH (1ULL << 0)
@@ -248,6 +254,14 @@ typedef struct lu_capabilities {
     uint64_t property_type_features;
     /** Native structure and auxiliary decode feature bits. */
     uint64_t struct_features;
+    /** Default maximum characters in a name-table FString. */
+    uint32_t max_name_characters;
+    /** Default maximum entries in a package section or table. */
+    uint32_t max_section_entries;
+    /** Default maximum entries in a metadata section. */
+    uint32_t max_metadata_entries;
+    /** Default maximum recursion depth for decoded property values (64). */
+    uint32_t max_property_depth;
 } lu_capabilities;
 
 /** Returns the numeric public ABI version. */

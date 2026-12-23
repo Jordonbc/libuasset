@@ -200,4 +200,15 @@ lu_status make_lu_strings(std::initializer_list<std::pair<const std::string*, lu
  */
 std::string format_soft_object_path(const Package& package, const SoftObjectPath& path);
 
+/**
+ * Fills a public export info aggregate from a parsed export entry.
+ *
+ * The output is zero-initialized before fields are copied, including the legacy
+ * PackageGuid words and presence flag.
+ *
+ * @param entry Parsed internal export entry.
+ * @param out_info Destination public aggregate.
+ */
+void fill_export_info(const ExportEntry& entry, lu_export_info& out_info) noexcept;
+
 } // namespace libuasset::c_api_detail

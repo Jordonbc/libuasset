@@ -21,14 +21,7 @@ constexpr std::size_t GWideBytes = 8U;
 constexpr std::size_t GByteBytes = 1U;
 constexpr std::size_t GShortBytes = 2U;
 constexpr std::size_t GWordBytes = 4U;
-
-struct NumericSpec {
-    lu_numeric_kind kind = LU_NUMERIC_INT32;
-    std::uint32_t node_kind = LU_VALUE_INT32;
-    std::size_t width = GWordBytes;
-    bool is_signed = true;
-    bool is_floating = false;
-};
+} // namespace
 
 /** Maps a property type name to its numeric target descriptor. */
 bool numeric_spec_for_name(std::string_view name, NumericSpec& out) noexcept {
@@ -54,6 +47,8 @@ bool numeric_spec_for_name(std::string_view name, NumericSpec& out) noexcept {
     }
     return false;
 }
+
+namespace {
 
 /** True for any numeric property type name. */
 bool is_numeric_type(std::string_view name) noexcept {
@@ -240,6 +235,8 @@ bool extract_number(const DecodedValueNode& node, NumberSource& out) noexcept {
     }
 }
 
+} // namespace
+
 /** Converts the current numeric node to a numeric destination type. */
 Status convert_numeric(ConvertContext const& context, DecodedValueNode& node,
                        const NumericSpec& destination, bool& changed) {
@@ -416,6 +413,8 @@ Status convert_to_plain_byte(ConvertContext const& context, DecodedValueNode& no
     return {};
 }
 
+namespace {
+
 /** Extracts the source text of a string/name/text node. */
 Status extract_node_text(ConvertContext const& context, const DecodedValueNode& node,
                          std::string& out) {
@@ -549,7 +548,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
                     const PropertyTypeSpec& stored, const PropertyTypeSpec& destination,
                     std::size_t depth, bool& changed) {
     changed = false;
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(context.limits)) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Conversion nesting exceeds the depth limit",
                                           GConvertSection));
@@ -559,23 +558,49 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
                                           "Conversion node index is invalid", GConvertSection));
     }
     DecodedValueNode& node = context.document.nodes[node_index];
+    const bool byte_descriptor_change =
+        stored.name == "ByteProperty" && destination.name == "ByteProperty" &&
+        (stored.children.empty() != destination.children.empty());
     if (stored.name == destination.name && !is_container_type(stored.name) &&
-        stored.name != "StructProperty") {
+        stored.name != "StructProperty" && !byte_descriptor_change) {
         if (stored.name == "ByteProperty" || stored.name == "EnumProperty") {
-            if (stored.children.size() != destination.children.size()) {
-                return std::unexpected(make_error(
-                    ErrorCategory::schema_unresolved,
-                    "Byte/enum descriptor change requires a resolved enum schema",
-                    GConvertSection, node.value_offset));
-            }
-            if (stored.children.size() == 1U &&
-                stored.children[0].name != destination.children[0].name) {
-                return std::unexpected(make_error(
-                    ErrorCategory::schema_unresolved,
-                    "Byte/enum descriptor change requires a resolved enum schema",
-                    GConvertSection, node.value_offset));
+            const Status valid = validate_enum_noop_conversion(context, stored, destination,
+                                                               node.value_offset);
+            if (!valid) {
+                return valid;
             }
         }
+        return {};
+    }
+    if (is_enum_descriptor(stored) &&
+        (is_numeric_type(destination.name) ||
+         (destination.name == "ByteProperty" && destination.children.empty()))) {
+        bool enum_changed = false;
+        const Status status =
+            convert_enum_to_numeric(context, node, stored, destination, enum_changed);
+        if (!status) {
+            return status;
+        }
+        const Status type_status = context.set_type_text(node, destination);
+        if (!type_status) {
+            return type_status;
+        }
+        changed = enum_changed;
+        return {};
+    }
+    if ((is_numeric_type(stored.name) ||
+         (stored.name == "ByteProperty" && stored.children.empty())) &&
+        is_enum_descriptor(destination)) {
+        bool enum_changed = false;
+        const Status status = convert_numeric_to_enum(context, node, destination, enum_changed);
+        if (!status) {
+            return status;
+        }
+        const Status type_status = context.set_type_text(node, destination);
+        if (!type_status) {
+            return type_status;
+        }
+        changed = enum_changed;
         return {};
     }
     if (is_container_type(stored.name)) {
@@ -586,7 +611,7 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
         }
         bool children_changed = false;
         const Status status = convert_container_node(context, node_index, stored, destination,
-                                                     depth + 1U, children_changed);
+                                                     depth, children_changed);
         if (!status) {
             return status;
         }
@@ -639,12 +664,6 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
     }
     if (is_numeric_type(stored.name) || stored.name == "ByteProperty") {
         if (is_numeric_type(destination.name)) {
-            if (stored.name == "ByteProperty" && !stored.children.empty()) {
-                return std::unexpected(make_error(
-                    ErrorCategory::schema_unresolved,
-                    "Enum-backed byte conversion requires a resolved enum schema",
-                    GConvertSection, node.value_offset));
-            }
             NumericSpec target;
             (void)numeric_spec_for_name(destination.name, target);
             bool numeric_changed = false;
@@ -692,12 +711,12 @@ Status convert_node(ConvertContext const& context, std::uint32_t node_index,
 Status convert_decoded_value(const Package& package, DecodedPropertyValue& document,
                              const PropertyTypeSpec& stored_type,
                              const PropertyTypeSpec& destination_type,
-                             Diagnostics& diagnostics) {
+                             const EnumSchemaResolver& enum_resolver, Diagnostics& diagnostics) {
     if (document.nodes.empty()) {
         return std::unexpected(make_error(ErrorCategory::internal_error,
                                           "Decoded value tree is empty", GConvertSection));
     }
-    ConvertContext context{package, document, diagnostics};
+    ConvertContext context{package, document, diagnostics, enum_resolver, package.limits};
     bool changed = false;
     const Status status =
         convert_node(context, 0U, stored_type, destination_type, 0U, changed);

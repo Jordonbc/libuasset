@@ -183,6 +183,8 @@ struct OpenOptions {
  * ranges of the corresponding sections.
  */
 struct Package {
+    /** Effective parsing limits applied when the package was opened. */
+    ParseLimits limits{};
     /** True when the package was parsed from a file or memory buffer. */
     bool loaded_from_source = false;
     /** True for packages created by create_empty_package. */
@@ -356,6 +358,34 @@ struct Package {
     Status add_export(const ExportEntry& entry, std::span<const std::uint8_t> payload,
                       std::uint32_t& out_index);
 };
+
+/**
+ * Returns the end of the package payload region before its trailing end tag.
+ *
+ * Payload bytes are bounded by the end tag when it precedes the physical file
+ * end. Packages without a usable end-tag offset use the total file size.
+ *
+ * @param file_size Total package buffer byte count.
+ * @param end_tag_offset Trailing package end-tag offset, or zero when absent.
+ * @return End offset for payload range validation.
+ */
+std::uint64_t payload_region_end(std::uint64_t file_size, std::uint64_t end_tag_offset) noexcept;
+
+/**
+ * Tightens the payload-region end to exclude parsed trailing sections.
+ *
+ * Starts from payload_region_end and selects the earliest parsed offset-table
+ * block range or non-bulk offset-table row at or after minimum_offset that
+ * starts before the end tag. This excludes offset-table overflow chains and
+ * other explicitly indexed sections that can precede the end tag after bulk or
+ * additional-data bytes.
+ *
+ * @param package Package supplying the parsed layout and offset table.
+ * @param minimum_offset Lower offset bound for candidate section ranges.
+ * @return End offset for payload range validation.
+ */
+std::uint64_t package_payload_region_end(const Package& package,
+                                         std::uint64_t minimum_offset) noexcept;
 
 /**
  * Loads and parses a package from a memory buffer, retaining a copy.

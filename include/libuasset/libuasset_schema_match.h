@@ -33,7 +33,12 @@ typedef enum lu_schema_match_flag {
     LU_SCHEMA_MATCH_TYPE = 1U << 1,
     /** Effective ArrayIndex fits the schema field's ArrayDim. */
     LU_SCHEMA_MATCH_ARRAY_INDEX = 1U << 2,
-    /** Type tree children (container/struct) are compatible. */
+    /**
+     * Complete type tree parameters are compatible: nested container
+     * parameter types are compared recursively, enum identity paths and
+     * underlying numeric types are checked, and struct identities are
+     * compatible (including explicit rename mappings).
+     */
     LU_SCHEMA_MATCH_TYPE_TREE = 1U << 3,
     /** Renamed struct matched through an explicit caller path mapping. */
     LU_SCHEMA_MATCH_STRUCT_PATH = 1U << 4,
@@ -134,11 +139,14 @@ typedef struct lu_schema_match_struct_map_entry {
  *
  * The stream range is validated and parsed with the package's version rules.
  * Every non-terminating tag produces one report entry; every top-level schema
- * field never matched produces one omitted entry. The report owns all result
- * records and can outlive the package and schema list. Renamed struct types
- * require lu_package_match_schema_properties_with_struct_map; no implicit
- * redirect is guessed. On failure *out_report is unchanged. Release success
- * with lu_schema_match_report_release. error may be NULL.
+ * field never matched produces one omitted entry. Nested container parameter
+ * type trees, enum identity paths and underlying types, and struct identities
+ * are compared strictly; a mismatch leaves LU_SCHEMA_MATCH_TYPE_TREE clear
+ * while name/type/array-index flags still describe the partial match. The
+ * report owns all result records and can outlive the package and schema list.
+ * Renamed struct types require lu_package_match_schema_properties_with_struct_map;
+ * no implicit redirect is guessed. On failure *out_report is unchanged.
+ * Release success with lu_schema_match_report_release. error may be NULL.
  */
 LU_API lu_status lu_package_match_schema_properties(const lu_package* package,
                                                     const lu_schema_list* schema,

@@ -308,6 +308,36 @@ lu_status lu_package_get_offset_table_row(lu_package* package, uint32_t index,
     return LU_OK;
 }
 
+uint32_t lu_package_offset_table_range_count(lu_package* package) {
+    return package == nullptr
+               ? 0U
+               : static_cast<uint32_t>(package->package.offset_table.table_ranges.size());
+}
+
+lu_status lu_package_get_offset_table_range(lu_package* package, uint32_t index,
+                                            lu_offset_table_range_info* out_info,
+                                            lu_error* error) {
+    if (error != nullptr) {
+        lu_error_clear(error);
+    }
+    if (package == nullptr || out_info == nullptr) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Package and output info must be non-NULL");
+    }
+    const std::vector<libuasset::OffsetTableRange>& ranges =
+        package->package.offset_table.table_ranges;
+    if (index >= ranges.size()) {
+        return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                                 "Offset table range index is out of range");
+    }
+    lu_offset_table_range_info result{};
+    result.struct_size = static_cast<std::uint32_t>(sizeof(result));
+    result.offset = ranges[index].offset;
+    result.end = ranges[index].end;
+    *out_info = result;
+    return LU_OK;
+}
+
 uint32_t lu_package_offset_table_nested_offset_count(lu_package* package) {
     return package == nullptr
                ? 0U

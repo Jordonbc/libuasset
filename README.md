@@ -66,11 +66,14 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   object-graph validation (index bounds, outer chains, duplicate-name
   diagnostics).
 - Soft object path table, depends map, soft package reference list, searchable
-  names, gatherable text/LocMetadata, package metadata, thumbnails (opaque
-  JPEG/PNG payload bytes preserved, not decoded), embedded asset registry data
-  including dependency bitsets/extra dependencies, world tile info (UE4=522
-  layout), import type hierarchies, preload dependencies, optional offset table
-  parsing, and package trailers v1/v2 lookup metadata.
+  names, gatherable text/LocMetadata (with `PKG_FilterEditorOnly`/dev-notes
+  gating), package metadata, thumbnails (opaque JPEG/PNG payload bytes
+  preserved, not decoded), embedded asset registry data including dependency
+  bitsets/extra dependencies, world tile info (UE4=522 layout), import type
+  hierarchies, preload dependencies, optional offset table parsing (including
+  public primary/overflow block-range accessors), and package trailers v1/v2
+  lookup metadata with version-specific v1 header-capacity validation and v0
+  decline.
 - Indexed package-metadata object keys resolve through the soft-object-path
   table for UE5 >= 1008 (preserving the table index for rewrites). Pre-FMB-192
   modern soft-object-path subpaths use compatibility ANSI/UTF-16 decoding with
@@ -200,6 +203,8 @@ The library implements binary primitives (byte-swapped/little-endian scalars,
   type tags and unrecognized framing remain opaque.
 - `<libuasset/libuasset_soft_path_property.h>` reads proven modern inline
   soft object paths and exact indices into a validated enabled path table.
+  Indexed versus inline selection is driven by the package summary count
+  matching the parsed table entries, not a duplicate UE5 version gate.
   It keeps both stored FNames separate and the UTF-8 subpath counted. Direct
   native reads require UE5 object version 1007 and Fortnite main 193; tagged
   reads require complete type names (1012+). The exact modern plain
@@ -364,9 +369,14 @@ presence flag. The writer does not infer ranges for arbitrary edits.
   offset 0 up to `PayloadTocOffset` (if present) or file size, computed with
   the 20 hash bytes treated as zero. Verification is opt-in on open
   (`verify_saved_hash` / CLI `--verify-hash`); an all-zero stored hash loads
-  with a diagnostic warning when not verifying. On write, the hash field is
-  zeroed and recomputed over the final output. BLAKE3 is supplied by the
-  official C implementation pinned in `third_party/blake3`.
+  with a diagnostic warning when not verifying. Layered validation reports can
+  also optionally verify coverage/digest via `lu_package_validate_layers_with_options`
+  (default disabled) and report `lu_saved_hash_state` (`ABSENT`/`UNVERIFIED`/
+  `VERIFIED`/`MISMATCH`/`INVALID`/`UNSUPPORTED`) through
+  `lu_validation_report_saved_hash_info`; mismatch/invalid bounds add a
+  structural finding. On write, the hash field is zeroed and recomputed over the
+  final output. BLAKE3 is supplied by the official C implementation pinned in
+  `third_party/blake3`.
 - `lu_package_write_file` writes to a uniquely named, exclusively created
   temporary sibling file (never a fixed predictable name) and atomically
   replaces the destination only after serialization, writing, and close succeed.
@@ -456,17 +466,30 @@ development CLI are not consumer interfaces. The API includes:
 - For selective reads, `<libuasset/libuasset_section_inspection.h>` provides
   `lu_package_inspection_open_memory`. It always parses the summary and can
   select names, imports, exports, the depends map, preload dependencies,
-  soft package references, soft object paths, searchable names and import type
-  hierarchies. Validation dependencies are included automatically. Release the immutable snapshot with `lu_package_inspection_release`. It does
-  not verify SavedHash, unselected tables, export bodies or the trailer; use a
-  full open for package validation.
+  soft package references, soft object paths, searchable names, import type
+  hierarchies, gatherable text, package metadata, world tile info, thumbnails,
+  asset registry data, offset-table rows/block ranges and trailer metadata.
+  Validation dependencies are included automatically. Release the immutable snapshot with `lu_package_inspection_release`. It does
+  not verify SavedHash or validate unselected tables/export bodies; use a full
+  open for package-wide validation and SavedHash verification.
 - `<libuasset/libuasset_metadata_views.h>` provides borrowed string views such
   as `lu_package_get_name_view`. Read the stored ANSI or UTF-16 units before
   mutating or releasing the package. Do not free the borrowed pointers.
 - `<libuasset/libuasset_capabilities.h>` exposes `lu_library_get_capabilities`
-  with package, section, property-type and structure feature masks, compiled
-  limits and version ranges. `LU_ABI_VERSION` and `LU_PACKAGE_INFO_VERSION`
-  remain `1`; capability bits are maintained independently of version numbers.
+  with package, section, property-type and structure feature masks (including
+  `LU_CAP_PACKAGE_EDITOR_BULK_VALIDATION`, `LU_CAP_PACKAGE_VALIDATION_SAVED_HASH`
+  and `LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION`), compiled default limits
+  (`max_name_characters`, `max_section_entries`, `max_metadata_entries`,
+  `max_property_depth`) and version ranges. The `lu_capabilities` structure
+  grew, so positional initializers need recompiling. `LU_ABI_VERSION` and
+  `LU_PACKAGE_INFO_VERSION` remain `1`; capability bits are maintained
+  independently of version numbers.
+- `<libuasset/libuasset_limits.h>` adds `max_value_nodes` and `max_value_depth`
+  to `lu_parse_limits` (defaults 65,536 and 64). Limits are copied into the
+  opened package and remain active for package-bound parsing/decoding,
+  including property values, FText, schema and DataTable readers; legacy
+  `struct_size` values through `max_metadata_entries` are accepted with the
+  appended fields defaulted, and oversized values are clamped safely.
 - Additional read-only metadata and diagnostics headers include
   `<libuasset/libuasset_summary_metadata.h>` (raw stored summary metadata),
   `<libuasset/libuasset_name_table.h>` (version-gated duplicate groups, stored
@@ -480,17 +503,28 @@ development CLI are not consumer interfaces. The API includes:
   `<libuasset/libuasset_world_ownership_validation.h>` and
   `<libuasset/libuasset_validation_report.h>` (layered structural, semantic,
   dependency, ownership and compatibility diagnostics, optionally including
-  value-snapshot diagnostics). These readers never mutate stored bytes.
+  value-snapshot diagnostics and opt-in SavedHash verification/state reporting
+  through `lu_package_validate_layers_with_options`,
+  `lu_validation_report_options_init`, `lu_saved_hash_state` and
+  `lu_validation_report_saved_hash_info`). These readers never mutate stored
+  bytes.
 - Decoded asset and structure readers also include
   `<libuasset/libuasset_animation_blueprint.h>` (animation Blueprint reflected
   fields and target skeleton),
   `<libuasset/libuasset_animation_sequence_bounds.h>` (compressed animation
   stream/bulk/codec-tail boundaries),
   `<libuasset/libuasset_data_table_inspection.h>` and
-  `<libuasset/libuasset_data_table.h>` (DataTable fields, raw/typed rows and
-  caller-schema row values), `<libuasset/libuasset_data_asset.h>` (DataAsset/
+  `<libuasset/libuasset_data_table.h>` (DataTable fields, raw/typed rows,
+  caller-schema row values and `lu_package_decode_data_table_row_values_resolved`
+  for a direct package-local `UScriptStruct` RowStruct schema; cross-package
+  imports and inherited non-null `SuperStruct` schemas remain unresolved),
+  `<libuasset/libuasset_data_asset.h>` (DataAsset/
   PrimaryDataAsset composition and tagged spans),
-  `<libuasset/libuasset_audio_assets.h>`, `<libuasset/libuasset_texture_readers.h>`,
+  `<libuasset/libuasset_audio_assets.h>`,
+  `<libuasset/libuasset_texture_readers.h>` (including best-effort
+  schema-anchored `FEditorBulkData` Source prefix/flags/offset/payload
+  size/content id and matching trailer lookup index when the Source span is
+  exactly one recognized record; payloads are never copied or decoded),
   `<libuasset/libuasset_static_mesh_reader.h>`, `<libuasset/libuasset_umg.h>`,
   `<libuasset/libuasset_ai_input_assets.h>`,
   `<libuasset/libuasset_material_asset_readers.h>`,
@@ -512,23 +546,34 @@ development CLI are not consumer interfaces. The API includes:
   BoxSphereBounds layouts), `<libuasset/libuasset_world_semantics.h>`
   (World Partition vs ordinary world classification),
   `<libuasset/libuasset_enum_property.h>` (stored enum values and
-  caller-supplied member/bitfield resolution),
-  `<libuasset/libuasset_asset_registry.h>` (effective used-in-game defaults),
-  `<libuasset/libuasset_audio_assets.h>` (sound-wave/cue boundaries and cooked
-  rejection), and `<libuasset/libuasset_world_composition.h>` (composition tile
-  arrays). `lu_package_decode_native_object_with_options` exposes documented
-  UFunction duplicate-archive fields and `lu_package_decode_immutable_struct_value_from_native_schema`
-  decodes immutable instances from a decoded native `UScriptStruct` schema.
-  Compressed streams and codec payloads remain opaque unless explicitly
+  caller-supplied member/bitfield resolution; `lu_value_decode_options` with
+  `lu_value_enum_schema_resolver` and `LU_VALUE_FLAG_ENUM_RESOLVED` extend
+  snapshot decode and `lu_package_decode_property_value_as_with_options`
+  conversion, while unsigned 64-bit values above `INT64_MAX` remain
+  unrepresentable), `<libuasset/libuasset_asset_registry.h>` (effective
+  used-in-game defaults), `<libuasset/libuasset_audio_assets.h>` (sound-wave/cue
+  boundaries and cooked rejection), and `<libuasset/libuasset_world_composition.h>`
+  (composition tile arrays). `lu_package_decode_native_object_with_options`
+  exposes documented UFunction duplicate-archive fields and
+  `lu_package_decode_immutable_struct_value_from_native_schema` decodes
+  immutable instances from a decoded native `UScriptStruct` schema. FText
+  format/layout gates whose specification ordinal is not enumerated fail closed
+  with `LU_ERROR_SCHEMA_UNRESOLVED` in auto mode and require explicit caller
+  gates. Compressed streams and codec payloads remain opaque unless explicitly
   validated; these readers do not decompress them.
-- Extended read-only metadata: `lu_package_get_details`, named section ranges,
-  flags decoding, engine versions, GUIDs, generations, custom versions, chunk
-  IDs, additional packages, asset registry objects/tags/extra dependencies and
-  bitset words, package metadata objects/roots, searchable names, gatherable
-  text entries/contexts and path-addressed LocMetadata nodes, thumbnails, world
-  tile info/LODs, import type hierarchies/resources, preload dependencies,
-  offset-table rows/nested offsets, trailer info/entries, derived export
-  `ParentClass`/`GeneratedClass`, and diagnostic details.
+- Extended read-only metadata: `lu_package_get_details`, raw stored summary
+  metadata including `TotalHeaderSize`, `BulkDataStartOffset`, `PayloadTocOffset`
+  and `DataResourceOffset`, named section ranges, flags decoding, engine
+  versions, GUIDs, generations, custom versions, chunk IDs, additional packages,
+  asset registry objects/tags/extra dependencies and bitset words, package
+  metadata objects/roots, searchable names, gatherable text entries/contexts and
+  path-addressed LocMetadata nodes, thumbnails, world tile info/LODs, import
+  type hierarchies/resources, preload dependencies, offset-table rows,
+  primary/overflow block ranges and nested offsets
+  (`lu_package_offset_table_range_count`/`lu_package_get_offset_table_range`
+  and inspection equivalents), trailer info/entries, derived export
+  `ParentClass`/`GeneratedClass` (plus legacy per-export `PackageGuid` words and
+  presence flag), and diagnostic details.
 - Thumbnail extraction: include `<libuasset/libuasset_thumbnail.h>`. Use
   `lu_package_get_thumbnail_payload` with the same index as
   `lu_package_get_thumbnail` to borrow the encoded bytes (not pixels). A valid
@@ -545,6 +590,19 @@ development CLI are not consumer interfaces. The API includes:
   raw length agree. Compressed/unknown or nonlocal entries are unsupported
   by that check, while compatible opaque borrowing remains unchanged. It
   does not check CRC or raw hash, decode a payload or generate a trailer.
+  Trailer v1 header capacity is validated with version-specific 45-byte entry
+  width (tight and looser 49-byte-per-entry allocations accepted; undersized
+  headers rejected) and v0 remains declined.
+- Bulk and editor-bulk validation: `<libuasset/libuasset_bulk_editor.h>`
+  provides `lu_package_validate_editor_bulk_data` with
+  `lu_editor_bulk_resolution` outcomes. It resolves trailer entries by
+  `PayloadContentId`, checks local method-None bounds/RawSize/CompressedSize and
+  BLAKE3 content id, validates tightened payload-region/file-offset branches,
+  reports Referenced/Virtualized/external/workspace/sidecar as explicit
+  unresolvable outcomes rather than structural errors, and rejects persisted
+  runtime-only bulk flags by name. Compressed methods remain unsupported and no
+  payload bytes are copied, returned or fabricated; overlays/sidecars are not
+  resolved.
 - For UE4 object versions below 336, `lu_package_get_engine_version`
   interprets a nonzero legacy changelist as Saved and Compatible 4.0.0.
   The raw changelist bits are retained; the full version fields were not
@@ -822,6 +880,18 @@ not change the normal Debug/Release presets or increase normal CI time.
   - Pre-FMB-192 modern soft-object-path subpaths are decoded with compatibility
     ANSI/UTF-16 rules and raw wire bytes are preserved for byte-identical
     legacy rewrites.
+  - Soft-object-path indexed versus inline selection is driven by the package
+    summary count matching the parsed table entries, without re-applying a
+    separate UE5 version gate; inconsistent count/table state fails closed.
+  - FText format/layout gates whose specification ordinal is not enumerated
+    (argument-name string class, format-argument variant type, AlwaysSign
+    options and AsCurrency currency code) fail closed with
+    `LU_ERROR_SCHEMA_UNRESOLVED` in auto mode; callers must supply explicit
+    gates. Gatherable-text DevNotes are gated by both `AddDevNotesToFText` and
+    `PKG_FilterEditorOnly`, and filtered packages remain rejected as input.
+  - Package trailer v1 header capacity is validated with the version-specific
+    45-byte entry width, accepting both tight `28 + 45*N` and looser
+    `49*N` layouts while rejecting undersized headers; v0 remains declined.
 - Synthetic fixtures intentionally leave some evidence missing (for example
   placeholder/zero `SavedHash`, name-hash words, GUIDs and engine versions).
 - **Unsupported or intentionally undecoded metadata.** Export payloads are
@@ -845,10 +915,21 @@ not change the normal Debug/Release presets or increase normal CI time.
   layouts, Blueprint bytecode opcodes/regeneration, legacy pre-`FProperties`
   `UProperty` layouts, pre-324/pre-optimized pin layouts and older World
   Partition descriptor branches are unsupported/preserved opaque or rejected.
-  `FText` named-format keys and dynamic delegate payload schemas, registry
-  pre-dependency compatibility, some legacy gate ordinals, and World
-  Partition MD5/GUID/Base36/cell-hash fixtures remain unresolved. Merge policy
-  defaults and semantic comparison/merge tooling are not implemented.
+  `FText` named-format keys, dynamic delegate payload schemas and
+  unenumerated layout gates (unless the caller supplies explicit gates),
+  registry pre-dependency compatibility, some legacy gate ordinals, and World
+  Partition MD5/GUID/Base36/cell-hash fixtures remain unresolved. Enum
+  resolution is caller-schema-driven; legacy strong enums still require the
+  caller-supplied underlying type, unsigned 64-bit values above `INT64_MAX`
+  are not representable (and flag bitfields reject them), and no enum writer
+  exists. DataTable schema resolution follows only a direct package-local
+  `UScriptStruct` export; cross-package imports, inherited non-null
+  `SuperStruct` schemas and writing remain unsupported. Package-aware
+  `FEditorBulkData` validation resolves only local/in-package payloads and
+  reports Referenced/Virtualized/external/workspace/sidecar forms as explicit
+  unresolvable outcomes without reading external files; `FEditorBulkData`
+  writing is absent. Merge policy defaults and semantic comparison/merge
+  tooling are not implemented.
 - **Robustness/security:** validation bounds are implemented and property/
   mutation fuzzing exists at the RapidCheck level, but no full adversarial or
   fuzz campaign has been run. `SavedHash` is an integrity check, not an
@@ -857,12 +938,27 @@ not change the normal Debug/Release presets or increase normal CI time.
   safe, and mutation of a shared handle must be serialized by the caller; the
   extensible custom-version registry is internally synchronized. Performance is
   not specified.
+- **Current verification matrix (settled source, Linux GCC 14.2, synthetic
+  fixtures):** `just build` exited 0 without warnings or errors; `just test`
+  passed **384/384** normal tests (177 unit, 193 integration, 6 property, 2
+  model, 6 regression), 0 failed; Release built with `just build -r` and
+  `ctest --test-dir build-release -LE extended` passed **384/384**; `just verify
+  shared` and `just verify clang` each passed **384/384**; `just verify
+  extended` passed **2/2**; GCC `just sanitize asan gcc`, `just sanitize ubsan
+  gcc` and `just sanitize both gcc` each passed **384/384**; `git diff --check`
+  exited 0. Two dead unused constants in `src/ftext_decode_api.cpp` and
+  `src/ftext_decode_common.cpp` were removed in the settled source, with build,
+  Clang (no warnings in those files) and normal tests rechecked. These synthetic
+  results do not establish Unreal Editor interoperability or Windows runtime
+  behaviour.
 - **Platforms/toolchains:** Linux GCC/Clang builds and normal/extended tests
-  were exercised during development. Selected Windows x64 MinGW builds and
-  header checks were cross-compiled; Windows runtime and MSVC are unverified.
-  GCC combined ASan/UBSan tests have run successfully. Clang sanitizer builds
-  require matching compiler-rt libraries; GCC runtime packages alone do not
-  provide the Clang ASan archives.
+  were exercised during development, including the final matrix above.
+  Selected Windows x64 MinGW builds and header checks were cross-compiled;
+  Windows runtime and MSVC are unverified. `just sanitize both clang` fails
+  configuration because the Clang 23.1.6 compiler-rt sanitizer runtime is
+  unavailable in this environment (environment blocker; no package installation
+  or workaround was attempted); GCC runtime packages alone do not provide the
+  Clang sanitizer runtime.
 - **Testing dependencies** are confined to `tests/` and never linked by
   production targets; see `third_party/README.md` for BLAKE3, simdutf,
   CityHash, MD5 and RapidCheck pins and acquisition policy.

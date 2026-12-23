@@ -268,7 +268,7 @@ class LayoutDecoder {
             break;
         }
         case LU_CLASS_FIELD_FSTRING: {
-            ValueResult<FString> value = reader_.read_fstring(ParseLimits{});
+            ValueResult<FString> value = reader_.read_fstring(package_.limits);
             if (!value) {
                 std::uint64_t offset = reader_.position();
                 if (value.error().has_offset) {

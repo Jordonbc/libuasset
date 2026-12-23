@@ -7,6 +7,7 @@
 
 #include "c_api_tagged_internal.h"
 #include "c_api_tagged_reconstruction.h"
+#include "fstring_value_internal.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -25,9 +26,10 @@ lu_status report(lu_error* error, lu_status status, const char* message) noexcep
     return tagged_error(error, status, message, kSection);
 }
 
-ValueResult<FString> read_string(std::span<const uint8_t> wire, bool swapped) {
+ValueResult<FString> read_string(std::span<const uint8_t> wire, bool swapped,
+                                 const ParseLimits& limits) {
     BinaryReader reader(wire, swapped);
-    ValueResult<FString> value = reader.read_fstring(ParseLimits{});
+    ValueResult<FString> value = reader.read_fstring(limits);
     if (!value)
         return std::unexpected(value.error());
     if (reader.remaining() != 0) {
@@ -141,7 +143,7 @@ lu_status lu_fstring_decode(uint8_t swapped, const uint8_t* data, size_t size,
             if (swapped > 1 || !data || !out)
                 return report(error, LU_ERROR_INVALID_ARGUMENT,
                               "Invalid FString byte order, input or output");
-            const auto parsed = read_string({data, size}, swapped != 0);
+            const auto parsed = read_string({data, size}, swapped != 0, ParseLimits{});
             if (!parsed)
                 return set_error(error, parsed.error());
             *out = own(*parsed).release();
@@ -149,6 +151,29 @@ lu_status lu_fstring_decode(uint8_t swapped, const uint8_t* data, size_t size,
         },
         kSection);
 }
+
+namespace libuasset::c_api_detail {
+
+lu_status decode_fstring_value_with_limits(bool byte_swapped, const std::uint8_t* data,
+                                           std::size_t size, const ParseLimits& limits,
+                                           lu_fstring_value** out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Invalid FString byte order, input or output");
+            const auto parsed = read_string(std::span<const uint8_t>(data, size), byte_swapped,
+                                            limits);
+            if (!parsed)
+                return set_error(error, parsed.error());
+            *out = own(*parsed).release();
+            return LU_OK;
+        },
+        kSection, "Unexpected FString value decode failure");
+}
+
+} // namespace libuasset::c_api_detail
 
 lu_status lu_fstring_get_view(const lu_fstring_value* value, lu_fstring_view* out,
                               lu_error* error) {
@@ -200,7 +225,8 @@ lu_status lu_package_get_fstring_property(lu_package* package, const lu_tagged_s
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto value = read_string(field->wire(), package->package.byte_swapped);
+            const auto value = read_string(field->wire(), package->package.byte_swapped,
+                                           package->package.limits);
             if (!value)
                 return set_error(error, value.error());
             *out = own(*value).release();
@@ -220,7 +246,8 @@ lu_status lu_package_set_fstring_property(lu_package* package, const lu_tagged_s
             const auto field = locate(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto existing = read_string(field->wire(), package->package.byte_swapped);
+            const auto existing = read_string(field->wire(), package->package.byte_swapped,
+                                              package->package.limits);
             if (!existing)
                 return set_error(error, existing.error());
             const auto bytes = encode(*value, package->package.byte_swapped);

@@ -156,6 +156,10 @@ ValueResult<std::uint32_t> decode_delegate_record(DecodeState& state, BinaryRead
 
 } // namespace
 
+/** Decodes a SoftObjectPath value using the package summary count and parsed table entries
+ * to decide between indexed and inline encoding (08-Object-References §6.3). Table presence
+ * is package data; the summary count already matches the parsed table size, so decoding does
+ * not re-apply a separate FileVersionUE5 gate. */
 ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryReader& reader,
                                                   std::uint64_t base_offset,
                                                   std::uint32_t node_kind,
@@ -163,10 +167,7 @@ ValueResult<std::uint32_t> decode_soft_path_value(DecodeState& state, BinaryRead
     const std::uint64_t start = base_offset + reader.position();
     const int32_t declared = state.package.summary.soft_object_paths_count;
     const std::vector<SoftObjectPath>& entries = state.package.soft_object_paths.entries;
-    const bool table_available =
-        state.versions.ue5_at_least(ue5_version::kAddSoftObjectPathList);
-    if (declared < 0 || static_cast<std::size_t>(declared) != entries.size() ||
-        (!table_available && declared != 0)) {
+    if (declared < 0 || static_cast<std::size_t>(declared) != entries.size()) {
         return std::unexpected(state.malformed("Soft object path table count is inconsistent",
                                                 start));
     }
@@ -242,7 +243,7 @@ ValueResult<std::uint32_t> decode_delegate_value(DecodeState& state, BinaryReade
         }
         state.attach_child(*created, *child);
     }
-    if (depth > GValueMaxDepth) {
+    if (depth > effective_max_value_depth(state.limits)) {
         return std::unexpected(state.malformed("Delegate nesting exceeds the depth limit", start));
     }
     return *created;

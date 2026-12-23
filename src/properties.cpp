@@ -25,16 +25,20 @@ constexpr std::uint32_t kTagFlagBoolTrue = 0x10U;
 constexpr std::uint32_t kTagFlagSkippedSerialize = 0x20U;
 constexpr std::uint32_t kTagFlagUnknownMask = 0xC0U;
 
+constexpr std::size_t kMinTypeNameNodeBytes = kInt32Width + 8U;
+
 ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView& versions,
                                          const NameTable& names, const ParseLimits& limits,
                                          std::size_t depth, std::size_t& node_count) {
     (void)versions;
-    if (depth > limits.max_nesting_depth) {
+    const std::size_t max_depth = effective_max_nesting_depth(limits);
+    const std::size_t max_nodes = effective_max_type_tree_nodes(limits);
+    if (depth > max_depth) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Property type-name tree exceeds nesting limit",
                                           "property-type-tree", reader.position()));
     }
-    if (node_count >= limits.max_type_tree_nodes) {
+    if (node_count >= max_nodes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Property type-name tree exceeds node limit",
                                           "property-type-tree", reader.position()));
@@ -63,13 +67,21 @@ ValueResult<TypeNameNode> read_type_node(BinaryReader& reader, const VersionView
                                           "Property type-name node has negative InnerCount",
                                           "property-type-tree", reader.position() - kInt32Width));
     }
-    if (static_cast<std::uint64_t>(node.inner_count) >
-        static_cast<std::uint64_t>(limits.max_type_tree_nodes)) {
+    const std::uint64_t inner_count = static_cast<std::uint64_t>(node.inner_count);
+    const std::uint64_t remaining_nodes = max_nodes - node_count;
+    if (inner_count > static_cast<std::uint64_t>(max_nodes) ||
+        inner_count > remaining_nodes) {
         return std::unexpected(make_error(ErrorCategory::malformed_property,
                                           "Property type-name node has excessive InnerCount",
                                           "property-type-tree", reader.position() - kInt32Width));
     }
-    node.children.reserve(static_cast<std::size_t>(node.inner_count));
+    if (inner_count > reader.remaining() / kMinTypeNameNodeBytes) {
+        return std::unexpected(make_error(
+            ErrorCategory::malformed_property,
+            "Property type-name node InnerCount exceeds remaining input",
+            "property-type-tree", reader.position() - kInt32Width));
+    }
+    node.children.reserve(static_cast<std::size_t>(inner_count));
     for (std::int32_t index = 0; index < node.inner_count; ++index) {
         ValueResult<TypeNameNode> child =
             read_type_node(reader, versions, names, limits, depth + 1, node_count);

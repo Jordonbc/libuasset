@@ -1,4 +1,5 @@
 #include <libuasset/libuasset_enum_property.h>
+#include <libuasset/libuasset_limits.h>
 
 #include <stdio.h>
 #include <string.h>
@@ -108,6 +109,47 @@ static lu_package* fixture(const uint8_t* payload, size_t n, const lu_tagged_str
     e.script_serialization_end_offset = (int64_t)(range->offset + range->length);
     CHECK(lu_package_add_export(p, &e, payload, n, &index, NULL) == LU_OK);
     return p;
+}
+
+static void enum_schema_members_are_independent_of_tag_limit(void) {
+    uint8_t raw[160] = {0};
+    size_t n = 1U;
+    n += tag(raw + n, ENUM_TYPE, 2, ENUM_PATH, INT_TYPE, 0, 8, ENTRY, 0);
+    n += 8U;
+    const lu_tagged_stream_range range = {1, n - 1U, 0, 0};
+    raw[n++] = 0xea;
+    lu_package* p = fixture(raw, n, &range);
+    CHECK(p != NULL);
+    if (p == NULL) {
+        return;
+    }
+    uint8_t* bytes = NULL;
+    size_t count = 0U;
+    CHECK(lu_package_write_memory(p, NULL, &bytes, &count, NULL) == LU_OK);
+    lu_parse_limits limits;
+    lu_parse_limits_init(&limits);
+    limits.max_property_tags = 1U;
+    lu_error error = {0};
+    lu_package* loaded = lu_package_open_memory_with_limits(bytes, count, NULL, &limits, &error);
+    CHECK(loaded != NULL);
+    if (loaded != NULL) {
+        static const lu_enum_member members[] = {
+            {"EState::Initial", 0},
+            {"EState::Running", 5},
+        };
+        lu_enum_schema schema = {0};
+        schema.struct_size = sizeof(schema);
+        schema.members = members;
+        schema.member_count = 2U;
+        lu_stored_enum_value raw_value = {0};
+        lu_enum_resolved_value resolved = {0};
+        CHECK(lu_package_get_enum_property_resolved(loaded, &range, 0U, &schema, &raw_value,
+                                                    &resolved, &error) == LU_OK);
+        CHECK(resolved.resolution == LU_ENUM_RESOLUTION_MEMBER && resolved.value == 0);
+        lu_package_release(loaded);
+    }
+    lu_buffer_release(bytes);
+    lu_package_release(p);
 }
 
 static lu_package* reopen(lu_package* p) {
@@ -238,6 +280,7 @@ static void reject(uint8_t type, uint8_t children, uint8_t path, uint8_t underly
 
 int main(void) {
     roundtrip();
+    enum_schema_members_are_independent_of_tag_limit();
     reject(ENUM_TYPE, 1, ENUM_PATH, 0, 0, 8, ENTRY, LU_ERROR_UNSUPPORTED_OPERATION, 1);
     reject(ENUM_TYPE, 2, ENUM_PATH, FLOAT_TYPE, 0, 8, ENTRY, LU_ERROR_UNSUPPORTED_OPERATION, 1);
     reject(ENUM_TYPE, 2, 0, INT_TYPE, 0, 8, ENTRY, LU_ERROR_UNSUPPORTED_OPERATION, 1);

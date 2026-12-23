@@ -29,6 +29,9 @@ static uint32_t test_crc(const uint8_t* data, size_t size) {
     }
     return crc;
 }
+static void patch_crc(uint8_t* out, size_t covered_size) {
+    be32(out + 4U, test_crc(out + 8U, covered_size));
+}
 static void put_header(uint8_t* out, uint8_t method, uint32_t block_count, uint64_t raw_size,
                        uint64_t compressed_size, const uint8_t* hash) {
     memset(out, 0, 64U);
@@ -38,7 +41,7 @@ static void put_header(uint8_t* out, uint8_t method, uint32_t block_count, uint6
     be64(out + 16U, raw_size);
     be64(out + 24U, compressed_size);
     memcpy(out + 32U, hash, 32U);
-    be32(out + 4U, test_crc(out + 8U, 56U));
+    patch_crc(out, 56U);
 }
 
 /* Official BLAKE3 test vector for the 3-byte input "abc". */
@@ -79,6 +82,7 @@ static void test_raw_hash_and_blocks(void) {
     put_header(lz4, LU_COMPRESSED_METHOD_LZ4, 2U, 5U, 75U, hash);
     be32(lz4 + 64U, 2U);
     be32(lz4 + 68U, 1U);
+    patch_crc(lz4, 56U + 8U);
     lz4[72] = 1U;
     lz4[73] = 2U;
     lz4[74] = 3U;

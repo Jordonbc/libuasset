@@ -71,8 +71,8 @@ LU_API void lu_soft_path_decoded_release(lu_soft_path_decoded* value);
  * Decode one bounded archive FSoftObjectPath value using the package's
  * stored versions to select the modern or legacy encoding.
  *
- * When the package's soft object path table is nonempty (UE5 >= 1008), the
- * input must be exactly one valid four-byte table index; otherwise it must
+ * When the package's soft object path table is nonempty (summary count > 0),
+ * the input must be exactly one valid four-byte table index; otherwise it must
  * be exactly one inline direct path in the selected encoding. Modern
  * pre-192 compatibility subpaths and pre-193 trailing-NUL trimming use the
  * shared validated reader; no unverified fallback encoding is guessed.
