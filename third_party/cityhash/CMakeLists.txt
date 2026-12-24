@@ -38,10 +38,19 @@ set(_cityhash_big_endian_define "")
 if(CMAKE_CXX_BYTE_ORDER STREQUAL "BIG_ENDIAN")
     set(_cityhash_big_endian_define "#define WORDS_BIGENDIAN 1\n")
 endif()
-file(WRITE "${_cityhash_config_dir}/config.h"
+string(CONCAT _cityhash_config_content
     "/* Generated minimal configuration for the pinned CityHash source. */\n"
     "#define HAVE_BUILTIN_EXPECT ${_cityhash_builtin_expect}\n"
     "${_cityhash_big_endian_define}")
+# Only rewrite config.h when its content changes so unchanged reconfigures do
+# not bump its timestamp and force dependent object recompilation.
+set(_cityhash_existing_config "")
+if(EXISTS "${_cityhash_config_dir}/config.h")
+    file(READ "${_cityhash_config_dir}/config.h" _cityhash_existing_config)
+endif()
+if(NOT "${_cityhash_existing_config}" STREQUAL "${_cityhash_config_content}")
+    file(WRITE "${_cityhash_config_dir}/config.h" "${_cityhash_config_content}")
+endif()
 
 add_library(libuasset_cityhash_official OBJECT
     "${cityhash_src_SOURCE_DIR}/src/city.cc"
