@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_asset_types.h"
 #include "libuasset/libuasset_metadata.h"
@@ -32,50 +33,12 @@ struct lu_asset_preservation_report {
 
 namespace {
 
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "asset-preservation";
-
-/**
- * Owns one C-allocated string buffer until it is released or transferred.
- *
- * Construction starts with a null buffer so a C API call may populate the
- * wrapped storage directly and still have any allocated buffer freed when the
- * owner is destroyed. Ownership can be handed back to a caller with release().
- */
-class OwnedLuString {
-  public:
-    OwnedLuString() = default;
-    OwnedLuString(const OwnedLuString&) = delete;
-    OwnedLuString& operator=(const OwnedLuString&) = delete;
-
-    /** Releases any buffer that has not been transferred. */
-    ~OwnedLuString() {
-        lu_string_release(&value_);
-    }
-
-    /** Returns writable storage for a C API string output. */
-    lu_string* out() noexcept {
-        return &value_;
-    }
-
-    /** Returns the currently owned buffer without transferring ownership. */
-    const lu_string& value() const noexcept {
-        return value_;
-    }
-
-    /** Transfers ownership of the buffer to the caller and resets the owner. */
-    lu_string release() noexcept {
-        lu_string released = value_;
-        value_ = lu_string{nullptr, 0U};
-        return released;
-    }
-
-  private:
-    lu_string value_{nullptr, 0U};
-};
 
 /** Copies one owned C string into a std::string; the owner releases the buffer. */
 void take_string(const OwnedLuString& source, std::string& destination) {

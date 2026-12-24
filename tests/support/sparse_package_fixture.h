@@ -7,12 +7,21 @@
  * holes in files or anonymous mapped buffers.
  */
 
+#include <libuasset/libuasset.h>
+#include <libuasset/libuasset_metadata.h>
+#include <libuasset/libuasset_raw.h>
+#include <libuasset/libuasset_stream.h>
+
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
+
+#include "golden_packages.h"
 
 #if !defined(_WIN32)
 #include <fcntl.h>
@@ -25,14 +34,115 @@
 
 namespace test_fixtures {
 
+/** Bytes per kibibyte used for stat block accounting and fixture sizing. */
+inline constexpr std::uint64_t kSparseBytesPerKiB = 1024ULL;
 /** One gibibyte in bytes for sparse fixture sizing. */
-inline constexpr std::uint64_t kSparseGiB = 1024ULL * 1024ULL * 1024ULL;
+inline constexpr std::uint64_t kSparseGiB =
+    kSparseBytesPerKiB * kSparseBytesPerKiB * kSparseBytesPerKiB;
+/** Extra bytes past each GiB boundary in sparse fixture sizes. */
+inline constexpr std::uint64_t kSparseAboveBoundaryTailBytes = 64ULL * kSparseBytesPerKiB;
 /** Sparse package size just above the 2 GiB boundary. */
-inline constexpr std::uint64_t kSparseAboveTwoGiB = 2ULL * kSparseGiB + 64ULL * 1024ULL;
+inline constexpr std::uint64_t kSparseAboveTwoGiB =
+    2ULL * kSparseGiB + kSparseAboveBoundaryTailBytes;
 /** Sparse package size just above the 4 GiB boundary. */
-inline constexpr std::uint64_t kSparseAboveFourGiB = 4ULL * kSparseGiB + 64ULL * 1024ULL;
+inline constexpr std::uint64_t kSparseAboveFourGiB =
+    4ULL * kSparseGiB + kSparseAboveBoundaryTailBytes;
 /** Size of the package end tag placed at the trailing file offset. */
 inline constexpr std::size_t kSparseEndTagBytes = 4U;
+/** Size of one stat block reported by st_blocks. */
+inline constexpr std::uint64_t kSparseStatBlockBytes = 512ULL;
+/** Divisor bounding sparse files to at most half their logical size in blocks. */
+inline constexpr std::uint64_t kSparseAllocatedDivisor = 2ULL;
+
+/** Offsets used to copy a package prefix and trailing end tag into a large buffer. */
+struct SparsePackageLayout {
+    /** Number of prefix bytes copied at offset zero. */
+    std::size_t prefix_bytes = 0U;
+    /** Source offset of the end tag within the small package prefix. */
+    std::size_t end_tag_source_offset = 0U;
+    /** Destination offset of the end tag within the large package buffer. */
+    std::uint64_t end_tag_destination_offset = 0U;
+};
+
+/**
+ * Computes prefix and trailing end-tag offsets for a sparse package fixture.
+ *
+ * @param file_size Total logical package size in bytes.
+ * @param package_prefix Complete small package whose prefix and end tag are used.
+ * @param layout Receives the computed layout offsets on success.
+ * @return True when the prefix contains an end tag and fits within file_size.
+ */
+inline bool sparse_package_layout(std::uint64_t file_size,
+                                  const std::vector<std::uint8_t>& package_prefix,
+                                  SparsePackageLayout& layout) {
+    if (package_prefix.size() < kSparseEndTagBytes || package_prefix.size() > file_size) {
+        return false;
+    }
+    layout.prefix_bytes = package_prefix.size();
+    layout.end_tag_source_offset = package_prefix.size() - kSparseEndTagBytes;
+    layout.end_tag_destination_offset = file_size - kSparseEndTagBytes;
+    return true;
+}
+
+/**
+ * Checks the shared public views of an opened sparse package fixture.
+ *
+ * The caller opens the package and checks lu_package_is_memory_mapped
+ * separately because mapped and copying paths require opposite values.
+ *
+ * @param package Opened package handle to inspect.
+ * @param label Backend label used in failure diagnostics.
+ * @param target Fixture path or size description used in diagnostics.
+ * @param expected_size Expected logical package size in bytes.
+ * @param package_prefix Complete small fixture package used to build the large one.
+ * @param check_original_contents True to compare original prefix and end-tag bytes.
+ * @param failed Set to true when any check fails.
+ */
+inline void verify_sparse_package_views(lu_package* package, const char* label,
+                                        const std::string& target, std::uint64_t expected_size,
+                                        const std::vector<std::uint8_t>& package_prefix,
+                                        bool check_original_contents, bool& failed) {
+    lu_error error{};
+    lu_package_details details{};
+    if (lu_package_get_details(package, &details, &error) != LU_OK ||
+        details.file_size != expected_size ||
+        details.end_tag_offset != expected_size - kSparseEndTagBytes) {
+        std::fprintf(stderr, "[FAIL] %s details mismatch for %s\n", label, target.c_str());
+        failed = true;
+    }
+    lu_package_info info{};
+    if (lu_package_get_info(package, &info, &error) != LU_OK || info.export_count != 1U ||
+        info.name_count != 6U) {
+        std::fprintf(stderr, "[FAIL] %s info mismatch for %s\n", label, target.c_str());
+        failed = true;
+    }
+    const std::uint8_t* original = nullptr;
+    std::size_t original_size = 0U;
+    bool original_ok =
+        lu_package_get_original_bytes(package, &original, &original_size, &error) == LU_OK &&
+        original != nullptr && static_cast<std::uint64_t>(original_size) == expected_size;
+    if (original_ok && check_original_contents) {
+        original_ok =
+            package_prefix.size() >= kSparseEndTagBytes &&
+            original_size >= package_prefix.size() &&
+            std::memcmp(original, package_prefix.data(), package_prefix.size()) == 0 &&
+            std::memcmp(original + (original_size - kSparseEndTagBytes),
+                        package_prefix.data() + (package_prefix.size() - kSparseEndTagBytes),
+                        kSparseEndTagBytes) == 0;
+    }
+    if (!original_ok) {
+        std::fprintf(stderr, "[FAIL] %s original bytes mismatch for %s\n", label, target.c_str());
+        failed = true;
+    }
+    const std::uint8_t* payload = nullptr;
+    std::size_t payload_size = 0U;
+    if (lu_package_get_export_payload(package, 0U, &payload, &payload_size, &error) != LU_OK ||
+        payload == nullptr || payload_size != kF1PayloadSize ||
+        std::memcmp(payload, package_prefix.data() + kF1PayloadOffset, kF1PayloadSize) != 0) {
+        std::fprintf(stderr, "[FAIL] %s export payload mismatch for %s\n", label, target.c_str());
+        failed = true;
+    }
+}
 
 /** Result of creating a sparse package fixture file. */
 struct SparseFixtureOutcome {
@@ -200,18 +310,19 @@ class SparseMemoryRegion {
  */
 inline void write_sparse_memory_package(SparseMemoryRegion& region, std::uint64_t file_size,
                                         const std::vector<std::uint8_t>& package_prefix) {
+    SparsePackageLayout layout{};
     if (!region.valid() || static_cast<std::uint64_t>(region.size()) < file_size ||
-        package_prefix.size() < kSparseEndTagBytes || package_prefix.size() > file_size) {
+        !sparse_package_layout(file_size, package_prefix, layout)) {
         return;
     }
     std::uint8_t* bytes = region.data();
-    for (std::size_t index = 0U; index < package_prefix.size(); ++index) {
+    for (std::size_t index = 0U; index < layout.prefix_bytes; ++index) {
         bytes[index] = package_prefix[index];
     }
-    const std::size_t end_destination = static_cast<std::size_t>(file_size - kSparseEndTagBytes);
-    const std::size_t end_source = package_prefix.size() - kSparseEndTagBytes;
+    const std::size_t end_destination =
+        static_cast<std::size_t>(layout.end_tag_destination_offset);
     for (std::size_t index = 0U; index < kSparseEndTagBytes; ++index) {
-        bytes[end_destination + index] = package_prefix[end_source + index];
+        bytes[end_destination + index] = package_prefix[layout.end_tag_source_offset + index];
     }
 }
 
@@ -260,18 +371,22 @@ inline SparseFixtureOutcome create_sparse_package(const std::string& path,
     (void)package_prefix;
     return SparseFixtureOutcome{true};
 #else
+    SparsePackageLayout layout{};
+    if (!sparse_package_layout(file_size, package_prefix, layout)) {
+        return SparseFixtureOutcome{true};
+    }
     const int fd = ::open(path.c_str(), O_RDWR | O_CREAT | O_TRUNC, 0600);
     if (fd < 0) {
         return SparseFixtureOutcome{true};
     }
     bool ok = ::ftruncate(fd, static_cast<off_t>(file_size)) == 0;
-    if (ok && package_prefix.size() <= file_size) {
-        ok = sparse_write_all_at(fd, package_prefix.data(), package_prefix.size(), 0);
+    if (ok) {
+        ok = sparse_write_all_at(fd, package_prefix.data(), layout.prefix_bytes, 0);
     }
     if (ok) {
-        const std::size_t end_offset = package_prefix.size() - kSparseEndTagBytes;
-        ok = sparse_write_all_at(fd, package_prefix.data() + end_offset, kSparseEndTagBytes,
-                                 static_cast<off_t>(file_size - kSparseEndTagBytes));
+        ok = sparse_write_all_at(fd, package_prefix.data() + layout.end_tag_source_offset,
+                                 kSparseEndTagBytes,
+                                 static_cast<off_t>(layout.end_tag_destination_offset));
     }
     if (::close(fd) != 0) {
         ok = false;
@@ -287,7 +402,8 @@ inline SparseFixtureOutcome create_sparse_package(const std::string& path,
     }
     // Reject filesystems that materialized the hole rather than allocating sparsely.
     if (status.st_blocks > 0 &&
-        static_cast<std::uint64_t>(status.st_blocks) * 512ULL >= file_size / 2ULL) {
+        static_cast<std::uint64_t>(status.st_blocks) * kSparseStatBlockBytes >=
+            file_size / kSparseAllocatedDivisor) {
         ::unlink(path.c_str());
         return SparseFixtureOutcome{true};
     }

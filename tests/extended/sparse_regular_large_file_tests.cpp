@@ -47,41 +47,8 @@ void verify_regular_large_package(const std::string& path, std::uint64_t expecte
         std::fprintf(stderr, "[FAIL] %s unexpectedly mapped\n", path.c_str());
         failed = true;
     }
-    lu_package_details details{};
-    if (lu_package_get_details(regular, &details, &error) != LU_OK ||
-        details.file_size != expected_size ||
-        details.end_tag_offset != expected_size - test_fixtures::kSparseEndTagBytes) {
-        std::fprintf(stderr, "[FAIL] regular details mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    lu_package_info info{};
-    if (lu_package_get_info(regular, &info, &error) != LU_OK || info.export_count != 1U ||
-        info.name_count != 6U) {
-        std::fprintf(stderr, "[FAIL] regular info mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    const std::uint8_t* original = nullptr;
-    std::size_t original_size = 0U;
-    if (lu_package_get_original_bytes(regular, &original, &original_size, &error) != LU_OK ||
-        original == nullptr || static_cast<std::uint64_t>(original_size) != expected_size ||
-        std::memcmp(original, package_prefix.data(), package_prefix.size()) != 0 ||
-        std::memcmp(original + static_cast<std::size_t>(expected_size -
-                                                        test_fixtures::kSparseEndTagBytes),
-                    package_prefix.data() +
-                        (package_prefix.size() - test_fixtures::kSparseEndTagBytes),
-                    test_fixtures::kSparseEndTagBytes) != 0) {
-        std::fprintf(stderr, "[FAIL] regular original bytes mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    const std::uint8_t* payload = nullptr;
-    std::size_t payload_size = 0U;
-    if (lu_package_get_export_payload(regular, 0U, &payload, &payload_size, &error) != LU_OK ||
-        payload == nullptr || payload_size != test_fixtures::kF1PayloadSize ||
-        std::memcmp(payload, package_prefix.data() + test_fixtures::kF1PayloadOffset,
-                    test_fixtures::kF1PayloadSize) != 0) {
-        std::fprintf(stderr, "[FAIL] regular export payload mismatch for %s\n", path.c_str());
-        failed = true;
-    }
+    test_fixtures::verify_sparse_package_views(regular, "regular", path, expected_size,
+                                               package_prefix, true, failed);
     lu_package_release(regular);
 }
 
@@ -92,15 +59,15 @@ void verify_regular_large_package(const std::string& path, std::uint64_t expecte
  * @return True when the probes passed or skipped cleanly.
  */
 bool run_regular_sparse_probe(const std::string& base_path) {
-    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
-    if (prefix.size() <= test_fixtures::kSparseEndTagBytes) {
-        return false;
-    }
     const char* unsupported = test_fixtures::sparse_files_unsupported_reason();
     if (unsupported != nullptr) {
         std::printf("[SKIP] extended.sparse_regular_large_file: %s\n", unsupported);
         return true;
+    }
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
+    if (prefix.size() <= test_fixtures::kSparseEndTagBytes) {
+        return false;
     }
 
     bool failed = false;
@@ -113,10 +80,12 @@ bool run_regular_sparse_probe(const std::string& base_path) {
         const test_fixtures::SparseFixtureOutcome outcome =
             test_fixtures::create_sparse_package(path, verified_sizes[index], prefix);
         if (outcome.skipped) {
-            std::printf("[SKIP] extended.sparse_regular_large_file: sparse file unavailable for %s\n",
+            std::printf("[FAIL] extended.sparse_regular_large_file: sparse file unavailable "
+                        "for %s\n",
                         path.c_str());
             test_fixtures::sparse_remove_package(path);
-            return true;
+            failed = true;
+            break;
         }
         const long rss_before = test_fixtures::sparse_max_resident_kib();
         verify_regular_large_package(path, verified_sizes[index], prefix, failed);

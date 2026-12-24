@@ -529,7 +529,13 @@ are not consumer interfaces. The API includes:
   `FLevelInstanceID`; `<libuasset/libuasset_world_partition_runtime.h>` adds
   named runtime-cell properties and spatial-hash grid configuration;
   `<libuasset/libuasset_world_validation.h>` adds in-package level-instance
-  GUID uniqueness and world-composition consistency reports.
+  GUID uniqueness and world-composition consistency reports;
+  `<libuasset/libuasset_world_partition_validation.h>` adds
+  `lu_package_validate_ofpa_external_packages`, which uses a caller existence
+  probe to validate discovered OFPA external actor package references across
+  imports, soft package references, soft object paths and actor descriptors and
+  reports deduplicated missing dependencies without opening external packages or
+  files.
 - Property/struct additions: tagged native float/core reads and same-width edits
   cover Vector2D/2f, Vector4/4f, LinearColor, IntPoint/IntVector/IntVector4 and
   Rotator aliases; pre-LWC float core struct fields widen to double semantic
@@ -561,9 +567,11 @@ are not consumer interfaces. The API includes:
   stream/bulk/codec-tail boundaries),
   `<libuasset/libuasset_data_table_inspection.h>` and
   `<libuasset/libuasset_data_table.h>` (DataTable fields, raw/typed rows,
-  caller-schema row values and `lu_package_decode_data_table_row_values_resolved`
-  for a direct package-local `UScriptStruct` RowStruct schema; cross-package
-  imports and inherited non-null `SuperStruct` schemas remain unresolved),
+  caller-schema row values and `lu_package_decode_data_table_row_values_resolved`,
+  which resolves and validates package-local `UScriptStruct` RowStruct schemas,
+  local inherited `SuperStruct` chains and nested `StructProperty` schemas;
+  cross-package RowStruct imports remain unresolved without external package
+  context),
   `<libuasset/libuasset_data_asset.h>` (DataAsset/
   PrimaryDataAsset composition and tagged spans),
   `<libuasset/libuasset_audio_assets.h>`,
@@ -968,9 +976,9 @@ not change the normal Debug/Release presets or increase normal CI time.
   resolution is caller-schema-driven; legacy strong enums still require the
   caller-supplied underlying type, unsigned 64-bit values above `INT64_MAX`
   are not representable (and flag bitfields reject them), and no enum writer
-  exists. DataTable schema resolution follows only a direct package-local
-  `UScriptStruct` export; cross-package imports, inherited non-null
-  `SuperStruct` schemas and writing remain unsupported. Package-aware
+  exists. DataTable schema resolution follows package-local `UScriptStruct`
+  exports, local inherited `SuperStruct` chains and nested `StructProperty`
+  schemas; cross-package imports and writing remain unsupported. Package-aware
   `FEditorBulkData` validation resolves only local/in-package payloads and
   reports Referenced/Virtualized/external/workspace/sidecar forms as explicit
   unresolvable outcomes without reading external files; `FEditorBulkData`

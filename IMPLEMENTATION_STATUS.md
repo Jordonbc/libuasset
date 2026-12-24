@@ -9,10 +9,10 @@ shared capabilities once. These figures measure requirements, not effort or code
 
 | Dimension | Applicable | Yes | Partial | No | Unverified | Complete | N/A | Unsupported |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Deser | 1401 | 1277 | 20 | 100 | 4 | 91.1% | 610 | 53 |
+| Deser | 1401 | 1278 | 21 | 98 | 4 | 91.2% | 610 | 53 |
 | Ser | 1021 | 563 | 66 | 387 | 5 | 55.1% | 1011 | 32 |
-| ABI | 1937 | 1587 | 19 | 328 | 3 | 81.9% | 105 | 22 |
-| Tests | 2032 | 1597 | 12 | 415 | 8 | 78.6% | 32 | 0 |
+| ABI | 1937 | 1588 | 20 | 326 | 3 | 82.0% | 105 | 22 |
+| Tests | 2032 | 1598 | 13 | 413 | 8 | 78.6% | 32 | 0 |
 
 | Area | Reporting category | Rows | Deser Yes/applicable (%) | Ser Yes/applicable (%) | ABI Yes/applicable (%) | Tests Yes/applicable (%) |
 |---|---|---:|---|---|---|---|
@@ -26,7 +26,7 @@ shared capabilities once. These figures measure requirements, not effort or code
 | WORLD | World and World Partition | 120 | 67/78 (85.9%) | 15/82 (18.3%) | 86/118 (72.9%) | 81/118 (68.6%) |
 | ASSET | Individual asset families | 184 | 103/142 (72.5%) | 3/47 (6.4%) | 103/180 (57.2%) | 101/181 (55.8%) |
 | BULK | Bulk data and payloads | 30 | 18/21 (85.7%) | 1/12 (8.3%) | 19/28 (67.9%) | 19/29 (65.5%) |
-| VALID | Validation and diagnostics | 390 | 276/297 (92.9%) | 88/104 (84.6%) | 334/348 (96.0%) | 340/388 (87.6%) |
+| VALID | Validation and diagnostics | 390 | 277/297 (93.3%) | 88/104 (84.6%) | 335/348 (96.3%) | 341/388 (87.9%) |
 | PRES | Preservation and reconstruction | 185 | 58/59 (98.3%) | 115/159 (72.3%) | 139/182 (76.4%) | 123/182 (67.6%) |
 | META | Cross-cutting engineering/API/reliability/verification | 223 | 106/107 (99.1%) | 47/72 (65.3%) | 173/192 (90.1%) | 184/213 (86.4%) |
 
@@ -54,62 +54,88 @@ VCS, application tooling or Blueprint execution.
   later reports. Physical offset-table ranges, row spans, `ClassIndex == 0` non-UClass exports and `.bin`
   sidecars are rejected with structured diagnostics.
 
-## Work order
+## Capability status
 
-Target/base: 1,401 applicable Deser capabilities after resolving the four unclassified writer-only rows
-(VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as Deser N/A with specification/code evidence;
-the original ledger denominator was 1,405. Current: 1,277 Yes (91.1% of 1,401; 90.9% on the original 1,405
-basis), 124 remaining = 20 Partial, 100 No, 4 Unverified. Remaining blockers: 86 Missing specification only,
-3 mixed Missing specification plus implementation/documentation, and 35 non-specification (implementation,
-caller-schema, architectural/cross-package, deliberate-scope or documentation; includes the 4 Unverified).
-Use the §12.3 area table and gap register. Unsupported and excluded items are not targets.
-- D0 — Complete: four unclassified rows resolved to writer-only N/A; the 11 Unverified rows were investigated
-  (2 verified, 5 Partial, 4 environmental Unverified). Every non-Yes row retains a concrete blocker.
-- D1/D2 — Completed implementation wave: 28 Deser capabilities moved to Yes across property/struct/schema
-  (tagged native core/float edits, pre-LWC widening, expected struct GUID matching, ArrayDim fail-closed,
-  multicast compaction), validation/diagnostics (custom-version context, ClassIndex 0 rejection, `.bin`
-  rejection, validation ordering, strict/suppress policy, diagnostic atomicity), package bounds/offset-table
-  physical span validation, CDO/property-delta resolution and save-context filtering, world/level/WP
-  reflected/runtime/grid/identity validation, per-codec configured limits, and scale/memory/real-package
-  verification. Added comprehensive synthetic, swap-endian, malformed/boundary, C ABI and allocation-failure
-  tests; 418/418 normal, 7/7 extended.
-- D2b — Verification wave: `REL-010.002` moved to Yes after real multi-GiB sparse fixtures exercised mapped,
-  regular-file-copy and memory-copy opens above 2 GiB and 4 GiB, plus address-space-capped structured failures.
-- D3/D4 — Remaining blockers are clean-room specification gaps and documented non-spec limitations: legacy
-  pre-FProperties UProperty, Kismet opcode streams, FText NamedFormat/delegate payloads, named-only
-  custom-version ordinals/GUIDs, asset-native blocks/codecs, WP descriptor/hash-set payloads, GameplayTag and
-  asset-reference layouts, older world-tile/world/level ordinals, split-segment markers, metadata extent,
-  legacy name hashes/RF_Load mask and pre-dependency registry details. Also retained Partial/No for
-  caller-schema/architectural/cross-package limits, deliberate out-of-scope helpers, writer-side gaps, and
-  platform/runtime-only verification (Windows mapped-file, big-endian host, editor lazy-loading). Do not
-  guess undocumented fields/ordinals; implement when the clean-room specs supply exact facts.
-- D5 — Final verification: implemented paths pass normal/extended/sanitizer/shared/Clang/Release suites;
-  independent correctness and compliance reviews cleared after corrections; no known regressions. Full 100%
-  remains blocked by the specification facts listed above.
-### 15.2 Serialization to 100% of applicable capabilities (subsequent)
-Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design). Current status:
-563 Yes (55.1%), 458 remaining = 387 No + 66 Partial + 5 Unverified; see the gap register for specification
-blockers and §12.3 area deficits. Serialization is not the focus of this audit; writer paths were only changed
-where needed for read/write compatibility, validation or preservation.
-- S0 — Close unclassified/verification gaps and inventory: resolve ENG-WRITE-019.003; add missing tests for
-  existing writer paths; ensure every remaining Ser row has a blocker classification.
-- S1 — Core spec-sufficient writer foundation (largest 419 no-spec pool): complete foundational encoders in
-  dependency order — binary/package layout/versioning/tables/references, tagged property stream,
-  scalar/string/text/enum/container/struct/immutable/tagged struct writers, schema/reflection/descriptor
-  emission, write-time validation and atomic failure. Use reader implementations as reference; no
-  opaque-preservation substitute for semantic encode.
-- S2 — Object/asset/Blueprint/world serializers and reconstruction: complete generic UObject property-set
-  emission/reconstruction, asset-family encoders, blueprint/Kismet serialization (bytecode
-  regeneration/rewrite only if specified; otherwise preservation boundary), world/WP/level writers; writer
-  workflows for table/section mutation, index/remap engine, offset-table/trailer/ bulk regeneration,
-  script-offset/property-size recomputation, relocation safeguards, unknown-data preservation, read/write
-  symmetry. Close REL-016 optional streaming and remaining reliability/gap items as applicable.
-- S3 — Spec-gated serialization: resolve the 33 spec-only + 11 mixed ser blockers through the gap register
-  gaps (especially 003/004/015/017 etc.); implement affected writers; preserve legacy read-only paths
-  (historical formats are reader compatibility paths, not write targets).
-- S4 — Full serialization verification/maintenance: all 1,021 applicable capabilities Yes with tests;
-  cross-platform/determinism/large-package verification; unsupported-by-design excluded; maintain public ABI
-  contracts.
+Target/base: 1,401 applicable Deser capabilities after resolving the four unclassified
+writer-only rows (VALID-007.010, COMPAT-003.022, COMPAT-004.006, COMPAT-007.003) as
+Deser N/A with specification/code evidence; the original ledger denominator was 1,405.
+Unsupported and excluded items are not targets.
+
+Current: 1,278 Yes (91.2% of 1,401; 91.0% on the original 1,405 basis), 123 remaining =
+21 Partial, 98 No, 4 Unverified. Remaining blockers: 86 Missing specification only, 3 mixed
+Missing specification plus implementation/documentation, and 34 non-specification
+(implementation, caller-schema, architectural/cross-package, deliberate-scope or
+documentation; includes the 4 Unverified). Use the area table and gap register.
+
+- **Classification:** the four unclassified writer-only rows resolve to Deser N/A with
+  specification/code evidence; the 11 previously Unverified rows are classified as 2
+  verified, 5 Partial and 4 environmental Unverified. Every non-Yes row retains a concrete
+  blocker.
+- **Implemented coverage:** property/struct/schema support includes tagged native core/float
+  edits, pre-LWC widening, expected struct GUID matching, ArrayDim fail-closed behavior and
+  multicast compaction; validation/diagnostics includes custom-version context, ClassIndex 0
+  rejection, `.bin` rejection, validation ordering, strict/suppress policy and diagnostic
+  atomicity; package bounds/offset-table physical span validation, CDO/property-delta
+  resolution with save-context filtering, world/level/World Partition
+  reflected/runtime/grid/identity validation, per-codec configured limits and
+  scale/memory verification are implemented. Synthetic, swap-endian, malformed/boundary,
+  C ABI and allocation-failure tests cover these paths; 420/420 normal (including
+  `unit.data_table_nested_struct_rows` and `unit.world_partition_external_package_validation`),
+  7/7 extended.
+- **Scale/memory verification:** `REL-010.002` is Yes; real multi-GiB sparse fixtures
+  exercise mapped, regular-file-copy and memory-copy opens above 2 GiB and 4 GiB, plus
+  address-space-capped structured failures.
+- **OFPA external package validation:** `WP-009.004` is Yes: caller-probe OFPA external
+  package existence validation covers imports, soft package references, soft object paths
+  and actor descriptors, reporting deduplicated missing dependencies without external I/O
+  or fabricated payloads. Descriptor extraction requires explicit or complete gate versions
+  where specifications omit named gate GUIDs.
+- **DataTable schema resolution:** `ASSETM-002.004` remains Partial: local `SuperStruct`
+  inheritance chains and nested `StructProperty` schema resolution/validation are
+  implemented, but cross-package `RowStruct`/`SuperStruct`/nested imports remain blocked by
+  the absence of external package schema context/loading in the single-package API.
+- **Remaining blockers:** clean-room specification gaps and documented non-spec limitations
+  remain: legacy pre-FProperties UProperty, Kismet opcode streams, FText
+  NamedFormat/delegate payloads, named-only custom-version ordinals/GUIDs, asset-native
+  blocks/codecs, WP descriptor/hash-set payloads, GameplayTag and asset-reference layouts,
+  older world-tile/world/level ordinals, split-segment markers, metadata extent, legacy
+  name hashes/RF_Load mask and pre-dependency registry details. Caller-schema,
+  architectural, cross-package, deliberate out-of-scope, writer-side and
+  platform/runtime-only verification items remain (Windows mapped-file, big-endian host,
+  editor lazy-loading). Undocumented fields/ordinals are not guessed and are implemented
+  when clean-room specifications supply exact facts.
+- **Verification status:** implemented paths pass normal, extended, sanitizer, shared,
+  Clang and Release suites; independent correctness and compliance reviews are cleared; no
+  known regressions. Full 100% remains blocked by the specification facts above.
+
+### Serialization goals
+Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by
+design). Current status: 563 Yes (55.1%), 458 remaining = 387 No + 66 Partial + 5
+Unverified; see the gap register for specification blockers and area deficits.
+Serialization is not the focus of this audit; writer paths are limited to read/write
+compatibility, validation and preservation.
+- **Unclassified and verification gaps:** resolve `ENG-WRITE-019.003`; add missing tests
+  for existing writer paths; ensure every remaining Ser row has a blocker classification.
+- **Core writer foundation:** complete foundational encoders in dependency order for the
+  largest 419 no-spec pool: binary/package layout/versioning/tables/references, tagged
+  property stream, scalar/string/text/enum/container/struct/immutable/tagged struct
+  writers, schema/reflection/descriptor emission, write-time validation and atomic failure.
+  Use reader implementations as reference; do not substitute opaque preservation for
+  semantic encode.
+- **Object/asset/Blueprint/world serializers and reconstruction:** complete generic UObject
+  property-set emission/reconstruction, asset-family encoders, Blueprint/Kismet
+  serialization (bytecode regeneration/rewrite only if specified; otherwise preservation
+  boundary), world/WP/level writers; writer workflows for table/section mutation,
+  index/remap engine, offset-table/trailer/bulk regeneration, script-offset/property-size
+  recomputation, relocation safeguards, unknown-data preservation and read/write symmetry.
+  Close REL-016 optional streaming and remaining reliability/gap items as applicable.
+- **Spec-gated serialization:** resolve the 33 spec-only plus 11 mixed Serialization
+  blockers through gap register items (especially 003/004/015/017 and related items);
+  implement affected writers; preserve legacy read-only paths (historical formats are
+  reader compatibility paths, not write targets).
+- **Full serialization verification:** all 1,021 applicable capabilities Yes with tests;
+  cross-platform/determinism/large-package verification; unsupported-by-design excluded;
+  maintain public ABI contracts.
 
 ## Specification gaps
 
@@ -381,14 +407,15 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Reported Linux synthetic runs: 418/418 normal tests across GCC Debug, Release, shared, Clang and GCC sanitizer
-(ASan+UBSan) configurations; 7/7 extended, including multi-GiB sparse package opens above 2 GiB and 4 GiB
-through the mapped, regular-file-copy and memory-copy paths, plus address-space-capped opens that fail
-with structured internal errors. Clang sanitizers remain blocked by missing compiler-rt. Manual
-read-only validation of 74 local editor-authored uncooked packages (UE 4.24 / UE 5.4-5.9) passed `validate
---verify-hash` and byte-identical round-trip; that corpus is not part of automated tests or build configuration.
-No native Windows or editor runtime interoperability inference. Remaining Unverified rows require Windows
-mapped-file execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
+Reported Linux synthetic runs: 420/420 normal tests across GCC Debug, Release, shared, Clang and
+GCC sanitizer (ASan+UBSan) configurations; 7/7 extended, including multi-GiB sparse package opens
+above 2 GiB and 4 GiB through the mapped, regular-file-copy and memory-copy paths, plus
+address-space-capped opens that fail with structured internal errors. Clang sanitizers remain
+blocked by missing compiler-rt. Manual read-only validation of 74 local editor-authored uncooked
+packages (UE 4.24 / UE 5.4-5.9) passed `validate --verify-hash` and byte-identical round-trip;
+that corpus is not part of automated tests or build configuration. No native Windows or editor
+runtime interoperability inference. Remaining Unverified rows require Windows mapped-file
+execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and missing tests separately from
 format gaps. Opaque preservation is not semantic support.

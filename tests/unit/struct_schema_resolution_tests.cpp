@@ -33,11 +33,13 @@ constexpr std::int32_t GLegacyCorePropertiesVersion = 3;
 constexpr std::int32_t GPreUe5Version = 0;
 constexpr std::int64_t GScriptNoneLength = 9;
 constexpr std::int32_t GSelfStructReference = 2;
+constexpr std::int32_t GParentStructReference = 2;
+constexpr std::int32_t GChildStructReference = 3;
+constexpr std::int32_t GNestedStructReference = 3;
 constexpr std::int32_t GInheritedSuperReference = 1;
 constexpr std::int32_t GOutOfRangeReference = 99;
 constexpr std::int32_t GImportedStructReference = -2;
 constexpr std::int32_t GDataTableClassReference = -3;
-constexpr std::uint32_t GSchemaFieldCount = 2U;
 constexpr std::uint32_t GSchemaNodeCount = 3U;
 constexpr std::uint32_t GSchemaRootPropertyCount = 2U;
 constexpr std::uint32_t GStructFlagsWord = 0x1234U;
@@ -45,6 +47,10 @@ constexpr std::size_t GStructFlagsBytes = 4U;
 constexpr std::uint32_t GSchemaArrayDim = 1U;
 constexpr std::uint32_t GIntElementSize = 4U;
 constexpr std::uint32_t GStructElementSize = 0U;
+constexpr std::uint32_t GSelfStructExportIndex = 1U;
+constexpr std::uint32_t GParentStructExportIndex = 1U;
+constexpr std::uint32_t GChildStructExportIndex = 2U;
+constexpr std::uint32_t GNestedStructExportIndex = 2U;
 
 enum NameIndex : std::uint32_t {
     N_NONE = 0,
@@ -60,6 +66,12 @@ enum NameIndex : std::uint32_t {
     N_STRUCT_PROPERTY,
     N_FIELD_A,
     N_STRUCT_FIELD,
+    N_BASE_FIELD,
+    N_CHILD_FIELD,
+    N_NESTED_FIELD,
+    N_BASE_STRUCT,
+    N_DERIVED_STRUCT,
+    N_NESTED_STRUCT,
     N_COUNT
 };
 
@@ -67,7 +79,8 @@ constexpr const char* GNames[N_COUNT] = {
     "None",           "/Script/CoreUObject", "Package",        "Class",
     "ScriptStruct",   "/Script/Engine",      "DataTable",      "Asset",
     "RowStructAsset", "IntProperty",         "StructProperty", "FieldA",
-    "FieldStruct"};
+    "FieldStruct",    "BaseField",           "ChildField",     "NestedField",
+    "BaseStruct",     "DerivedStruct",       "NestedStruct"};
 
 void put_u16_order(Bytes& out, std::uint16_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 2U; ++index) {
@@ -112,31 +125,52 @@ void append_schema_field_body(Bytes& out, bool swapped, std::uint32_t field_name
     out.push_back(0U);                    // BlueprintReplicationCondition.
 }
 
-void append_int_schema_field(Bytes& out, bool swapped) {
-    put_name_order(out, N_INT_PROPERTY, swapped);
-    append_schema_field_body(out, swapped, N_FIELD_A, GSchemaArrayDim, GIntElementSize);
-}
+enum class SchemaFieldKind {
+    integer,
+    struct_reference
+};
 
-void append_struct_schema_field(Bytes& out, bool swapped) {
+struct SchemaFieldSpec {
+    SchemaFieldKind kind = SchemaFieldKind::integer;
+    std::uint32_t name = N_NONE;
+    std::int32_t struct_reference = 0;
+};
+
+void append_schema_field(Bytes& out, bool swapped, const SchemaFieldSpec& field) {
+    if (field.kind == SchemaFieldKind::integer) {
+        put_name_order(out, N_INT_PROPERTY, swapped);
+        append_schema_field_body(out, swapped, field.name, GSchemaArrayDim, GIntElementSize);
+        return;
+    }
     put_name_order(out, N_STRUCT_PROPERTY, swapped);
-    append_schema_field_body(out, swapped, N_STRUCT_FIELD, GSchemaArrayDim, GStructElementSize);
-    put_i32_order(out, GSelfStructReference, swapped); // Struct ref points back to this export.
+    append_schema_field_body(out, swapped, field.name, GSchemaArrayDim, GStructElementSize);
+    put_i32_order(out, field.struct_reference, swapped);
 }
 
-Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
+Bytes make_struct_payload_with_fields(bool swapped, std::int32_t super_struct,
+                                      const std::vector<SchemaFieldSpec>& fields) {
     Bytes out;
     out.push_back(0U); // Root class-control byte.
     put_name_order(out, N_NONE, swapped);
     put_i32_order(out, 0, swapped);            // Lazy GUID marker: false.
     put_i32_order(out, super_struct, swapped); // SuperStruct.
     put_i32_order(out, 0, swapped);            // Children count.
-    put_i32_order(out, static_cast<std::int32_t>(GSchemaFieldCount), swapped);
-    append_int_schema_field(out, swapped);
-    append_struct_schema_field(out, swapped);
+    put_i32_order(out, static_cast<std::int32_t>(fields.size()), swapped);
+    for (const SchemaFieldSpec& field : fields) {
+        append_schema_field(out, swapped, field);
+    }
     put_i32_order(out, 0, swapped); // Script bytecode buffer size.
     put_i32_order(out, 0, swapped); // Serialized script size.
     put_u32_order(out, GStructFlagsWord, swapped);
     return out;
+}
+
+Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
+    std::vector<SchemaFieldSpec> fields;
+    fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
+    fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                     GSelfStructReference});
+    return make_struct_payload_with_fields(swapped, super_struct, fields);
 }
 
 bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t class_name,
@@ -171,9 +205,13 @@ bool add_export(lu_package* package, std::int32_t class_index, std::uint32_t obj
                                  nullptr) == LU_OK;
 }
 
-PackageOwner make_package(const Bytes& struct_payload, bool swapped,
-                          std::int32_t core_properties_version = GCurrentCorePropertiesVersion,
-                          std::int32_t ue5_version = GUe5Version) {
+PackageOwner make_package_with_structs(const std::vector<Bytes>& struct_payloads,
+                                       const std::vector<std::uint32_t>& struct_names, bool swapped,
+                                       std::int32_t core_properties_version,
+                                       std::int32_t ue5_version) {
+    if (struct_payloads.size() != struct_names.size() || struct_payloads.empty()) {
+        return PackageOwner(nullptr, lu_package_release);
+    }
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package) {
         return package;
@@ -206,13 +244,26 @@ PackageOwner make_package(const Bytes& struct_payload, bool swapped,
     std::uint32_t export_index = 0U;
     if (!add_export(package.get(), GDataTableClassReference, N_ASSET, table_payload,
                     table_script_end, &export_index) ||
-        export_index != 0U ||
-        !add_export(package.get(), GImportedStructReference, N_ROW_STRUCT_ASSET, struct_payload,
-                    GScriptNoneLength, &export_index) ||
-        export_index != 1U) {
+        export_index != 0U) {
         return PackageOwner(nullptr, lu_package_release);
     }
+    for (std::size_t index = 0U; index < struct_payloads.size(); ++index) {
+        if (!add_export(package.get(), GImportedStructReference, struct_names[index],
+                        struct_payloads[index], GScriptNoneLength, &export_index) ||
+            export_index != static_cast<std::uint32_t>(index) + 1U) {
+            return PackageOwner(nullptr, lu_package_release);
+        }
+    }
     return package;
+}
+
+PackageOwner make_package(const Bytes& struct_payload, bool swapped,
+                          std::int32_t core_properties_version = GCurrentCorePropertiesVersion,
+                          std::int32_t ue5_version = GUe5Version) {
+    const std::vector<Bytes> payloads{struct_payload};
+    const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET};
+    return make_package_with_structs(payloads, names, swapped, core_properties_version,
+                                     ue5_version);
 }
 
 void test_resolution_roundtrip(bool swapped) {
@@ -236,6 +287,13 @@ void test_resolution_roundtrip(bool swapped) {
         CHECK(resolved.schema.nodes[2].info.has_object_ref == 1U);
         CHECK(resolved.schema.nodes[2].info.object_ref == GSelfStructReference);
     }
+    CHECK(resolved.export_index == GSelfStructExportIndex);
+    CHECK(resolved.nested_bindings.size() == 1U);
+    if (resolved.nested_bindings.size() == 1U) {
+        CHECK(resolved.nested_bindings[0].schema_node_index == 2U);
+        CHECK(resolved.nested_bindings[0].target_export_index == GSelfStructExportIndex);
+    }
+    CHECK(resolved.nested_structs.empty());
 
     const libuasset::StructSchemaResolution null_result =
         libuasset::resolve_local_script_struct_schema(package->package, 0);
@@ -305,6 +363,300 @@ void test_inherited_schema(bool swapped) {
     CHECK(std::strstr(result.error.message.c_str(), "SuperStruct") != nullptr);
 }
 
+void test_local_inheritance(bool swapped) {
+    std::vector<SchemaFieldSpec> parent_fields;
+    parent_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    std::vector<SchemaFieldSpec> child_fields;
+    child_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_CHILD_FIELD, 0});
+    const Bytes parent_payload =
+        make_struct_payload_with_fields(swapped, 0, parent_fields);
+    const Bytes child_payload =
+        make_struct_payload_with_fields(swapped, GParentStructReference, child_fields);
+    const std::vector<Bytes> payloads{parent_payload, child_payload};
+    const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution parent = libuasset::resolve_local_script_struct_schema(
+        package->package, GParentStructReference);
+    CHECK(parent.status == libuasset::StructSchemaResolutionStatus::resolved);
+    const libuasset::StructSchemaResolution child = libuasset::resolve_local_script_struct_schema(
+        package->package, GChildStructReference);
+    CHECK(child.status == libuasset::StructSchemaResolutionStatus::resolved);
+    CHECK(child.export_index == GChildStructExportIndex);
+    CHECK(child.schema.nodes.size() == 3U);
+    if (child.schema.nodes.size() == 3U && parent.schema.nodes.size() == 2U) {
+        CHECK(child.schema.nodes[0].info.property_count == 2U);
+        CHECK(child.schema.nodes[0].info.child_count == 2U);
+        CHECK(child.schema.nodes[0].info.first_child == 1U);
+        CHECK(child.schema.nodes[1].info.name.index == static_cast<std::int32_t>(N_BASE_FIELD));
+        CHECK(child.schema.nodes[1].info.parent_index == 0U);
+        CHECK(child.schema.nodes[1].info.next_sibling == 2U);
+        CHECK(child.schema.nodes[1].info.byte_offset ==
+              parent.schema.nodes[1].info.byte_offset);
+        CHECK(child.schema.nodes[2].info.name.index == static_cast<std::int32_t>(N_CHILD_FIELD));
+        CHECK(child.schema.nodes[2].info.parent_index == 0U);
+        CHECK(child.schema.nodes[2].info.next_sibling == LU_SCHEMA_NO_INDEX);
+    }
+    const std::vector<std::uint32_t> standalone_names{N_DERIVED_STRUCT};
+    const Bytes child_without_super =
+        make_struct_payload_with_fields(swapped, 0, child_fields);
+    const std::vector<Bytes> standalone_payloads_without_super{child_without_super};
+    PackageOwner standalone = make_package_with_structs(
+        standalone_payloads_without_super, standalone_names, swapped,
+        GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(standalone != nullptr);
+    if (standalone && child.schema.nodes.size() == 3U) {
+        const libuasset::StructSchemaResolution child_base =
+            libuasset::resolve_local_script_struct_schema(standalone->package,
+                                                          GParentStructReference);
+        CHECK(child_base.status == libuasset::StructSchemaResolutionStatus::resolved);
+        if (child_base.status == libuasset::StructSchemaResolutionStatus::resolved &&
+            !parent.schema.nodes.empty()) {
+            CHECK(child.schema.nodes[0].info.byte_size ==
+                  parent.schema.nodes[0].info.byte_size +
+                      child_base.schema.nodes[0].info.byte_size);
+            CHECK(child.schema.nodes[2].info.byte_offset ==
+                  child_base.schema.nodes[1].info.byte_offset);
+        }
+    }
+}
+
+void test_inheritance_cycle(bool swapped) {
+    std::vector<SchemaFieldSpec> fields;
+    fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    const Bytes first_payload =
+        make_struct_payload_with_fields(swapped, GChildStructReference, fields);
+    const Bytes second_payload =
+        make_struct_payload_with_fields(swapped, GParentStructReference, fields);
+    const std::vector<Bytes> payloads{first_payload, second_payload};
+    const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution result =
+        libuasset::resolve_local_script_struct_schema(package->package, GParentStructReference);
+    CHECK(result.status == libuasset::StructSchemaResolutionStatus::inheritance_cycle);
+    CHECK(result.error.category == libuasset::ErrorCategory::schema_unresolved);
+    CHECK(std::strstr(result.error.message.c_str(), "cycle") != nullptr);
+}
+
+void test_duplicate_field_identity(bool swapped) {
+    std::vector<SchemaFieldSpec> parent_fields;
+    parent_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    std::vector<SchemaFieldSpec> child_fields;
+    child_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    const Bytes parent_payload =
+        make_struct_payload_with_fields(swapped, 0, parent_fields);
+    const Bytes child_payload =
+        make_struct_payload_with_fields(swapped, GParentStructReference, child_fields);
+    const std::vector<Bytes> payloads{parent_payload, child_payload};
+    const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution inherited =
+        libuasset::resolve_local_script_struct_schema(package->package, GChildStructReference);
+    CHECK(inherited.status == libuasset::StructSchemaResolutionStatus::duplicate_field_identity);
+    CHECK(inherited.error.category == libuasset::ErrorCategory::schema_unresolved);
+    CHECK(std::strstr(inherited.error.message.c_str(), "duplicate") != nullptr);
+
+    std::vector<SchemaFieldSpec> duplicate_fields;
+    duplicate_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    duplicate_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
+    const Bytes duplicate_payload =
+        make_struct_payload_with_fields(swapped, 0, duplicate_fields);
+    const std::vector<Bytes> duplicate_payloads{duplicate_payload};
+    const std::vector<std::uint32_t> duplicate_names{N_BASE_STRUCT};
+    PackageOwner duplicate_package = make_package_with_structs(
+        duplicate_payloads, duplicate_names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(duplicate_package != nullptr);
+    if (duplicate_package) {
+        const libuasset::StructSchemaResolution duplicate =
+            libuasset::resolve_local_script_struct_schema(duplicate_package->package,
+                                                          GParentStructReference);
+        CHECK(duplicate.status ==
+              libuasset::StructSchemaResolutionStatus::duplicate_field_identity);
+        CHECK(duplicate.error.category == libuasset::ErrorCategory::schema_unresolved);
+    }
+}
+
+void test_invalid_inherited_parents(bool swapped) {
+    const std::int32_t parent_references[] = {GImportedStructReference, GOutOfRangeReference};
+    for (const std::int32_t reference : parent_references) {
+        std::vector<SchemaFieldSpec> fields;
+        fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_CHILD_FIELD, 0});
+        const Bytes payload = make_struct_payload_with_fields(swapped, reference, fields);
+        const std::vector<Bytes> payloads{payload};
+        const std::vector<std::uint32_t> names{N_DERIVED_STRUCT};
+        PackageOwner package = make_package_with_structs(
+            payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+        CHECK(package != nullptr);
+        if (!package) {
+            continue;
+        }
+        const libuasset::StructSchemaResolution result =
+            libuasset::resolve_local_script_struct_schema(package->package,
+                                                          GParentStructReference);
+        CHECK(result.status == libuasset::StructSchemaResolutionStatus::inherited_schema);
+        CHECK(result.error.category == libuasset::ErrorCategory::schema_unresolved);
+        CHECK(std::strstr(result.error.message.c_str(), "SuperStruct") != nullptr);
+    }
+}
+
+void test_nested_struct_resolution(bool swapped) {
+    std::vector<SchemaFieldSpec> root_fields;
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                          GNestedStructReference});
+    std::vector<SchemaFieldSpec> nested_fields;
+    nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_NESTED_FIELD, 0});
+    const Bytes root_payload =
+        make_struct_payload_with_fields(swapped, 0, root_fields);
+    const Bytes nested_payload =
+        make_struct_payload_with_fields(swapped, 0, nested_fields);
+    const std::vector<Bytes> payloads{root_payload, nested_payload};
+    const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution result =
+        libuasset::resolve_local_script_struct_schema(package->package, GSelfStructReference);
+    CHECK(result.status == libuasset::StructSchemaResolutionStatus::resolved);
+    CHECK(result.export_index == GSelfStructExportIndex);
+    CHECK(result.nested_bindings.size() == 1U);
+    if (result.nested_bindings.size() == 1U) {
+        CHECK(result.nested_bindings[0].schema_node_index == 2U);
+        CHECK(result.nested_bindings[0].target_export_index == GNestedStructExportIndex);
+    }
+    CHECK(result.nested_structs.size() == 1U);
+    if (result.nested_structs.size() == 1U) {
+        const libuasset::ResolvedNestedStructSchema& nested = result.nested_structs[0];
+        CHECK(nested.export_index == GNestedStructExportIndex);
+        CHECK(nested.schema.nodes.size() == 2U);
+        if (nested.schema.nodes.size() == 2U) {
+            CHECK(nested.schema.nodes[0].info.property_count == 1U);
+            CHECK(nested.schema.nodes[1].info.name.index ==
+                  static_cast<std::int32_t>(N_NESTED_FIELD));
+        }
+        CHECK(nested.nested_bindings.empty());
+    }
+}
+
+void test_repeated_nested_reference_reuse(bool swapped) {
+    std::vector<SchemaFieldSpec> root_fields;
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                          GNestedStructReference});
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_NESTED_FIELD,
+                                          GNestedStructReference});
+    std::vector<SchemaFieldSpec> nested_fields;
+    nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
+    const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
+    const Bytes nested_payload = make_struct_payload_with_fields(swapped, 0, nested_fields);
+    const std::vector<Bytes> payloads{root_payload, nested_payload};
+    const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution result =
+        libuasset::resolve_local_script_struct_schema(package->package, GSelfStructReference);
+    CHECK(result.status == libuasset::StructSchemaResolutionStatus::resolved);
+    CHECK(result.nested_bindings.size() == 2U);
+    if (result.nested_bindings.size() == 2U) {
+        CHECK(result.nested_bindings[0].schema_node_index == 1U);
+        CHECK(result.nested_bindings[1].schema_node_index == 2U);
+        CHECK(result.nested_bindings[0].target_export_index == GNestedStructExportIndex);
+        CHECK(result.nested_bindings[1].target_export_index == GNestedStructExportIndex);
+    }
+    CHECK(result.nested_structs.size() == 1U);
+    if (result.nested_structs.size() == 1U) {
+        CHECK(result.nested_structs[0].export_index == GNestedStructExportIndex);
+        CHECK(result.nested_structs[0].schema.nodes.size() == 2U);
+    }
+}
+
+void test_nested_cyclic_references(bool swapped) {
+    std::vector<SchemaFieldSpec> root_fields;
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
+    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                          GNestedStructReference});
+    std::vector<SchemaFieldSpec> nested_fields;
+    nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_NESTED_FIELD, 0});
+    nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                            GParentStructReference});
+    const Bytes root_payload =
+        make_struct_payload_with_fields(swapped, 0, root_fields);
+    const Bytes nested_payload =
+        make_struct_payload_with_fields(swapped, 0, nested_fields);
+    const std::vector<Bytes> payloads{root_payload, nested_payload};
+    const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
+    PackageOwner package = make_package_with_structs(
+        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    CHECK(package != nullptr);
+    if (!package) {
+        return;
+    }
+    const libuasset::StructSchemaResolution result =
+        libuasset::resolve_local_script_struct_schema(package->package, GSelfStructReference);
+    CHECK(result.status == libuasset::StructSchemaResolutionStatus::resolved);
+    CHECK(result.nested_structs.size() == 1U);
+    if (result.nested_structs.size() == 1U) {
+        const libuasset::ResolvedNestedStructSchema& nested = result.nested_structs[0];
+        CHECK(nested.export_index == GNestedStructExportIndex);
+        CHECK(nested.nested_bindings.size() == 1U);
+        if (nested.nested_bindings.size() == 1U) {
+            CHECK(nested.nested_bindings[0].schema_node_index == 2U);
+            CHECK(nested.nested_bindings[0].target_export_index == GSelfStructExportIndex);
+        }
+    }
+}
+
+void test_nested_reference_failures(bool swapped) {
+    struct FailureCase {
+        std::int32_t reference;
+        libuasset::StructSchemaResolutionStatus expected_status;
+    };
+    const FailureCase cases[] = {
+        {0, libuasset::StructSchemaResolutionStatus::null_reference},
+        {GImportedStructReference, libuasset::StructSchemaResolutionStatus::imported_reference},
+        {1, libuasset::StructSchemaResolutionStatus::not_script_struct}};
+    for (const FailureCase& failure : cases) {
+        std::vector<SchemaFieldSpec> root_fields;
+        root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
+                                              failure.reference});
+        const Bytes root_payload =
+            make_struct_payload_with_fields(swapped, 0, root_fields);
+        const std::vector<Bytes> payloads{root_payload};
+        const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET};
+        PackageOwner package = make_package_with_structs(
+            payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+        CHECK(package != nullptr);
+        if (!package) {
+            continue;
+        }
+        const libuasset::StructSchemaResolution result =
+            libuasset::resolve_local_script_struct_schema(package->package, GSelfStructReference);
+        CHECK(result.status == failure.expected_status);
+        CHECK(result.error.category == libuasset::ErrorCategory::schema_unresolved);
+        CHECK(std::strstr(result.error.message.c_str(), "Nested StructProperty") != nullptr);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -313,5 +665,21 @@ int main() {
     test_legacy_and_malformed();
     test_inherited_schema(false);
     test_inherited_schema(true);
+    test_local_inheritance(false);
+    test_local_inheritance(true);
+    test_inheritance_cycle(false);
+    test_inheritance_cycle(true);
+    test_duplicate_field_identity(false);
+    test_duplicate_field_identity(true);
+    test_invalid_inherited_parents(false);
+    test_invalid_inherited_parents(true);
+    test_nested_struct_resolution(false);
+    test_nested_struct_resolution(true);
+    test_repeated_nested_reference_reuse(false);
+    test_repeated_nested_reference_reuse(true);
+    test_nested_cyclic_references(false);
+    test_nested_cyclic_references(true);
+    test_nested_reference_failures(false);
+    test_nested_reference_failures(true);
     return GFailures == 0 ? 0 : 1;
 }

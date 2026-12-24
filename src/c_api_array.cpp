@@ -9,7 +9,7 @@ using namespace libuasset;
 using namespace libuasset::c_api_detail;
 
 namespace {
-constexpr auto kCountSize = sizeof(int32_t);
+constexpr size_t kCountSize = sizeof(int32_t);
 constexpr const char* kSection = "numeric-array";
 
 lu_status report(lu_error* e, lu_status status, const char* message) {
@@ -73,14 +73,14 @@ struct Field {
 
 ValueResult<Field> find_array(const Package& package, const lu_tagged_stream_range& range,
                               uint32_t ordinal) {
-    const auto parsed = parse_tagged_export(package, range);
+    const ValueResult<ParsedTaggedExport> parsed = parse_tagged_export(package, range);
     if (!parsed)
         return std::unexpected(parsed.error());
-    const auto& tags = parsed->stream.properties;
+    const std::vector<TaggedPropertyTag>& tags = parsed->stream.properties;
     if (ordinal >= tags.size() || tags[ordinal].terminator)
         return std::unexpected(
             make_error(ErrorCategory::invalid_argument, "Invalid array ordinal", kSection));
-    const auto& tag = tags[ordinal];
+    const TaggedPropertyTag& tag = tags[ordinal];
     const auto unsupported = [] {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
                                           "Tag is not a supported standard numeric array",
@@ -94,17 +94,17 @@ ValueResult<Field> find_array(const Package& package, const lu_tagged_stream_ran
 
     const NumericType* type = nullptr;
     if (tag.modern) {
-        const auto& root = tag.type_tree.front();
+        const TypeNameNode& root = tag.type_tree.front();
         if (root.name.number || root.children.size() != 1)
             return unsupported();
-        const auto& inner = root.children.front();
+        const TypeNameNode& inner = root.children.front();
         if (inner.name.number || !inner.children.empty())
             return unsupported();
         type = numeric_type(inner.name_text);
     } else {
         if (tag.legacy_type.number || !tag.has_legacy_inner_type || tag.legacy_inner_type.number)
             return unsupported();
-        const auto inner = package.names.resolve_utf8(tag.legacy_inner_type);
+        const ValueResult<std::string> inner = package.names.resolve_utf8(tag.legacy_inner_type);
         if (!inner)
             return std::unexpected(inner.error());
         type = numeric_type(*inner);
@@ -183,10 +183,10 @@ lu_status lu_package_get_numeric_array(lu_package* package, const lu_tagged_stre
         [&]() -> lu_status {
             if (!package || !range || !out_count || !out_kind)
                 return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
-            const auto field = find_array(package->package, *range, ordinal);
+            const ValueResult<Field> field = find_array(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
-            const auto status = lu_numeric_array_decode(
+            const lu_status status = lu_numeric_array_decode(
                 field->type->kind, package->package.byte_swapped, field->wire().data(), field->size,
                 values, capacity, out_count, error);
             if (status == LU_OK)
@@ -205,12 +205,13 @@ lu_status lu_package_set_numeric_array(lu_package* package, const lu_tagged_stre
         [&]() -> lu_status {
             if (!package || !range)
                 return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package or range");
-            const auto field = find_array(package->package, *range, ordinal);
+            const ValueResult<Field> field = find_array(package->package, *range, ordinal);
             if (!field)
                 return set_error(error, field.error());
             uint32_t stored = 0;
             const bool swapped = package->package.byte_swapped;
-            const auto status = read_count(*field->type, swapped, field->wire(), stored, error);
+            const lu_status status =
+                read_count(*field->type, swapped, field->wire(), stored, error);
             if (status != LU_OK)
                 return status;
             if (kind != field->type->kind || count != stored ||
@@ -223,7 +224,7 @@ lu_status lu_package_set_numeric_array(lu_package* package, const lu_tagged_stre
             encode_checked(*field->type, swapped, values, count,
                            replacement.data() + field->offset);
             const ExportEntry& entry = package->package.exports.entries()[range->export_index];
-            const auto result = package->package.set_export_payload(
+            const Status result = package->package.set_export_payload(
                 range->export_index, replacement, entry.script_serialization_start_offset,
                 entry.script_serialization_end_offset);
             return result ? LU_OK : set_error(error, result.error());

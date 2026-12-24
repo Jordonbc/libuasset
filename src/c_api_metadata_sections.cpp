@@ -151,10 +151,10 @@ lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t ind
         error, "metadata-sections", "Unexpected asset registry object read failure",
         [&]() -> lu_status {
             if (package == nullptr || out_object_path == nullptr || out_class_name == nullptr ||
-                out_tag_count == nullptr) {
+                out_tag_count == nullptr || out_object_path == out_class_name) {
                 return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
-                                         "Package and output pointers must be non-NULL");
+                                         "Output pointers must be non-NULL and distinct");
             }
             const std::vector<libuasset::RegistryObjectEntry>& objects =
                 package->package.asset_registry.objects;
@@ -762,10 +762,11 @@ lu_status lu_package_get_diagnostic_detail(lu_package* package, uint32_t index,
     return guard_c_api_operation(
         error, "metadata-sections", "Unexpected diagnostic detail failure", [&]() -> lu_status {
             if (package == nullptr || out_info == nullptr || out_category == nullptr ||
-                out_section == nullptr || out_message == nullptr) {
+                out_section == nullptr || out_message == nullptr || out_category == out_section ||
+                out_category == out_message || out_section == out_message) {
                 return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
                                          ErrorCategory::invalid_argument,
-                                         "Package and output pointers must be non-NULL");
+                                         "Output pointers must be non-NULL and distinct");
             }
             const std::vector<libuasset::Diagnostic>& diagnostics =
                 package->package.diagnostics.items();

@@ -184,6 +184,89 @@ void test_make_lu_strings_allocation_failure() {
     CHECK(saw_success);
 }
 
+/** Verifies aliased diagnostic detail output strings are rejected without mutation. */
+void check_aliased_diagnostic_outputs(lu_package* package, lu_string* category, lu_string* section,
+                                      lu_string* message) {
+    const long baseline = live_allocations();
+    lu_diagnostic_info info;
+    std::memset(&info, 0x5A, sizeof(info));
+    const lu_diagnostic_info before_info = info;
+    const lu_string before_category = *category;
+    const lu_string before_section = *section;
+    const lu_string before_message = *message;
+    lu_error error{};
+    const lu_status status = lu_package_get_diagnostic_detail(package, 0U, &info, category, section,
+                                                              message, &error);
+    CHECK(status == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
+    CHECK(category->data == before_category.data &&
+          category->length == before_category.length);
+    CHECK(section->data == before_section.data &&
+          section->length == before_section.length);
+    CHECK(message->data == before_message.data &&
+          message->length == before_message.length);
+    CHECK(live_allocations() == baseline);
+}
+
+/** Verifies diagnostic detail rejects duplicate output string pointers. */
+void test_diagnostic_detail_rejects_aliased_outputs() {
+    const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
+    lu_error open_error{};
+    lu_package* package = lu_package_open_memory(bytes.data(), bytes.size(), nullptr, &open_error);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    CHECK(lu_package_diagnostic_count(package) > 0U);
+    char category_sentinel[] = "category-sentinel";
+    char section_sentinel[] = "section-sentinel";
+    char message_sentinel[] = "message-sentinel";
+    lu_string category{category_sentinel, sizeof(category_sentinel) - 1U};
+    lu_string section{section_sentinel, sizeof(section_sentinel) - 1U};
+    lu_string message{message_sentinel, sizeof(message_sentinel) - 1U};
+    check_aliased_diagnostic_outputs(package, &category, &category, &message);
+    check_aliased_diagnostic_outputs(package, &category, &section, &category);
+    check_aliased_diagnostic_outputs(package, &category, &section, &section);
+    lu_package_release(package);
+}
+
+/** Verifies asset registry object outputs reject duplicate string pointers without mutation. */
+void test_asset_registry_object_rejects_aliased_outputs() {
+    lu_package* package = lu_package_create(nullptr);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    package->package.asset_registry.objects.resize(1U);
+    libuasset::RegistryObjectEntry& entry = package->package.asset_registry.objects[0];
+    const libuasset::ValueResult<libuasset::FString> path =
+        libuasset::FString::from_ascii("/Game/Asset");
+    const libuasset::ValueResult<libuasset::FString> class_name =
+        libuasset::FString::from_ascii("Class");
+    CHECK(path && class_name);
+    if (!path || !class_name) {
+        lu_package_release(package);
+        return;
+    }
+    entry.object_path = *path;
+    entry.object_class_name = *class_name;
+    char sentinel[] = "sentinel";
+    lu_string aliased{sentinel, sizeof(sentinel) - 1U};
+    const lu_string before = aliased;
+    uint32_t tag_count = 0x5AU;
+    const long baseline = live_allocations();
+    lu_error error{};
+    const lu_status status = lu_package_get_asset_registry_object(
+        package, 0U, &aliased, &aliased, &tag_count, &error);
+    CHECK(status == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(aliased.data == before.data && aliased.length == before.length);
+    CHECK(tag_count == 0x5AU);
+    CHECK(live_allocations() == baseline);
+    lu_package_release(package);
+}
+
 /** Sweeps C++ allocation failures through lu_package_get_diagnostic_detail. */
 void test_diagnostic_detail_allocation_failures() {
     const std::vector<std::uint8_t> bytes = test_fixtures::build_f1_package();
@@ -288,6 +371,8 @@ int main() {
     test_make_lu_strings_duplicate_destination_rejected();
     test_make_lu_strings_success_commit();
     test_make_lu_strings_allocation_failure();
+    test_diagnostic_detail_rejects_aliased_outputs();
+    test_asset_registry_object_rejects_aliased_outputs();
     test_diagnostic_detail_allocation_failures();
     if (GFailures == 0) {
         std::printf("[PASS] unit.diagnostic_detail_allocation\n");

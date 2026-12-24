@@ -218,49 +218,50 @@ int probe_memory_open_under_limit(const std::vector<std::uint8_t>& prefix) {
  * @return True when the probes passed or skipped cleanly.
  */
 bool run_address_space_probe(const std::string& base_path) {
-    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
-    if (prefix.size() <= test_fixtures::kSparseEndTagBytes) {
-        return false;
-    }
     const char* unsupported = test_fixtures::sparse_files_unsupported_reason();
     if (unsupported != nullptr) {
         std::printf("[SKIP] extended.sparse_address_space_limit: %s\n", unsupported);
         return true;
     }
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
+    if (prefix.size() <= test_fixtures::kSparseEndTagBytes) {
+        return false;
+    }
     const std::string path = base_path + ".sparse_address_space.uasset";
     const test_fixtures::SparseFixtureOutcome fixture =
         test_fixtures::create_sparse_package(path, test_fixtures::kSparseAboveFourGiB, prefix);
-    if (fixture.skipped) {
-        std::printf("[SKIP] extended.sparse_address_space_limit: sparse fixture unavailable\n");
-        test_fixtures::sparse_remove_package(path);
-        return true;
-    }
 
     bool failed = false;
-    const ChildProbeOutcome file_outcome =
-        run_child_probe([&path]() -> int { return probe_file_open_under_limit(path); });
-    test_fixtures::sparse_remove_package(path);
-    if (file_outcome.skipped) {
-        std::printf("[SKIP] extended.sparse_address_space_limit: fork/setrlimit unsupported "
-                    "(detail=%d)\n",
-                    file_outcome.detail);
-        return true;
-    }
-    if (!file_outcome.passed) {
-        std::fprintf(stderr, "[FAIL] file open under address-space limit failed (detail=%d)\n",
-                     file_outcome.detail);
+    if (fixture.skipped) {
+        std::printf("[FAIL] extended.sparse_address_space_limit: sparse fixture unavailable\n");
+        test_fixtures::sparse_remove_package(path);
         failed = true;
     } else {
-        std::printf("[INFO] sparse address_space file probe=passed\n");
+        const ChildProbeOutcome file_outcome =
+            run_child_probe([&path]() -> int { return probe_file_open_under_limit(path); });
+        test_fixtures::sparse_remove_package(path);
+        if (file_outcome.skipped) {
+            std::fprintf(stderr,
+                         "[FAIL] file open address-space probe unsupported (detail=%d)\n",
+                         file_outcome.detail);
+            failed = true;
+        } else if (!file_outcome.passed) {
+            std::fprintf(stderr, "[FAIL] file open under address-space limit failed (detail=%d)\n",
+                         file_outcome.detail);
+            failed = true;
+        } else {
+            std::printf("[INFO] sparse address_space file probe=passed\n");
+        }
     }
 
 #if defined(__linux__)
     const ChildProbeOutcome memory_outcome =
         run_child_probe([&prefix]() -> int { return probe_memory_open_under_limit(prefix); });
     if (memory_outcome.skipped) {
-        std::printf("[INFO] sparse address_space memory probe=skipped (detail=%d)\n",
-                    memory_outcome.detail);
+        std::fprintf(stderr, "[FAIL] memory open address-space probe skipped (detail=%d)\n",
+                     memory_outcome.detail);
+        failed = true;
     } else if (!memory_outcome.passed) {
         std::fprintf(stderr, "[FAIL] memory open under address-space limit failed (detail=%d)\n",
                      memory_outcome.detail);

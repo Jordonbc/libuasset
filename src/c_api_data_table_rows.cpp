@@ -66,6 +66,8 @@ constexpr std::uint64_t GMinRowBytes = GRowNameBytes + GRowTerminatorBytes;
 constexpr std::uint32_t GRequiredRowMatchFlags = LU_SCHEMA_MATCH_NAME | LU_SCHEMA_MATCH_TYPE |
                                                  LU_SCHEMA_MATCH_TYPE_TREE |
                                                  LU_SCHEMA_MATCH_ARRAY_INDEX;
+constexpr std::size_t GMaxNestedStructValidationDepth = 64U;
+constexpr const char* GStructPropertyTypeName = "StructProperty";
 
 /** Returns true for object-reference value kinds accepted for RowStruct. */
 bool is_row_struct_reference_kind(std::uint32_t kind) {
@@ -136,9 +138,220 @@ lu_status validate_row_request(const lu_package* package, const lu_data_table_ro
     return LU_OK;
 }
 
+/** Context for recursively validating nested tagged struct streams against resolved schemas. */
+struct NestedValidationContext {
+    /** Package handle supplying payload bytes, names and versions. */
+    const lu_package* package = nullptr;
+    /** Root RowStruct schema list. */
+    const lu_schema_list* root_schema = nullptr;
+    /** Resolution graph owning nested schemas and bindings. */
+    const libuasset::StructSchemaResolution* resolution = nullptr;
+    /** Local export index of the root RowStruct schema. */
+    std::uint32_t root_export_index = 0U;
+};
+
+/** Finds the nested struct binding for one schema node index. */
+const libuasset::NestedStructBinding*
+find_nested_binding(const std::vector<libuasset::NestedStructBinding>& bindings,
+                    std::uint32_t schema_node_index) {
+    for (const libuasset::NestedStructBinding& binding : bindings) {
+        if (binding.schema_node_index == schema_node_index) {
+            return &binding;
+        }
+    }
+    return nullptr;
+}
+
+/** Finds one resolved nested struct schema entry by its local export index. */
+const libuasset::ResolvedNestedStructSchema*
+find_nested_struct_schema(const libuasset::StructSchemaResolution& resolution,
+                          std::uint32_t export_index) {
+    for (const libuasset::ResolvedNestedStructSchema& entry : resolution.nested_structs) {
+        if (entry.export_index == export_index) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+/** Selects the schema view and bindings for one resolved nested target export. */
+lu_status prepare_nested_target(const NestedValidationContext& context, std::uint32_t target_export,
+                                lu_schema_list& owned_wrapper, const lu_schema_list*& out_schema,
+                                const std::vector<libuasset::NestedStructBinding>*& out_bindings,
+                                lu_error* error) {
+    if (context.resolution == nullptr) {
+        return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                            "Resolved schema context is required for nested struct validation",
+                            GSection);
+    }
+    if (target_export == context.root_export_index) {
+        if (context.root_schema == nullptr) {
+            return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                "Resolved root schema is required for nested struct validation",
+                                GSection);
+        }
+        out_schema = context.root_schema;
+        out_bindings = &context.resolution->nested_bindings;
+        return LU_OK;
+    }
+    const libuasset::ResolvedNestedStructSchema* found =
+        find_nested_struct_schema(*context.resolution, target_export);
+    if (found == nullptr) {
+        return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                            "Resolved RowStruct schema is missing a nested struct schema target",
+                            GSection);
+    }
+    owned_wrapper.nodes = found->schema.nodes;
+    out_schema = &owned_wrapper;
+    out_bindings = &found->nested_bindings;
+    return LU_OK;
+}
+
+/** Returns true when a nested StructProperty value is a tagged stream with a resolved schema. */
+bool nested_struct_validation_applicable(const libuasset::TaggedPropertyTag& tag,
+                                         const libuasset::DecodedValueNode* decoded_node) {
+    if (tag.skipped_serialize || !tag.has_value_bytes ||
+        tag.has_binary_or_native_serialize) {
+        return false;
+    }
+    if (decoded_node == nullptr) {
+        return true;
+    }
+    if ((decoded_node->flags & LU_VALUE_FLAG_BINARY_OR_NATIVE) != 0U) {
+        return false;
+    }
+    return decoded_node->kind == LU_VALUE_STRUCT || decoded_node->kind == LU_VALUE_UNKNOWN;
+}
+
+/** Recursively matches and validates one nested tagged struct stream against its schema. */
+lu_status validate_nested_tagged_stream(
+    const NestedValidationContext& context, const lu_schema_list* schema,
+    const std::vector<libuasset::NestedStructBinding>* bindings,
+    const lu_tagged_stream_range& range,
+    const std::vector<libuasset::DecodedValueNode>* decoded_nodes,
+    std::uint32_t decoded_parent_index, std::size_t depth, lu_error* error) {
+    if (depth > GMaxNestedStructValidationDepth) {
+        return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                            "DataTable nested struct schema validation exceeds the depth limit",
+                            GSection);
+    }
+    lu_schema_match_report* raw_report = nullptr;
+    const lu_status match_status = lu_package_match_schema_properties(
+        context.package, schema, &range, &raw_report, error);
+    if (match_status != LU_OK) {
+        return match_status;
+    }
+    std::unique_ptr<lu_schema_match_report, decltype(&lu_schema_match_report_release)> report(
+        raw_report, lu_schema_match_report_release);
+
+    const libuasset::ValueResult<libuasset::c_api_detail::ParsedTaggedExport> parsed =
+        libuasset::c_api_detail::parse_tagged_export(context.package->package, range);
+    if (!parsed) {
+        return set_error(error, parsed.error());
+    }
+    const std::vector<libuasset::TaggedPropertyTag>& tags = parsed->stream.properties;
+    if (tags.empty() || !tags.back().terminator) {
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "Nested struct value stream has no None terminator", GSection);
+    }
+    const std::size_t property_count = tags.size() - 1U;
+    if (lu_schema_match_report_tag_count(report.get()) != property_count) {
+        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                            "Nested struct schema match report is incomplete", GSection);
+    }
+    std::set<std::pair<std::uint32_t, std::int32_t>> seen_fields;
+    std::uint32_t decoded_child = LU_VALUE_NO_INDEX;
+    if (decoded_nodes != nullptr && decoded_parent_index < decoded_nodes->size()) {
+        decoded_child = (*decoded_nodes)[decoded_parent_index].first_child;
+    }
+    for (std::size_t index = 0U; index < property_count; ++index) {
+        lu_schema_match_tag_info match_info;
+        std::memset(&match_info, 0, sizeof(match_info));
+        const lu_status tag_status = lu_schema_match_report_get_tag(
+            report.get(), static_cast<std::uint32_t>(index), &match_info, error);
+        if (tag_status != LU_OK) {
+            return tag_status;
+        }
+        if (match_info.schema_node_index == LU_SCHEMA_NO_INDEX ||
+            (match_info.match_flags & GRequiredRowMatchFlags) != GRequiredRowMatchFlags ||
+            match_info.schema_node_index >= schema->nodes.size()) {
+            const std::string message = "Nested struct field at ordinal " +
+                                        std::to_string(index) +
+                                        " does not match the resolved nested schema";
+            return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED, message.c_str(), GSection);
+        }
+        const std::int32_t effective_index =
+            match_info.has_array_index ? match_info.array_index : 0;
+        if (effective_index < 0 ||
+            !seen_fields.emplace(match_info.schema_node_index, effective_index).second) {
+            return tagged_error(
+                error, LU_ERROR_SCHEMA_UNRESOLVED,
+                "Nested struct has duplicate or invalid static-array field identity", GSection);
+        }
+        const lu_schema_node_info& schema_info =
+            schema->nodes[match_info.schema_node_index].info;
+        const libuasset::TaggedPropertyTag& tag = tags[index];
+        const libuasset::DecodedValueNode* decoded_node = nullptr;
+        std::uint32_t decoded_node_index = LU_VALUE_NO_INDEX;
+        if (decoded_nodes != nullptr && decoded_child != LU_VALUE_NO_INDEX &&
+            decoded_child < decoded_nodes->size()) {
+            decoded_node_index = decoded_child;
+            decoded_node = &(*decoded_nodes)[decoded_child];
+        }
+        if (schema_info.property_kind ==
+                static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_STRUCT) &&
+            tag.root_type_name == GStructPropertyTypeName) {
+            if (nested_struct_validation_applicable(tag, decoded_node)) {
+                if (bindings == nullptr) {
+                    return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                        "Nested struct schema bindings are unavailable", GSection);
+                }
+                const libuasset::NestedStructBinding* binding =
+                    find_nested_binding(*bindings, match_info.schema_node_index);
+                if (binding == nullptr) {
+                    return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                        "Nested StructProperty schema node has no binding",
+                                        GSection);
+                }
+                lu_schema_list target_wrapper;
+                const lu_schema_list* target_schema = nullptr;
+                const std::vector<libuasset::NestedStructBinding>* target_bindings = nullptr;
+                const lu_status target_status = prepare_nested_target(
+                    context, binding->target_export_index, target_wrapper, target_schema,
+                    target_bindings, error);
+                if (target_status != LU_OK) {
+                    return target_status;
+                }
+                if (tag.value_offset >
+                    static_cast<std::uint64_t>(UINT64_MAX) - range.offset) {
+                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                        "Nested struct value range overflows its stream",
+                                        GSection);
+                }
+                const lu_tagged_stream_range nested_range{
+                    range.offset + tag.value_offset, tag.value_size, range.export_index, 0U};
+                const lu_status nested_status = validate_nested_tagged_stream(
+                    context, target_schema, target_bindings, nested_range, decoded_nodes,
+                    decoded_node_index, depth + 1U, error);
+                if (nested_status != LU_OK) {
+                    return nested_status;
+                }
+            }
+        }
+        if (decoded_nodes != nullptr && decoded_child != LU_VALUE_NO_INDEX &&
+            decoded_child < decoded_nodes->size()) {
+            decoded_child = (*decoded_nodes)[decoded_child].next_sibling;
+        } else {
+            decoded_child = LU_VALUE_NO_INDEX;
+        }
+    }
+    return LU_OK;
+}
+
 /** Decodes one validated row using an already-resolved schema list. */
 lu_status decode_row_values_with_schema(const lu_package* package, const lu_data_table_rows* rows,
                                         uint32_t row_index, const lu_schema_list* row_struct_schema,
+                                        const libuasset::StructSchemaResolution* resolved,
                                         lu_data_table_row_values** out_values, lu_error* error) {
     const libuasset::Package& source = package->package;
     std::span<const std::uint8_t> payload;
@@ -189,6 +402,7 @@ lu_status decode_row_values_with_schema(const lu_package* package, const lu_data
             return tag_status;
         }
         if (match_info.schema_node_index == LU_SCHEMA_NO_INDEX ||
+            match_info.schema_node_index >= row_struct_schema->nodes.size() ||
             (match_info.match_flags & GRequiredRowMatchFlags) != GRequiredRowMatchFlags) {
             const std::string message = "DataTable row field at ordinal " + std::to_string(index) +
                                         " does not match the supplied RowStruct schema";
@@ -230,6 +444,64 @@ lu_status decode_row_values_with_schema(const lu_package* package, const lu_data
         field.tag_ordinal = static_cast<std::uint32_t>(index);
         field.document = std::move(*decoded);
         values->fields.push_back(std::move(field));
+    }
+    if (resolved != nullptr) {
+        NestedValidationContext context;
+        context.package = package;
+        context.root_schema = row_struct_schema;
+        context.resolution = resolved;
+        context.root_export_index = resolved->export_index;
+        for (std::size_t index = 0U; index < property_count; ++index) {
+            const std::uint32_t schema_node = schema_nodes[index];
+            if (schema_node >= row_struct_schema->nodes.size()) {
+                return tagged_error(error, LU_ERROR_SCHEMA_UNRESOLVED,
+                                    "Resolved RowStruct field schema node is out of range",
+                                    GSection);
+            }
+            const lu_schema_node_info& schema_info = row_struct_schema->nodes[schema_node].info;
+            const libuasset::TaggedPropertyTag& tag = tags[index];
+            if (schema_info.property_kind !=
+                    static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_STRUCT) ||
+                tag.root_type_name != GStructPropertyTypeName) {
+                continue;
+            }
+            const libuasset::DecodedPropertyValue& document = values->fields[index].document;
+            if (document.nodes.empty()) {
+                continue;
+            }
+            const libuasset::DecodedValueNode* root_node = &document.nodes[0];
+            if (!nested_struct_validation_applicable(tag, root_node)) {
+                continue;
+            }
+            const libuasset::NestedStructBinding* binding =
+                find_nested_binding(resolved->nested_bindings, schema_node);
+            if (binding == nullptr) {
+                return tagged_error(
+                    error, LU_ERROR_SCHEMA_UNRESOLVED,
+                    "Resolved RowStruct StructProperty has no nested schema binding", GSection);
+            }
+            lu_schema_list target_wrapper;
+            const lu_schema_list* target_schema = nullptr;
+            const std::vector<libuasset::NestedStructBinding>* target_bindings = nullptr;
+            const lu_status target_status = prepare_nested_target(
+                context, binding->target_export_index, target_wrapper, target_schema,
+                target_bindings, error);
+            if (target_status != LU_OK) {
+                return target_status;
+            }
+            if (tag.value_offset > static_cast<std::uint64_t>(UINT64_MAX) - range.offset) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "Nested struct value range overflows its stream", GSection);
+            }
+            const lu_tagged_stream_range nested_range{
+                range.offset + tag.value_offset, tag.value_size, range.export_index, 0U};
+            const lu_status nested_status = validate_nested_tagged_stream(
+                context, target_schema, target_bindings, nested_range, &document.nodes, 0U, 1U,
+                error);
+            if (nested_status != LU_OK) {
+                return nested_status;
+            }
+        }
     }
     *out_values = values.release();
     return LU_OK;
@@ -377,7 +649,7 @@ lu_package_decode_data_table_row_values(const lu_package* package, const lu_data
                 return request;
             }
             return decode_row_values_with_schema(package, rows, row_index, row_struct_schema,
-                                                 out_values, error);
+                                                 nullptr, out_values, error);
         },
         GSection, "Unexpected DataTable row value decode failure");
 }
@@ -415,7 +687,7 @@ lu_status lu_package_decode_data_table_row_values_resolved(const lu_package* pac
             lu_schema_list local_schema;
             local_schema.nodes = std::move(resolution.schema.nodes);
             return decode_row_values_with_schema(package, rows, row_index, &local_schema,
-                                                 out_values, error);
+                                                 &resolution, out_values, error);
         },
         GSection, "Unexpected DataTable resolved row value decode failure");
 }

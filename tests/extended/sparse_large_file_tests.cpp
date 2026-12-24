@@ -44,35 +44,8 @@ void verify_mapped_package(const std::string& path, std::uint64_t expected_size,
         std::fprintf(stderr, "[FAIL] %s is not memory mapped\n", path.c_str());
         failed = true;
     }
-    lu_package_details details{};
-    if (lu_package_get_details(mapped, &details, &error) != LU_OK ||
-        details.file_size != expected_size ||
-        details.end_tag_offset != expected_size - kEndTagBytes) {
-        std::fprintf(stderr, "[FAIL] mapped details mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    lu_package_info info{};
-    if (lu_package_get_info(mapped, &info, &error) != LU_OK || info.export_count != 1U ||
-        info.name_count != 6U) {
-        std::fprintf(stderr, "[FAIL] mapped info mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    const std::uint8_t* original = nullptr;
-    std::size_t original_size = 0U;
-    if (lu_package_get_original_bytes(mapped, &original, &original_size, &error) != LU_OK ||
-        original == nullptr || original_size != expected_size) {
-        std::fprintf(stderr, "[FAIL] mapped original bytes mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    const std::uint8_t* payload = nullptr;
-    std::size_t payload_size = 0U;
-    if (lu_package_get_export_payload(mapped, 0U, &payload, &payload_size, &error) != LU_OK ||
-        payload == nullptr || payload_size != test_fixtures::kF1PayloadSize ||
-        std::memcmp(payload, package_prefix.data() + test_fixtures::kF1PayloadOffset,
-                    test_fixtures::kF1PayloadSize) != 0) {
-        std::fprintf(stderr, "[FAIL] mapped export payload mismatch for %s\n", path.c_str());
-        failed = true;
-    }
+    test_fixtures::verify_sparse_package_views(mapped, "mapped", path, expected_size,
+                                               package_prefix, false, failed);
     lu_package_release(mapped);
 }
 
@@ -90,36 +63,22 @@ void verify_regular_package(const std::string& path, std::uint64_t expected_size
         std::fprintf(stderr, "[FAIL] %s unexpectedly mapped\n", path.c_str());
         failed = true;
     }
-    lu_package_details details{};
-    if (lu_package_get_details(regular, &details, &error) != LU_OK ||
-        details.file_size != expected_size ||
-        details.end_tag_offset != expected_size - kEndTagBytes) {
-        std::fprintf(stderr, "[FAIL] regular details mismatch for %s\n", path.c_str());
-        failed = true;
-    }
-    const std::uint8_t* payload = nullptr;
-    std::size_t payload_size = 0U;
-    if (lu_package_get_export_payload(regular, 0U, &payload, &payload_size, &error) != LU_OK ||
-        payload == nullptr || payload_size != test_fixtures::kF1PayloadSize ||
-        std::memcmp(payload, package_prefix.data() + test_fixtures::kF1PayloadOffset,
-                    test_fixtures::kF1PayloadSize) != 0) {
-        std::fprintf(stderr, "[FAIL] regular export payload mismatch for %s\n", path.c_str());
-        failed = true;
-    }
+    test_fixtures::verify_sparse_package_views(regular, "regular", path, expected_size,
+                                               package_prefix, true, failed);
     lu_package_release(regular);
 }
 
 /** Runs the multi-GiB mapped and moderate regular sparse-file probes once. */
 bool run_sparse_probe(const std::string& base_path) {
-    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
-    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
-    if (prefix.size() <= kEndTagBytes) {
-        return false;
-    }
     const char* unsupported = test_fixtures::sparse_files_unsupported_reason();
     if (unsupported != nullptr) {
         std::printf("[SKIP] extended.sparse_large_file: %s\n", unsupported);
         return true;
+    }
+    const std::chrono::steady_clock::time_point started = std::chrono::steady_clock::now();
+    const std::vector<std::uint8_t> prefix = test_fixtures::build_f1_package();
+    if (prefix.size() <= kEndTagBytes) {
+        return false;
     }
     bool failed = false;
     std::uint64_t verified_sizes[2] = {kAboveTwoGiB, kAboveFourGiB};
@@ -130,10 +89,11 @@ bool run_sparse_probe(const std::string& base_path) {
         const test_fixtures::SparseFixtureOutcome outcome =
             test_fixtures::create_sparse_package(path, verified_sizes[index], prefix);
         if (outcome.skipped) {
-            std::printf("[SKIP] extended.sparse_large_file: sparse file unavailable for %s\n",
+            std::printf("[FAIL] extended.sparse_large_file: sparse file unavailable for %s\n",
                         path.c_str());
             test_fixtures::sparse_remove_package(path);
-            return true;
+            failed = true;
+            break;
         }
         const long rss_before = test_fixtures::sparse_max_resident_kib();
         verify_mapped_package(path, verified_sizes[index], prefix, failed);
@@ -153,7 +113,8 @@ bool run_sparse_probe(const std::string& base_path) {
     if (!moderate.skipped) {
         verify_regular_package(moderate_path, kModerateSparseSize, prefix, failed);
     } else {
-        std::printf("[SKIP] extended.sparse_large_file: moderate sparse file unavailable\n");
+        std::printf("[FAIL] extended.sparse_large_file: moderate sparse file unavailable\n");
+        failed = true;
     }
     test_fixtures::sparse_remove_package(moderate_path);
 

@@ -64,17 +64,21 @@ Status read_package_ref(const Package& package, BinaryReader& reader, const char
     const std::uint64_t offset = reader.position();
     const Status read = reader.read_i32(out);
     if (!read) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " is truncated", GSection, offset));
+        Error error = make_error(ErrorCategory::malformed_property,
+                                 std::string(field) + " is truncated", GSection, offset);
+        error.path = field;
+        return std::unexpected(error);
     }
     const std::int32_t export_count = static_cast<std::int32_t>(package.exports.entries().size());
     const std::int32_t import_count = static_cast<std::int32_t>(package.imports.entries().size());
     const PackageIndexClassification classified =
         classify_package_index(out, export_count, import_count);
     if (!classified.valid) {
-        return std::unexpected(make_error(ErrorCategory::malformed_property,
-                                          std::string(field) + " package index is out of range",
-                                          GSection, offset));
+        Error error = make_error(ErrorCategory::malformed_property,
+                                 std::string(field) + " package index is out of range", GSection,
+                                 offset);
+        error.path = field;
+        return std::unexpected(error);
     }
     return {};
 }
