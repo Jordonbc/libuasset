@@ -69,6 +69,21 @@
       }
     },
     {
+      "name": "release",
+      "configurePreset": "release",
+      "environment": {
+        "RC_PARAMS": "seed=123456789 max_success=100"
+      },
+      "output": {
+        "outputOnFailure": true
+      },
+      "filter": {
+        "exclude": {
+          "label": "extended"
+        }
+      }
+    },
+    {
       "name": "extended",
       "configurePreset": "extended",
       "environment": {

@@ -161,7 +161,10 @@ All agents must obey these principles.
   configuration with a clear diagnostic (MSVC supports `address` only; GCC or
   Clang sanitizer runtimes must be installed).
 - Production build always configures `third_party/blake3`; `third_party/rapidcheck`
-  is configured only when `BUILD_TESTING=ON`.
+  is configured only when `BUILD_TESTING=ON`. Test executables and
+  `libuasset_test_support` are `EXCLUDE_FROM_ALL`, so normal builds do not
+  compile RapidCheck or test-only targets even though `BUILD_TESTING=ON`
+  registers them.
 - System packages are preferred when found: `find_package(blake3 CONFIG QUIET)`
   accepts `BLAKE3::blake3`/`blake3` before pinned FetchContent; RapidCheck tries
   `find_package(rapidcheck CONFIG QUIET)` before pinned FetchContent. Use
@@ -209,6 +212,12 @@ All agents must obey these principles.
   The test derived from `tests/unit/golden_packages_tests.cpp` (CTest name
   `unit.golden_packages`) is a fixture setup (`golden_package_fixture`) and CLI
   scripts depend on it when that test exists.
+- Test executables and the `libuasset_test_support` support library are
+  marked `EXCLUDE_FROM_ALL`. `tests/CMakeLists.txt` defines the aggregate
+  `build-tests` target and automatically adds every discovered test executable
+  (and `libuasset_cli` when CLI script tests are registered) as dependencies.
+  Build tests with `cmake --build <dir> --target build-tests`, `just test` or
+  `just build-all`.
 - CTest labels: `unit`, `integration`, `regression`, `property`, `model`,
   `extended`.
 
@@ -283,21 +292,28 @@ All agents must obey these principles.
 ## Verified commands
 - All compiles/builds must be done using the `just` command recipes
   (for example `just build`); do not invoke compiler or build tools directly.
-- Configure and build (Ninja, Debug, tests enabled): `just build` or
+- Configure and build library + CLI only (Ninja, Debug; tests configured but
+  excluded from ALL): `just build` or
   `cmake --preset default && cmake --build --preset default`.
-- Configure and build (Ninja, Release, tests enabled): `just build -r` or
-  `cmake --preset release && cmake --build --preset release`.
+- Configure and build library + CLI only (Ninja, Release; tests excluded from
+  ALL): `just build -r` or `cmake --preset release && cmake --build --preset release`.
+- Configure and build everything including all tests: `just build-all` (Debug)
+  or `just build-all -r` (Release); equivalent to building the `all` and
+  `build-tests` targets.
 - Format C++ sources/headers: `just format` (uses `clang-format` and
   `.clang-format`).
-- Normal tests (fast, deterministic, excludes `extended`): `just test` or
-  `ctest --preset normal`.
+- Normal tests (fast, deterministic, excludes `extended`): `just test` builds
+  all test targets via `build-tests` then runs `ctest --preset normal`; it works
+  from a fresh checkout. `just test -r` is the Release equivalent using
+  `ctest --preset release`. Direct `ctest --preset normal` requires test targets
+  to be built first, e.g. `cmake --build --preset default --target build-tests`.
 - Run one CTest test: `ctest --preset normal -R '^property.synthetic_roundtrip$' -V`
   or `ctest --preset normal -R '^unit.golden_packages$' -V`.
 - Run a label: `ctest --preset normal -L property` (also `unit`, `integration`,
   `regression`, `model`).
 - Run in parallel: `ctest --preset normal -j 4`.
 - Extended tests (opt-in, not in the default build/test preset):
-  `cmake --preset extended && cmake --build --preset extended && ctest --preset extended`.
+  `cmake --preset extended && cmake --build --preset extended --target all build-tests && ctest --preset extended`.
 - Custom RapidCheck seed/iteration count or failure replay: run the test
   executable directly with `RC_PARAMS`, e.g.
   `RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests`

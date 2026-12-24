@@ -15,7 +15,9 @@ file(GLOB_RECURSE LIBUASSET_TEST_SUPPORT_HEADERS CONFIGURE_DEPENDS
     "${CMAKE_CURRENT_SOURCE_DIR}/support/*.h"
 )
 if(LIBUASSET_TEST_SUPPORT_SOURCES)
-    add_library(libuasset_test_support STATIC
+    # Test support is needed only by test executables, which are excluded from
+    # the default build.
+    add_library(libuasset_test_support STATIC EXCLUDE_FROM_ALL
         ${LIBUASSET_TEST_SUPPORT_SOURCES}
         ${LIBUASSET_TEST_SUPPORT_HEADERS}
     )
@@ -36,6 +38,11 @@ else()
 endif()
 
 # --- Automatic test executable discovery and registration -------------------
+# Aggregate target for test executables and the dependencies they require.
+# Test executables are excluded from the default build so that a plain build
+# produces only the library and CLI; build-tests builds every test target.
+add_custom_target(build-tests)
+
 # Convention:
 #   tests/<label>/<test_name>_tests.cpp   (or .c, nested directories allowed)
 # produces:
@@ -91,7 +98,8 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
                 "Duplicate test target name ${target_name} from ${source_file}")
         endif()
 
-        add_executable(${target_name} "${source_file}")
+        add_executable(${target_name} EXCLUDE_FROM_ALL "${source_file}")
+        add_dependencies(build-tests ${target_name})
         target_include_directories(${target_name} PRIVATE
             ${CMAKE_CURRENT_SOURCE_DIR}
             ${CMAKE_SOURCE_DIR}/src
@@ -150,6 +158,7 @@ endif()
 # -DOUTPUT_PACKAGE. CLI-dependent scripts are registered only when the CLI is
 # built.
 if(TARGET libuasset_cli)
+    add_dependencies(build-tests libuasset_cli)
     file(GLOB_RECURSE LIBUASSET_REGRESSION_SCRIPTS CONFIGURE_DEPENDS
         "${CMAKE_CURRENT_SOURCE_DIR}/regression/*.cmake"
         "${CMAKE_CURRENT_SOURCE_DIR}/integration/*.cmake"

@@ -809,25 +809,36 @@ Requirements: CMake 3.25+, Ninja, a C++23/C11 compiler (GCC, Clang or MSVC),
 RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg or Conan).
 
 ```sh
-just build                      # cmake --preset default && cmake --build --preset default
-just build -r                   # Release configure/build via the release presets
+just build                      # configure/build default: library + CLI only
+just build -r                   # configure/build release: library + CLI only
+just build-all                  # default configure/build including all tests
+just build-all -r               # release configure/build including all tests
+just test                       # build tests, then ctest --preset normal
+just test -r                    # Release build tests, then ctest --preset release
 just verify shared              # Debug shared library and normal tests
 just verify clang               # Clang Debug static library and normal tests
 just verify extended            # Debug extended tests only
-just test                       # build, then ctest --preset normal
 just format                     # clang-format include/ src/ tools/ tests/
 just sanitize                   # ASan+UBSan in dedicated build-sanitize-both-default/
 just sanitize asan gcc          # ASan only with GCC in build-sanitize-asan-gcc/
 just sanitize ubsan clang       # UBSan only with Clang in build-sanitize-ubsan-clang/
 ```
 
-Presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON` in `build/`;
-`release` configures Ninja + Release + `BUILD_TESTING=ON` in `build-release/`;
-`extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` in
-`build-extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default `ON`),
-`LIBUASSET_SANITIZERS` (default empty; values `address`, `undefined` or
-`address,undefined`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`),
+Configure/build presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON`
+in `build/`; `release` configures Ninja + Release + `BUILD_TESTING=ON` in
+`build-release/`; `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`
+in `build-extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default
+`ON`), `LIBUASSET_SANITIZERS` (default empty; values `address`, `undefined`
+or `address,undefined`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`),
 `BUILD_SHARED_LIBS` (default `OFF`), and `BUILD_TESTING`.
+
+With `BUILD_TESTING=ON`, CMake still resolves and acquires RapidCheck at
+configure time to register tests, but test executables and
+`libuasset_test_support` are marked `EXCLUDE_FROM_ALL`: normal builds compile
+only the library and CLI, and the aggregate `build-tests` target builds all
+test executables on demand. Test presets are `normal` (deterministic suite,
+excluding `extended`), `release` (the same suite from the Release build), and
+`extended` (opt-in extended tests).
 
 Production-only build (no test or RapidCheck configuration):
 
@@ -839,8 +850,10 @@ cmake --build build-no-tests
 System packages are used when available: `find_package(blake3 CONFIG QUIET)`
 accepts `BLAKE3::blake3` or `blake3` before the pinned FetchContent fallback;
 with `BUILD_TESTING=ON`, `find_package(rapidcheck CONFIG QUIET)` is tried before
-the pinned RapidCheck FetchContent. Point `CMAKE_PREFIX_PATH` at local installs
-when needed. Disable the CLI with `-DLIBUASSET_BUILD_CLI=OFF` (CLI-dependent
+the pinned RapidCheck FetchContent. `BUILD_TESTING=OFF` avoids RapidCheck
+download and configuration entirely; normal builds with `BUILD_TESTING=ON` do
+not compile RapidCheck or test targets. Point `CMAKE_PREFIX_PATH` at local
+installs when needed. Disable the CLI with `-DLIBUASSET_BUILD_CLI=OFF` (CLI-dependent
 integration/regression script tests are then not registered).
 
 The Base64, CityHash and MD5 helpers use pinned third-party implementations
@@ -882,12 +895,14 @@ The `unit.golden_packages` test also writes the F1/F5/F6 fixture files used by
 the CLI regression scripts.
 
 ```sh
+cmake --build --preset default --target build-tests   # or just test
 ctest --preset normal                    # seed=123456789 max_success=100, excludes extended
 ctest --preset normal -j 4
 ctest --preset normal -L unit            # also integration, regression, property, model
 ctest --preset normal -R '^unit.golden_packages$' -V
+ctest --preset release                   # requires Release tests built first (just test -r)
 
-cmake --preset extended && cmake --build --preset extended && ctest --preset extended
+cmake --preset extended && cmake --build --preset extended --target all build-tests && ctest --preset extended
 ```
 
 RapidCheck reads `RC_PARAMS`. Presets set their own `RC_PARAMS`; to override or
