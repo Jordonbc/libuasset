@@ -1,4 +1,5 @@
 #include <libuasset/libuasset_values.h>
+#include <libuasset/libuasset_world_partition.h>
 #include <libuasset/libuasset_world_partition_runtime.h>
 
 #include <cstdint>
@@ -77,6 +78,170 @@ void be_name_value(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int
                    int32_t number = 0) {
     be_leaf(tags, name, type, 8U, 0U);
     be_name(tags, static_cast<uint32_t>(value), static_cast<uint32_t>(number));
+}
+
+void be_object(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32_t ref) {
+    be_leaf(tags, name, type, 4U, 0U);
+    be32(tags, static_cast<uint32_t>(ref));
+}
+
+void test_world_partition_reflected_properties() {
+    const std::vector<std::string> extra = {"RuntimeHash",
+                                            "bEnableStreaming",
+                                            "DataLayersLogicOperator",
+                                            "bHasStandaloneHLOD",
+                                            "bExternalizeHLODAssets",
+                                            "bIsStandaloneHLODWorld",
+                                            "bDisableContentBundles",
+                                            "RuntimeCellsTransformerStack",
+                                            "DefaultHLODLayer",
+                                            "EditorHash",
+                                            "UnknownOption",
+                                            "ObjectProperty",
+                                            "BoolProperty",
+                                            "NameProperty",
+                                            "IntProperty",
+                                            "OperatorValue"};
+    std::vector<uint8_t> tags;
+    tag_object(tags, 5U, 16U, -1);
+    tag_bool(tags, 6U, 17U, true);
+    tag_name(tags, 7U, 18U, 20);
+    tag_bool(tags, 8U, 17U, true);
+    tag_bool(tags, 9U, 17U, false);
+    tag_bool(tags, 10U, 17U, true);
+    tag_bool(tags, 11U, 17U, false);
+    tag_int(tags, 12U, 19U, 123);
+    tag_bool(tags, 13U, 17U, true);
+    tag_bool(tags, 14U, 17U, false);
+    tag_int(tags, 15U, 19U, 7);
+    std::vector<uint8_t> empty_tail;
+    std::size_t script_end = 0U;
+    std::vector<uint8_t> payload = build_payload(tags, empty_tail, &script_end);
+    PackageOwner package =
+        make_class_package("/Script/Engine", "WorldPartition", payload, script_end, extra);
+    CHECK(package != nullptr);
+    if (package != nullptr) {
+        lu_world_partition_reflected_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_package_decode_world_partition_reflected(package.get(), 0U, &info, nullptr) ==
+              LU_OK);
+        CHECK(info.struct_size == sizeof(info) && info.has_runtime_hash == 1U &&
+              info.runtime_hash_ref == -1 && info.has_enable_streaming == 1U &&
+              info.enable_streaming == 1U && info.has_data_layers_logic_operator == 1U &&
+              info.has_data_layers_logic_operator_name == 1U &&
+              info.data_layers_logic_operator_name.index == 20 &&
+              info.has_data_layers_logic_operator_numeric == 0U &&
+              info.has_has_standalone_hlod == 1U && info.has_standalone_hlod == 1U &&
+              info.has_externalize_hlod_assets == 1U && info.externalize_hlod_assets == 0U &&
+              info.has_is_standalone_hlod_world == 1U && info.is_standalone_hlod_world == 1U &&
+              info.has_disable_content_bundles == 1U && info.disable_content_bundles == 0U &&
+              info.has_runtime_cells_transformer_stack == 1U && info.has_default_hlod_layer == 1U &&
+              info.has_editor_hash == 1U && info.opaque_property_count == 3U &&
+              info.unknown_property_count == 1U && info.unknown_value_size == 4U);
+    }
+    {
+        std::vector<uint8_t> be_tags;
+        be_object(be_tags, 5U, 16U, -1);
+        be_bool(be_tags, 6U, 17U, true);
+        be_int(be_tags, 7U, 19U, 2);
+        be_bool(be_tags, 8U, 17U, true);
+        be_bool(be_tags, 9U, 17U, true);
+        be_bool(be_tags, 10U, 17U, false);
+        be_bool(be_tags, 11U, 17U, true);
+        be_int(be_tags, 12U, 19U, 5);
+        be_bool(be_tags, 13U, 17U, false);
+        be_bool(be_tags, 14U, 17U, true);
+        be_int(be_tags, 15U, 19U, 9);
+        std::vector<uint8_t> be_payload = build_payload(be_tags, empty_tail, &script_end);
+        PackageOwner be_package =
+            make_class_package("/Script/Engine", "WorldPartition", be_payload, script_end, extra);
+        CHECK(be_package != nullptr);
+        if (be_package != nullptr) {
+            be_package->package.byte_swapped = true;
+            lu_world_partition_reflected_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_decode_world_partition_reflected(be_package.get(), 0U, &info,
+                                                              nullptr) == LU_OK);
+            CHECK(info.has_runtime_hash == 1U && info.runtime_hash_ref == -1 &&
+                  info.has_enable_streaming == 1U && info.enable_streaming == 1U &&
+                  info.has_data_layers_logic_operator == 1U &&
+                  info.has_data_layers_logic_operator_name == 0U &&
+                  info.has_data_layers_logic_operator_numeric == 1U &&
+                  info.data_layers_logic_operator_numeric == 2 && info.has_standalone_hlod == 1U &&
+                  info.externalize_hlod_assets == 1U && info.is_standalone_hlod_world == 0U &&
+                  info.disable_content_bundles == 1U && info.opaque_property_count == 3U &&
+                  info.unknown_property_count == 1U && info.unknown_value_size == 4U);
+        }
+    }
+    {
+        std::vector<uint8_t> duplicate_tags;
+        tag_bool(duplicate_tags, 6U, 17U, true);
+        tag_bool(duplicate_tags, 6U, 17U, false);
+        std::vector<uint8_t> duplicate_payload =
+            build_payload(duplicate_tags, empty_tail, &script_end);
+        PackageOwner duplicate_package = make_class_package("/Script/Engine", "WorldPartition",
+                                                            duplicate_payload, script_end, extra);
+        CHECK(duplicate_package != nullptr);
+        if (duplicate_package != nullptr) {
+            lu_world_partition_reflected_info info;
+            std::memset(&info, 0x5A, sizeof(info));
+            const lu_world_partition_reflected_info sentinel = info;
+            CHECK(lu_package_decode_world_partition_reflected(
+                      duplicate_package.get(), 0U, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+            CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
+        }
+    }
+    {
+        std::vector<uint8_t> bad_ref_tags;
+        tag_object(bad_ref_tags, 5U, 16U, 99);
+        std::vector<uint8_t> bad_ref_payload = build_payload(bad_ref_tags, empty_tail, &script_end);
+        PackageOwner bad_ref_package = make_class_package("/Script/Engine", "WorldPartition",
+                                                          bad_ref_payload, script_end, extra);
+        CHECK(bad_ref_package != nullptr);
+        if (bad_ref_package != nullptr) {
+            lu_world_partition_reflected_info info;
+            std::memset(&info, 0x5A, sizeof(info));
+            const lu_world_partition_reflected_info sentinel = info;
+            CHECK(lu_package_decode_world_partition_reflected(
+                      bad_ref_package.get(), 0U, &info, nullptr) == LU_ERROR_MALFORMED_PROPERTY);
+            CHECK(std::memcmp(&info, &sentinel, sizeof(info)) == 0);
+        }
+    }
+    {
+        std::vector<uint8_t> empty_tags;
+        std::vector<uint8_t> empty_payload = build_payload(empty_tags, empty_tail, &script_end);
+        PackageOwner other_package =
+            make_class_package("/Script/Engine", "Actor", empty_payload, script_end, extra);
+        CHECK(other_package != nullptr);
+        if (other_package != nullptr) {
+            lu_world_partition_reflected_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_decode_world_partition_reflected(
+                      other_package.get(), 0U, &info, nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+        }
+    }
+    {
+        std::vector<uint8_t> empty_tags;
+        std::vector<uint8_t> empty_payload = build_payload(empty_tags, empty_tail, &script_end);
+        PackageOwner empty_package = make_class_package("/Script/Engine", "WorldPartition",
+                                                        empty_payload, script_end, extra);
+        CHECK(empty_package != nullptr);
+        if (empty_package != nullptr) {
+            lu_world_partition_reflected_info info;
+            std::memset(&info, 0, sizeof(info));
+            CHECK(lu_package_decode_world_partition_reflected(empty_package.get(), 0U, &info,
+                                                              nullptr) == LU_OK);
+            CHECK(info.has_runtime_hash == 0U && info.has_enable_streaming == 0U &&
+                  info.has_data_layers_logic_operator == 0U && info.has_has_standalone_hlod == 0U &&
+                  info.has_externalize_hlod_assets == 0U &&
+                  info.has_is_standalone_hlod_world == 0U &&
+                  info.has_disable_content_bundles == 0U &&
+                  info.has_runtime_cells_transformer_stack == 0U &&
+                  info.has_default_hlod_layer == 0U && info.has_editor_hash == 0U &&
+                  info.opaque_property_count == 0U && info.unknown_property_count == 0U &&
+                  info.opaque_value_size == 0U && info.unknown_value_size == 0U);
+        }
+    }
 }
 
 void test_runtime_cell_properties() {
@@ -366,6 +531,7 @@ void test_grid_cell_size_validation() {
 } // namespace
 
 int main() {
+    test_world_partition_reflected_properties();
     test_runtime_cell_properties();
     test_grid_cell_size_validation();
     return GFailures == 0 ? 0 : 1;

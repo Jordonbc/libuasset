@@ -8,9 +8,12 @@
 #include <cstring>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
+#include "base64.h"
 #include "c_api_internal.h"
+#include "versioning.h"
 
 namespace {
 
@@ -466,6 +469,212 @@ void test_cvar_mapping() {
     CHECK(lu_data_layer_runtime_state_from_cvar(0, NULL, nullptr) == LU_ERROR_INVALID_ARGUMENT);
 }
 
+/** Parses ASCII text into one internal FString value. */
+bool set_fstring(libuasset::FString& out, const char* text) {
+    libuasset::ValueResult<libuasset::FString> parsed = libuasset::FString::from_ascii(text);
+    if (!parsed) {
+        return false;
+    }
+    out = *parsed;
+    return true;
+}
+
+constexpr const char* GActorMetadataClassKey = "ActorMetaDataClass";
+constexpr const char* GActorMetadataKey = "ActorMetaData";
+constexpr const char* GActorMetadataClassPath = "/Script/Engine.Actor";
+
+/** One custom-version entry serialized inside an ActorMetaData wrapper. */
+struct MetadataVersionEntry {
+    /** Stored custom-version key GUID. */
+    libuasset::Guid key;
+    /** Stored signed version value. */
+    std::int32_t version;
+};
+
+/** Installs arbitrary registry tag key/value pairs into one registry object. */
+void set_registry_tags(lu_package* package,
+                       const std::vector<std::pair<std::string, std::string>>& tags) {
+    package->package.asset_registry.present = true;
+    package->package.asset_registry.objects.resize(1U);
+    libuasset::RegistryObjectEntry& entry = package->package.asset_registry.objects[0];
+    entry.tags.resize(tags.size());
+    for (std::size_t index = 0U; index < tags.size(); ++index) {
+        CHECK(set_fstring(entry.tags[index].key, tags[index].first.c_str()));
+        CHECK(set_fstring(entry.tags[index].value, tags[index].second.c_str()));
+    }
+}
+
+/** Installs the documented actor metadata registry tag pair. */
+void set_actor_metadata(lu_package* package, const std::string& metadata) {
+    set_registry_tags(package, {{GActorMetadataClassKey, GActorMetadataClassPath},
+                                {GActorMetadataKey, metadata}});
+}
+
+/** Encodes an ActorMetaData Base64 wrapper with supplied custom versions. */
+std::string encode_metadata_versions(const std::vector<MetadataVersionEntry>& versions,
+                                     const std::vector<std::uint8_t>& descriptor) {
+    std::vector<std::uint8_t> raw;
+    put_word(raw, static_cast<std::uint32_t>(versions.size()), false);
+    for (const MetadataVersionEntry& entry : versions) {
+        put_word(raw, entry.key.a, false);
+        put_word(raw, entry.key.b, false);
+        put_word(raw, entry.key.c, false);
+        put_word(raw, entry.key.d, false);
+        put_word(raw, static_cast<std::uint32_t>(entry.version), false);
+    }
+    raw.insert(raw.end(), descriptor.begin(), descriptor.end());
+    return libuasset::encode_base64(raw);
+}
+
+/** Malformed actor-registry metadata variants exercised through consistency validation. */
+enum class MalformedMetadata : std::uint8_t {
+    base64,
+    duplicate_class_tag,
+    duplicate_metadata_tag,
+    missing_class_tag,
+    missing_metadata_tag,
+    negative_version,
+    newer_version,
+    duplicate_version,
+    truncated_wrapper
+};
+
+/** Applies one malformed metadata mutation to a synthetic package. */
+void apply_malformed_metadata(lu_package* package, MalformedMetadata kind) {
+    const std::string valid = encode_metadata_versions({}, {0x11U});
+    switch (kind) {
+    case MalformedMetadata::base64:
+        set_actor_metadata(package, "not-base64!");
+        break;
+    case MalformedMetadata::duplicate_class_tag:
+        set_registry_tags(package, {{GActorMetadataClassKey, GActorMetadataClassPath},
+                                    {GActorMetadataClassKey, GActorMetadataClassPath},
+                                    {GActorMetadataKey, valid}});
+        break;
+    case MalformedMetadata::duplicate_metadata_tag:
+        set_registry_tags(package, {{GActorMetadataClassKey, GActorMetadataClassPath},
+                                    {GActorMetadataKey, valid},
+                                    {GActorMetadataKey, valid}});
+        break;
+    case MalformedMetadata::missing_class_tag:
+        set_registry_tags(package, {{GActorMetadataKey, valid}});
+        break;
+    case MalformedMetadata::missing_metadata_tag:
+        set_registry_tags(package, {{GActorMetadataClassKey, GActorMetadataClassPath}});
+        break;
+    case MalformedMetadata::negative_version:
+        set_actor_metadata(package,
+                           encode_metadata_versions(
+                               {{libuasset::kFortniteMainBranchObjectVersionKey, -1}}, {0x11U}));
+        break;
+    case MalformedMetadata::newer_version:
+        set_actor_metadata(package,
+                           encode_metadata_versions(
+                               {{libuasset::kFortniteMainBranchObjectVersionKey, 274}}, {0x11U}));
+        break;
+    case MalformedMetadata::duplicate_version:
+        set_actor_metadata(package, encode_metadata_versions(
+                                        {{libuasset::kFortniteMainBranchObjectVersionKey, 273},
+                                         {libuasset::kFortniteMainBranchObjectVersionKey, 273}},
+                                        {0x11U}));
+        break;
+    case MalformedMetadata::truncated_wrapper: {
+        std::vector<std::uint8_t> raw;
+        put_word(raw, 1U, false);
+        set_actor_metadata(package, libuasset::encode_base64(raw));
+        break;
+    }
+    }
+}
+
+/** Checks structured metadata error fields and output preservation. */
+void check_metadata_error(const lu_error& error, lu_status expected) {
+    CHECK(error.struct_size == sizeof(error));
+    CHECK(error.code == expected);
+    CHECK(error.severity == LU_SEVERITY_ERROR);
+    CHECK(error.category[0] != '\0');
+    CHECK(error.message[0] != '\0');
+    CHECK(error.section[0] != '\0');
+    CHECK(error.no_output == 1U);
+}
+
+/** Exercises fail-closed malformed actor-registry metadata for both version forms. */
+void test_malformed_registry_metadata() {
+    struct MalformedExpectation {
+        MalformedMetadata kind;
+        lu_status expected;
+    };
+    const MalformedExpectation cases[] = {
+        {MalformedMetadata::base64, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::duplicate_class_tag, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::duplicate_metadata_tag, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::missing_class_tag, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::missing_metadata_tag, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::negative_version, LU_ERROR_UNSUPPORTED_VERSION},
+        {MalformedMetadata::newer_version, LU_ERROR_UNSUPPORTED_VERSION},
+        {MalformedMetadata::duplicate_version, LU_ERROR_MALFORMED_STRUCTURE},
+        {MalformedMetadata::truncated_wrapper, LU_ERROR_MALFORMED_STRUCTURE},
+    };
+    lu_world_partition_versions versions;
+    std::memset(&versions, 0, sizeof(versions));
+    versions.struct_size = sizeof(versions);
+    for (const MalformedExpectation& test_case : cases) {
+        for (std::uint8_t variant = 0U; variant < 2U; ++variant) {
+            PackageOwner package(lu_package_create(nullptr), lu_package_release);
+            CHECK(package != nullptr);
+            if (package == nullptr) {
+                continue;
+            }
+            apply_malformed_metadata(package.get(), test_case.kind);
+            const lu_world_partition_versions* caller_versions =
+                variant == 0U ? &versions : nullptr;
+            lu_world_data_layers_consistency_report* report =
+                reinterpret_cast<lu_world_data_layers_consistency_report*>(
+                    static_cast<std::uintptr_t>(1U));
+            const lu_world_data_layers_consistency_report* sentinel = report;
+            lu_error error;
+            std::memset(&error, 0x5A, sizeof(error));
+            const lu_status status = lu_package_validate_data_layer_membership_consistency(
+                package.get(), caller_versions, &report, &error);
+            CHECK(status == test_case.expected);
+            CHECK(report == sentinel);
+            if (status != LU_OK) {
+                check_metadata_error(error, status);
+            }
+        }
+    }
+}
+
+/** Verifies documented known wrapper keys still skip descriptors without caller versions. */
+void test_descriptor_version_skip() {
+    PackageOwner package(lu_package_create(nullptr), lu_package_release);
+    CHECK(package != nullptr);
+    if (package == nullptr) {
+        return;
+    }
+    const std::string metadata =
+        encode_metadata_versions({{libuasset::kFortniteMainBranchObjectVersionKey, 273},
+                                  {libuasset::kReleaseObjectVersionKey, 32},
+                                  {libuasset::kBlueprintsObjectVersionKey, 6},
+                                  {libuasset::kEditorObjectVersionKey, 32},
+                                  {libuasset::kCoreObjectVersionKey, 4},
+                                  {libuasset::kWorldSettingVersionKey, 1}},
+                                 {0x11U});
+    set_actor_metadata(package.get(), metadata);
+    lu_world_data_layers_consistency_report* report = nullptr;
+    CHECK(lu_package_validate_data_layer_membership_consistency(package.get(), nullptr, &report,
+                                                                nullptr) == LU_OK);
+    CHECK(report != nullptr);
+    if (report != nullptr) {
+        lu_world_data_layers_consistency_info info;
+        std::memset(&info, 0, sizeof(info));
+        CHECK(lu_world_data_layers_consistency_report_get_info(report, &info, nullptr) == LU_OK);
+        CHECK(info.actor_registry_match_count == 1U && info.descriptor_decoded_count == 0U &&
+              info.descriptor_skipped_count == 1U && info.entry_count == 0U);
+        lu_world_data_layers_consistency_report_release(report);
+    }
+}
+
 } // namespace
 
 int main() {
@@ -476,5 +685,7 @@ int main() {
         test_data_layer_instance_decode(is_swapped);
     }
     test_cvar_mapping();
+    test_malformed_registry_metadata();
+    test_descriptor_version_skip();
     return GFailures == 0 ? 0 : 1;
 }

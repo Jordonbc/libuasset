@@ -106,6 +106,11 @@ function(libuasset_discover_test_directory directory label link_rapidcheck)
         target_compile_definitions(${target_name} PRIVATE
             LIBUASSET_EXPECTED_VERSION="${PROJECT_VERSION}"
         )
+        if(file_name STREQUAL "public_export_allocation_coverage_tests")
+            target_compile_definitions(${target_name} PRIVATE
+                LIBUASSET_PUBLIC_HEADER_DIR="${CMAKE_SOURCE_DIR}/include/libuasset"
+            )
+        endif()
         libuasset_enable_warnings(${target_name})
 
         set(output_path "${LIBUASSET_TEST_OUTPUT_DIR}/${test_name}.out")

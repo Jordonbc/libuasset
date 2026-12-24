@@ -16,6 +16,7 @@
 #include "libuasset/libuasset_world_actor_members.h"
 #include "libuasset/libuasset_world_levels.h"
 #include "libuasset/libuasset_world_partition.h"
+#include "world_partition_validation_internal.h"
 
 /** One owned read-side ownership finding. */
 struct WorldOwnershipFinding {
@@ -31,6 +32,7 @@ struct lu_world_ownership_report {
 
 namespace {
 
+using libuasset::c_api_detail::export_class_is_or_derives;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
 using libuasset::c_api_detail::tagged_error;
@@ -43,32 +45,9 @@ constexpr const char* GActorComponentClassPath = "/Script/Engine.ActorComponent"
 constexpr const char* GWorldSettingsClassPath = "/Script/Engine.WorldSettings";
 constexpr const char* GAssetUserDataClassPath = "/Script/Engine.AssetUserData";
 constexpr std::size_t GMaxOuterChainDepth = 1024U;
-constexpr std::size_t GMaxClassChainDepth = 128U;
 
 lu_status fail(lu_error* error, lu_status code, const char* message) noexcept {
     return tagged_error(error, code, message, GSection);
-}
-
-bool paths_equal(const char* left, const char* right) {
-    std::uint8_t equal = 0U;
-    return lu_object_paths_equal(left, right, &equal, nullptr) == LU_OK && equal != 0U;
-}
-
-bool resolve_reference_text(const lu_package* package, int32_t package_index,
-                            std::string& out_text) {
-    lu_string text{nullptr, 0U};
-    const lu_status status = lu_package_resolve_reference(const_cast<lu_package*>(package),
-                                                          package_index, &text, nullptr);
-    if (status != LU_OK) {
-        return false;
-    }
-    if (text.data == nullptr) {
-        out_text.clear();
-    } else {
-        out_text.assign(text.data, text.length);
-    }
-    lu_string_release(&text);
-    return true;
 }
 
 bool get_export_entry(const lu_package* package, uint32_t export_index, lu_export_info& out) {
@@ -89,44 +68,6 @@ bool classify_reference(const lu_package* package, int32_t package_index,
     out_resolved = -1;
     return lu_package_classify_reference(const_cast<lu_package*>(package), package_index, &out_kind,
                                          &out_resolved, nullptr) == LU_OK;
-}
-
-/** Resolves a class reference through local SuperIndex chains when available. */
-bool class_ref_is_or_derives(const lu_package* package, const lu_object_graph* graph,
-                             int32_t class_ref, const char* base_path) {
-    std::vector<int32_t> visited;
-    int32_t current = class_ref;
-    while (current != 0 && visited.size() < GMaxClassChainDepth) {
-        if (std::find(visited.begin(), visited.end(), current) != visited.end()) {
-            return false;
-        }
-        visited.push_back(current);
-        std::string path;
-        if (resolve_reference_text(package, current, path) &&
-            paths_equal(path.c_str(), base_path)) {
-            return true;
-        }
-        if (current <= 0) {
-            return false;
-        }
-        lu_object_graph_node_info node;
-        std::memset(&node, 0, sizeof(node));
-        if (lu_object_graph_get_export_node(graph, static_cast<uint32_t>(current - 1), &node,
-                                            nullptr) != LU_OK) {
-            return false;
-        }
-        current = node.super_ref;
-    }
-    return false;
-}
-
-bool export_class_is_or_derives(const lu_package* package, const lu_object_graph* graph,
-                                uint32_t export_index, const char* base_path) {
-    lu_export_info entry;
-    if (!get_export_entry(package, export_index, entry)) {
-        return false;
-    }
-    return class_ref_is_or_derives(package, graph, entry.class_index, base_path);
 }
 
 bool package_is_external_actor_package(const lu_package* package) {

@@ -15,7 +15,8 @@ Guid guid(lu_custom_version_key key) noexcept {
 }
 
 lu_status allocation_error(lu_error* error) noexcept {
-    return set_bounded_error(error, LU_ERROR_INTERNAL, "Custom version allocation failed", {});
+    return set_bounded_error(error, LU_ERROR_INTERNAL, "Custom version allocation failed",
+                             "custom-versions");
 }
 } // namespace
 

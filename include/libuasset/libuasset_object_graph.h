@@ -13,9 +13,12 @@ extern "C" {
  *
  * The graph contains one node per import and export plus outer/class/CDO
  * relationships and serialized reference-valued tagged properties found in
- * supported script streams. References are stored as signed package indices;
- * null (0), import and export indices are preserved rather than resolved
- * away. Cycles in outer chains are detected without recursion.
+ * supported script streams. Script streams come from authoritative UE5 >= 1010
+ * script offsets and, for older offsetless packages, only from the proven
+ * exact CoreUObject.Object whole-payload tagged stream validated by payload
+ * framing. References are stored as signed package indices; null (0), import
+ * and export indices are preserved rather than resolved away. Cycles in outer
+ * chains are detected without recursion.
  */
 typedef struct lu_object_graph lu_object_graph;
 
@@ -82,7 +85,8 @@ typedef enum lu_object_graph_native_field {
  * duplicate_archive when the package payloads were serialized under
  * PPF_Duplicate decodes those documented fields and emits reference edges for
  * their native references (FirstPropertyToInit). Legacy offsetless native
- * layouts remain unsupported independently of this option.
+ * layouts remain unsupported independently of this option, except the proven
+ * exact UClass marker frame already decoded by native object inspection.
  */
 typedef struct lu_object_graph_build_options {
     /** Size of this structure in bytes; 0 or at least sizeof(this). */
@@ -256,7 +260,8 @@ typedef struct lu_object_graph_edge_info {
  *
  * Malformed table references or cycles do not fail construction; they are
  * reported on the corresponding node flags and by query functions. Unsupported
- * script framing simply leaves script_scanned zero for that export. On failure
+ * or malformed script framing, including arbitrary legacy offsetless native
+ * layouts, simply leaves script_scanned zero for that export. On failure
  * *out_graph is unchanged. Release success with lu_object_graph_release.
  */
 LU_API lu_status lu_package_build_object_graph(const lu_package* package,
@@ -271,8 +276,9 @@ LU_API lu_status lu_package_build_object_graph(const lu_package* package,
  * form so the documented duplicate-only FirstPropertyToInit reference is
  * exposed as a native-field graph edge; ordinary payload bytes are unchanged.
  * Invalid options return LU_ERROR_INVALID_ARGUMENT and leave *out_graph
- * unchanged. Legacy offsetless native layouts remain unsupported. Release
- * success with lu_object_graph_release.
+ * unchanged. Legacy offsetless native layouts remain unsupported apart from
+ * the proven exact CoreUObject.Object script stream and exact UClass frame.
+ * Release success with lu_object_graph_release.
  */
 LU_API lu_status lu_package_build_object_graph_with_options(
     const lu_package* package, const lu_object_graph_build_options* options,

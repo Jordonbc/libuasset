@@ -65,8 +65,7 @@ std::uint64_t current_virtual_bytes() {
             const char character = line[index];
             if (character >= '0' && character <= '9') {
                 found_digit = true;
-                kibibytes =
-                    kibibytes * 10U + static_cast<std::uint64_t>(character - '0');
+                kibibytes = kibibytes * 10U + static_cast<std::uint64_t>(character - '0');
             } else if (found_digit) {
                 break;
             }
@@ -91,9 +90,8 @@ std::uint64_t current_virtual_bytes() {
  */
 bool apply_address_space_limit(std::uint64_t base_limit) {
     const std::uint64_t virtual_bytes = current_virtual_bytes();
-    std::uint64_t target = virtual_bytes == 0U
-                               ? base_limit
-                               : virtual_bytes + kAddressSpaceHeadroomBytes;
+    std::uint64_t target =
+        virtual_bytes == 0U ? base_limit : virtual_bytes + kAddressSpaceHeadroomBytes;
     struct rlimit current{};
     if (::getrlimit(RLIMIT_AS, &current) != 0) {
         return false;
@@ -192,8 +190,7 @@ int probe_memory_open_under_limit(const std::vector<std::uint8_t>& prefix) {
         (void)allocated;
         return kChildProbeSkipExit;
     }
-    test_fixtures::write_sparse_memory_package(region, test_fixtures::kSparseAboveFourGiB,
-                                               prefix);
+    test_fixtures::write_sparse_memory_package(region, test_fixtures::kSparseAboveFourGiB, prefix);
     if (current_virtual_bytes() == 0U ||
         !apply_address_space_limit(kFallbackAddressSpaceLimitBytes)) {
         return kChildProbeSkipExit;
@@ -242,8 +239,7 @@ bool run_address_space_probe(const std::string& base_path) {
             run_child_probe([&path]() -> int { return probe_file_open_under_limit(path); });
         test_fixtures::sparse_remove_package(path);
         if (file_outcome.skipped) {
-            std::fprintf(stderr,
-                         "[FAIL] file open address-space probe unsupported (detail=%d)\n",
+            std::fprintf(stderr, "[FAIL] file open address-space probe unsupported (detail=%d)\n",
                          file_outcome.detail);
             failed = true;
         } else if (!file_outcome.passed) {

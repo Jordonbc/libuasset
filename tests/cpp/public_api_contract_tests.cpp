@@ -12,6 +12,8 @@
 #include <libuasset/libuasset_binary_primitives.h>
 #include <libuasset/libuasset_blueprint_objects.h>
 #include <libuasset/libuasset_capabilities.h>
+#include <libuasset/libuasset_cdo_properties.h>
+#include <libuasset/libuasset_class_resolution.h>
 #include <libuasset/libuasset_compact_string.h>
 #include <libuasset/libuasset_compressed_buffer.h>
 #include <libuasset/libuasset_container_values.h>
@@ -22,6 +24,7 @@
 #include <libuasset/libuasset_dependency_validation.h>
 #include <libuasset/libuasset_enum_property.h>
 #include <libuasset/libuasset_export_prefix.h>
+#include <libuasset/libuasset_external_schema.h>
 #include <libuasset/libuasset_material_asset_readers.h>
 #include <libuasset/libuasset_metadata.h>
 #include <libuasset/libuasset_metadata_sections.h>
@@ -51,6 +54,7 @@
 #include <libuasset/libuasset_world_partition_registry.h>
 #include <libuasset/libuasset_world_partition_validation.h>
 #include <libuasset/libuasset_world_semantics.h>
+#include <libuasset/libuasset_world_validation.h>
 
 #include <cstddef>
 
@@ -110,8 +114,14 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_package_decode_container_value_with_schema),
     reinterpret_cast<PublicFunction>(&lu_data_layer_runtime_state_from_cvar),
     reinterpret_cast<PublicFunction>(&lu_package_validate_world_data_layers_membership),
+    reinterpret_cast<PublicFunction>(&lu_package_validate_data_layer_membership_consistency),
+    reinterpret_cast<PublicFunction>(&lu_world_data_layers_consistency_report_get_info),
+    reinterpret_cast<PublicFunction>(&lu_world_data_layers_consistency_report_entry_count),
+    reinterpret_cast<PublicFunction>(&lu_world_data_layers_consistency_report_get_entry),
+    reinterpret_cast<PublicFunction>(&lu_world_data_layers_consistency_report_release),
     reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values),
     reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values_resolved),
+    reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values_resolved_with_context),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_count),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_get),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_release),
@@ -438,6 +448,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_object_graph_import_count),
     reinterpret_cast<PublicFunction>(&lu_object_graph_release),
     reinterpret_cast<PublicFunction>(&lu_package_build_object_graph),
+    reinterpret_cast<PublicFunction>(&lu_package_build_object_graph_with_options),
     reinterpret_cast<PublicFunction>(&lu_object_payload_classify_guid_remap),
     reinterpret_cast<PublicFunction>(&lu_object_payload_get_class_path),
     reinterpret_cast<PublicFunction>(&lu_object_payload_get_info),
@@ -467,6 +478,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_validation_report_saved_hash_info),
     reinterpret_cast<PublicFunction>(&lu_validation_report_release),
     reinterpret_cast<PublicFunction>(&lu_package_decode_property_value_as),
+    reinterpret_cast<PublicFunction>(&lu_package_decode_property_value_as_with_options),
     reinterpret_cast<PublicFunction>(&lu_property_value_get_conversion_diagnostic),
     reinterpret_cast<PublicFunction>(&lu_package_get_verse_cell_summary),
     reinterpret_cast<PublicFunction>(&lu_actor_component_member_arrays_get_asset_user_data),
@@ -488,6 +500,7 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_info),
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_layer_name),
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_lod_name),
+    reinterpret_cast<PublicFunction>(&lu_world_composition_tile_lod_name_count),
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_package_name),
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_parent_name),
     reinterpret_cast<PublicFunction>(&lu_world_composition_tile_release),
@@ -505,6 +518,42 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_actor_registry_discovery_match_count),
     reinterpret_cast<PublicFunction>(&lu_actor_registry_discovery_get_match),
     reinterpret_cast<PublicFunction>(&lu_actor_registry_discovery_release),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_create),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_release),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_add_package),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_remove_package),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_clear),
+    reinterpret_cast<PublicFunction>(&lu_external_schema_context_package_count),
+    reinterpret_cast<PublicFunction>(&lu_package_resolve_class_schema),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_info),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_package_path),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_object_path),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_field_count),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_field),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_field_name),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_field_root_type),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_field_source_package_path),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_schema_node_count),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_schema_node),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_schema_node_source),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_schema_node_name),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_schema_node_type),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_nested_struct_count),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_nested_struct_info),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_nested_struct_package_path),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_nested_struct_field_count),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_nested_struct_field),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_get_nested_struct_field_name),
+    reinterpret_cast<PublicFunction>(&lu_resolved_class_schema_release),
+    reinterpret_cast<PublicFunction>(&lu_package_resolve_class_properties),
+    reinterpret_cast<PublicFunction>(&lu_package_resolve_cdo_properties),
+    reinterpret_cast<PublicFunction>(&lu_package_get_cdo_properties_frame),
+    reinterpret_cast<PublicFunction>(&lu_package_validate_level_instance_guids),
+    reinterpret_cast<PublicFunction>(&lu_level_instance_validation_report_get_summary),
+    reinterpret_cast<PublicFunction>(&lu_level_instance_validation_report_finding_count),
+    reinterpret_cast<PublicFunction>(&lu_level_instance_validation_report_get_finding),
+    reinterpret_cast<PublicFunction>(&lu_level_instance_validation_report_release),
+    reinterpret_cast<PublicFunction>(&lu_package_validate_world_composition_consistency),
 };
 
 constexpr std::size_t GPublicFunctionCount = sizeof(GPublicFunctions) / sizeof(GPublicFunctions[0]);

@@ -123,8 +123,7 @@ inline void verify_sparse_package_views(lu_package* package, const char* label,
         original != nullptr && static_cast<std::uint64_t>(original_size) == expected_size;
     if (original_ok && check_original_contents) {
         original_ok =
-            package_prefix.size() >= kSparseEndTagBytes &&
-            original_size >= package_prefix.size() &&
+            package_prefix.size() >= kSparseEndTagBytes && original_size >= package_prefix.size() &&
             std::memcmp(original, package_prefix.data(), package_prefix.size()) == 0 &&
             std::memcmp(original + (original_size - kSparseEndTagBytes),
                         package_prefix.data() + (package_prefix.size() - kSparseEndTagBytes),
@@ -160,8 +159,7 @@ inline const char* sparse_files_unsupported_reason() {
 #if defined(_WIN32)
     return "sparse file creation requires POSIX";
 #else
-    if (sizeof(void*) < sizeof(std::uint64_t) ||
-        sizeof(off_t) < sizeof(std::uint64_t)) {
+    if (sizeof(void*) < sizeof(std::uint64_t) || sizeof(off_t) < sizeof(std::uint64_t)) {
         return "64-bit address/file offset required";
     }
     return nullptr;
@@ -208,8 +206,7 @@ inline const char* sparse_memory_unsupported_reason() {
 #if defined(_WIN32)
     return "anonymous sparse memory mapping requires POSIX";
 #else
-    if (sizeof(void*) < sizeof(std::uint64_t) ||
-        sizeof(std::size_t) < sizeof(std::uint64_t)) {
+    if (sizeof(void*) < sizeof(std::uint64_t) || sizeof(std::size_t) < sizeof(std::uint64_t)) {
         return "64-bit address space required";
     }
     return nullptr;
@@ -245,16 +242,16 @@ class SparseMemoryRegion {
         (void)size;
         return SparseMemoryOutcome{true, ENOSYS};
 #else
-        if (size == 0U || size > static_cast<std::uint64_t>(
-                                   std::numeric_limits<std::size_t>::max())) {
+        if (size == 0U ||
+            size > static_cast<std::uint64_t>(std::numeric_limits<std::size_t>::max())) {
             return SparseMemoryOutcome{true, EOVERFLOW};
         }
         int flags = MAP_PRIVATE | MAP_ANONYMOUS;
 #if defined(MAP_NORESERVE)
         flags |= MAP_NORESERVE;
 #endif
-        void* mapped = ::mmap(nullptr, static_cast<std::size_t>(size), PROT_READ | PROT_WRITE,
-                              flags, -1, 0);
+        void* mapped =
+            ::mmap(nullptr, static_cast<std::size_t>(size), PROT_READ | PROT_WRITE, flags, -1, 0);
         if (mapped == MAP_FAILED) {
             return SparseMemoryOutcome{false, errno};
         }
@@ -319,8 +316,7 @@ inline void write_sparse_memory_package(SparseMemoryRegion& region, std::uint64_
     for (std::size_t index = 0U; index < layout.prefix_bytes; ++index) {
         bytes[index] = package_prefix[index];
     }
-    const std::size_t end_destination =
-        static_cast<std::size_t>(layout.end_tag_destination_offset);
+    const std::size_t end_destination = static_cast<std::size_t>(layout.end_tag_destination_offset);
     for (std::size_t index = 0U; index < kSparseEndTagBytes; ++index) {
         bytes[end_destination + index] = package_prefix[layout.end_tag_source_offset + index];
     }
@@ -336,8 +332,7 @@ inline void write_sparse_memory_package(SparseMemoryRegion& region, std::uint64_
  * @param offset Absolute file offset to write at.
  * @return True when all bytes were written.
  */
-inline bool sparse_write_all_at(int fd, const std::uint8_t* data, std::size_t size,
-                                off_t offset) {
+inline bool sparse_write_all_at(int fd, const std::uint8_t* data, std::size_t size, off_t offset) {
     std::size_t written_total = 0U;
     while (written_total < size) {
         const ssize_t written =
@@ -362,8 +357,7 @@ inline bool sparse_write_all_at(int fd, const std::uint8_t* data, std::size_t si
  * @return Outcome; skipped is true when the platform or filesystem cannot
  * provide a sparse hole, and the file is removed in that case.
  */
-inline SparseFixtureOutcome create_sparse_package(const std::string& path,
-                                                  std::uint64_t file_size,
+inline SparseFixtureOutcome create_sparse_package(const std::string& path, std::uint64_t file_size,
                                                   const std::vector<std::uint8_t>& package_prefix) {
 #if defined(_WIN32)
     (void)path;

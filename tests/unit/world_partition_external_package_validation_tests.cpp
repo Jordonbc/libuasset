@@ -274,7 +274,9 @@ struct DescriptorWriter {
     std::vector<std::uint8_t> bytes;
     bool swapped = false;
 
-    void u8(std::uint8_t value) { bytes.push_back(value); }
+    void u8(std::uint8_t value) {
+        bytes.push_back(value);
+    }
 
     void u32(std::uint32_t value) {
         for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
@@ -294,11 +296,12 @@ struct DescriptorWriter {
         bytes.insert(bytes.end(), text, text + length);
     }
 
-    void zeros(std::size_t count) { bytes.insert(bytes.end(), count, 0U); }
+    void zeros(std::size_t count) {
+        bytes.insert(bytes.end(), count, 0U);
+    }
 };
 
-std::vector<std::uint8_t> build_soft_path_descriptor(bool swapped,
-                                                     std::uint32_t actor_package_name,
+std::vector<std::uint8_t> build_soft_path_descriptor(bool swapped, std::uint32_t actor_package_name,
                                                      std::uint32_t actor_path_name,
                                                      std::uint32_t hlod_package_name,
                                                      std::uint32_t hlod_asset_name,
@@ -443,18 +446,16 @@ void test_import_outer_link_errors(bool swapped) {
         lu_error error;
         std::memset(&error, 0, sizeof(error));
         CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
-                                                         &probe, &report, &error) ==
-              LU_ERROR_MALFORMED_STRUCTURE);
+                                                         &probe, &report,
+                                                         &error) == LU_ERROR_MALFORMED_STRUCTURE);
         CHECK(report == nullptr && error.code == LU_ERROR_MALFORMED_STRUCTURE &&
               std::strcmp(error.message, messages[index]) == 0 && probe.calls.empty());
     }
 }
 
 void test_case_variant_dedup(bool swapped) {
-    const std::string mixed =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
-    const std::string folded =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/u13dys1l4sfvib861f35d8";
+    const std::string mixed = "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
+    const std::string folded = "/Game/__ExternalActors__/Maps/MyMap/5/K6/u13dys1l4sfvib861f35d8";
     PackageOwner package = make_package(swapped, "/Game/Maps/MyMap", {});
     CHECK(package != nullptr);
     if (!package)
@@ -562,8 +563,7 @@ void test_callback_error_consistency(bool swapped) {
 }
 
 void test_malformed_ofpa_path_registry_flags(bool swapped) {
-    PackageOwner package =
-        make_package(swapped, "/Game/__ExternalActors__/Maps/MyMap/Short", {});
+    PackageOwner package = make_package(swapped, "/Game/__ExternalActors__/Maps/MyMap/Short", {});
     CHECK(package != nullptr);
     if (!package)
         return;
@@ -575,8 +575,7 @@ void test_malformed_ofpa_path_registry_flags(bool swapped) {
     CHECK(lu_package_validate_ofpa_package_metadata(package.get(), nullptr, &report, nullptr) ==
           LU_OK);
     CHECK((report.issue_flags & LU_OFPA_VALIDATION_ISSUE_MALFORMED_OFPA_PACKAGE_PATH) != 0U);
-    CHECK((report.issue_flags & LU_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE) ==
-          0U);
+    CHECK((report.issue_flags & LU_OFPA_VALIDATION_ISSUE_ACTOR_REGISTRY_NOT_ON_OFPA_PACKAGE) == 0U);
     CHECK(report.has_actor_registry_metadata == 1U);
 }
 
@@ -609,8 +608,7 @@ void test_descriptor_soft_paths_and_flags(bool swapped) {
         CHECK(probe.calls.empty());
         lu_ofpa_external_package_report_release(report);
     }
-    lu_world_partition_versions versions =
-        descriptor_versions(kFortniteMainGateVersion);
+    lu_world_partition_versions versions = descriptor_versions(kFortniteMainGateVersion);
     ProbeState decoded_probe;
     report = nullptr;
     CHECK(lu_package_validate_ofpa_external_packages(package.get(), &versions, exists_probe,
@@ -621,8 +619,7 @@ void test_descriptor_soft_paths_and_flags(bool swapped) {
         if (decoded_probe.calls.size() == 4U) {
             CHECK(decoded_probe.calls[0] == actor_package &&
                   decoded_probe.calls[1] == actor_path_package &&
-                  decoded_probe.calls[2] == hlod_package &&
-                  decoded_probe.calls[3] == edl_package);
+                  decoded_probe.calls[2] == hlod_package && decoded_probe.calls[3] == edl_package);
         }
         lu_ofpa_external_package_report_release(report);
     }
@@ -639,11 +636,10 @@ void test_descriptor_actor_path_soft_branch(bool swapped) {
     info.has_actor_path = 1U;
     info.actor_path_is_soft_path = 1U;
     info.actor_path_soft.has_package_name = 1U;
-    info.actor_path_soft.package_name =
-        lu_name_ref{static_cast<std::int32_t>(path_name), 0U};
+    info.actor_path_soft.package_name = lu_name_ref{static_cast<std::int32_t>(path_name), 0U};
     lu_ofpa_external_package_report* report = nullptr;
-    CHECK(libuasset::c_api_detail::collect_ofpa_descriptor_references(package.get(), &info,
-                                                                      &report, nullptr) == LU_OK);
+    CHECK(libuasset::c_api_detail::collect_ofpa_descriptor_references(package.get(), &info, &report,
+                                                                      nullptr) == LU_OK);
     CHECK(report != nullptr && lu_ofpa_external_package_report_missing_count(report) == 1U);
     if (report != nullptr)
         lu_ofpa_external_package_report_release(report);
@@ -660,15 +656,14 @@ void test_descriptor_hard_fnames(bool swapped) {
     CHECK(package != nullptr);
     if (!package)
         return;
-    const std::vector<std::uint8_t> descriptor = build_hard_fname_descriptor(
-        swapped, add_name(package.get(), actor_package),
-        add_name(package.get(), actor_path_package + ".Actor:Sub"),
-        add_name(package.get(), hlod_package + ":Layer.Sub"));
+    const std::vector<std::uint8_t> descriptor =
+        build_hard_fname_descriptor(swapped, add_name(package.get(), actor_package),
+                                    add_name(package.get(), actor_path_package + ".Actor:Sub"),
+                                    add_name(package.get(), hlod_package + ":Layer.Sub"));
     const std::string metadata = encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
                                                  {kFortniteMainGateVersion}, descriptor);
     CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
-    lu_world_partition_versions versions =
-        descriptor_versions(kPreSoftPathFortniteMainVersion);
+    lu_world_partition_versions versions = descriptor_versions(kPreSoftPathFortniteMainVersion);
     ProbeState probe;
     lu_ofpa_external_package_report* report = nullptr;
     lu_error error;
@@ -707,9 +702,8 @@ void test_validation_allocation_containment(bool swapped) {
     lu_error warm_error;
     std::memset(&warm_error, 0, sizeof(warm_error));
     lu_ofpa_external_package_report* warm_report = nullptr;
-    CHECK(lu_package_validate_ofpa_external_packages(
-              package.get(), nullptr, noop_exists_probe, nullptr, &warm_report, &warm_error) ==
-          LU_OK);
+    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, noop_exists_probe,
+                                                     nullptr, &warm_report, &warm_error) == LU_OK);
     if (warm_report != nullptr)
         lu_ofpa_external_package_report_release(warm_report);
     const long baseline = live_allocations();

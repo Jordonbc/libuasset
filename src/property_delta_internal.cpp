@@ -76,13 +76,16 @@ std::vector<std::uint32_t> schema_field_children(const lu_schema_list& schema,
 }
 
 bool match_schema_type_node(const Package& package, const lu_schema_list& schema,
+                            const std::vector<const Package*>* schema_node_packages,
                             std::uint32_t node_index, const TypeNameNode& tag_node,
                             std::size_t depth) {
     if (depth > GMaxSchemaMatchDepth || node_index >= schema.nodes.size()) {
         return false;
     }
     const SchemaNodeRecord& record = schema.nodes[node_index];
-    const std::string expected = resolve_text(package, from_public(record.info.type_name));
+    const Package& node_package =
+        c_api_detail::schema_package_for_node(schema_node_packages, node_index, package);
+    const std::string expected = resolve_text(node_package, from_public(record.info.type_name));
     const std::string stored =
         tag_node.name_text.empty() ? resolve_text(package, tag_node.name) : tag_node.name_text;
     if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) && expected != stored) {
@@ -97,7 +100,8 @@ bool match_schema_type_node(const Package& package, const lu_schema_list& schema
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ENUM)) {
         for (const TypeNameNode& tag_child : tag_children) {
             for (std::uint32_t child_index : children) {
-                if (match_schema_type_node(package, schema, child_index, tag_child, depth + 1U)) {
+                if (match_schema_type_node(package, schema, schema_node_packages, child_index,
+                                           tag_child, depth + 1U)) {
                     return true;
                 }
             }
@@ -106,26 +110,36 @@ bool match_schema_type_node(const Package& package, const lu_schema_list& schema
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
         return children.size() >= 2U && tag_children.size() >= 2U &&
-               match_schema_type_node(package, schema, children[0], tag_children[0], depth + 1U) &&
-               match_schema_type_node(package, schema, children[1], tag_children[1], depth + 1U);
+               match_schema_type_node(package, schema, schema_node_packages, children[0],
+                                      tag_children[0], depth + 1U) &&
+               match_schema_type_node(package, schema, schema_node_packages, children[1],
+                                      tag_children[1], depth + 1U);
     }
     return !tag_children.empty() &&
-           match_schema_type_node(package, schema, children[0], tag_children[0], depth + 1U);
+           match_schema_type_node(package, schema, schema_node_packages, children[0],
+                                  tag_children[0], depth + 1U);
 }
 
 bool match_schema_tree(const Package& package, const lu_schema_list& schema,
+                       const std::vector<const Package*>* schema_node_packages,
                        std::uint32_t node_index, const TaggedPropertyTag& tag) {
+    if (node_index >= schema.nodes.size()) {
+        return false;
+    }
     const SchemaNodeRecord& record = schema.nodes[node_index];
+    const Package& node_package =
+        c_api_detail::schema_package_for_node(schema_node_packages, node_index, package);
     const NameRef tag_root = tag_root_type(tag);
-    const std::string expected_root = resolve_text(package, from_public(record.info.type_name));
+    const std::string expected_root = resolve_text(node_package, from_public(record.info.type_name));
     const std::string stored_root = resolve_text(package, tag_root);
     if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) &&
         expected_root != stored_root) {
         return false;
     }
     if (tag.modern) {
-        return !tag.type_tree.empty() &&
-               match_schema_type_node(package, schema, node_index, tag.type_tree.front(), 0U);
+        return !tag.type_tree.empty() && match_schema_type_node(package, schema,
+                                                               schema_node_packages, node_index,
+                                                               tag.type_tree.front(), 0U);
     }
     const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
     if (!tag.modern) {
@@ -134,13 +148,22 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
         }
         if (record.info.property_kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP) &&
             tag.has_legacy_value_type && children.size() >= 2U) {
-            return resolve_text(package, from_public(schema.nodes[children[0]].info.type_name)) ==
+            const Package& key_package = c_api_detail::schema_package_for_node(
+                schema_node_packages, children[0], package);
+            const Package& value_package = c_api_detail::schema_package_for_node(
+                schema_node_packages, children[1], package);
+            return resolve_text(key_package,
+                                from_public(schema.nodes[children[0]].info.type_name)) ==
                        resolve_text(package, tag.legacy_inner_type) &&
-                   resolve_text(package, from_public(schema.nodes[children[1]].info.type_name)) ==
+                   resolve_text(value_package,
+                                from_public(schema.nodes[children[1]].info.type_name)) ==
                        resolve_text(package, tag.legacy_value_type);
         }
         if (tag.has_legacy_inner_type) {
-            return resolve_text(package, from_public(schema.nodes[children[0]].info.type_name)) ==
+            const Package& child_package = c_api_detail::schema_package_for_node(
+                schema_node_packages, children[0], package);
+            return resolve_text(child_package,
+                                from_public(schema.nodes[children[0]].info.type_name)) ==
                    resolve_text(package, tag.legacy_inner_type);
         }
         return true;
@@ -149,25 +172,31 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
 }
 
 TypeNameNode schema_type_node(const Package& package, const lu_schema_list& schema,
+                              const std::vector<const Package*>* schema_node_packages,
                               std::uint32_t node_index, std::size_t depth) {
     TypeNameNode node;
     if (node_index >= schema.nodes.size() || depth > GMaxSchemaMatchDepth) {
         return node;
     }
+    const Package& node_package =
+        c_api_detail::schema_package_for_node(schema_node_packages, node_index, package);
     node.name = from_public(schema.nodes[node_index].info.type_name);
-    node.name_text = resolve_text(package, node.name);
+    node.name_text = resolve_text(node_package, node.name);
     const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
     node.inner_count = static_cast<std::int32_t>(children.size());
     node.children.reserve(children.size());
     for (std::uint32_t child : children) {
-        node.children.push_back(schema_type_node(package, schema, child, depth + 1U));
+        node.children.push_back(
+            schema_type_node(package, schema, schema_node_packages, child, depth + 1U));
     }
     return node;
 }
 
 lu_status decode_default_value(const Package& package, const lu_property_delta_field& field,
-                               const lu_schema_list* schema, std::uint32_t schema_node_index,
-                               bool has_schema_node, const NameRef& name, const NameRef& root_type,
+                               const lu_schema_list* schema,
+                               const std::vector<const Package*>* schema_node_packages,
+                               std::uint32_t schema_node_index, bool has_schema_node,
+                               const NameRef& name, const NameRef& root_type,
                                lu_property_value** out_value, lu_error* error) {
     TaggedPropertyTag tag;
     tag.name = name;
@@ -179,7 +208,15 @@ lu_status decode_default_value(const Package& package, const lu_property_delta_f
     root.name = root_type;
     root.name_text = resolve_text(package, root_type);
     if (has_schema_node && schema != nullptr) {
-        root = schema_type_node(package, *schema, schema_node_index, 0U);
+        root = schema_type_node(package, *schema, schema_node_packages, schema_node_index, 0U);
+        if (schema_node_index < schema->nodes.size()) {
+            const Package& node_package = c_api_detail::schema_package_for_node(
+                schema_node_packages, schema_node_index, package);
+            tag.name = from_public(schema->nodes[schema_node_index].info.name);
+            tag.name_text = node_package.names.resolve_utf8(tag.name).value_or("");
+        }
+    } else {
+        tag.name_text = resolve_text(package, name);
     }
     root.inner_count = static_cast<std::int32_t>(root.children.size());
     tag.root_type_name = root.name_text;

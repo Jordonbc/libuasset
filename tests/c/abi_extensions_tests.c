@@ -113,6 +113,11 @@ static void test_capabilities(void) {
     CHECK((caps.property_type_features & LU_CAP_PROPERTY_ENUM_VALUE_RESOLUTION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_BLUEPRINT_GRAPH_VALIDATION) != 0U);
     CHECK((caps.struct_features & LU_CAP_STRUCT_WORLD_PARTITION_OFPA) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_EXTERNAL_SCHEMA_CONTEXT) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_WORLD_PARTITION_REFLECTED) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_DATA_LAYER_MEMBERSHIP_CONSISTENCY) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_RESOLVED_CLASS_SCHEMA) != 0U);
+    CHECK((caps.struct_features & LU_CAP_STRUCT_CLASS_PROPERTY_RESOLUTION) != 0U);
     CHECK(caps.max_property_value_bytes == (8U << 20) && caps.max_property_nodes == 65536U);
     CHECK(caps.max_property_depth == 64U);
     CHECK(caps.max_name_characters == 1024U);

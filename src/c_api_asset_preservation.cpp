@@ -33,9 +33,9 @@ struct lu_asset_preservation_report {
 
 namespace {
 
-using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "asset-preservation";

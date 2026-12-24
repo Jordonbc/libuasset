@@ -6,189 +6,22 @@
 #include <libuasset/libuasset_tagged.h>
 #include <libuasset/libuasset_tagged_edit.h>
 
-#include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <memory>
-#include <new>
 #include <string>
 #include <vector>
 
-#if defined(_WIN32)
-#include <malloc.h>
-#endif
-
+#include "support/allocation_failure_support.h"
 #include "support/golden_packages.h"
 #include "support/metadata_fixture.h"
 #include "support/tagged_reconstruction_fixture.h"
 
+using namespace allocation_test;
+
 namespace {
-
-constexpr long kFailureDisabled = -1;
-constexpr long kMaximumFailurePoints = 100000;
-constexpr std::size_t kZeroAllocationSize = 1U;
-
-std::atomic<long> GAllocationAttempts{0};
-std::atomic<long> GFailureIndex{kFailureDisabled};
-std::atomic<long> GLiveAllocations{0};
-
-int GFailures = 0;
-
-void check(bool condition, const char* expression, int line) {
-    if (!condition) {
-        std::fprintf(stderr, "line %d: %s\n", line, expression);
-        ++GFailures;
-    }
-}
-
-#define CHECK(expression) check((expression), #expression, __LINE__)
-
-void* allocate_aligned(std::size_t size, std::size_t alignment) {
-    const std::size_t requested = size == 0U ? kZeroAllocationSize : size;
-#if defined(_WIN32)
-    return _aligned_malloc(requested, alignment);
-#else
-    const std::size_t adjusted = ((requested + alignment - 1U) / alignment) * alignment;
-    void* pointer = nullptr;
-    if (posix_memalign(&pointer, alignment, adjusted) != 0) {
-        return nullptr;
-    }
-    return pointer;
-#endif
-}
-
-void release_aligned(void* pointer) {
-#if defined(_WIN32)
-    _aligned_free(pointer);
-#else
-    std::free(pointer);
-#endif
-}
-
-void* allocate_checked(std::size_t size) {
-    const long attempt = GAllocationAttempts.fetch_add(1, std::memory_order_relaxed);
-    if (GFailureIndex.load(std::memory_order_relaxed) == attempt) {
-        throw std::bad_alloc();
-    }
-    void* pointer = std::malloc(size == 0U ? kZeroAllocationSize : size);
-    if (pointer == nullptr) {
-        throw std::bad_alloc();
-    }
-    GLiveAllocations.fetch_add(1, std::memory_order_relaxed);
-    return pointer;
-}
-
-void release_checked(void* pointer) noexcept {
-    if (pointer == nullptr) {
-        return;
-    }
-    GLiveAllocations.fetch_sub(1, std::memory_order_relaxed);
-    std::free(pointer);
-}
-
-void* allocate_aligned_checked(std::size_t size, std::size_t alignment) {
-    const long attempt = GAllocationAttempts.fetch_add(1, std::memory_order_relaxed);
-    if (GFailureIndex.load(std::memory_order_relaxed) == attempt) {
-        throw std::bad_alloc();
-    }
-    void* pointer = allocate_aligned(size, alignment);
-    if (pointer == nullptr) {
-        throw std::bad_alloc();
-    }
-    GLiveAllocations.fetch_add(1, std::memory_order_relaxed);
-    return pointer;
-}
-
-void release_aligned_checked(void* pointer) noexcept {
-    if (pointer == nullptr) {
-        return;
-    }
-    GLiveAllocations.fetch_sub(1, std::memory_order_relaxed);
-    release_aligned(pointer);
-}
-
-void begin_injection(long failure_index) {
-    GAllocationAttempts.store(0, std::memory_order_relaxed);
-    GFailureIndex.store(failure_index, std::memory_order_relaxed);
-}
-
-void end_injection() {
-    GFailureIndex.store(kFailureDisabled, std::memory_order_relaxed);
-}
-
-long live_allocations() {
-    return GLiveAllocations.load(std::memory_order_relaxed);
-}
-
-void check_structured_internal(const lu_error& error) {
-    if (error.code != LU_ERROR_INTERNAL) {
-        std::fprintf(stderr, "unexpected error code %d category '%s' message '%s'\n",
-                     static_cast<int>(error.code), error.category, error.message);
-    }
-    CHECK(error.code == LU_ERROR_INTERNAL);
-    CHECK(error.severity == LU_SEVERITY_ERROR);
-    CHECK(error.category[0] != '\0');
-    CHECK(error.message[0] != '\0');
-    CHECK(error.section[0] != '\0');
-    CHECK(error.no_output == 1U);
-}
-
-struct SweepResult {
-    lu_status status = LU_ERROR_INTERNAL;
-    bool escaped_exception = false;
-    long allocation_attempts = 0;
-};
-
-/** Calls one guarded operation with injection armed and captures any leak across a boundary. */
-template <typename Operation> SweepResult injected_call(long failure_index, Operation operation) {
-    SweepResult result{};
-    begin_injection(failure_index);
-    try {
-        result.status = operation();
-    } catch (...) {
-        result.escaped_exception = true;
-    }
-    result.allocation_attempts = GAllocationAttempts.load(std::memory_order_relaxed);
-    end_injection();
-    return result;
-}
-
-template <typename Operation>
-void sweep_allocation_failures(const char* label, Operation operation) {
-    bool saw_success = false;
-    long failure_points = 0;
-    for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
-        SweepResult result{};
-        try {
-            result = operation(failure_index);
-        } catch (...) {
-            end_injection();
-            result.escaped_exception = true;
-        }
-        end_injection();
-        CHECK(!result.escaped_exception);
-        if (result.escaped_exception) {
-            break;
-        }
-        const bool failure_injected = result.allocation_attempts > failure_index;
-        if (!failure_injected) {
-            CHECK(result.status == LU_OK);
-            saw_success = result.status == LU_OK;
-            break;
-        }
-        if (result.status == LU_OK) {
-            saw_success = true;
-            break;
-        }
-        ++failure_points;
-    }
-    CHECK(saw_success);
-    std::printf("[INFO] allocation sweep %s: %ld failure point(s)\n", label, failure_points);
-}
 
 struct MemoryReader {
     const std::uint8_t* data = nullptr;
@@ -398,51 +231,6 @@ void test_mutation_allocation_failures() {
         return result;
     });
 }
-/** Sweeps one package-returning export whose result is released on success. */
-template <typename Operation>
-void sweep_package_pointer(const char* label, long baseline, Operation operation) {
-    sweep_allocation_failures(label, [&](long failure_index) {
-        lu_package* package = nullptr;
-        lu_error error{};
-        std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            package = operation(&error);
-            return package != nullptr ? LU_OK : error.code;
-        });
-        if (result.status == LU_OK) {
-            CHECK(package != nullptr);
-            lu_package_release(package);
-        } else if (!result.escaped_exception) {
-            CHECK(package == nullptr);
-            check_structured_internal(error);
-        }
-        CHECK(live_allocations() == baseline);
-        return result;
-    });
-}
-/** Sweeps one string-producing export and verifies output ownership. */
-template <typename Operation>
-void sweep_string_getter(const char* label, lu_package* package, Operation operation) {
-    const long baseline = live_allocations();
-    char sentinel_char = 0;
-    sweep_allocation_failures(label, [&](long failure_index) {
-        lu_string output{&sentinel_char, 77U};
-        lu_error error{};
-        std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(package, &output, &error); });
-        if (result.status == LU_OK) {
-            CHECK(output.data != &sentinel_char);
-            CHECK(error.code == LU_OK);
-            lu_string_release(&output);
-        } else if (!result.escaped_exception) {
-            CHECK(output.data == &sentinel_char && output.length == 77U);
-            check_structured_internal(error);
-        }
-        CHECK(live_allocations() == baseline);
-        return result;
-    });
-}
 void test_package_open_allocation_failures(const std::vector<std::uint8_t>& bytes,
                                            const char* input_path) {
     std::ofstream input(input_path, std::ios::binary | std::ios::trunc);
@@ -478,7 +266,7 @@ void test_string_getter_allocation_failures(const std::vector<std::uint8_t>& met
                         });
     sweep_string_getter("lu_package_resolve_reference", package,
                         [](lu_package* p, lu_string* out, lu_error* e) {
-                            return lu_package_resolve_reference(p, 0, out, e);
+                            return lu_package_resolve_reference(p, -2, out, e);
                         });
     if (lu_package_soft_object_path_count(package) > 0U) {
         sweep_string_getter("lu_package_get_soft_object_path", package,
@@ -681,86 +469,6 @@ void warm_up_allocations() {
 }
 
 } // namespace
-
-void* operator new(std::size_t size) {
-    return allocate_checked(size);
-}
-
-void* operator new[](std::size_t size) {
-    return allocate_checked(size);
-}
-
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
-    try {
-        return allocate_checked(size);
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
-    try {
-        return allocate_checked(size);
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment) {
-    return allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment) {
-    return allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
-    try {
-        return allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
-    try {
-        return allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void operator delete(void* pointer) noexcept {
-    release_checked(pointer);
-}
-
-void operator delete[](void* pointer) noexcept {
-    release_checked(pointer);
-}
-
-void operator delete(void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
-
-void operator delete(void* pointer, std::align_val_t) noexcept {
-    release_aligned_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::align_val_t) noexcept {
-    release_aligned_checked(pointer);
-}
-
-void operator delete(void* pointer, std::size_t, std::align_val_t) noexcept {
-    release_aligned_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::size_t, std::align_val_t) noexcept {
-    release_aligned_checked(pointer);
-}
 
 int main(int argc, char** argv) {
     const char* output_path = argc > 1 ? argv[1] : "allocator_exhaustion_tests.out";

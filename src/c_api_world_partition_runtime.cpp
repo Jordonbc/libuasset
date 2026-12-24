@@ -48,6 +48,9 @@ constexpr std::size_t GMaxRawPropertyBytes = 1U << 20;
 constexpr std::size_t GNameRefBytes = 8U;
 constexpr std::int32_t GSourceCellGuidGate = 83;
 
+using DataLayerNamesOwner =
+    std::unique_ptr<lu_wp_data_layer_names, decltype(&lu_wp_data_layer_names_release)>;
+
 /** Reads a validated FName reference. */
 libuasset::Status read_name(libuasset::BinaryReader& reader, const libuasset::Package& package,
                             libuasset::NameRef& out) {
@@ -184,7 +187,8 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
                                     "DataLayerInstanceNames bool is truncated or invalid",
                                     GWpRuntimeSection);
             }
-            lu_wp_data_layer_names* handle = new lu_wp_data_layer_names();
+            DataLayerNamesOwner handle(new lu_wp_data_layer_names(),
+                                        &lu_wp_data_layer_names_release);
             handle->flag = flag ? 1U : 0U;
             std::int32_t count = 0;
             status = reader.read_i32(count);
@@ -192,7 +196,6 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
                 libuasset::effective_max_entries(libuasset::ParseLimits{}), GMaxEntries);
             if (!status || count < 0 || static_cast<std::uint32_t>(count) > max_entries ||
                 static_cast<std::uint64_t>(count) * 8U > reader.remaining()) {
-                delete handle;
                 return set_error(error, libuasset::bounded_limit_error(
                                             libuasset::ErrorCategory::malformed_structure,
                                             "DataLayerInstanceNames array is invalid or truncated",
@@ -203,14 +206,13 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
                 libuasset::NameRef name;
                 status = reader.read_name_ref(name);
                 if (!status) {
-                    delete handle;
                     return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                         "DataLayerInstanceNames entry is truncated",
                                         GWpRuntimeSection);
                 }
                 handle->names.push_back(name);
             }
-            *out_names = handle;
+            *out_names = handle.release();
             *out_consumed = static_cast<size_t>(reader.position());
             return LU_OK;
         },

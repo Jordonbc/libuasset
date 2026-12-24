@@ -159,7 +159,11 @@ lu_status lu_library_get_capabilities(lu_capabilities* out, lu_error* error) {
                 LU_CAP_STRUCT_LEVEL_INSTANCE_VALIDATION |
                 LU_CAP_STRUCT_WORLD_COMPOSITION_VALIDATION |
                 LU_CAP_STRUCT_WORLD_RUNTIME_CELL_PROPERTIES |
-                LU_CAP_STRUCT_WORLD_SPATIAL_HASH_CONFIG;
+                LU_CAP_STRUCT_WORLD_SPATIAL_HASH_CONFIG |
+                LU_CAP_STRUCT_EXTERNAL_SCHEMA_CONTEXT |
+                LU_CAP_STRUCT_WORLD_PARTITION_REFLECTED |
+                LU_CAP_STRUCT_DATA_LAYER_MEMBERSHIP_CONSISTENCY |
+                LU_CAP_STRUCT_RESOLVED_CLASS_SCHEMA | LU_CAP_STRUCT_CLASS_PROPERTY_RESOLUTION;
             *out = result;
             if (error != nullptr) {
                 lu_error_clear(error);

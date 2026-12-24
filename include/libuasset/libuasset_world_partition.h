@@ -339,6 +339,84 @@ LU_API lu_status lu_package_decode_world_partition_native_export(
     uint8_t include_streaming_policy_on_cook_gate, lu_wp_native_state** out_state,
     lu_wp_native_export_info* out_info, lu_error* error);
 
+/** Decoded standalone UWorldPartition reflected tagged properties. */
+typedef struct lu_world_partition_reflected_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Number of unrecognized top-level tagged properties preserved opaque. */
+    uint32_t unknown_property_count;
+    /** Number of recognized-name properties whose value layout is unspecified. */
+    uint32_t opaque_property_count;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** Total declared value bytes of unrecognized top-level properties. */
+    uint64_t unknown_value_size;
+    /** Total declared value bytes of recognized-name opaque properties. */
+    uint64_t opaque_value_size;
+    /** Validated RuntimeHash object reference package index. */
+    int32_t runtime_hash_ref;
+    /** Stored DataLayersLogicOperator numeric value when stored numerically. */
+    int64_t data_layers_logic_operator_numeric;
+    /** Stored DataLayersLogicOperator FName/enum reference when stored by name. */
+    lu_name_ref data_layers_logic_operator_name;
+    /** Nonzero when RuntimeHash was present. */
+    uint8_t has_runtime_hash;
+    /** Nonzero when bEnableStreaming was present. */
+    uint8_t has_enable_streaming;
+    /** Decoded bEnableStreaming. */
+    uint8_t enable_streaming;
+    /** Nonzero when DataLayersLogicOperator was present. */
+    uint8_t has_data_layers_logic_operator;
+    /** Nonzero when DataLayersLogicOperator was stored as FName/enum. */
+    uint8_t has_data_layers_logic_operator_name;
+    /** Nonzero when DataLayersLogicOperator was stored numerically. */
+    uint8_t has_data_layers_logic_operator_numeric;
+    /** Nonzero when bHasStandaloneHLOD was present. */
+    uint8_t has_has_standalone_hlod;
+    /** Decoded bHasStandaloneHLOD. */
+    uint8_t has_standalone_hlod;
+    /** Nonzero when bExternalizeHLODAssets was present. */
+    uint8_t has_externalize_hlod_assets;
+    /** Decoded bExternalizeHLODAssets. */
+    uint8_t externalize_hlod_assets;
+    /** Nonzero when bIsStandaloneHLODWorld was present. */
+    uint8_t has_is_standalone_hlod_world;
+    /** Decoded bIsStandaloneHLODWorld. */
+    uint8_t is_standalone_hlod_world;
+    /** Nonzero when bDisableContentBundles was present. */
+    uint8_t has_disable_content_bundles;
+    /** Decoded bDisableContentBundles. */
+    uint8_t disable_content_bundles;
+    /** Nonzero when RuntimeCellsTransformerStack was present (opaque). */
+    uint8_t has_runtime_cells_transformer_stack;
+    /** Nonzero when editor-only DefaultHLODLayer was present (opaque). */
+    uint8_t has_default_hlod_layer;
+    /** Nonzero when editor-only EditorHash was present (opaque). */
+    uint8_t has_editor_hash;
+    /** Reserved padding; zero. */
+    uint8_t reserved2;
+} lu_world_partition_reflected_info;
+
+/**
+ * Decodes documented UWorldPartition reflected tagged properties.
+ *
+ * The export class must resolve to /Script/Engine.WorldPartition. Reads the
+ * exact documented fields RuntimeHash (object reference), bEnableStreaming,
+ * DataLayersLogicOperator (stored enum/FName or numeric scalar),
+ * bHasStandaloneHLOD, bExternalizeHLODAssets, bIsStandaloneHLODWorld and
+ * bDisableContentBundles. Names documented without a specified value type
+ * (RuntimeCellsTransformerStack, DefaultHLODLayer, EditorHash) are reported by
+ * presence only and counted as opaque; all other top-level names are counted
+ * as unknown. The server streaming-mode/out-mode property names are not
+ * enumerated by the specifications and are never guessed. Duplicate recognized
+ * fields, malformed values and invalid RuntimeHash package indices fail with
+ * outputs unchanged. No package bytes are modified.
+ */
+LU_API lu_status lu_package_decode_world_partition_reflected(const lu_package* package,
+                                                             uint32_t export_index,
+                                                             lu_world_partition_reflected_info* out,
+                                                             lu_error* error);
+
 /**
  * Returns whether a level actor class retains a direct reference when external.
  *

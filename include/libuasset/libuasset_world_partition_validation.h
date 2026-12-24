@@ -113,9 +113,8 @@ LU_API lu_status lu_package_validate_ofpa_package_metadata(
  * outputs; error may be NULL. The callback must not throw. The library never
  * opens package files or filesystem paths itself.
  */
-typedef lu_status (*lu_ofpa_external_package_exists_fn)(void* user_data,
-                                                       const char* package_path,
-                                                       uint8_t* out_exists, lu_error* error);
+typedef lu_status (*lu_ofpa_external_package_exists_fn)(void* user_data, const char* package_path,
+                                                        uint8_t* out_exists, lu_error* error);
 
 /** Package-local origin of one discovered OFPA external package reference. */
 typedef enum lu_ofpa_external_reference_source_kind {
@@ -248,8 +247,8 @@ LU_API lu_status lu_ofpa_external_package_report_get_info(
     lu_ofpa_external_package_validation_info* out_info, lu_error* error);
 
 /** Returns the number of unique missing package dependencies, or 0 for NULL. */
-LU_API uint32_t lu_ofpa_external_package_report_missing_count(
-    const lu_ofpa_external_package_report* report);
+LU_API uint32_t
+lu_ofpa_external_package_report_missing_count(const lu_ofpa_external_package_report* report);
 
 /**
  * Copies one unique missing dependency entry and its package path.
@@ -267,8 +266,7 @@ LU_API uint32_t lu_ofpa_external_package_report_missing_count(
  */
 LU_API lu_status lu_ofpa_external_package_report_get_missing(
     const lu_ofpa_external_package_report* report, uint32_t index,
-    lu_ofpa_external_package_missing_info* out_info, lu_string* out_package_path,
-    lu_error* error);
+    lu_ofpa_external_package_missing_info* out_info, lu_string* out_package_path, lu_error* error);
 
 /** Releases an external package validation report. NULL is accepted. */
 LU_API void lu_ofpa_external_package_report_release(lu_ofpa_external_package_report* report);

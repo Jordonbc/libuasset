@@ -81,17 +81,13 @@ enum NameIndex : std::uint32_t {
 };
 
 constexpr const char* GNames[N_COUNT] = {
-    "None",           "/Script/CoreUObject", "Package",        "Class",
-    "ScriptStruct",   "/Script/Engine",      "DataTable",      "MyTable",
-    "MyRowStruct",    "RowStruct",           "ObjectProperty", "IntProperty",
-    "UInt32Property", "StructProperty",      "Row1",           "FieldInt",
-    "FieldStruct",    "ParentField",         "ChildField",     "NestedField",
+    "None",           "/Script/CoreUObject", "Package",        "Class",          "ScriptStruct",
+    "/Script/Engine", "DataTable",           "MyTable",        "MyRowStruct",    "RowStruct",
+    "ObjectProperty", "IntProperty",         "UInt32Property", "StructProperty", "Row1",
+    "FieldInt",       "FieldStruct",         "ParentField",    "ChildField",     "NestedField",
     "BaseStruct",     "DerivedStruct",       "NestedStruct"};
 
-enum class TableFieldKind {
-    integer,
-    struct_reference
-};
+enum class TableFieldKind { integer, struct_reference };
 
 struct TableFieldSpec {
     TableFieldKind kind = TableFieldKind::integer;
@@ -309,8 +305,8 @@ bool decode_resolved_row(const lu_package* package, lu_data_table_row_values** o
     if (rows_status != LU_OK) {
         return false;
     }
-    const lu_status value_status = lu_package_decode_data_table_row_values_resolved(
-        package, rows, 0U, out_values, error);
+    const lu_status value_status =
+        lu_package_decode_data_table_row_values_resolved(package, rows, 0U, out_values, error);
     lu_data_table_rows_release(rows);
     return value_status == LU_OK;
 }
@@ -329,8 +325,8 @@ void test_inherited_row_decode(bool swapped) {
     append_tag_int(row_stream, swapped, N_PARENT_FIELD, N_INT_PROPERTY, GParentValue);
     append_tag_int(row_stream, swapped, N_CHILD_FIELD, N_INT_PROPERTY, GChildValue);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GChildStructReference);
+    PackageOwner package =
+        make_package(row_stream, payloads, names, swapped, GChildStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -353,8 +349,7 @@ void test_inherited_row_decode(bool swapped) {
                 lu_value_node_info node;
                 std::memset(&node, 0, sizeof(node));
                 CHECK(lu_property_value_get_node(value, 0U, &node, nullptr) == LU_OK);
-                const std::uint32_t expected_value =
-                    index == 0U ? GParentValue : GChildValue;
+                const std::uint32_t expected_value = index == 0U ? GParentValue : GChildValue;
                 CHECK(node.kind == LU_VALUE_INT32 && node.numeric.value.u32 == expected_value);
                 lu_property_value_release(value);
             }
@@ -366,8 +361,8 @@ void test_inherited_row_decode(bool swapped) {
 void test_nested_struct_row_decode(bool swapped) {
     std::vector<TableFieldSpec> root_fields;
     root_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_FIELD_INT, 0});
-    root_fields.push_back(TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT,
-                                         GNestedStructReference});
+    root_fields.push_back(
+        TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT, GNestedStructReference});
     std::vector<TableFieldSpec> nested_fields;
     nested_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_NESTED_FIELD, 0});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
@@ -380,8 +375,7 @@ void test_nested_struct_row_decode(bool swapped) {
     const Bytes nested_stream = make_nested_stream(swapped, N_INT_PROPERTY, GNestedValue);
     append_tag_struct(row_stream, swapped, N_FIELD_STRUCT, N_NESTED_STRUCT, nested_stream);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GRootStructReference);
+    PackageOwner package = make_package(row_stream, payloads, names, swapped, GRootStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -418,8 +412,8 @@ void test_nested_struct_row_decode(bool swapped) {
 void test_nested_struct_mismatch(bool swapped) {
     std::vector<TableFieldSpec> root_fields;
     root_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_FIELD_INT, 0});
-    root_fields.push_back(TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT,
-                                         GNestedStructReference});
+    root_fields.push_back(
+        TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT, GNestedStructReference});
     std::vector<TableFieldSpec> nested_fields;
     nested_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_NESTED_FIELD, 0});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
@@ -431,8 +425,7 @@ void test_nested_struct_mismatch(bool swapped) {
     const Bytes nested_stream = make_nested_stream(swapped, N_UINT32_PROPERTY, GNestedValue);
     append_tag_struct(row_stream, swapped, N_FIELD_STRUCT, N_NESTED_STRUCT, nested_stream);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GRootStructReference);
+    PackageOwner package = make_package(row_stream, payloads, names, swapped, GRootStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -449,8 +442,8 @@ void test_nested_struct_mismatch(bool swapped) {
 void test_nested_struct_malformed(bool swapped) {
     std::vector<TableFieldSpec> root_fields;
     root_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_FIELD_INT, 0});
-    root_fields.push_back(TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT,
-                                         GNestedStructReference});
+    root_fields.push_back(
+        TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT, GNestedStructReference});
     std::vector<TableFieldSpec> nested_fields;
     nested_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_NESTED_FIELD, 0});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
@@ -463,8 +456,7 @@ void test_nested_struct_malformed(bool swapped) {
     append_tag_int(malformed_nested, swapped, N_NESTED_FIELD, N_INT_PROPERTY, GNestedValue);
     append_tag_struct(row_stream, swapped, N_FIELD_STRUCT, N_NESTED_STRUCT, malformed_nested);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GRootStructReference);
+    PackageOwner package = make_package(row_stream, payloads, names, swapped, GRootStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -475,16 +467,15 @@ void test_nested_struct_malformed(bool swapped) {
     lu_error error;
     std::memset(&error, 0, sizeof(error));
     CHECK(!decode_resolved_row(package.get(), &output, &error));
-    CHECK(output == sentinel &&
-          (error.code == LU_ERROR_MALFORMED_PROPERTY ||
-           error.code == LU_ERROR_MALFORMED_STRUCTURE));
+    CHECK(output == sentinel && (error.code == LU_ERROR_MALFORMED_PROPERTY ||
+                                 error.code == LU_ERROR_MALFORMED_STRUCTURE));
 }
 
 void test_self_referential_nested_decode(bool swapped) {
     std::vector<TableFieldSpec> root_fields;
     root_fields.push_back(TableFieldSpec{TableFieldKind::integer, N_FIELD_INT, 0});
-    root_fields.push_back(TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT,
-                                         GRootStructReference});
+    root_fields.push_back(
+        TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT, GRootStructReference});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
     const std::vector<Bytes> payloads{root_payload};
     const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET};
@@ -495,8 +486,7 @@ void test_self_referential_nested_decode(bool swapped) {
     append_terminator(nested_stream, swapped);
     append_tag_struct(row_stream, swapped, N_FIELD_STRUCT, N_ROW_STRUCT_ASSET, nested_stream);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GRootStructReference);
+    PackageOwner package = make_package(row_stream, payloads, names, swapped, GRootStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -513,16 +503,15 @@ void test_self_referential_nested_decode(bool swapped) {
 
 void test_nested_imported_reference_failure(bool swapped) {
     std::vector<TableFieldSpec> root_fields;
-    root_fields.push_back(TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT,
-                                         GImportedStructReference});
+    root_fields.push_back(
+        TableFieldSpec{TableFieldKind::struct_reference, N_FIELD_STRUCT, GImportedStructReference});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
     const std::vector<Bytes> payloads{root_payload};
     const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET};
     Bytes row_stream;
     append_tag_int(row_stream, swapped, N_FIELD_INT, N_INT_PROPERTY, GRowIntValue);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GRootStructReference);
+    PackageOwner package = make_package(row_stream, payloads, names, swapped, GRootStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -549,8 +538,8 @@ void test_inheritance_cycle_failure(bool swapped) {
     Bytes row_stream;
     append_tag_int(row_stream, swapped, N_PARENT_FIELD, N_INT_PROPERTY, GParentValue);
     append_terminator(row_stream, swapped);
-    PackageOwner package = make_package(row_stream, payloads, names, swapped,
-                                        GParentStructReference);
+    PackageOwner package =
+        make_package(row_stream, payloads, names, swapped, GParentStructReference);
     CHECK(package != nullptr);
     if (!package) {
         return;

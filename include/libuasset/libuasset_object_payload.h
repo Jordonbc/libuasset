@@ -111,8 +111,11 @@ typedef struct lu_object_payload_info {
  * with authoritative script offsets uses the same UObject base framing
  * (opaque prefix, script stream, marker, opaque tail); classes without offsets
  * remain unsupported except the proven legacy UE5 1000..1009 exact UObject and
- * exact UClass frames. Enum class names are classified diagnostically without
- * decoding undocumented native enum fields.
+ * exact UClass frames. For the legacy exact UObject frame, byte 0 through the
+ * None terminator is the complete tagged script stream and must be followed
+ * only by the lazy marker; that validated stream is authoritative for object
+ * graph reference extraction. Enum class names are classified diagnostically
+ * without decoding undocumented native enum fields.
  *
  * Unsupported class/version combinations return LU_ERROR_UNSUPPORTED_OPERATION.
  * Malformed known framing returns LU_ERROR_MALFORMED_PROPERTY. On failure

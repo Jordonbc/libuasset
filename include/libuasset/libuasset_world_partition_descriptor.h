@@ -15,7 +15,10 @@ extern "C" {
  * FFortniteSeasonBranchObjectVersion, FUE5ReleaseStreamObjectVersion and
  * FUE5MainStreamObjectVersion) must be present for descriptor decoding;
  * missing required streams fail closed instead of guessing a legacy branch.
- * The resolver helper reports how many of the six major streams it populated.
+ * The resolver helper maps only documented custom-version GUID keys and
+ * reports completeness over those four descriptor streams, so it cannot by
+ * itself make descriptor decoding possible; callers that need descriptor
+ * decoding must populate the missing streams explicitly.
  * Numeric values are the documented gate ordinals from Specification 28 §5.
  */
 typedef struct lu_world_partition_versions {
@@ -72,12 +75,15 @@ typedef struct lu_world_partition_versions {
 /**
  * Fills known custom-version streams from an ActorMetaData wrapper.
  *
- * Maps documented GUID keys (FFortniteMainBranchObjectVersion,
- * FFortniteReleaseBranchCustomObjectVersion, FReleaseObjectVersion) into the
- * gate struct. The FUE5Main/UE5Release/FortniteSeason/UE5Special GUID keys are
- * not enumerated by the specification documents; callers that have those
- * stored entries must populate their logical values explicitly after calling
- * this helper. out_complete reports 1 when all six streams are present.
+ * Maps only documented GUID keys (FFortniteMainBranchObjectVersion,
+ * FFortniteReleaseBranchCustomObjectVersion, FReleaseObjectVersion,
+ * FEditorObjectVersion, FBlueprintsObjectVersion, FCoreObjectVersion and
+ * WorldSettingVer) into the gate struct. The FUE5Main/UE5Release/
+ * FortniteSeason/UE5Special GUID keys are not enumerated by the specification
+ * documents, so those four descriptor-required streams are never populated by
+ * this helper. out_complete reports 1 only when all four descriptor-required
+ * streams are present in out_versions, which this helper alone cannot achieve;
+ * callers that need descriptor decoding must supply those values explicitly.
  */
 LU_API lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadata,
                                                        lu_world_partition_versions* out_versions,

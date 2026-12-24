@@ -14,6 +14,7 @@
 #include "c_api_schema_internal.h"
 #include "c_api_tagged_internal.h"
 #include "package_tables.h"
+#include "package_util.h"
 #include "parse_limits.h"
 #include "schema_match_struct_map.h"
 
@@ -26,7 +27,6 @@ struct lu_schema_match_report {
 };
 
 namespace {
-
 constexpr const char* GSection = "schema-match";
 constexpr std::uint32_t GNoNode = LU_SCHEMA_NO_INDEX;
 constexpr std::string_view GStructPropertyName = "StructProperty";
@@ -34,6 +34,7 @@ constexpr std::size_t GMaxTypeTreeDepth = 64U;
 constexpr std::size_t GMaxStructTypeChildren = 2U;
 
 using libuasset::NameRef;
+using libuasset::object_paths_equal;
 using libuasset::Package;
 using libuasset::SchemaNodeRecord;
 using libuasset::TaggedPropertyTag;
@@ -42,8 +43,10 @@ using libuasset::ValueResult;
 
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::name_refs_match;
 using libuasset::c_api_detail::parse_tagged_export;
 using libuasset::c_api_detail::ParsedTaggedExport;
+using libuasset::c_api_detail::schema_package_for_node;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::schema_match_detail::copy_guid;
@@ -166,7 +169,7 @@ bool type_path_matches_expected(const Package& package, const TypeNameNode& stor
     const std::string stored_leaf = stored_path.name_text.empty()
                                         ? resolve_name_text(package, stored_path.name)
                                         : stored_path.name_text;
-    if (stored_leaf.empty() || stored_leaf != expected_leaf) {
+    if (stored_leaf.empty() || !object_paths_equal(stored_leaf, expected_leaf)) {
         return false;
     }
     std::vector<std::string> stored_outer;
@@ -187,7 +190,7 @@ bool type_path_matches_expected(const Package& package, const TypeNameNode& stor
     }
     const std::size_t offset = expected_components.size() - stored_outer.size();
     for (std::size_t index = 0U; index < stored_outer.size(); ++index) {
-        if (stored_outer[index] != expected_components[offset + index]) {
+        if (!object_paths_equal(stored_outer[index], expected_components[offset + index])) {
             return false;
         }
     }
@@ -195,13 +198,13 @@ bool type_path_matches_expected(const Package& package, const TypeNameNode& stor
 }
 
 /** Matches one stored enum type-path node against a schema enum object reference. */
-bool enum_path_identity_matches(const Package& package, const SchemaNodeRecord& record,
-                                const TypeNameNode& stored_path) {
+bool enum_path_identity_matches(const Package& schema_package, const Package& payload_package,
+                                const SchemaNodeRecord& record, const TypeNameNode& stored_path) {
     if (!record.info.has_object_ref || record.info.object_ref == 0) {
         return false;
     }
     const ValueResult<std::string> expected_path =
-        resolve_object_path(package, record.info.object_ref, {});
+        resolve_object_path(schema_package, record.info.object_ref, {});
     if (!expected_path || expected_path->empty()) {
         return false;
     }
@@ -211,27 +214,30 @@ bool enum_path_identity_matches(const Package& package, const SchemaNodeRecord& 
     if (expected_leaf.empty()) {
         return false;
     }
-    return type_path_matches_expected(package, stored_path, *expected_path, expected_leaf, true);
+    return type_path_matches_expected(payload_package, stored_path, *expected_path, expected_leaf,
+                                      true);
 }
 
 /** Matches one modern nested or root StructProperty type node. */
-bool struct_node_matches(const Package& package, const lu_schema_list& schema,
-                         std::uint32_t node_index, const TypeNameNode& tag_node,
-                         const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags) {
+bool struct_node_matches(const Package& schema_package, const Package& payload_package,
+                         const lu_schema_list& schema, std::uint32_t node_index,
+                         const TypeNameNode& tag_node, const StructMapIndex& struct_map,
+                         std::uint32_t& out_mapping_flags) {
     if (tag_node.children.empty() || tag_node.children.size() > GMaxStructTypeChildren) {
         return false;
     }
-    const StoredStructIdentity stored = extract_struct_identity_from_node(package, tag_node);
+    const StoredStructIdentity stored =
+        extract_struct_identity_from_node(payload_package, tag_node);
     if (!stored.present) {
         return false;
     }
     const ExpectedStructIdentity expected =
-        expected_struct_identity(package, schema.nodes, node_index);
+        expected_struct_identity(schema_package, schema.nodes, node_index);
     if (!expected.present) {
         return false;
     }
-    if (type_path_matches_expected(package, tag_node.children[0], expected.path, expected.leaf,
-                                   false)) {
+    if (type_path_matches_expected(payload_package, tag_node.children[0], expected.path,
+                                   expected.leaf, false)) {
         return true;
     }
     const std::uint32_t mapping = struct_map.mapping_flags(stored, expected);
@@ -240,18 +246,18 @@ bool struct_node_matches(const Package& package, const lu_schema_list& schema,
 }
 
 /** Matches a legacy StructProperty tag against a schema StructProperty node. */
-bool legacy_struct_matches(const Package& package, const lu_schema_list& schema,
+bool legacy_struct_matches(const Package& schema_package, const lu_schema_list& schema,
                            std::uint32_t node_index, const StoredStructIdentity& stored,
                            const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags) {
     if (!stored.present) {
         return false;
     }
     const ExpectedStructIdentity expected =
-        expected_struct_identity(package, schema.nodes, node_index);
+        expected_struct_identity(schema_package, schema.nodes, node_index);
     if (!expected.present) {
         return false;
     }
-    if (expected.leaf == stored.leaf) {
+    if (object_paths_equal(expected.leaf, stored.leaf)) {
         return true;
     }
     const std::uint32_t mapping = struct_map.mapping_flags(stored, expected);
@@ -260,20 +266,26 @@ bool legacy_struct_matches(const Package& package, const lu_schema_list& schema,
 }
 
 /** Strictly compares a schema node and modern complete type-tree node recursively. */
-bool compare_modern_type_node(const Package& package, const lu_schema_list& schema,
+bool compare_modern_type_node(const Package& payload_package,
+                              const std::vector<const Package*>* schema_packages,
+                              const Package& default_schema_package, const lu_schema_list& schema,
                               std::uint32_t node_index, const TypeNameNode& tag_node,
                               const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags,
                               std::size_t depth) {
     const std::size_t max_depth = libuasset::bounded_limit(
-        libuasset::effective_max_nesting_depth(package.limits), GMaxTypeTreeDepth);
+        libuasset::effective_max_nesting_depth(payload_package.limits), GMaxTypeTreeDepth);
     if (depth > max_depth || node_index >= schema.nodes.size()) {
         return false;
     }
+    const Package& schema_package =
+        schema_package_for_node(schema_packages, node_index, default_schema_package);
     const SchemaNodeRecord& record = schema.nodes[node_index];
-    const std::string expected = resolve_name_text(package, from_public(record.info.type_name));
-    const std::string stored =
-        tag_node.name_text.empty() ? resolve_name_text(package, tag_node.name) : tag_node.name_text;
-    if (expected.empty() || expected != stored) {
+    const std::string expected =
+        resolve_name_text(schema_package, from_public(record.info.type_name));
+    const std::string stored = tag_node.name_text.empty()
+                                   ? resolve_name_text(payload_package, tag_node.name)
+                                   : tag_node.name_text;
+    if (expected.empty() || !object_paths_equal(expected, stored)) {
         return false;
     }
     const std::uint32_t kind = record.info.property_kind;
@@ -282,14 +294,15 @@ bool compare_modern_type_node(const Package& package, const lu_schema_list& sche
         if (!children.empty()) {
             return false;
         }
-        return struct_node_matches(package, schema, node_index, tag_node, struct_map,
-                                   out_mapping_flags);
+        return struct_node_matches(schema_package, payload_package, schema, node_index, tag_node,
+                                   struct_map, out_mapping_flags);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ENUM)) {
         if (children.size() != 1U || tag_node.children.size() != 2U) {
             return false;
         }
-        if (!enum_path_identity_matches(package, record, tag_node.children[0])) {
+        if (!enum_path_identity_matches(schema_package, payload_package, record,
+                                        tag_node.children[0])) {
             return false;
         }
         const SchemaNodeRecord& underlying = schema.nodes[children[0]];
@@ -297,8 +310,9 @@ bool compare_modern_type_node(const Package& package, const lu_schema_list& sche
             !schema_children(schema, children[0]).empty()) {
             return false;
         }
-        return compare_modern_type_node(package, schema, children[0], tag_node.children[1],
-                                        struct_map, out_mapping_flags, depth + 1U);
+        return compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                        schema, children[0], tag_node.children[1], struct_map,
+                                        out_mapping_flags, depth + 1U);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_BYTE)) {
         if (!children.empty()) {
@@ -311,7 +325,8 @@ bool compare_modern_type_node(const Package& package, const lu_schema_list& sche
         if (tag_node.children.size() != 1U) {
             return false;
         }
-        return enum_path_identity_matches(package, record, tag_node.children[0]);
+        return enum_path_identity_matches(schema_package, payload_package, record,
+                                          tag_node.children[0]);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ARRAY) ||
         kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_SET) ||
@@ -320,24 +335,28 @@ bool compare_modern_type_node(const Package& package, const lu_schema_list& sche
         if (children.size() != 1U || tag_node.children.size() != 1U) {
             return false;
         }
-        return compare_modern_type_node(package, schema, children[0], tag_node.children[0],
-                                        struct_map, out_mapping_flags, depth + 1U);
+        return compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                        schema, children[0], tag_node.children[0], struct_map,
+                                        out_mapping_flags, depth + 1U);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
         if (children.size() != 2U || tag_node.children.size() != 2U) {
             return false;
         }
-        return compare_modern_type_node(package, schema, children[0], tag_node.children[0],
-                                        struct_map, out_mapping_flags, depth + 1U) &&
-               compare_modern_type_node(package, schema, children[1], tag_node.children[1],
-                                        struct_map, out_mapping_flags, depth + 1U);
+        return compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                        schema, children[0], tag_node.children[0], struct_map,
+                                        out_mapping_flags, depth + 1U) &&
+               compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                        schema, children[1], tag_node.children[1], struct_map,
+                                        out_mapping_flags, depth + 1U);
     }
     if (children.size() != tag_node.children.size()) {
         return false;
     }
     for (std::size_t index = 0U; index < children.size(); ++index) {
-        if (!compare_modern_type_node(package, schema, children[index], tag_node.children[index],
-                                      struct_map, out_mapping_flags, depth + 1U)) {
+        if (!compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                      schema, children[index], tag_node.children[index], struct_map,
+                                      out_mapping_flags, depth + 1U)) {
             return false;
         }
     }
@@ -345,10 +364,14 @@ bool compare_modern_type_node(const Package& package, const lu_schema_list& sche
 }
 
 /** Compares schema children with legacy shallow tag type information. */
-bool legacy_type_tree_matches(const Package& package, const lu_schema_list& schema,
+bool legacy_type_tree_matches(const Package& payload_package,
+                              const std::vector<const Package*>* schema_packages,
+                              const Package& default_schema_package, const lu_schema_list& schema,
                               std::uint32_t node_index, const TaggedPropertyTag& tag,
                               const StoredStructIdentity& stored_struct,
                               const StructMapIndex& struct_map, std::uint32_t& out_mapping_flags) {
+    const Package& schema_package =
+        schema_package_for_node(schema_packages, node_index, default_schema_package);
     const SchemaNodeRecord& record = schema.nodes[node_index];
     const std::uint32_t kind = record.info.property_kind;
     const std::vector<std::uint32_t> children = schema_children(schema, node_index);
@@ -356,7 +379,7 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
         if (!children.empty()) {
             return false;
         }
-        return legacy_struct_matches(package, schema, node_index, stored_struct, struct_map,
+        return legacy_struct_matches(schema_package, schema, node_index, stored_struct, struct_map,
                                      out_mapping_flags);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ENUM)) {
@@ -368,20 +391,21 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
             !schema_children(schema, children[0]).empty()) {
             return false;
         }
-        if (!tag.has_legacy_enum_name || package.names.is_none(tag.legacy_enum_name) ||
+        if (!tag.has_legacy_enum_name || payload_package.names.is_none(tag.legacy_enum_name) ||
             !record.info.has_object_ref || record.info.object_ref == 0) {
             return false;
         }
         const ValueResult<std::string> expected_path =
-            resolve_object_path(package, record.info.object_ref, {});
+            resolve_object_path(schema_package, record.info.object_ref, {});
         if (!expected_path || expected_path->empty()) {
             return false;
         }
         const std::size_t separator = expected_path->find_last_of(".:");
         const std::string expected_leaf =
             separator == std::string::npos ? *expected_path : expected_path->substr(separator + 1U);
-        const std::string stored = resolve_name_text(package, tag.legacy_enum_name);
-        return !expected_leaf.empty() && !stored.empty() && stored == expected_leaf;
+        const std::string stored = resolve_name_text(payload_package, tag.legacy_enum_name);
+        return !expected_leaf.empty() && !stored.empty() &&
+               object_paths_equal(stored, expected_leaf);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_BYTE)) {
         if (!children.empty()) {
@@ -389,7 +413,7 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
         }
         const bool expected_enum = record.info.has_object_ref && record.info.object_ref != 0;
         const bool stored_enum =
-            tag.has_legacy_enum_name && !package.names.is_none(tag.legacy_enum_name);
+            tag.has_legacy_enum_name && !payload_package.names.is_none(tag.legacy_enum_name);
         if (expected_enum != stored_enum) {
             return false;
         }
@@ -397,15 +421,16 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
             return true;
         }
         const ValueResult<std::string> expected_path =
-            resolve_object_path(package, record.info.object_ref, {});
+            resolve_object_path(schema_package, record.info.object_ref, {});
         if (!expected_path || expected_path->empty()) {
             return false;
         }
         const std::size_t separator = expected_path->find_last_of(".:");
         const std::string expected_leaf =
             separator == std::string::npos ? *expected_path : expected_path->substr(separator + 1U);
-        const std::string stored = resolve_name_text(package, tag.legacy_enum_name);
-        return !expected_leaf.empty() && !stored.empty() && stored == expected_leaf;
+        const std::string stored = resolve_name_text(payload_package, tag.legacy_enum_name);
+        return !expected_leaf.empty() && !stored.empty() &&
+               object_paths_equal(stored, expected_leaf);
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_ARRAY) ||
         kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_SET) ||
@@ -417,8 +442,12 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
         if (!tag.has_legacy_inner_type) {
             return true;
         }
-        return resolve_name_text(package, from_public(schema.nodes[children[0]].info.type_name)) ==
-               resolve_name_text(package, tag.legacy_inner_type);
+        const Package& child_schema_package =
+            schema_package_for_node(schema_packages, children[0], default_schema_package);
+        return object_paths_equal(
+            resolve_name_text(child_schema_package,
+                              from_public(schema.nodes[children[0]].info.type_name)),
+            resolve_name_text(payload_package, tag.legacy_inner_type));
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
         if (children.size() < 2U) {
@@ -427,10 +456,18 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
         if (!tag.has_legacy_inner_type || !tag.has_legacy_value_type) {
             return true;
         }
-        return resolve_name_text(package, from_public(schema.nodes[children[0]].info.type_name)) ==
-                   resolve_name_text(package, tag.legacy_inner_type) &&
-               resolve_name_text(package, from_public(schema.nodes[children[1]].info.type_name)) ==
-                   resolve_name_text(package, tag.legacy_value_type);
+        const Package& key_package =
+            schema_package_for_node(schema_packages, children[0], default_schema_package);
+        const Package& value_package =
+            schema_package_for_node(schema_packages, children[1], default_schema_package);
+        return object_paths_equal(
+                   resolve_name_text(key_package,
+                                     from_public(schema.nodes[children[0]].info.type_name)),
+                   resolve_name_text(payload_package, tag.legacy_inner_type)) &&
+               object_paths_equal(
+                   resolve_name_text(value_package,
+                                     from_public(schema.nodes[children[1]].info.type_name)),
+                   resolve_name_text(payload_package, tag.legacy_value_type));
     }
     if (!children.empty()) {
         return false;
@@ -439,41 +476,50 @@ bool legacy_type_tree_matches(const Package& package, const lu_schema_list& sche
 }
 
 /** Compares schema node parameters with the tag type tree or legacy shallow type info. */
-bool type_tree_matches(const Package& package, const lu_schema_list& schema,
+bool type_tree_matches(const Package& payload_package,
+                       const std::vector<const Package*>* schema_packages,
+                       const Package& default_schema_package, const lu_schema_list& schema,
                        std::uint32_t node_index, const TaggedPropertyTag& tag,
                        const StoredStructIdentity& stored_struct, const StructMapIndex& struct_map,
                        std::uint32_t& out_mapping_flags) {
     out_mapping_flags = 0U;
     if (!tag.modern) {
-        return legacy_type_tree_matches(package, schema, node_index, tag, stored_struct, struct_map,
+        return legacy_type_tree_matches(payload_package, schema_packages, default_schema_package,
+                                        schema, node_index, tag, stored_struct, struct_map,
                                         out_mapping_flags);
     }
     if (tag.type_tree.empty()) {
         return false;
     }
-    return compare_modern_type_node(package, schema, node_index, tag.type_tree.front(), struct_map,
+    return compare_modern_type_node(payload_package, schema_packages, default_schema_package,
+                                    schema, node_index, tag.type_tree.front(), struct_map,
                                     out_mapping_flags, 0U);
 }
 
 /** Computes match flags for one tag against one schema field candidate. */
-std::uint32_t match_flags(const Package& package, const lu_schema_list& schema,
+std::uint32_t match_flags(const Package& payload_package,
+                          const std::vector<const Package*>* schema_packages,
+                          const Package& default_schema_package, const lu_schema_list& schema,
                           std::uint32_t node_index, const TaggedPropertyTag& tag,
                           const StoredStructIdentity& stored_struct,
                           const StructMapIndex& struct_map, bool& out_name_match) {
+    const Package& schema_package =
+        schema_package_for_node(schema_packages, node_index, default_schema_package);
     const SchemaNodeRecord& record = schema.nodes[node_index];
-    out_name_match =
-        record.info.name.index == tag.name.index && record.info.name.number == tag.name.number;
+    const NameRef schema_name{record.info.name.index, record.info.name.number};
+    out_name_match = name_refs_match(schema_package, schema_name, payload_package, tag.name);
     if (!out_name_match) {
         return 0U;
     }
     std::uint32_t flags = LU_SCHEMA_MATCH_NAME;
-    const std::string schema_type = resolve_name_text(package, from_public(record.info.type_name));
-    const std::string tag_type = resolve_name_text(package, root_type_ref(tag));
-    if (!schema_type.empty() && schema_type == tag_type) {
+    const std::string schema_type =
+        resolve_name_text(schema_package, from_public(record.info.type_name));
+    const std::string tag_type = resolve_name_text(payload_package, root_type_ref(tag));
+    if (!schema_type.empty() && object_paths_equal(schema_type, tag_type)) {
         flags |= LU_SCHEMA_MATCH_TYPE;
         std::uint32_t mapping_flags = 0U;
-        if (type_tree_matches(package, schema, node_index, tag, stored_struct, struct_map,
-                              mapping_flags)) {
+        if (type_tree_matches(payload_package, schema_packages, default_schema_package, schema,
+                              node_index, tag, stored_struct, struct_map, mapping_flags)) {
             flags |= LU_SCHEMA_MATCH_TYPE_TREE | mapping_flags;
         }
     }
@@ -486,6 +532,7 @@ std::uint32_t match_flags(const Package& package, const lu_schema_list& schema,
 
 /** Shared schema matching implementation with optional explicit struct mappings. */
 lu_status match_schema_properties_impl(const lu_package* package, const lu_schema_list* schema,
+                                       const std::vector<const Package*>* schema_packages,
                                        const lu_tagged_stream_range* stream,
                                        const lu_schema_match_struct_map_entry* struct_map,
                                        std::uint32_t struct_map_count,
@@ -573,8 +620,8 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                     const std::uint32_t node_index = top_level[slot];
                     bool name_match = false;
                     const std::uint32_t flags =
-                        match_flags(source, *schema, node_index, tag, stored_struct,
-                                    struct_map_index, name_match);
+                        match_flags(source, schema_packages, source, *schema, node_index, tag,
+                                    stored_struct, struct_map_index, name_match);
                     if (!name_match) {
                         continue;
                     }
@@ -640,19 +687,33 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
 
 } // namespace
 
+namespace libuasset::c_api_detail {
+
+lu_status match_schema_properties_with_schema_packages(
+    const lu_package* package, const lu_schema_list* schema,
+    const std::vector<const libuasset::Package*>* schema_node_packages,
+    const lu_tagged_stream_range* stream, const lu_schema_match_struct_map_entry* struct_map,
+    std::uint32_t struct_map_count, lu_schema_match_report** out_report, lu_error* error) {
+    return match_schema_properties_impl(package, schema, schema_node_packages, stream, struct_map,
+                                        struct_map_count, out_report, error);
+}
+
+} // namespace libuasset::c_api_detail
+
 lu_status lu_package_match_schema_properties(const lu_package* package,
                                              const lu_schema_list* schema,
                                              const lu_tagged_stream_range* stream,
                                              lu_schema_match_report** out_report, lu_error* error) {
-    return match_schema_properties_impl(package, schema, stream, nullptr, 0U, out_report, error);
+    return match_schema_properties_impl(package, schema, nullptr, stream, nullptr, 0U, out_report,
+                                        error);
 }
 
 lu_status lu_package_match_schema_properties_with_struct_map(
     const lu_package* package, const lu_schema_list* schema, const lu_tagged_stream_range* stream,
     const lu_schema_match_struct_map_entry* struct_map, std::uint32_t struct_map_count,
     lu_schema_match_report** out_report, lu_error* error) {
-    return match_schema_properties_impl(package, schema, stream, struct_map, struct_map_count,
-                                        out_report, error);
+    return match_schema_properties_impl(package, schema, nullptr, stream, struct_map,
+                                        struct_map_count, out_report, error);
 }
 
 uint32_t lu_schema_match_report_tag_count(const lu_schema_match_report* report) {

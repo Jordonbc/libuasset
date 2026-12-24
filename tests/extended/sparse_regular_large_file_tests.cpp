@@ -127,8 +127,7 @@ bool run_once(const std::string& base_path) {
 } // namespace
 
 int main(int argc, char** argv) {
-    const std::string base_path =
-        argc > 1 ? argv[1] : "/tmp/opencode/libuasset_sparse_regular";
+    const std::string base_path = argc > 1 ? argv[1] : "/tmp/opencode/libuasset_sparse_regular";
     const bool passed =
         rc::check("extended.sparse_regular_large_file: multi-GiB sparse packages open by copy",
                   [&base_path] { RC_ASSERT(run_once(base_path)); });

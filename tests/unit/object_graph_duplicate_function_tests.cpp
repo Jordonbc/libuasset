@@ -64,7 +64,7 @@ void put_name(Bytes& out, std::uint32_t index, bool swapped) {
     }
 }
 
-PackageOwner make_package(bool swapped) {
+PackageOwner make_package(bool swapped, bool include_duplicate_fields = true) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     CHECK(package != nullptr);
     if (!package) {
@@ -104,10 +104,12 @@ PackageOwner make_package(bool swapped) {
     put_i32(payload, 0, swapped);   /* FunctionFlags (no net). */
     put_i32(payload, 0, swapped);   /* EventGraphFunction. */
     put_i32(payload, 0, swapped);   /* EventGraphCallOffset. */
-    put_i32(payload, kNumParms, swapped);
-    put_i32(payload, kParmsSize, swapped);
-    put_i32(payload, kReturnValueOffset, swapped);
-    put_i32(payload, kFirstPropertyToInit, swapped);
+    if (include_duplicate_fields) {
+        put_i32(payload, kNumParms, swapped);
+        put_i32(payload, kParmsSize, swapped);
+        put_i32(payload, kReturnValueOffset, swapped);
+        put_i32(payload, kFirstPropertyToInit, swapped);
+    }
 
     lu_export_info entry{};
     entry.class_index = -2;
@@ -203,11 +205,42 @@ void test_endian(bool swapped) {
           unchanged == reinterpret_cast<lu_object_graph*>(static_cast<uintptr_t>(0x1234U)));
 }
 
+void test_truncated_duplicate_fields(bool swapped) {
+    PackageOwner package = make_package(swapped, false);
+    if (!package) {
+        return;
+    }
+    lu_object_graph* ordinary = nullptr;
+    CHECK(lu_package_build_object_graph(package.get(), &ordinary, nullptr) == LU_OK &&
+          ordinary != nullptr);
+    if (ordinary != nullptr) {
+        CHECK(lu_object_graph_edge_count(ordinary) == 2U);
+        CHECK(count_field_edges(ordinary, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+                                kFirstPropertyToInit) == 0U);
+        lu_object_graph_release(ordinary);
+    }
+    lu_object_graph_build_options options{};
+    options.struct_size = sizeof(options);
+    options.duplicate_archive = 1U;
+    lu_object_graph* duplicate = nullptr;
+    CHECK(lu_package_build_object_graph_with_options(package.get(), &options, &duplicate,
+                                                     nullptr) == LU_OK &&
+          duplicate != nullptr);
+    if (duplicate != nullptr) {
+        CHECK(lu_object_graph_edge_count(duplicate) == 0U);
+        CHECK(count_field_edges(duplicate, LU_OBJECT_GRAPH_NATIVE_FIELD_FIRST_PROPERTY_TO_INIT,
+                                kFirstPropertyToInit) == 0U);
+        lu_object_graph_release(duplicate);
+    }
+}
+
 } // namespace
 
 int main() {
     test_endian(false);
     test_endian(true);
+    test_truncated_duplicate_fields(false);
+    test_truncated_duplicate_fields(true);
     if (GFailures == 0) {
         std::printf("[PASS] unit.object_graph_duplicate_function\n");
         return 0;

@@ -12,6 +12,7 @@ namespace {
 
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::make_lu_strings;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -121,14 +122,11 @@ lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_
                                     "OFPA base filename length is neither 21 nor 22", GSection);
             }
             const std::string prefix(path.substr(0U, slash));
-            const lu_status first = make_lu_string(prefix, out_prefix, error);
-            if (first != LU_OK) {
-                return first;
-            }
-            const lu_status second = make_lu_string(std::string(base), out_base_filename, error);
-            if (second != LU_OK) {
-                lu_string_release(out_prefix);
-                return second;
+            const std::string base_filename(base);
+            const lu_status strings_status =
+                make_lu_strings({{&prefix, out_prefix}, {&base_filename, out_base_filename}}, error);
+            if (strings_status != LU_OK) {
+                return strings_status;
             }
             *out_kind = kind;
             *out_scheme = scheme;

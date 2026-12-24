@@ -14,8 +14,8 @@ int main(void) {
     const lu_status status = lu_package_validate_ofpa_package_metadata(NULL, NULL, &info, NULL);
     lu_ofpa_external_package_report* report = NULL;
     const lu_ofpa_external_package_exists_fn probe = exists_probe;
-    const lu_status external_status = lu_package_validate_ofpa_external_packages(
-        NULL, NULL, probe, NULL, &report, NULL);
+    const lu_status external_status =
+        lu_package_validate_ofpa_external_packages(NULL, NULL, probe, NULL, &report, NULL);
     lu_ofpa_external_package_validation_info external_info = {0};
     const lu_status get_info_status =
         lu_ofpa_external_package_report_get_info(NULL, &external_info, NULL);

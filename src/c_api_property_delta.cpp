@@ -15,21 +15,14 @@
 #include "object_payload.h"
 #include "properties.h"
 #include "property_delta_internal.h"
+#include "property_delta_result.h"
 #include "property_values.h"
 
-/** Owned logical property delta result. */
-struct lu_property_delta_result {
-    lu_property_delta_summary summary{};
-    lu_property_delta_filter_summary filter_summary{};
-    std::vector<lu_property_delta_field_result> fields;
-    std::vector<lu_property_value*> values;
-
-    ~lu_property_delta_result() {
-        for (lu_property_value* value : values) {
-            delete value;
-        }
+lu_property_delta_result::~lu_property_delta_result() {
+    for (lu_property_value* value : values) {
+        delete value;
     }
-};
+}
 
 namespace {
 
@@ -73,17 +66,20 @@ using libuasset::property_delta_detail::tag_root_type;
 
 } // namespace
 
-lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t export_index,
-                                            const lu_schema_list* schema,
-                                            const lu_property_delta_context* context,
-                                            lu_property_delta_result** out_result,
-                                            lu_error* error) {
+namespace libuasset::property_delta_detail {
+
+lu_status resolve_property_delta_internal(const Package& source, uint32_t export_index,
+                                          const lu_schema_list* schema,
+                                          const lu_property_delta_context* context,
+                                          const PropertyDeltaInternalOptions& options,
+                                          lu_property_delta_result** out_result,
+                                          lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
-            if (package == nullptr || context == nullptr || out_result == nullptr) {
+            if (context == nullptr || out_result == nullptr) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "Package, context and output are required", GSection);
+                                    "Context and output are required", GSection);
             }
             if (context->struct_size != sizeof(*context)) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
@@ -111,7 +107,6 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Invalid delta flag policy structure", GSection);
             }
-            const Package& source = package->package;
             if (export_index >= source.exports.entries().size()) {
                 return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                     "Export index is out of range", GSection);
@@ -148,6 +143,9 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
             result->filter_summary.save_context_flags = save_context_flags;
             result->fields.resize(context->field_count);
             result->values.assign(context->field_count, nullptr);
+            if (options.matched_tag_bytes != nullptr) {
+                options.matched_tag_bytes->assign(context->field_count, std::nullopt);
+            }
             std::vector<std::uint8_t> policy_filtered(context->field_count, 0U);
             for (std::uint32_t index = 0U; index < context->field_count; ++index) {
                 lu_property_delta_field_result& out = result->fields[index];
@@ -351,11 +349,14 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 if (!guid_match) {
                     if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U) {
                         const SchemaNodeRecord& node = schema->nodes[field.schema_node_index];
-                        if (tag.name.index != node.info.name.index ||
-                            tag.name.number != node.info.name.number) {
+                        const Package& node_package = libuasset::c_api_detail::schema_package_for_node(
+                            options.schema_node_packages, field.schema_node_index, source);
+                        if (!libuasset::c_api_detail::name_refs_match(
+                                node_package, from_public(node.info.name), source, tag.name)) {
                             return false;
                         }
-                        if (!match_schema_tree(source, *schema, field.schema_node_index, tag)) {
+                        if (!match_schema_tree(source, *schema, options.schema_node_packages,
+                                               field.schema_node_index, tag)) {
                             return false;
                         }
                         matched = true;
@@ -369,7 +370,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                         return false;
                     }
                 } else if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U &&
-                           !match_schema_tree(source, *schema, field.schema_node_index, tag)) {
+                           !match_schema_tree(source, *schema, options.schema_node_packages,
+                                              field.schema_node_index, tag)) {
                     return false;
                 }
                 if (!matched) {
@@ -507,6 +509,9 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 field_result.tag_root_type = public_name(tag_root_type(tag));
                 field_result.tag_array_index = tag.has_array_index ? tag.array_index : 0;
                 field_result.tag_has_array_index = tag.has_array_index ? 1U : 0U;
+                if ((field.flags & LU_PROPERTY_DELTA_HAS_ARRAY_INDEX) == 0U) {
+                    field_result.array_index = tag.has_array_index ? tag.array_index : 0;
+                }
                 field_result.tag_has_property_guid = tag.has_property_guid ? 1U : 0U;
                 if (tag.has_property_guid) {
                     copy_guid(tag.property_guid, field_result.tag_property_guid);
@@ -516,19 +521,24 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     std::uint8_t bytes[16] = {};
                     copy_guid(tag.property_guid, bytes);
                     bool has_effective_name = false;
-                    NameRef effective_name{};
+                    bool name_matches = false;
                     if ((field.flags & LU_PROPERTY_DELTA_HAS_NAME) != 0U) {
-                        effective_name = from_public(field.name);
+                        const NameRef effective_name = from_public(field.name);
                         has_effective_name = true;
+                        name_matches = tag.name.index == effective_name.index &&
+                                       tag.name.number == effective_name.number;
                     } else if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U) {
-                        effective_name =
-                            from_public(schema->nodes[field.schema_node_index].info.name);
+                        const SchemaNodeRecord& node = schema->nodes[field.schema_node_index];
+                        const NameRef effective_name = from_public(node.info.name);
+                        const Package& node_package =
+                            libuasset::c_api_detail::schema_package_for_node(
+                                options.schema_node_packages, field.schema_node_index, source);
                         has_effective_name = true;
+                        name_matches = libuasset::c_api_detail::name_refs_match(
+                            node_package, effective_name, source, tag.name);
                     }
                     if (std::memcmp(bytes, field.property_guid, sizeof(bytes)) == 0 &&
-                        has_effective_name &&
-                        (tag.name.index != effective_name.index ||
-                         tag.name.number != effective_name.number)) {
+                        has_effective_name && !name_matches) {
                         field_result.flags |= LU_PROPERTY_DELTA_GUID_REDIRECTED;
                         ++result->summary.guid_redirected_count;
                     }
@@ -537,6 +547,9 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     field_result.flags |= LU_PROPERTY_DELTA_SKIPPED_SERIALIZE;
                     ++result->summary.skipped_tag_count;
                     if ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) == 0U) {
+                        if (options.allow_skipped_without_default) {
+                            continue;
+                        }
                         return tagged_error(
                             error, LU_ERROR_SCHEMA_UNRESOLVED,
                             "SkippedSerialize tag requires a caller-provided default value",
@@ -544,7 +557,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                     }
                     lu_property_value* default_value = nullptr;
                     const lu_status status = decode_default_value(
-                        source, field, schema, field_result.schema_node_index,
+                        source, field, schema, options.schema_node_packages,
+                        field_result.schema_node_index,
                         (field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U,
                         from_public(field_result.name), from_public(field_result.root_type),
                         &default_value, error);
@@ -575,6 +589,17 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 field_result.has_value = 1U;
                 field_result.flags |= LU_PROPERTY_DELTA_PRESENT;
                 ++result->summary.present_count;
+                if (options.matched_tag_bytes != nullptr) {
+                    std::vector<std::uint8_t> bytes;
+                    if (tag.root_type_name == "BoolProperty") {
+                        bytes.push_back(tag.bool_true ? 1U : 0U);
+                    } else if (tag_values[tag_index] != nullptr &&
+                               tag_value_sizes[tag_index] != 0U) {
+                        bytes.assign(tag_values[tag_index],
+                                     tag_values[tag_index] + tag_value_sizes[tag_index]);
+                    }
+                    (*options.matched_tag_bytes)[field_index] = std::move(bytes);
+                }
             }
             for (std::uint32_t field_index = 0U; field_index < context->field_count;
                  ++field_index) {
@@ -588,7 +613,8 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
                 if ((field.flags & LU_PROPERTY_DELTA_HAS_DEFAULT_VALUE) != 0U) {
                     lu_property_value* default_value = nullptr;
                     const lu_status status = decode_default_value(
-                        source, field, schema, field_result.schema_node_index,
+                        source, field, schema, options.schema_node_packages,
+                        field_result.schema_node_index,
                         (field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U,
                         from_public(field_result.name), from_public(field_result.root_type),
                         &default_value, error);
@@ -610,6 +636,24 @@ lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t 
             return LU_OK;
         },
         GSection, "Unexpected property delta resolution failure");
+}
+
+} // namespace libuasset::property_delta_detail
+
+lu_status lu_package_resolve_property_delta(const lu_package* package, uint32_t export_index,
+                                            const lu_schema_list* schema,
+                                            const lu_property_delta_context* context,
+                                            lu_property_delta_result** out_result,
+                                            lu_error* error) {
+    if (package == nullptr) {
+        if (error != nullptr) {
+            lu_error_clear(error);
+        }
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, "Package is required", GSection);
+    }
+    const libuasset::property_delta_detail::PropertyDeltaInternalOptions options;
+    return libuasset::property_delta_detail::resolve_property_delta_internal(
+        package->package, export_index, schema, context, options, out_result, error);
 }
 
 lu_status lu_property_delta_result_get_summary(const lu_property_delta_result* result,

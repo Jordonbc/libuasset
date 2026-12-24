@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstring>
+#include <memory>
 #include <new>
 #include <span>
 #include <string>
@@ -717,16 +718,15 @@ lu_status lu_package_get_actor_registry_metadata(const lu_package* package, uint
             if (!parsed) {
                 return set_error(error, parsed.error());
             }
-            lu_actor_metadata* handle = new lu_actor_metadata();
+            std::unique_ptr<lu_actor_metadata> handle(new lu_actor_metadata());
             handle->versions = std::move(parsed->versions);
             handle->descriptor = std::move(parsed->descriptor);
             const lu_status string_status =
                 make_lu_string(class_value->to_utf8(), out_class_path, error);
             if (string_status != LU_OK) {
-                delete handle;
                 return string_status;
             }
-            *out_metadata = handle;
+            *out_metadata = handle.release();
             return LU_OK;
         },
         GSection, "Unexpected actor registry metadata failure");

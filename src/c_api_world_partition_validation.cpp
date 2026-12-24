@@ -15,6 +15,7 @@
 #include "libuasset/libuasset_metadata.h"
 #include "libuasset/libuasset_world_partition_registry.h"
 #include "schema_match_struct_map.h"
+#include "world_partition_validation_internal.h"
 
 /** Internal record of one referenced external package that the probe reported missing. */
 struct lu_ofpa_external_package_missing_entry {
@@ -38,10 +39,15 @@ struct lu_ofpa_external_package_report {
 
 namespace {
 
-using libuasset::c_api_detail::OwnedLuString;
+using libuasset::c_api_detail::ActorDescriptorRecord;
+using libuasset::c_api_detail::ActorDescriptorScan;
 using libuasset::c_api_detail::copy_c_string;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
+using libuasset::c_api_detail::package_component_from_path;
+using libuasset::c_api_detail::resolve_name_text;
+using libuasset::c_api_detail::scan_package_actor_descriptors;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 using libuasset::schema_match_detail::fold_ascii;
@@ -72,24 +78,10 @@ bool is_empty_or_none(const std::string& path) noexcept {
     return path.empty() || path == GNoneName;
 }
 
-/** Extracts the package component before an object separator '.' or ':'. */
-std::string package_component_from_path(std::string path) {
-    const std::size_t dot = path.find('.');
-    const std::size_t colon = path.find(':');
-    std::size_t cut = std::string::npos;
-    if (dot != std::string::npos)
-        cut = dot;
-    if (colon != std::string::npos && (cut == std::string::npos || colon < cut))
-        cut = colon;
-    if (cut != std::string::npos)
-        path.resize(cut);
-    return path;
-}
-
 /** Records one classified OFPA external actor package reference occurrence. */
-lu_status record_external_reference(ExternalReferenceCollector& collector,
-                                    const std::string& path, std::uint32_t source_kind,
-                                    std::uint32_t source_index, lu_error* error) {
+lu_status record_external_reference(ExternalReferenceCollector& collector, const std::string& path,
+                                    std::uint32_t source_kind, std::uint32_t source_index,
+                                    lu_error* error) {
     if (is_empty_or_none(path))
         return LU_OK;
     OwnedLuString prefix;
@@ -128,27 +120,12 @@ lu_status record_external_reference(ExternalReferenceCollector& collector,
     return LU_OK;
 }
 
-/** Resolves one FName reference to its UTF-8 text. */
-lu_status resolve_name_reference(const ExternalReferenceCollector& collector, lu_name_ref name,
-                                 std::string& out_text, lu_error* error) {
-    OwnedLuString resolved;
-    const lu_status status = lu_package_resolve_name(
-        const_cast<lu_package*>(collector.package), name, resolved.out(), error);
-    if (status != LU_OK)
-        return status;
-    out_text.clear();
-    const lu_string& resolved_value = resolved.value();
-    if (resolved_value.data != nullptr)
-        out_text.assign(resolved_value.data, resolved_value.length);
-    return LU_OK;
-}
-
 /** Resolves an FName reference and records it as a candidate package path. */
 lu_status record_name_reference(ExternalReferenceCollector& collector, lu_name_ref name,
                                 std::uint32_t source_kind, std::uint32_t source_index,
                                 lu_error* error) {
     std::string path;
-    const lu_status status = resolve_name_reference(collector, name, path, error);
+    const lu_status status = resolve_name_text(collector.package, name, path, error);
     if (status != LU_OK)
         return status;
     return record_external_reference(collector, path, source_kind, source_index, error);
@@ -159,11 +136,11 @@ lu_status record_package_name_reference(ExternalReferenceCollector& collector, l
                                         std::uint32_t source_kind, std::uint32_t source_index,
                                         lu_error* error) {
     std::string path;
-    const lu_status status = resolve_name_reference(collector, name, path, error);
+    const lu_status status = resolve_name_text(collector.package, name, path, error);
     if (status != LU_OK)
         return status;
-    return record_external_reference(collector, package_component_from_path(std::move(path)),
-                                     source_kind, source_index, error);
+    return record_external_reference(collector, package_component_from_path(path), source_kind,
+                                     source_index, error);
 }
 
 /** Extracts the package component from one package-local soft object path. */
@@ -271,9 +248,8 @@ lu_status scan_soft_package_references(ExternalReferenceCollector& collector, lu
         lu_status status = lu_package_get_soft_package_reference(package, index, &name, error);
         if (status != LU_OK)
             return status;
-        status = record_name_reference(collector, name,
-                                       LU_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE, index,
-                                       error);
+        status = record_name_reference(
+            collector, name, LU_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE, index, error);
         if (status != LU_OK)
             return status;
     }
@@ -297,16 +273,10 @@ lu_status scan_soft_object_paths(ExternalReferenceCollector& collector, lu_error
     return LU_OK;
 }
 
-/** True when all descriptor-required gate streams are present. */
-bool has_descriptor_gate_streams(const lu_world_partition_versions& versions) noexcept {
-    return versions.has_fortnite_main != 0U && versions.has_fortnite_season != 0U &&
-           versions.has_ue5_release != 0U && versions.has_ue5_main != 0U;
-}
-
 /** Records descriptor package fields for one decoded actor descriptor. */
 lu_status record_descriptor_references(ExternalReferenceCollector& collector,
-                                      const lu_wp_actor_descriptor_info& info,
-                                      std::uint32_t source_index, lu_error* error) {
+                                       const lu_wp_actor_descriptor_info& info,
+                                       std::uint32_t source_index, lu_error* error) {
     if (info.has_actor_package != 0U) {
         const lu_status status =
             record_name_reference(collector, info.actor_package,
@@ -318,9 +288,9 @@ lu_status record_descriptor_references(ExternalReferenceCollector& collector,
         lu_status status = LU_OK;
         if (info.actor_path_is_soft_path != 0U) {
             if (info.actor_path_soft.has_package_name != 0U) {
-                status = record_name_reference(
-                    collector, info.actor_path_soft.package_name,
-                    LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
+                status = record_name_reference(collector, info.actor_path_soft.package_name,
+                                               LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
+                                               source_index, error);
             }
         } else {
             status = record_package_name_reference(collector, info.actor_path_name,
@@ -334,9 +304,9 @@ lu_status record_descriptor_references(ExternalReferenceCollector& collector,
         lu_status status = LU_OK;
         if (info.hlod_layer_is_soft_path != 0U) {
             if (info.hlod_layer_soft.has_package_name != 0U) {
-                status = record_name_reference(
-                    collector, info.hlod_layer_soft.package_name,
-                    LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
+                status = record_name_reference(collector, info.hlod_layer_soft.package_name,
+                                               LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR,
+                                               source_index, error);
             }
         } else {
             status = record_package_name_reference(collector, info.hlod_layer_name,
@@ -348,9 +318,9 @@ lu_status record_descriptor_references(ExternalReferenceCollector& collector,
     }
     if (info.has_external_data_layer_asset != 0U &&
         info.external_data_layer_asset.has_package_name != 0U) {
-        const lu_status status = record_name_reference(
-            collector, info.external_data_layer_asset.package_name,
-            LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
+        const lu_status status =
+            record_name_reference(collector, info.external_data_layer_asset.package_name,
+                                  LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR, source_index, error);
         if (status != LU_OK)
             return status;
     }
@@ -360,62 +330,15 @@ lu_status record_descriptor_references(ExternalReferenceCollector& collector,
 /** Scans package-local actor metadata descriptors for OFPA references. */
 lu_status scan_actor_descriptors(ExternalReferenceCollector& collector,
                                  const lu_world_partition_versions* versions, lu_error* error) {
-    lu_actor_registry_discovery* raw_discovery = nullptr;
-    lu_status status = lu_package_discover_actor_registry_metadata(
-        collector.package, &raw_discovery, error);
+    ActorDescriptorScan scan;
+    lu_status status =
+        scan_package_actor_descriptors(collector.package, versions, false, scan, error);
     if (status != LU_OK)
         return status;
-    using DiscoveryOwner = std::unique_ptr<lu_actor_registry_discovery,
-                                           void (*)(lu_actor_registry_discovery*)>;
-    const DiscoveryOwner discovery(raw_discovery, &lu_actor_registry_discovery_release);
-    const std::uint32_t count = lu_actor_registry_discovery_match_count(discovery.get());
-    using MetadataOwner = std::unique_ptr<lu_actor_metadata, void (*)(lu_actor_metadata*)>;
-    using DescriptorOwner =
-        std::unique_ptr<lu_wp_actor_descriptor, void (*)(lu_wp_actor_descriptor*)>;
-    for (std::uint32_t match_index = 0U; match_index < count; ++match_index) {
-        lu_actor_registry_match_info match_info;
-        std::memset(&match_info, 0, sizeof(match_info));
-        lu_actor_metadata* raw_metadata = nullptr;
-        status = lu_actor_registry_discovery_get_match(discovery.get(), match_index, &match_info,
-                                                       nullptr, &raw_metadata, nullptr, error);
-        if (status != LU_OK)
-            return status;
-        const MetadataOwner metadata(raw_metadata, &lu_actor_metadata_release);
-        if (metadata == nullptr)
-            continue;
-        const std::uint8_t* descriptor_data = nullptr;
-        std::size_t descriptor_size = 0U;
-        status = lu_actor_metadata_get_descriptor(metadata.get(), &descriptor_data,
-                                                  &descriptor_size, error);
-        if (status != LU_OK)
-            return status;
-        lu_world_partition_versions resolved;
-        std::memset(&resolved, 0, sizeof(resolved));
-        const lu_world_partition_versions* effective = versions;
-        if (effective == nullptr) {
-            std::uint8_t complete = 0U;
-            status = lu_actor_metadata_resolve_wp_versions(metadata.get(), &resolved, &complete,
-                                                           error);
-            if (status != LU_OK)
-                return status;
-            if (!has_descriptor_gate_streams(resolved))
-                continue;
-            effective = &resolved;
-        }
-        lu_wp_actor_descriptor* raw_descriptor = nullptr;
-        std::size_t consumed = 0U;
-        status = lu_package_decode_world_partition_actor_descriptor(
-            collector.package, descriptor_data, descriptor_size, effective, &raw_descriptor,
-            &consumed, error);
-        if (status != LU_OK)
-            return status;
-        const DescriptorOwner descriptor(raw_descriptor, &lu_wp_actor_descriptor_release);
-        lu_wp_actor_descriptor_info info;
-        std::memset(&info, 0, sizeof(info));
-        status = lu_wp_actor_descriptor_get_info(descriptor.get(), &info, error);
-        if (status != LU_OK)
-            return status;
-        status = record_descriptor_references(collector, info, match_info.object_index, error);
+    for (const ActorDescriptorRecord& record : scan.decoded) {
+        status =
+            record_descriptor_references(collector, record.info, record.match_info.object_index,
+                                         error);
         if (status != LU_OK)
             return status;
     }
@@ -631,10 +554,12 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
         GSection, "Unexpected OFPA package metadata validation failure");
 }
 
-lu_status lu_package_validate_ofpa_external_packages(
-    const lu_package* package, const lu_world_partition_versions* versions,
-    lu_ofpa_external_package_exists_fn exists, void* user_data,
-    lu_ofpa_external_package_report** out_report, lu_error* error) {
+lu_status lu_package_validate_ofpa_external_packages(const lu_package* package,
+                                                     const lu_world_partition_versions* versions,
+                                                     lu_ofpa_external_package_exists_fn exists,
+                                                     void* user_data,
+                                                     lu_ofpa_external_package_report** out_report,
+                                                     lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -731,9 +656,10 @@ lu_status collect_ofpa_descriptor_references(const lu_package* package,
 
 } // namespace libuasset::c_api_detail
 
-lu_status lu_ofpa_external_package_report_get_info(
-    const lu_ofpa_external_package_report* report,
-    lu_ofpa_external_package_validation_info* out_info, lu_error* error) {
+lu_status
+lu_ofpa_external_package_report_get_info(const lu_ofpa_external_package_report* report,
+                                         lu_ofpa_external_package_validation_info* out_info,
+                                         lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -747,15 +673,14 @@ lu_status lu_ofpa_external_package_report_get_info(
         GSection, "Unexpected OFPA external package report info read failure");
 }
 
-uint32_t lu_ofpa_external_package_report_missing_count(
-    const lu_ofpa_external_package_report* report) {
+uint32_t
+lu_ofpa_external_package_report_missing_count(const lu_ofpa_external_package_report* report) {
     return report == nullptr ? 0U : static_cast<uint32_t>(report->missing.size());
 }
 
 lu_status lu_ofpa_external_package_report_get_missing(
     const lu_ofpa_external_package_report* report, uint32_t index,
-    lu_ofpa_external_package_missing_info* out_info, lu_string* out_package_path,
-    lu_error* error) {
+    lu_ofpa_external_package_missing_info* out_info, lu_string* out_package_path, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {

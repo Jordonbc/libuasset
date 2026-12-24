@@ -74,9 +74,9 @@ Status read_package_ref(const Package& package, BinaryReader& reader, const char
     const PackageIndexClassification classified =
         classify_package_index(out, export_count, import_count);
     if (!classified.valid) {
-        Error error = make_error(ErrorCategory::malformed_property,
-                                 std::string(field) + " package index is out of range", GSection,
-                                 offset);
+        Error error =
+            make_error(ErrorCategory::malformed_property,
+                       std::string(field) + " package index is out of range", GSection, offset);
         error.path = field;
         return std::unexpected(error);
     }

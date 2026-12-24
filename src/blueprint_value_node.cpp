@@ -6,6 +6,7 @@
 
 #include "binary_io.h"
 #include "binary_types.h"
+#include "c_api_hook_error.h"
 #include "libuasset/libuasset_fstring.h"
 #include "property_values_detail.h"
 
@@ -21,6 +22,27 @@ Error malformed(const char* message) {
     return make_error(ErrorCategory::malformed_property, message, GValueSection);
 }
 
+/** Returns true when a public status describes genuinely malformed wire bytes. */
+bool is_malformed_string_status(lu_status status) {
+    const ErrorCategory category = c_api_detail::hook_error_category(status);
+    return category == ErrorCategory::malformed_property ||
+           category == ErrorCategory::malformed_structure;
+}
+
+/** Converts one failed public FString operation into an internal Blueprint value error. */
+Error fstring_operation_error(lu_status status, const lu_error& public_error,
+                              const char* fallback_message) {
+    if (status == LU_OK) {
+        return make_error(ErrorCategory::internal_error, fallback_message, GValueSection);
+    }
+    Error converted =
+        c_api_detail::hook_error_from_status(status, public_error, GValueSection, 0U);
+    if (converted.message == "External callback failed") {
+        converted.message = fallback_message;
+    }
+    return converted;
+}
+
 /** Converts a stored FString node wire value into UTF-8 text. */
 ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
                                            const DecodedValueNode& node) {
@@ -31,16 +53,30 @@ ValueResult<std::string> fstring_node_text(const DecodedPropertyValue& document,
     const std::uint8_t* data =
         document.value_bytes.data() + static_cast<std::size_t>(node.value_offset);
     lu_fstring_value* decoded = nullptr;
+    lu_error decode_error{};
     const lu_status status =
         lu_fstring_decode(document.byte_swapped ? 1U : 0U, data,
-                          static_cast<std::size_t>(node.value_size), &decoded, nullptr);
+                          static_cast<std::size_t>(node.value_size), &decoded, &decode_error);
     if (status != LU_OK || decoded == nullptr) {
-        return std::unexpected(malformed("Decoded FString node bytes are malformed"));
+        if (decoded != nullptr) {
+            lu_fstring_release(decoded);
+        }
+        if (status != LU_OK && is_malformed_string_status(status)) {
+            return std::unexpected(malformed("Decoded FString node bytes are malformed"));
+        }
+        return std::unexpected(fstring_operation_error(
+            status, decode_error, "Decoded FString node bytes are unavailable"));
     }
     lu_fstring_view view{};
-    if (lu_fstring_get_view(decoded, &view, nullptr) != LU_OK) {
+    lu_error view_error{};
+    const lu_status view_status = lu_fstring_get_view(decoded, &view, &view_error);
+    if (view_status != LU_OK) {
         lu_fstring_release(decoded);
-        return std::unexpected(malformed("Decoded FString view is unavailable"));
+        if (is_malformed_string_status(view_status)) {
+            return std::unexpected(malformed("Decoded FString view is unavailable"));
+        }
+        return std::unexpected(fstring_operation_error(view_status, view_error,
+                                                       "Decoded FString view is unavailable"));
     }
     std::string text;
     if (view.form == LU_FSTRING_ANSI) {

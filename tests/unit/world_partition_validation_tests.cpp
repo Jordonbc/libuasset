@@ -218,7 +218,9 @@ struct DescriptorWriter {
     std::vector<std::uint8_t> bytes;
     bool swapped = false;
 
-    void u8(std::uint8_t value) { bytes.push_back(value); }
+    void u8(std::uint8_t value) {
+        bytes.push_back(value);
+    }
 
     void u32(std::uint32_t value) {
         for (std::uint32_t byte = 0U; byte < 4U; ++byte) {
@@ -238,7 +240,9 @@ struct DescriptorWriter {
         bytes.insert(bytes.end(), text, text + length);
     }
 
-    void zeros(std::size_t count) { bytes.insert(bytes.end(), count, 0U); }
+    void zeros(std::size_t count) {
+        bytes.insert(bytes.end(), count, 0U);
+    }
 };
 
 std::vector<std::uint8_t> build_actor_descriptor(bool swapped, std::uint32_t actor_package_name,
@@ -306,15 +310,12 @@ lu_world_partition_versions descriptor_versions() {
 }
 
 void test_external_reference_sources(bool swapped) {
-    const std::string existing =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
-    const std::string missing =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
+    const std::string existing = "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    const std::string missing = "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
     const std::string content_bundle =
         "/Game/__ExternalActors__/ContentBundle/5/K6/U13DYS1L4SFVIB861F35D7";
     const std::string edl = "/Game/__ExternalActors__/EDL/5/K6/U13DYS1L4SFVIB861F35D7";
-    const std::string legacy =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D9";
+    const std::string legacy = "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D9";
     const std::string external_objects =
         "/Game/__ExternalObjects__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
     const std::string plain = "/Game/Maps/Other";
@@ -374,19 +375,18 @@ void test_external_reference_sources(bool swapped) {
         CHECK(lu_ofpa_external_package_report_missing_count(report) == 4U);
         const char* expected_paths[4] = {missing.c_str(), content_bundle.c_str(), edl.c_str(),
                                          legacy.c_str()};
-        const std::uint32_t expected_kinds[4] = {
-            LU_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE,
-            LU_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE,
-            LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH,
-            LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH};
+        const std::uint32_t expected_kinds[4] = {LU_OFPA_EXTERNAL_REFERENCE_IMPORT_TABLE,
+                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_PACKAGE_REFERENCE,
+                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH,
+                                                 LU_OFPA_EXTERNAL_REFERENCE_SOFT_OBJECT_PATH};
         const std::uint32_t expected_indices[4] = {0U, 1U, 1U, 5U};
         const std::uint32_t expected_counts[4] = {3U, 1U, 1U, 1U};
         for (std::uint32_t index = 0U; index < 4U; ++index) {
             lu_ofpa_external_package_missing_info missing_info;
             std::memset(&missing_info, 0, sizeof(missing_info));
             lu_string path = {nullptr, 0U};
-            CHECK(lu_ofpa_external_package_report_get_missing(
-                      report, index, &missing_info, &path, nullptr) == LU_OK);
+            CHECK(lu_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
+                                                              nullptr) == LU_OK);
             CHECK(missing_info.struct_size == sizeof(missing_info) &&
                   missing_info.source_kind == expected_kinds[index] &&
                   missing_info.source_index == expected_indices[index] &&
@@ -396,9 +396,8 @@ void test_external_reference_sources(bool swapped) {
         }
         std::memset(&out_of_range, 0x5A, sizeof(out_of_range));
         const lu_ofpa_external_package_missing_info sentinel = out_of_range;
-        CHECK(lu_ofpa_external_package_report_get_missing(report, 4U, &out_of_range,
-                                                          &sentinel_path, nullptr) ==
-                  LU_ERROR_INVALID_ARGUMENT &&
+        CHECK(lu_ofpa_external_package_report_get_missing(report, 4U, &out_of_range, &sentinel_path,
+                                                          nullptr) == LU_ERROR_INVALID_ARGUMENT &&
               std::memcmp(&out_of_range, &sentinel, sizeof(out_of_range)) == 0 &&
               sentinel_path.data == nullptr);
         lu_ofpa_external_package_report_release(report);
@@ -414,27 +413,27 @@ void test_external_reference_sources(bool swapped) {
     lu_ofpa_external_package_report* output = sentinel_output;
     lu_error error;
     std::memset(&error, 0, sizeof(error));
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
-                                                     &failure, &output, &error) == LU_ERROR_IO);
+    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, &failure,
+                                                     &output, &error) == LU_ERROR_IO);
     CHECK(output == sentinel_output && error.code == LU_ERROR_IO &&
           std::strstr(error.message, "probe failure") != nullptr);
     CHECK(failure.calls.size() == 1U && failure.calls[0] == missing);
 
     CHECK(lu_package_validate_ofpa_external_packages(nullptr, nullptr, exists_probe, nullptr,
-                                                     &output, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                     &output,
+                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, nullptr, nullptr,
-                                                     &output, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
-    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe,
-                                                     nullptr, nullptr, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                     &output,
+                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_validate_ofpa_external_packages(package.get(), nullptr, exists_probe, nullptr,
+                                                     nullptr,
+                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_world_partition_versions bad_versions;
     std::memset(&bad_versions, 0, sizeof(bad_versions));
     bad_versions.struct_size = 4U;
     CHECK(lu_package_validate_ofpa_external_packages(package.get(), &bad_versions, exists_probe,
-                                                     nullptr, &output, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                                     nullptr, &output,
+                                                     nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_ofpa_external_package_validation_info info;
     std::memset(&info, 0x5A, sizeof(info));
     const lu_ofpa_external_package_validation_info info_sentinel = info;
@@ -442,9 +441,8 @@ void test_external_reference_sources(bool swapped) {
               LU_ERROR_INVALID_ARGUMENT &&
           std::memcmp(&info, &info_sentinel, sizeof(info)) == 0);
     CHECK(lu_ofpa_external_package_report_missing_count(nullptr) == 0U);
-    CHECK(lu_ofpa_external_package_report_get_missing(nullptr, 0U, &out_of_range,
-                                                      &sentinel_path, nullptr) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_ofpa_external_package_report_get_missing(nullptr, 0U, &out_of_range, &sentinel_path,
+                                                      nullptr) == LU_ERROR_INVALID_ARGUMENT);
     lu_ofpa_external_package_report_release(nullptr);
 }
 
@@ -465,9 +463,8 @@ void test_actor_descriptor_external_references(bool swapped) {
     const std::uint32_t n_edl = add_name(package.get(), edl_package);
     const std::uint32_t n_hlod_asset = add_name(package.get(), "HlodAsset");
     const std::uint32_t n_edl_asset = add_name(package.get(), "EdlAsset");
-    const std::vector<std::uint8_t> descriptor =
-        build_actor_descriptor(swapped, n_actor, n_actor_path, n_hlod, n_hlod_asset, n_edl,
-                               n_edl_asset);
+    const std::vector<std::uint8_t> descriptor = build_actor_descriptor(
+        swapped, n_actor, n_actor_path, n_hlod, n_hlod_asset, n_edl, n_edl_asset);
     const std::string metadata = encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
                                                  {kFortniteMainGateVersion}, descriptor);
     CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
@@ -502,8 +499,8 @@ void test_actor_descriptor_external_references(bool swapped) {
             lu_ofpa_external_package_missing_info missing_info;
             std::memset(&missing_info, 0, sizeof(missing_info));
             lu_string path = {nullptr, 0U};
-            CHECK(lu_ofpa_external_package_report_get_missing(
-                      report, index, &missing_info, &path, nullptr) == LU_OK);
+            CHECK(lu_ofpa_external_package_report_get_missing(report, index, &missing_info, &path,
+                                                              nullptr) == LU_OK);
             CHECK(missing_info.source_kind == LU_OFPA_EXTERNAL_REFERENCE_ACTOR_DESCRIPTOR &&
                   missing_info.source_index == 0U && missing_info.reference_count == 1U);
             CHECK(path.data != nullptr && std::string(path.data) == expected_paths[index]);
@@ -536,8 +533,8 @@ void test_actor_descriptor_external_references(bool swapped) {
             static_cast<std::uintptr_t>(kIncompleteVersionSentinelHandle));
     lu_ofpa_external_package_report* output = sentinel_output;
     CHECK(lu_package_validate_ofpa_external_packages(package.get(), &incomplete, exists_probe,
-                                                     &decode_probe, &output, nullptr) ==
-          LU_ERROR_UNSUPPORTED_VERSION);
+                                                     &decode_probe, &output,
+                                                     nullptr) == LU_ERROR_UNSUPPORTED_VERSION);
     CHECK(output == sentinel_output && decode_probe.calls.empty());
 }
 
@@ -620,9 +617,9 @@ void test_ofpa_package_and_registry(bool swapped) {
         PackageOwner package = make_package(swapped, actor_package.c_str(), {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            const std::string metadata = encode_metadata(
-                {libuasset::kFortniteMainBranchObjectVersionKey}, {kFortniteMainGateVersion},
-                {0xAAU, 0xBBU});
+            const std::string metadata =
+                encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
+                                {kFortniteMainGateVersion}, {0xAAU, 0xBBU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
             lu_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));
@@ -684,9 +681,9 @@ void test_ofpa_package_and_registry(bool swapped) {
         PackageOwner package = make_package(swapped, "/Game/Map", {});
         CHECK(package != nullptr);
         if (package != nullptr) {
-            const std::string metadata = encode_metadata(
-                {libuasset::kFortniteMainBranchObjectVersionKey}, {kFortniteMainHistoricalVersion},
-                {0xCCU});
+            const std::string metadata =
+                encode_metadata({libuasset::kFortniteMainBranchObjectVersionKey},
+                                {kFortniteMainHistoricalVersion}, {0xCCU});
             CHECK(set_registry_metadata(package.get(), "/Script/Engine.Actor", metadata));
             lu_ofpa_package_validation report;
             std::memset(&report, 0, sizeof(report));

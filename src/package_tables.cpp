@@ -1,7 +1,6 @@
 #include "package_tables.h"
 
 #include <algorithm>
-#include <cctype>
 #include <limits>
 #include <map>
 
@@ -49,6 +48,20 @@ constexpr char kAsciiUpperA = 'A';
 constexpr char kAsciiUpperZ = 'Z';
 constexpr char kAsciiCaseDelta = static_cast<char>('a' - 'A');
 
+/** Legacy UTF-16 code unit that terminates decoded strings for compatibility. */
+constexpr char16_t kLegacyUtf16Terminator = 0xFFFFU;
+
+/** Largest code unit that decodes to one ASCII byte. */
+constexpr char16_t kMaxAsciiUnit = 0x7FU;
+
+/** Folds one ASCII byte to lowercase without locale dependence or allocation. */
+char fold_ascii_lower(char value) noexcept {
+    if (value >= kAsciiUpperA && value <= kAsciiUpperZ) {
+        return static_cast<char>(value + kAsciiCaseDelta);
+    }
+    return value;
+}
+
 /** Builds the duplicate-detection key for the package's name comparison rules. */
 std::string name_duplicate_key(const std::string& text, bool case_preserving) {
     std::string key = text;
@@ -56,23 +69,42 @@ std::string name_duplicate_key(const std::string& text, bool case_preserving) {
         return key;
     }
     for (char& character : key) {
-        if (character >= kAsciiUpperA && character <= kAsciiUpperZ) {
-            character = static_cast<char>(character + kAsciiCaseDelta);
-        }
+        character = fold_ascii_lower(character);
     }
     return key;
 }
 
-bool is_none_string(const FString& value) {
-    std::string text = value.to_utf8();
-    if (text.size() != kNoneStringLength) {
+/**
+ * Returns true when the stored FString units spell "None" case-insensitively.
+ *
+ * Compares storage units directly so the check neither allocates nor throws,
+ * making it safe in noexcept contexts. The UTF-16 path mirrors to_utf8()
+ * decoding semantics: units after a legacy U+FFFF terminator are ignored, and
+ * non-ASCII or malformed surrogate units cannot match the ASCII target.
+ */
+bool is_none_string(const FString& value) noexcept {
+    static constexpr char kNone[] = "None";
+    if (value.encoding == FString::Encoding::utf16) {
+        std::size_t matched = 0U;
+        for (char16_t unit : value.utf16) {
+            if (unit == kLegacyUtf16Terminator) {
+                break;
+            }
+            if (unit > kMaxAsciiUnit || matched >= kNoneStringLength) {
+                return false;
+            }
+            if (fold_ascii_lower(static_cast<char>(unit)) != fold_ascii_lower(kNone[matched])) {
+                return false;
+            }
+            ++matched;
+        }
+        return matched == kNoneStringLength;
+    }
+    if (value.ansi.size() != kNoneStringLength) {
         return false;
     }
-    static constexpr char kNone[] = "None";
-    for (std::size_t index = 0; index < kNoneStringLength; ++index) {
-        const unsigned char left = static_cast<unsigned char>(text[index]);
-        const unsigned char right = static_cast<unsigned char>(kNone[index]);
-        if (std::tolower(left) != std::tolower(right)) {
+    for (std::size_t index = 0U; index < kNoneStringLength; ++index) {
+        if (fold_ascii_lower(value.ansi[index]) != fold_ascii_lower(kNone[index])) {
             return false;
         }
     }

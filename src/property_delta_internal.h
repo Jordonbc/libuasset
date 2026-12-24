@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -10,7 +11,19 @@
 #include "package.h"
 #include "properties.h"
 
+struct lu_property_delta_result;
+
 namespace libuasset::property_delta_detail {
+
+/** Optional internal controls for generalized property delta resolution. */
+struct PropertyDeltaInternalOptions {
+    /** Optional per-node schema package pointers aligned with schema->nodes. */
+    const std::vector<const Package*>* schema_node_packages = nullptr;
+    /** Treat a SkippedSerialize tag without default bytes as unresolved instead of failing. */
+    bool allow_skipped_without_default = false;
+    /** Optional per-field matched present tag value bytes for default-source derivation. */
+    std::vector<std::optional<std::vector<std::uint8_t>>>* matched_tag_bytes = nullptr;
+};
 
 /**
  * Converts a public FName reference into internal form.
@@ -74,6 +87,7 @@ std::vector<std::uint32_t> schema_field_children(const lu_schema_list& schema,
  * @return True when the type trees match.
  */
 bool match_schema_type_node(const Package& package, const lu_schema_list& schema,
+                            const std::vector<const Package*>* schema_node_packages,
                             std::uint32_t node_index, const TypeNameNode& tag_node,
                             std::size_t depth);
 
@@ -87,6 +101,7 @@ bool match_schema_type_node(const Package& package, const lu_schema_list& schema
  * @return True when the tag type is compatible with the schema field.
  */
 bool match_schema_tree(const Package& package, const lu_schema_list& schema,
+                       const std::vector<const Package*>* schema_node_packages,
                        std::uint32_t node_index, const TaggedPropertyTag& tag);
 
 /**
@@ -99,6 +114,7 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
  * @return Synthetic type-name node.
  */
 TypeNameNode schema_type_node(const Package& package, const lu_schema_list& schema,
+                              const std::vector<const Package*>* schema_node_packages,
                               std::uint32_t node_index, std::size_t depth);
 
 /**
@@ -116,8 +132,23 @@ TypeNameNode schema_type_node(const Package& package, const lu_schema_list& sche
  * @return LU_OK or a structured decoding error.
  */
 lu_status decode_default_value(const Package& package, const lu_property_delta_field& field,
-                               const lu_schema_list* schema, std::uint32_t schema_node_index,
-                               bool has_schema_node, const NameRef& name, const NameRef& root_type,
+                               const lu_schema_list* schema,
+                               const std::vector<const Package*>* schema_node_packages,
+                               std::uint32_t schema_node_index, bool has_schema_node,
+                               const NameRef& name, const NameRef& root_type,
                                lu_property_value** out_value, lu_error* error);
+
+/**
+ * Generalized property delta resolver shared by public and automatic APIs.
+ *
+ * schema_node_packages, when non-NULL, aligns with schema->nodes and names the
+ * package owning each schema node's NameRefs. Caller validation matches the
+ * public lu_package_resolve_property_delta contract.
+ */
+lu_status resolve_property_delta_internal(const Package& package, std::uint32_t export_index,
+                                          const lu_schema_list* schema,
+                                          const lu_property_delta_context* context,
+                                          const PropertyDeltaInternalOptions& options,
+                                          lu_property_delta_result** out_result, lu_error* error);
 
 } // namespace libuasset::property_delta_detail

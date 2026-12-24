@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_level_fields.h>
 
 #include <cstring>
+#include <memory>
 #include <new>
 #include <optional>
 #include <string>
@@ -30,6 +31,18 @@ struct lu_level_streaming_fields {
 
 #include "level_property_access.h"
 
+namespace {
+
+using PropertyValueOwner =
+    std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+
+/** Owns a decoded property value for the duration of one field read. */
+PropertyValueOwner own_property_value(lu_property_value* value) noexcept {
+    return PropertyValueOwner(value, &lu_property_value_release);
+}
+
+} // namespace
+
 lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint32_t export_index,
                                                 lu_data_layer_instance_info* out_info,
                                                 lu_string* out_state_name_text,
@@ -58,18 +71,18 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
             result.struct_size = sizeof(result);
             std::string state_text;
             std::string cvar_text;
-            lu_property_value* value = nullptr;
+            lu_property_value* raw_value = nullptr;
             bool found = false;
-            status = accessor.decode("InitialRuntimeState", &value, found, error);
+            status = accessor.decode("InitialRuntimeState", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 result.has_initial_runtime_state = 1U;
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (!node_status) {
-                    lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
                 libuasset::NameRef name;
@@ -79,12 +92,13 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                     state_text = resolved_name_text(source, name);
                 } else {
                     lu_string text{nullptr, 0U};
-                    if (lu_property_value_get_name_text(value, 0U, &text, nullptr) == LU_OK) {
+                    if (lu_property_value_get_name_text(value.get(), 0U, &text, nullptr) == LU_OK) {
+                        const std::unique_ptr<lu_string, decltype(&lu_string_release)> text_owner(
+                            &text, &lu_string_release);
                         state_text = text.data != nullptr ? text.data : "";
-                        lu_string_release(&text);
                     }
                     std::int64_t number = 0;
-                    node_status = node_int(value, info, number);
+                    node_status = node_int(value.get(), info, number);
                     if (!node_status && info.kind == LU_VALUE_UINT8) {
                         number = info.byte_value;
                         node_status = libuasset::Status{};
@@ -94,20 +108,20 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                         result.state_numeric = number;
                     }
                 }
-                lu_property_value_release(value);
             }
-            value = nullptr;
+            raw_value = nullptr;
             found = false;
-            status = accessor.decode("InitialRuntimeStateOverrideCVarName", &value, found, error);
+            status =
+                accessor.decode("InitialRuntimeStateOverrideCVarName", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 result.has_override_cvar_name = 1U;
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (!node_status) {
-                    lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
                 libuasset::NameRef name;
@@ -116,16 +130,13 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                     result.override_cvar_name.number = name.number;
                     cvar_text = resolved_name_text(source, name);
                 }
-                lu_property_value_release(value);
             }
-            status = make_lu_string(state_text, out_state_name_text, error);
-            if (status != LU_OK) {
-                return status;
-            }
-            status = make_lu_string(cvar_text, out_override_cvar_text, error);
-            if (status != LU_OK) {
-                lu_string_release(out_state_name_text);
-                return status;
+            const lu_status strings_status =
+                libuasset::c_api_detail::make_lu_strings(
+                    {{&state_text, out_state_name_text}, {&cvar_text, out_override_cvar_text}},
+                    error);
+            if (strings_status != LU_OK) {
+                return strings_status;
             }
             *out_info = result;
             return LU_OK;
@@ -159,20 +170,24 @@ lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_
             const char* bool_fields[2] = {"bUseExternalPackageDataLayerInstances",
                                           "bAllowRuntimeDataLayerEditing"};
             for (const char* field : bool_fields) {
-                lu_property_value* value = nullptr;
+                lu_property_value* raw_value = nullptr;
                 bool found = false;
-                status = accessor.decode(field, &value, found, error);
+                status = accessor.decode(field, &raw_value, found, error);
                 if (status != LU_OK) {
                     return status;
                 }
                 if (!found) {
                     continue;
                 }
-                lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
                 bool decoded_bool = false;
-                node_status = node_status ? node_bool(value, info, decoded_bool) : node_status;
-                lu_property_value_release(value);
+                libuasset::Status node_status;
+                {
+                    const PropertyValueOwner value = own_property_value(raw_value);
+                    lu_value_node_info info;
+                    node_status = node_info(value.get(), 0U, info);
+                    node_status =
+                        node_status ? node_bool(value.get(), info, decoded_bool) : node_status;
+                }
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
@@ -184,27 +199,26 @@ lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_
                     decoded.info.allow_runtime_editing = decoded_bool ? 1U : 0U;
                 }
             }
-            lu_property_value* value = nullptr;
+            lu_property_value* raw_value = nullptr;
             bool found = false;
-            status = accessor.decode("DataLayerInstances", &value, found, error);
+            status = accessor.decode("DataLayerInstances", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 decoded.info.has_data_layer_instances = 1U;
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (!node_status) {
-                    lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
                 if (info.kind != LU_VALUE_SET) {
-                    lu_property_value_release(value);
                     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
                                         "DataLayerInstances must be a SetProperty", GSection);
                 }
                 node_status = for_each_child(
-                    value, info, [&](std::uint32_t, const lu_value_node_info& child) {
+                    value.get(), info, [&](std::uint32_t, const lu_value_node_info& child) {
                         if (child.role != LU_VALUE_ROLE_SET_ELEMENT) {
                             return libuasset::Status{};
                         }
@@ -216,25 +230,24 @@ lu_status lu_package_decode_world_data_layers(const lu_package* package, uint32_
                         decoded.data_layer_refs.push_back(pkg);
                         return libuasset::Status{};
                     });
-                lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
                 decoded.info.data_layer_instance_count =
                     static_cast<uint32_t>(decoded.data_layer_refs.size());
             }
-            value = nullptr;
+            raw_value = nullptr;
             found = false;
-            status = accessor.decode("RootExternalDataLayerInstance", &value, found, error);
+            status = accessor.decode("RootExternalDataLayerInstance", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 std::int32_t pkg = 0;
                 node_status = node_status ? node_object_ref(info, pkg) : node_status;
-                lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
@@ -309,9 +322,10 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
             decoded.info.struct_size = sizeof(decoded.info);
             auto decode_name_field = [&](const char* field, std::uint8_t& has,
                                          lu_name_ref& out_name) -> lu_status {
-                lu_property_value* value = nullptr;
+                lu_property_value* raw_value = nullptr;
                 bool found = false;
-                const lu_status local = accessor.decode(field, &value, found, error);
+                const lu_status local = accessor.decode(field, &raw_value, found, error);
+                const PropertyValueOwner value = own_property_value(raw_value);
                 if (local != LU_OK) {
                     return local;
                 }
@@ -319,7 +333,7 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                     return LU_OK;
                 }
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 libuasset::NameRef name;
                 if (node_status && node_name_ref(info, name)) {
                     out_name.index = name.index;
@@ -330,7 +344,6 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                         libuasset::make_error(libuasset::ErrorCategory::malformed_property,
                                               "Expected FName property value", GSection));
                 }
-                lu_property_value_release(value);
                 return node_status ? LU_OK : set_error(error, node_status.error());
             };
             status = decode_name_field("PackageName_DEPRECATED",
@@ -344,15 +357,16 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
             if (status != LU_OK) {
                 return status;
             }
-            lu_property_value* value = nullptr;
+            lu_property_value* raw_value = nullptr;
             bool found = false;
-            status = accessor.decode("WorldAsset", &value, found, error);
+            status = accessor.decode("WorldAsset", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (node_status) {
                     decoded.info.has_world_asset = 1U;
                     decoded.info.world_asset_package_name.index = info.soft_package_name.index;
@@ -360,50 +374,50 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                     decoded.info.world_asset_asset_name.index = info.soft_asset_name.index;
                     decoded.info.world_asset_asset_name.number = info.soft_asset_name.number;
                     lu_string sub{nullptr, 0U};
-                    if (lu_property_value_get_sub_path(value, 0U, &sub, nullptr) == LU_OK) {
+                    if (lu_property_value_get_sub_path(value.get(), 0U, &sub, nullptr) == LU_OK) {
+                        const std::unique_ptr<lu_string, decltype(&lu_string_release)> sub_owner(
+                            &sub, &lu_string_release);
                         decoded.world_asset_subpath = sub.data != nullptr ? sub.data : "";
-                        lu_string_release(&sub);
                     }
                 }
-                lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
             }
-            value = nullptr;
+            raw_value = nullptr;
             found = false;
-            status = accessor.decode("StreamingPriority", &value, found, error);
+            status = accessor.decode("StreamingPriority", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 std::int64_t number = 0;
-                node_status = node_status ? node_int(value, info, number) : node_status;
-                lu_property_value_release(value);
+                node_status = node_status ? node_int(value.get(), info, number) : node_status;
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
                 decoded.info.has_streaming_priority = 1U;
                 decoded.info.streaming_priority = static_cast<std::int32_t>(number);
             }
-            value = nullptr;
+            raw_value = nullptr;
             found = false;
-            status = accessor.decode("LODPackageNames", &value, found, error);
+            status = accessor.decode("LODPackageNames", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 decoded.info.has_lod_package_names = 1U;
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (!node_status) {
-                    lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
                 node_status = for_each_child(
-                    value, info, [&](std::uint32_t, const lu_value_node_info& child) {
+                    value.get(), info, [&](std::uint32_t, const lu_value_node_info& child) {
                         libuasset::NameRef name;
                         if (!node_name_ref(child, name)) {
                             return libuasset::Status{std::unexpected(libuasset::make_error(
@@ -413,59 +427,57 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                         decoded.lod_names.push_back(name);
                         return libuasset::Status{};
                     });
-                lu_property_value_release(value);
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }
                 decoded.info.lod_package_count = static_cast<uint32_t>(decoded.lod_names.size());
             }
-            value = nullptr;
+            raw_value = nullptr;
             found = false;
-            status = accessor.decode("LevelTransform", &value, found, error);
+            status = accessor.decode("LevelTransform", &raw_value, found, error);
             if (status != LU_OK) {
                 return status;
             }
             if (found) {
+                const PropertyValueOwner value = own_property_value(raw_value);
                 decoded.info.has_level_transform = 1U;
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 if (!node_status) {
-                    lu_property_value_release(value);
                     return set_error(error, node_status.error());
                 }
-                bool decoded_ok = decode_component_wire(package, value, "Rotation",
+                bool decoded_ok = decode_component_wire(package, value.get(), "Rotation",
                                                         decoded.info.level_rotation, 4U);
                 decoded_ok =
-                    decoded_ok && decode_component_wire(package, value, "Translation",
+                    decoded_ok && decode_component_wire(package, value.get(), "Translation",
                                                         decoded.info.level_translation, 3U);
-                decoded_ok = decoded_ok && decode_component_wire(package, value, "Scale3D",
+                decoded_ok = decoded_ok && decode_component_wire(package, value.get(), "Scale3D",
                                                                  decoded.info.level_scale, 3U);
                 decoded.info.level_transform_decoded = decoded_ok ? 1U : 0U;
                 lu_value_wire_view wire;
                 std::memset(&wire, 0, sizeof(wire));
-                if (lu_property_value_get_wire(value, 0U, &wire, nullptr) == LU_OK &&
+                if (lu_property_value_get_wire(value.get(), 0U, &wire, nullptr) == LU_OK &&
                     wire.data != nullptr) {
                     decoded.transform_raw.assign(wire.data, wire.data + wire.size);
                 }
-                lu_property_value_release(value);
             }
             const char* bool_fields[4] = {"bClientOnlyVisible", "bShouldBeVisibleInEditor",
                                           "bShouldBeVisible", "bShouldBeLoaded"};
             for (const char* field : bool_fields) {
-                value = nullptr;
+                raw_value = nullptr;
                 found = false;
-                status = accessor.decode(field, &value, found, error);
+                status = accessor.decode(field, &raw_value, found, error);
                 if (status != LU_OK) {
                     return status;
                 }
                 if (!found) {
                     continue;
                 }
+                const PropertyValueOwner value = own_property_value(raw_value);
                 lu_value_node_info info;
-                libuasset::Status node_status = node_info(value, 0U, info);
+                libuasset::Status node_status = node_info(value.get(), 0U, info);
                 bool decoded_bool = false;
-                node_status = node_status ? node_bool(value, info, decoded_bool) : node_status;
-                lu_property_value_release(value);
+                node_status = node_status ? node_bool(value.get(), info, decoded_bool) : node_status;
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }

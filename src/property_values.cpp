@@ -274,16 +274,23 @@ Status DecodeState::apply_tag_metadata(std::uint32_t node_index, const TaggedPro
     }
     node.has_property_name = true;
     node.property_name = tag.name;
-    const ValueResult<std::string> name_text = package.names.resolve_utf8(tag.name);
-    if (name_text) {
-        const Status text = set_text(node.property_name_text, *name_text);
+    if (!tag.name_text.empty()) {
+        const Status text = set_text(node.property_name_text, tag.name_text);
         if (!text) {
             return text;
         }
     } else {
-        const Status text = set_text(node.property_name_text, tag.name_text);
-        if (!text) {
-            return text;
+        const ValueResult<std::string> name_text = package.names.resolve_utf8(tag.name);
+        if (name_text) {
+            const Status text = set_text(node.property_name_text, *name_text);
+            if (!text) {
+                return text;
+            }
+        } else {
+            const Status text = set_text(node.property_name_text, tag.name_text);
+            if (!text) {
+                return text;
+            }
         }
     }
     if (tag.has_array_index) {

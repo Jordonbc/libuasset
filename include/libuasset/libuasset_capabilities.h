@@ -238,6 +238,17 @@ extern "C" {
 #define LU_CAP_STRUCT_WORLD_RUNTIME_CELL_PROPERTIES (1ULL << 46)
 /** Spatial-hash grid configuration tagged-field decoding helpers. */
 #define LU_CAP_STRUCT_WORLD_SPATIAL_HASH_CONFIG (1ULL << 47)
+/** Borrowed external-package schema context and cross-package RowStruct resolution. */
+#define LU_CAP_STRUCT_EXTERNAL_SCHEMA_CONTEXT (1ULL << 48)
+/** Read-only decoding of the 10 documented UWorldPartition reflected top-level fields without
+ * schema lookup. */
+#define LU_CAP_STRUCT_WORLD_PARTITION_REFLECTED (1ULL << 49)
+/** Cross-export data-layer membership consistency observation reports. */
+#define LU_CAP_STRUCT_DATA_LAYER_MEMBERSHIP_CONSISTENCY (1ULL << 50)
+/** Effective inherited class/struct schema resolution across local and external packages. */
+#define LU_CAP_STRUCT_RESOLVED_CLASS_SCHEMA (1ULL << 51)
+/** Automatic class-schema tagged property resolution and save-context filtering. */
+#define LU_CAP_STRUCT_CLASS_PROPERTY_RESOLUTION (1ULL << 52)
 
 /**
  * Runtime capability and configured format-limit discovery.

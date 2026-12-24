@@ -37,8 +37,8 @@ bool GMemorySparsePassed = false;
 void verify_memory_large_package(const std::uint8_t* bytes, std::uint64_t expected_size,
                                  const std::vector<std::uint8_t>& package_prefix, bool& failed) {
     lu_error error{};
-    lu_package* package = lu_package_open_memory(
-        bytes, static_cast<std::size_t>(expected_size), nullptr, &error);
+    lu_package* package =
+        lu_package_open_memory(bytes, static_cast<std::size_t>(expected_size), nullptr, &error);
     if (package == nullptr) {
         std::fprintf(stderr, "[FAIL] open memory size=%llu failed: %s\n",
                      static_cast<unsigned long long>(expected_size), error.message);

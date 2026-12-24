@@ -2,6 +2,7 @@
 #define LIBUASSET_DATA_TABLE_H
 
 #include "libuasset_asset_types.h"
+#include "libuasset_external_schema.h"
 #include "libuasset_schema.h"
 #include "libuasset_values.h"
 
@@ -45,13 +46,13 @@ LU_API lu_status lu_package_decode_data_table_row_values(const lu_package* packa
  * Decodes one UDataTable row using the schema of its package-local RowStruct.
  *
  * This additive entry point resolves the decoded RowStruct object reference
- * stored in rows to a package-local UScriptStruct export and decodes its
- * schema property list before applying the same matching and value-decoding
- * rules as lu_package_decode_data_table_row_values. Only a direct local export
- * whose class is the exact /Script/CoreUObject.ScriptStruct import chain is
- * resolved; cross-package struct imports are never followed. The schema decode
- * is a single property-list decode and does not recursively resolve nested
- * StructProperty references.
+ * stored in rows to a local UScriptStruct export, including merged local
+ * SuperStruct chains and recursively resolved local nested StructProperty
+ * schemas, and decodes its schema property list before applying the same
+ * matching and value-decoding rules as lu_package_decode_data_table_row_values.
+ * Cross-package struct imports are not followed by this local-only entry point.
+ * Equivalent to lu_package_decode_data_table_row_values_resolved_with_context
+ * with a NULL context.
  *
  * A missing RowStruct property, null RowStruct reference, imported RowStruct,
  * local export that is not an exact ScriptStruct, inherited RowStruct with a
@@ -74,6 +75,40 @@ LU_API lu_status lu_package_decode_data_table_row_values(const lu_package* packa
 LU_API lu_status lu_package_decode_data_table_row_values_resolved(
     const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
     lu_data_table_row_values** out_values, lu_error* error);
+
+/**
+ * Decodes one UDataTable row using an external-schema-aware resolved RowStruct.
+ *
+ * Behaves exactly like lu_package_decode_data_table_row_values_resolved when
+ * context is NULL. When context is non-NULL, imported RowStruct references,
+ * imported SuperStruct chains and imported nested StructProperty schemas are
+ * resolved through the context's registered borrowed packages after resolving
+ * their import outer chains to a containing package path and exact object path.
+ * Each schema node's names, type names and object references are interpreted in
+ * the package that owns that schema export, while row tag names, package
+ * indices, archive versions and value bytes are interpreted in package (the
+ * DataTable payload package). Row value decoding is atomic: on any failure
+ * *out_values is unchanged and no partial fields are published.
+ *
+ * Unresolved external schemas (missing registered package, missing or ambiguous
+ * export, malformed or cyclic import chains, cross-package inheritance cycles,
+ * duplicate effective field identities) and configured depth/node budgets
+ * return LU_ERROR_SCHEMA_UNRESOLVED with structured error fields; malformed
+ * schema payloads retain malformed statuses and unsupported struct layouts
+ * return LU_ERROR_UNSUPPORTED_OPERATION. Results are cached by context while
+ * its registrations are unchanged.
+ *
+ * @param package Package the rows were decoded from (the value payload package).
+ * @param rows Decoded DataTable rows belonging to package.
+ * @param row_index Row index within rows.
+ * @param context Optional external schema context; NULL is local-only.
+ * @param out_values Receives owned decoded row values on success; unchanged on failure.
+ * @param error Optional error output.
+ * @return LU_OK or a public status code.
+ */
+LU_API lu_status lu_package_decode_data_table_row_values_resolved_with_context(
+    const lu_package* package, const lu_data_table_rows* rows, uint32_t row_index,
+    lu_external_schema_context* context, lu_data_table_row_values** out_values, lu_error* error);
 
 /** Returns the number of present decoded row fields, or 0 for NULL. */
 LU_API uint32_t lu_data_table_row_values_count(const lu_data_table_row_values* values);

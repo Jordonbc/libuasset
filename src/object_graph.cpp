@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -294,34 +295,50 @@ void append_raw_reference_edge(const Package& package, std::uint32_t export_inde
     out.edges.push_back(std::move(edge));
 }
 
+/**
+ * Locates the validated script-property stream span for one export.
+ *
+ * Object-payload framing is authoritative for both offset-bearing UE5 packages
+ * and legacy offsetless packages. Only exports whose framing decodes a
+ * complete script block contribute script edges; exact UClass frames, malformed
+ * frames and unsupported native layouts expose no script block.
+ */
+std::optional<std::span<const std::uint8_t>> locate_script_stream(const Package& package,
+                                                                  std::uint32_t export_index) {
+    std::span<const std::uint8_t> payload;
+    if (!package.get_export_payload(export_index, payload)) {
+        return std::nullopt;
+    }
+    const ValueResult<ObjectPayloadSnapshot> frame = decode_object_payload(package, export_index);
+    if (!frame || frame->info.has_script_block == 0U) {
+        return std::nullopt;
+    }
+    const std::uint64_t offset = frame->info.script_offset;
+    const std::uint64_t size = frame->info.script_size;
+    if (offset > static_cast<std::uint64_t>(payload.size()) ||
+        size > static_cast<std::uint64_t>(payload.size()) - offset) {
+        return std::nullopt;
+    }
+    return payload.subspan(static_cast<std::size_t>(offset), static_cast<std::size_t>(size));
+}
+
 /** Decodes one export's script-property reference edges. */
-void scan_export_edges(const Package& package, std::uint32_t export_index, const ExportEntry& entry,
+void scan_export_edges(const Package& package, std::uint32_t export_index,
                        const std::vector<std::uint32_t>& import_resolutions,
                        ObjectGraphSnapshot& out) {
     out.export_edge_ranges.push_back({static_cast<std::uint32_t>(out.edges.size()), 0U});
     const std::uint32_t start_slot = static_cast<std::uint32_t>(out.export_edge_ranges.size() - 1U);
-    if (!package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset) ||
-        !entry.has_script_offsets) {
+    const std::optional<std::span<const std::uint8_t>> script =
+        locate_script_stream(package, export_index);
+    if (!script) {
         return;
     }
-    const std::int64_t start = entry.script_serialization_start_offset;
-    const std::int64_t end = entry.script_serialization_end_offset;
-    if (start < 0 || end <= start) {
-        return;
-    }
-    std::span<const std::uint8_t> payload;
-    if (!package.get_export_payload(export_index, payload) ||
-        static_cast<std::uint64_t>(end) > payload.size()) {
-        return;
-    }
-    const std::span<const std::uint8_t> script =
-        payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     Diagnostics diagnostics;
     ValueResult<TaggedPropertyStream> parsed =
-        parse_tagged_property_stream(script, true, versions, package.names, package.limits,
+        parse_tagged_property_stream(*script, true, versions, package.names, package.limits,
                                      diagnostics, package.byte_swapped, false);
-    if (!parsed || parsed->consumed_size != script.size()) {
+    if (!parsed || parsed->consumed_size != script->size()) {
         return;
     }
     out.exports[export_index].info.script_scanned = 1U;
@@ -331,11 +348,11 @@ void scan_export_edges(const Package& package, std::uint32_t export_index, const
             break;
         }
         const std::uint32_t ordinal = property_ordinal++;
-        if (!tag.has_value_bytes || tag.value_offset > script.size() ||
-            tag.value_size > script.size() - tag.value_offset) {
+        if (!tag.has_value_bytes || tag.value_offset > script->size() ||
+            tag.value_size > script->size() - tag.value_offset) {
             continue;
         }
-        const std::span<const std::uint8_t> value_bytes = script.subspan(
+        const std::span<const std::uint8_t> value_bytes = script->subspan(
             static_cast<std::size_t>(tag.value_offset), static_cast<std::size_t>(tag.value_size));
         ValueResult<DecodedPropertyValue> decoded =
             decode_tagged_property_value(package, tag, value_bytes, package.limits);
@@ -593,8 +610,7 @@ ValueResult<ObjectGraphSnapshot> build_object_graph(const Package& package,
     result.export_edge_ranges.reserve(exports.size());
     result.explicit_cdo_by_export.assign(result.exports.size(), GNoExplicitCdo);
     for (std::size_t index = 0U; index < exports.size(); ++index) {
-        scan_export_edges(package, static_cast<std::uint32_t>(index), exports[index],
-                          import_resolutions, result);
+        scan_export_edges(package, static_cast<std::uint32_t>(index), import_resolutions, result);
         if (result.exports[index].info.is_class_default_object == 0U) {
             scan_native_object_edges(package, static_cast<std::uint32_t>(index), import_resolutions,
                                      duplicate_archive, result);

@@ -2,79 +2,22 @@
 #include <libuasset/libuasset_metadata.h>
 #include <libuasset/libuasset_metadata_sections.h>
 
-#include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <new>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "c_api_internal.h"
+#include "support/allocation_failure_support.h"
 #include "support/golden_packages.h"
+
+using namespace allocation_test;
 
 namespace {
 
-constexpr long kFailureDisabled = -1;
-constexpr long kMaximumFailurePoints = 64;
-constexpr std::size_t kZeroAllocationSize = 1U;
-
-std::atomic<long> GAllocationAttempts{0};
-std::atomic<long> GFailureIndex{kFailureDisabled};
-std::atomic<long> GLiveAllocations{0};
-int GFailures = 0;
-
-/** Checks one condition and records failures without aborting the test. */
-void check(bool condition, const char* expression, int line) {
-    if (!condition) {
-        std::fprintf(stderr, "line %d: %s\n", line, expression);
-        ++GFailures;
-    }
-}
-
-#define CHECK(expression) check((expression), #expression, __LINE__)
-
-/** Tracks an injected C++ allocation failure and live allocation count. */
-void* allocate_checked(std::size_t size) {
-    const long attempt = GAllocationAttempts.fetch_add(1, std::memory_order_relaxed);
-    if (GFailureIndex.load(std::memory_order_relaxed) == attempt) {
-        throw std::bad_alloc();
-    }
-    void* pointer = std::malloc(size == 0U ? kZeroAllocationSize : size);
-    if (pointer == nullptr) {
-        throw std::bad_alloc();
-    }
-    GLiveAllocations.fetch_add(1, std::memory_order_relaxed);
-    return pointer;
-}
-
-/** Releases an allocation tracked by allocate_checked. */
-void release_checked(void* pointer) noexcept {
-    if (pointer == nullptr) {
-        return;
-    }
-    GLiveAllocations.fetch_sub(1, std::memory_order_relaxed);
-    std::free(pointer);
-}
-
-/** Arms failure injection at one allocation attempt. */
-void begin_injection(long failure_index) {
-    GAllocationAttempts.store(0, std::memory_order_relaxed);
-    GFailureIndex.store(failure_index, std::memory_order_relaxed);
-}
-
-/** Disables failure injection. */
-void end_injection() {
-    GFailureIndex.store(kFailureDisabled, std::memory_order_relaxed);
-}
-
-/** Returns the number of live checked C++ allocations. */
-long live_allocations() {
-    return GLiveAllocations.load(std::memory_order_relaxed);
-}
+constexpr long kDiagnosticMaximumFailurePoints = 64;
 
 /** Verifies make_lu_strings leaves outputs unchanged when validation fails. */
 void test_make_lu_strings_validation_atomicity() {
@@ -140,7 +83,8 @@ void test_make_lu_strings_allocation_failure() {
     char second_sentinel[] = "second-sentinel";
     bool saw_success = false;
     bool saw_injected_failure = false;
-    for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
+    for (long failure_index = 0; failure_index <= kDiagnosticMaximumFailurePoints;
+         ++failure_index) {
         lu_string first{first_sentinel, sizeof(first_sentinel) - 1U};
         lu_string second{second_sentinel, sizeof(second_sentinel) - 1U};
         const lu_string before_first = first;
@@ -195,17 +139,14 @@ void check_aliased_diagnostic_outputs(lu_package* package, lu_string* category, 
     const lu_string before_section = *section;
     const lu_string before_message = *message;
     lu_error error{};
-    const lu_status status = lu_package_get_diagnostic_detail(package, 0U, &info, category, section,
-                                                              message, &error);
+    const lu_status status =
+        lu_package_get_diagnostic_detail(package, 0U, &info, category, section, message, &error);
     CHECK(status == LU_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
     CHECK(std::memcmp(&info, &before_info, sizeof(info)) == 0);
-    CHECK(category->data == before_category.data &&
-          category->length == before_category.length);
-    CHECK(section->data == before_section.data &&
-          section->length == before_section.length);
-    CHECK(message->data == before_message.data &&
-          message->length == before_message.length);
+    CHECK(category->data == before_category.data && category->length == before_category.length);
+    CHECK(section->data == before_section.data && section->length == before_section.length);
+    CHECK(message->data == before_message.data && message->length == before_message.length);
     CHECK(live_allocations() == baseline);
 }
 
@@ -257,8 +198,8 @@ void test_asset_registry_object_rejects_aliased_outputs() {
     uint32_t tag_count = 0x5AU;
     const long baseline = live_allocations();
     lu_error error{};
-    const lu_status status = lu_package_get_asset_registry_object(
-        package, 0U, &aliased, &aliased, &tag_count, &error);
+    const lu_status status =
+        lu_package_get_asset_registry_object(package, 0U, &aliased, &aliased, &tag_count, &error);
     CHECK(status == LU_ERROR_INVALID_ARGUMENT);
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT);
     CHECK(aliased.data == before.data && aliased.length == before.length);
@@ -287,7 +228,8 @@ void test_diagnostic_detail_allocation_failures() {
     const long baseline = live_allocations();
     bool saw_success = false;
     bool saw_injected_failure = false;
-    for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
+    for (long failure_index = 0; failure_index <= kDiagnosticMaximumFailurePoints;
+         ++failure_index) {
         lu_diagnostic_info info;
         std::memset(&info, 0x5A, sizeof(info));
         const lu_diagnostic_info before_info = info;
@@ -345,26 +287,6 @@ void test_diagnostic_detail_allocation_failures() {
 }
 
 } // namespace
-
-void* operator new(std::size_t size) {
-    return allocate_checked(size);
-}
-void* operator new[](std::size_t size) {
-    return allocate_checked(size);
-}
-
-void operator delete(void* pointer) noexcept {
-    release_checked(pointer);
-}
-void operator delete[](void* pointer) noexcept {
-    release_checked(pointer);
-}
-void operator delete(void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
-void operator delete[](void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
 
 int main() {
     test_make_lu_strings_validation_atomicity();

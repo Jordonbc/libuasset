@@ -1,6 +1,7 @@
 #include <libuasset/libuasset_world_partition_descriptor.h>
 
 #include <cstring>
+#include <memory>
 #include <new>
 #include <string>
 #include <utility>
@@ -27,7 +28,6 @@ using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "wp-actor-descriptor";
-constexpr std::uint8_t GStreamCount = 6U;
 
 /** Copies a GUID word array into a handle-owned helper. */
 bool same_guid(const libuasset::Guid& left, const libuasset::Guid& right) noexcept {
@@ -102,11 +102,11 @@ lu_status lu_actor_metadata_resolve_wp_versions(const lu_actor_metadata* metadat
                     result.has_world_setting = 1U;
                 }
             }
-            const std::uint8_t present = result.has_fortnite_main + result.has_fortnite_season +
-                                         result.has_ue5_release + result.has_ue5_main +
-                                         result.has_ue5_special + result.has_fortnite_release;
+            const bool descriptor_streams_ready =
+                result.has_fortnite_main != 0U && result.has_fortnite_season != 0U &&
+                result.has_ue5_release != 0U && result.has_ue5_main != 0U;
             *out_versions = result;
-            *out_complete = present == GStreamCount ? 1U : 0U;
+            *out_complete = descriptor_streams_ready ? 1U : 0U;
             return LU_OK;
         },
         GSection, "Unexpected WP version resolution failure");
@@ -136,25 +136,24 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
             if (read_status != LU_OK) {
                 return read_status;
             }
+            const std::unique_ptr<lu_string, decltype(&lu_string_release)> class_path_owner(
+                &class_path, &lu_string_release);
+            const std::unique_ptr<lu_actor_metadata, decltype(&lu_actor_metadata_release)>
+                metadata_owner(metadata, &lu_actor_metadata_release);
             libuasset::ActorMetaDataVersionReport report;
             std::string reason;
             const libuasset::Status inspected =
                 libuasset::inspect_actor_metadata_versions(metadata->versions, report, reason);
             if (!inspected) {
-                lu_string_release(&class_path);
-                lu_actor_metadata_release(metadata);
                 return set_error(error, inspected.error());
             }
             if (report.duplicate_key) {
-                lu_string_release(&class_path);
-                lu_actor_metadata_release(metadata);
                 return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
                                     "ActorMetaData custom version key is duplicated", GSection);
             }
             const std::string class_text = class_path.data == nullptr
                                                ? std::string()
                                                : std::string(class_path.data, class_path.length);
-            lu_string_release(&class_path);
             lu_actor_registry_metadata_validation result{};
             result.struct_size = static_cast<uint32_t>(sizeof(result));
             result.version_count = report.total_count;
@@ -175,7 +174,6 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                 const libuasset::Status gate_status =
                     libuasset::validate_world_partition_gate_versions(*versions, true);
                 if (!gate_status) {
-                    lu_actor_metadata_release(metadata);
                     return set_error(error, gate_status.error());
                 }
             }
@@ -185,7 +183,6 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                 const libuasset::ValueResult<WpActorDescriptorState> decoded =
                     libuasset::decode_wp_actor_descriptor(package->package, descriptor, *versions);
                 if (!decoded) {
-                    lu_actor_metadata_release(metadata);
                     return set_error(error, decoded.error());
                 }
                 const lu_wp_actor_descriptor_info& info = decoded->info;
@@ -204,7 +201,6 @@ lu_status lu_package_validate_actor_registry_metadata(const lu_package* package,
                     result.class_path_matches_native_class = 1U;
                 }
             }
-            lu_actor_metadata_release(metadata);
             *out = result;
             return LU_OK;
         },

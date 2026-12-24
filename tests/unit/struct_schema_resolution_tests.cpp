@@ -125,10 +125,7 @@ void append_schema_field_body(Bytes& out, bool swapped, std::uint32_t field_name
     out.push_back(0U);                    // BlueprintReplicationCondition.
 }
 
-enum class SchemaFieldKind {
-    integer,
-    struct_reference
-};
+enum class SchemaFieldKind { integer, struct_reference };
 
 struct SchemaFieldSpec {
     SchemaFieldKind kind = SchemaFieldKind::integer;
@@ -168,8 +165,8 @@ Bytes make_struct_payload_with_fields(bool swapped, std::int32_t super_struct,
 Bytes make_struct_payload(bool swapped, std::int32_t super_struct = 0) {
     std::vector<SchemaFieldSpec> fields;
     fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
-    fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                     GSelfStructReference});
+    fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, GSelfStructReference});
     return make_struct_payload_with_fields(swapped, super_struct, fields);
 }
 
@@ -368,23 +365,22 @@ void test_local_inheritance(bool swapped) {
     parent_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
     std::vector<SchemaFieldSpec> child_fields;
     child_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_CHILD_FIELD, 0});
-    const Bytes parent_payload =
-        make_struct_payload_with_fields(swapped, 0, parent_fields);
+    const Bytes parent_payload = make_struct_payload_with_fields(swapped, 0, parent_fields);
     const Bytes child_payload =
         make_struct_payload_with_fields(swapped, GParentStructReference, child_fields);
     const std::vector<Bytes> payloads{parent_payload, child_payload};
     const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
     }
-    const libuasset::StructSchemaResolution parent = libuasset::resolve_local_script_struct_schema(
-        package->package, GParentStructReference);
+    const libuasset::StructSchemaResolution parent =
+        libuasset::resolve_local_script_struct_schema(package->package, GParentStructReference);
     CHECK(parent.status == libuasset::StructSchemaResolutionStatus::resolved);
-    const libuasset::StructSchemaResolution child = libuasset::resolve_local_script_struct_schema(
-        package->package, GChildStructReference);
+    const libuasset::StructSchemaResolution child =
+        libuasset::resolve_local_script_struct_schema(package->package, GChildStructReference);
     CHECK(child.status == libuasset::StructSchemaResolutionStatus::resolved);
     CHECK(child.export_index == GChildStructExportIndex);
     CHECK(child.schema.nodes.size() == 3U);
@@ -395,19 +391,17 @@ void test_local_inheritance(bool swapped) {
         CHECK(child.schema.nodes[1].info.name.index == static_cast<std::int32_t>(N_BASE_FIELD));
         CHECK(child.schema.nodes[1].info.parent_index == 0U);
         CHECK(child.schema.nodes[1].info.next_sibling == 2U);
-        CHECK(child.schema.nodes[1].info.byte_offset ==
-              parent.schema.nodes[1].info.byte_offset);
+        CHECK(child.schema.nodes[1].info.byte_offset == parent.schema.nodes[1].info.byte_offset);
         CHECK(child.schema.nodes[2].info.name.index == static_cast<std::int32_t>(N_CHILD_FIELD));
         CHECK(child.schema.nodes[2].info.parent_index == 0U);
         CHECK(child.schema.nodes[2].info.next_sibling == LU_SCHEMA_NO_INDEX);
     }
     const std::vector<std::uint32_t> standalone_names{N_DERIVED_STRUCT};
-    const Bytes child_without_super =
-        make_struct_payload_with_fields(swapped, 0, child_fields);
+    const Bytes child_without_super = make_struct_payload_with_fields(swapped, 0, child_fields);
     const std::vector<Bytes> standalone_payloads_without_super{child_without_super};
-    PackageOwner standalone = make_package_with_structs(
-        standalone_payloads_without_super, standalone_names, swapped,
-        GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner standalone =
+        make_package_with_structs(standalone_payloads_without_super, standalone_names, swapped,
+                                  GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(standalone != nullptr);
     if (standalone && child.schema.nodes.size() == 3U) {
         const libuasset::StructSchemaResolution child_base =
@@ -434,8 +428,8 @@ void test_inheritance_cycle(bool swapped) {
         make_struct_payload_with_fields(swapped, GParentStructReference, fields);
     const std::vector<Bytes> payloads{first_payload, second_payload};
     const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -452,14 +446,13 @@ void test_duplicate_field_identity(bool swapped) {
     parent_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
     std::vector<SchemaFieldSpec> child_fields;
     child_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
-    const Bytes parent_payload =
-        make_struct_payload_with_fields(swapped, 0, parent_fields);
+    const Bytes parent_payload = make_struct_payload_with_fields(swapped, 0, parent_fields);
     const Bytes child_payload =
         make_struct_payload_with_fields(swapped, GParentStructReference, child_fields);
     const std::vector<Bytes> payloads{parent_payload, child_payload};
     const std::vector<std::uint32_t> names{N_BASE_STRUCT, N_DERIVED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -473,8 +466,7 @@ void test_duplicate_field_identity(bool swapped) {
     std::vector<SchemaFieldSpec> duplicate_fields;
     duplicate_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
     duplicate_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_BASE_FIELD, 0});
-    const Bytes duplicate_payload =
-        make_struct_payload_with_fields(swapped, 0, duplicate_fields);
+    const Bytes duplicate_payload = make_struct_payload_with_fields(swapped, 0, duplicate_fields);
     const std::vector<Bytes> duplicate_payloads{duplicate_payload};
     const std::vector<std::uint32_t> duplicate_names{N_BASE_STRUCT};
     PackageOwner duplicate_package = make_package_with_structs(
@@ -505,8 +497,7 @@ void test_invalid_inherited_parents(bool swapped) {
             continue;
         }
         const libuasset::StructSchemaResolution result =
-            libuasset::resolve_local_script_struct_schema(package->package,
-                                                          GParentStructReference);
+            libuasset::resolve_local_script_struct_schema(package->package, GParentStructReference);
         CHECK(result.status == libuasset::StructSchemaResolutionStatus::inherited_schema);
         CHECK(result.error.category == libuasset::ErrorCategory::schema_unresolved);
         CHECK(std::strstr(result.error.message.c_str(), "SuperStruct") != nullptr);
@@ -516,18 +507,16 @@ void test_invalid_inherited_parents(bool swapped) {
 void test_nested_struct_resolution(bool swapped) {
     std::vector<SchemaFieldSpec> root_fields;
     root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
-    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                          GNestedStructReference});
+    root_fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, GNestedStructReference});
     std::vector<SchemaFieldSpec> nested_fields;
     nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_NESTED_FIELD, 0});
-    const Bytes root_payload =
-        make_struct_payload_with_fields(swapped, 0, root_fields);
-    const Bytes nested_payload =
-        make_struct_payload_with_fields(swapped, 0, nested_fields);
+    const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
+    const Bytes nested_payload = make_struct_payload_with_fields(swapped, 0, nested_fields);
     const std::vector<Bytes> payloads{root_payload, nested_payload};
     const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -557,18 +546,18 @@ void test_nested_struct_resolution(bool swapped) {
 
 void test_repeated_nested_reference_reuse(bool swapped) {
     std::vector<SchemaFieldSpec> root_fields;
-    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                          GNestedStructReference});
-    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_NESTED_FIELD,
-                                          GNestedStructReference});
+    root_fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, GNestedStructReference});
+    root_fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_NESTED_FIELD, GNestedStructReference});
     std::vector<SchemaFieldSpec> nested_fields;
     nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
     const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
     const Bytes nested_payload = make_struct_payload_with_fields(swapped, 0, nested_fields);
     const std::vector<Bytes> payloads{root_payload, nested_payload};
     const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -593,20 +582,18 @@ void test_repeated_nested_reference_reuse(bool swapped) {
 void test_nested_cyclic_references(bool swapped) {
     std::vector<SchemaFieldSpec> root_fields;
     root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_FIELD_A, 0});
-    root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                          GNestedStructReference});
+    root_fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, GNestedStructReference});
     std::vector<SchemaFieldSpec> nested_fields;
     nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::integer, N_NESTED_FIELD, 0});
-    nested_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                            GParentStructReference});
-    const Bytes root_payload =
-        make_struct_payload_with_fields(swapped, 0, root_fields);
-    const Bytes nested_payload =
-        make_struct_payload_with_fields(swapped, 0, nested_fields);
+    nested_fields.push_back(
+        SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, GParentStructReference});
+    const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
+    const Bytes nested_payload = make_struct_payload_with_fields(swapped, 0, nested_fields);
     const std::vector<Bytes> payloads{root_payload, nested_payload};
     const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET, N_NESTED_STRUCT};
-    PackageOwner package = make_package_with_structs(
-        payloads, names, swapped, GCurrentCorePropertiesVersion, GUe5Version);
+    PackageOwner package = make_package_with_structs(payloads, names, swapped,
+                                                     GCurrentCorePropertiesVersion, GUe5Version);
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -637,10 +624,9 @@ void test_nested_reference_failures(bool swapped) {
         {1, libuasset::StructSchemaResolutionStatus::not_script_struct}};
     for (const FailureCase& failure : cases) {
         std::vector<SchemaFieldSpec> root_fields;
-        root_fields.push_back(SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD,
-                                              failure.reference});
-        const Bytes root_payload =
-            make_struct_payload_with_fields(swapped, 0, root_fields);
+        root_fields.push_back(
+            SchemaFieldSpec{SchemaFieldKind::struct_reference, N_STRUCT_FIELD, failure.reference});
+        const Bytes root_payload = make_struct_payload_with_fields(swapped, 0, root_fields);
         const std::vector<Bytes> payloads{root_payload};
         const std::vector<std::uint32_t> names{N_ROW_STRUCT_ASSET};
         PackageOwner package = make_package_with_structs(
