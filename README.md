@@ -853,8 +853,8 @@ with `BUILD_TESTING=ON`, `find_package(rapidcheck CONFIG QUIET)` is tried before
 the pinned RapidCheck FetchContent. `BUILD_TESTING=OFF` avoids RapidCheck
 download and configuration entirely; normal builds with `BUILD_TESTING=ON` do
 not compile RapidCheck or test targets. Point `CMAKE_PREFIX_PATH` at local
-installs when needed. Disable the CLI with `-DLIBUASSET_BUILD_CLI=OFF` (CLI-dependent
-integration/regression script tests are then not registered).
+installs when needed. Disable the CLI with `-DLIBUASSET_BUILD_CLI=OFF`
+(CLI-dependent integration/regression script tests are then not registered).
 
 The Base64, CityHash and MD5 helpers use pinned third-party implementations
 instead of custom algorithms: simdutf (`v9.6.0`), official Google CityHash
@@ -1010,8 +1010,8 @@ not change the normal Debug/Release presets or increase normal CI time.
 - **Current verification matrix (settled source, Linux GCC 14.2, synthetic
   fixtures):** `just build` exited 0 without warnings or errors; `just test`
   passed **384/384** normal tests (177 unit, 193 integration, 6 property, 2
-  model, 6 regression), 0 failed; Release built with `just build -r` and
-  `ctest --test-dir build-release -LE extended` passed **384/384**; `just verify
+  model, 6 regression), 0 failed; Release built and tested with
+  `just test -r`, which passed **384/384**; `just verify
   shared` and `just verify clang` each passed **384/384**; `just verify
   extended` passed **2/2**; GCC `just sanitize asan gcc`, `just sanitize ubsan
   gcc` and `just sanitize both gcc` each passed **384/384**; `git diff --check`

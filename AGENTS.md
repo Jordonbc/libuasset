@@ -161,10 +161,11 @@ All agents must obey these principles.
   configuration with a clear diagnostic (MSVC supports `address` only; GCC or
   Clang sanitizer runtimes must be installed).
 - Production build always configures `third_party/blake3`; `third_party/rapidcheck`
-  is configured only when `BUILD_TESTING=ON`. Test executables and
-  `libuasset_test_support` are `EXCLUDE_FROM_ALL`, so normal builds do not
-  compile RapidCheck or test-only targets even though `BUILD_TESTING=ON`
-  registers them.
+  is configured only when `BUILD_TESTING=ON`. Fetched RapidCheck is added with
+  `add_subdirectory(... EXCLUDE_FROM_ALL)`, and test executables and
+  `libuasset_test_support` are likewise `EXCLUDE_FROM_ALL`; normal builds
+  therefore compile neither RapidCheck nor test-only targets even though
+  `BUILD_TESTING=ON` registers them.
 - System packages are preferred when found: `find_package(blake3 CONFIG QUIET)`
   accepts `BLAKE3::blake3`/`blake3` before pinned FetchContent; RapidCheck tries
   `find_package(rapidcheck CONFIG QUIET)` before pinned FetchContent. Use
@@ -215,8 +216,8 @@ All agents must obey these principles.
 - Test executables and the `libuasset_test_support` support library are
   marked `EXCLUDE_FROM_ALL`. `tests/CMakeLists.txt` defines the aggregate
   `build-tests` target and automatically adds every discovered test executable
-  (and `libuasset_cli` when CLI script tests are registered) as dependencies.
-  Build tests with `cmake --build <dir> --target build-tests`, `just test` or
+  as a dependency, plus `libuasset_cli` whenever that target exists. Build tests
+  with `cmake --build <dir> --target build-tests`, `just test` or
   `just build-all`.
 - CTest labels: `unit`, `integration`, `regression`, `property`, `model`,
   `extended`.
@@ -313,7 +314,8 @@ All agents must obey these principles.
   `regression`, `model`).
 - Run in parallel: `ctest --preset normal -j 4`.
 - Extended tests (opt-in, not in the default build/test preset):
-  `cmake --preset extended && cmake --build --preset extended --target all build-tests && ctest --preset extended`.
+  `cmake --preset extended && cmake --build --preset extended
+  --target all build-tests && ctest --preset extended`.
 - Custom RapidCheck seed/iteration count or failure replay: run the test
   executable directly with `RC_PARAMS`, e.g.
   `RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests`

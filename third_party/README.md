@@ -8,11 +8,8 @@ CMake build directory (`_deps/`).
 
 Production dependencies are configured for every build. Testing-only
 dependencies are configured only when `BUILD_TESTING` is enabled: RapidCheck is
-resolved at configure time via `find_package` or pinned `FetchContent`, but test
-executables and the support library are marked `EXCLUDE_FROM_ALL` and are not
-compiled by normal builds. Build tests via the aggregate `build-tests` target,
-`just test` or `just build-all`. Production builds with `BUILD_TESTING=OFF`
-never download, configure or require RapidCheck. See
+resolved at configure time but excluded from normal builds. Production builds
+with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 `third_party/CMakeLists.txt`.
 
 ## BLAKE3
@@ -69,9 +66,11 @@ never download, configure or require RapidCheck. See
   RapidCheck. `find_package(rapidcheck CONFIG QUIET)` is tried first; if no
   `rapidcheck` target exists, CMake `FetchContent` fetches the official
   repository at the pinned commit. With `BUILD_TESTING=ON` the dependency is
-  resolved at configure time, while test executables and
-  `libuasset_test_support` are `EXCLUDE_FROM_ALL` and are built only through
-  `build-tests`, `just test` or `just build-all`.
+  resolved at configure time (fetched RapidCheck is added with
+  `add_subdirectory(... EXCLUDE_FROM_ALL)`), while test executables and
+  `libuasset_test_support` are also `EXCLUDE_FROM_ALL` and are built on demand,
+  for example via the aggregate `build-tests` target, `just test`,
+  `just build-all`, sanitizer or verify workflows.
 - **Build configuration:** upstream tests, examples and external test framework
   adapters (Catch, doctest, Google Mock, GoogleTest, Boost, Boost.Test) are
   disabled via RapidCheck-specific `RC_ENABLE_*` cache options. RapidCheck's
