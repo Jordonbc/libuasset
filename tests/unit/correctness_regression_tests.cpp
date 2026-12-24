@@ -42,7 +42,6 @@ constexpr std::uint8_t kAccessVirtualized = 2U;
 constexpr std::uint64_t kCompressedBufferHeaderSize = 64U;
 constexpr std::size_t kOffsetTableHeaderSize = 16U;
 constexpr std::size_t kOffsetTableRowSize = 16U;
-constexpr std::size_t kOffsetTableBufferSize = 64U;
 constexpr std::size_t kOffsetTableHeaderFieldOffset = 12U;
 constexpr std::uint8_t kOffsetTableSupportedEntrySize = 16U;
 constexpr std::uint8_t kOffsetTableExtendedEntrySize = 32U;

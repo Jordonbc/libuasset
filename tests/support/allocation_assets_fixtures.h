@@ -571,6 +571,8 @@ void sweep_assets_case(const char* label, Outputs before, Operation operation, V
     for (long failure_index = 0L; failure_index <= allocation_test::kMaximumFailurePoints;
          ++failure_index) {
         Outputs outputs = before;
+        const std::array<unsigned char, sizeof(Outputs)> initial_bytes =
+            allocation_test::snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         allocation_test::SweepResult result =
@@ -602,7 +604,7 @@ void sweep_assets_case(const char* label, Outputs before, Operation operation, V
             continue;
         }
         ++failure_points;
-        CHECK(std::memcmp(&outputs, &before, sizeof(Outputs)) == 0);
+        CHECK(allocation_test::object_bytes_equal(outputs, initial_bytes));
         allocation_test::check_structured_internal(error);
         cleanup(outputs);
         CHECK(allocation_test::live_allocations() == baseline);

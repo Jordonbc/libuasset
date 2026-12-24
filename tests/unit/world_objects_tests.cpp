@@ -332,7 +332,7 @@ void test_level_reflected_cases() {
             CHECK(lu_level_reflected_extras_get_static_navigable_geometry(extras, &raw, &raw_size,
                                                                           nullptr) == LU_OK &&
                   raw != nullptr && raw_size == 3U && raw[0] == 1U && raw[2] == 3U);
-            lu_string path = {0};
+            lu_string path = {nullptr, 0U};
             CHECK(lu_level_reflected_extras_get_world_partition_runtime_cell_path(
                       extras, &path, nullptr) == LU_OK &&
                   path.data != nullptr &&

@@ -54,12 +54,6 @@ void append_fstring(std::vector<std::uint8_t>& out, const char* text) {
     append_u8(out, 0U);
 }
 
-void append_fourcc(std::vector<std::uint8_t>& out, const char* fourcc) {
-    for (std::size_t index = 0; index < 4U; ++index) {
-        append_u8(out, static_cast<std::uint8_t>(fourcc[index]));
-    }
-}
-
 void test_fstring_utf16_legacy_terminator_and_preservation() {
     // Independent golden bytes: N=-4, units U+0041, U+FFFF, U+0042, U+0000.
     std::vector<std::uint8_t> bytes;

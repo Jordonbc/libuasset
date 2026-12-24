@@ -324,8 +324,13 @@ inline PackageOwner make_actor_member_arrays_package() {
                            static_cast<int64_t>(script_end)) == UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
-    std::vector<uint8_t> target_payload(1U, 0U);
-    if (package.add_export(class_import, nTarget, target_payload, 0, -1) == UINT32_MAX) {
+    std::vector<uint8_t> target_tags;
+    std::vector<uint8_t> target_tail;
+    size_t target_script_end = 0U;
+    const std::vector<uint8_t> target_payload =
+        build_payload(target_tags, target_tail, &target_script_end);
+    if (package.add_export(class_import, nTarget, target_payload, 0,
+                           static_cast<int64_t>(target_script_end)) == UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package.release();
@@ -509,56 +514,82 @@ inline PackageOwner make_level_streaming_package() {
         true, 192U);
 }
 
+/** Shared FWorldCompositionTile fixture field values and metadata names. */
+constexpr std::int32_t GCompositionTilePositionX = 1;
+constexpr std::int32_t GCompositionTilePositionY = 2;
+constexpr std::int32_t GCompositionTilePositionZ = 3;
+constexpr float GCompositionTileBoundsBase = 1.0F;
+constexpr std::uint32_t GCompositionTileBoundsCount = 6U;
+constexpr std::int32_t GCompositionTileLayerReserved0 = 5;
+constexpr std::int32_t GCompositionTileLayerReserved1X = 6;
+constexpr std::int32_t GCompositionTileLayerReserved1Y = 7;
+constexpr std::int32_t GCompositionTileLayerStreamingDistance = 8;
+constexpr std::int32_t GCompositionTileZOrder = 9;
+constexpr std::uint32_t GCompositionTileLodCount = 1U;
+constexpr std::int32_t GCompositionTileLodRelativeStreamingDistance = 11;
+constexpr const char* GCompositionTileDefaultLayerName = "LayerA";
+constexpr const char* GCompositionTileDefaultParentName = "ParentPkg";
+constexpr const char* GCompositionTileLongLayerName = "WorldCompositionLayerPrimary";
+constexpr const char* GCompositionTileLongParentName = "WorldCompositionParentPackage";
+
 /** Builds synthetic tile wire bytes for one FWorldCompositionTile record. */
-inline std::vector<uint8_t> make_composition_tile_bytes(uint32_t package_name,
-                                                        uint32_t lod_name) {
+inline std::vector<uint8_t> make_composition_tile_bytes(
+    uint32_t package_name, uint32_t lod_name,
+    const char* layer_name = GCompositionTileDefaultLayerName,
+    const char* parent_name = GCompositionTileDefaultParentName) {
     std::vector<uint8_t> out;
     put_name(out, package_name);
-    put32(out, 1U);
-    put32(out, 2U);
-    put32(out, 3U);
-    for (uint32_t index = 0U; index < 6U; ++index) {
-        world_asset_fixture::putf32(out, static_cast<float>(index) + 1.0F);
+    put32(out, static_cast<uint32_t>(GCompositionTilePositionX));
+    put32(out, static_cast<uint32_t>(GCompositionTilePositionY));
+    put32(out, static_cast<uint32_t>(GCompositionTilePositionZ));
+    for (uint32_t index = 0U; index < GCompositionTileBoundsCount; ++index) {
+        world_asset_fixture::putf32(out, GCompositionTileBoundsBase + static_cast<float>(index));
     }
-    put_fstring(out, "LayerA");
-    put32(out, 5U);
-    put32(out, 6U);
-    put32(out, 7U);
-    put32(out, 8U);
+    put_fstring(out, layer_name);
+    put32(out, static_cast<uint32_t>(GCompositionTileLayerReserved0));
+    put32(out, static_cast<uint32_t>(GCompositionTileLayerReserved1X));
+    put32(out, static_cast<uint32_t>(GCompositionTileLayerReserved1Y));
+    put32(out, static_cast<uint32_t>(GCompositionTileLayerStreamingDistance));
     put_bool32(out, true);
     put_bool32(out, true);
-    put_fstring(out, "ParentPkg");
-    put32(out, 1U);
-    put32(out, 11U);
+    put_fstring(out, parent_name);
+    put32(out, GCompositionTileLodCount);
+    put32(out, static_cast<uint32_t>(GCompositionTileLodRelativeStreamingDistance));
     put32(out, 0U);
     put32(out, 0U);
     put32(out, 0U);
     put32(out, 0U);
-    put32(out, 9U);
+    put32(out, static_cast<uint32_t>(GCompositionTileZOrder));
     put32(out, 1U);
     put_name(out, lod_name, static_cast<int32_t>(2U));
     return out;
 }
 
 /** Builds synthetic composition tile array bytes (count followed by one record). */
-inline std::vector<uint8_t> make_composition_tiles_bytes(uint32_t package_name,
-                                                         uint32_t lod_name) {
+inline std::vector<uint8_t> make_composition_tiles_bytes(
+    uint32_t package_name, uint32_t lod_name,
+    const char* layer_name = GCompositionTileDefaultLayerName,
+    const char* parent_name = GCompositionTileDefaultParentName) {
     std::vector<uint8_t> out;
     put32(out, 1U);
-    const std::vector<uint8_t> record = make_composition_tile_bytes(package_name, lod_name);
+    const std::vector<uint8_t> record =
+        make_composition_tile_bytes(package_name, lod_name, layer_name, parent_name);
     out.insert(out.end(), record.begin(), record.end());
     return out;
 }
 
 /** Builds a synthetic UWorldComposition package containing one Tiles array entry. */
-inline PackageOwner make_composition_package() {
+inline PackageOwner make_composition_package(
+    const char* layer_name = GCompositionTileDefaultLayerName,
+    const char* parent_name = GCompositionTileDefaultParentName) {
     constexpr uint32_t kTiles = 5U;
     constexpr uint32_t kArray = 6U;
     constexpr uint32_t kStruct = 7U;
     constexpr uint32_t kTileStruct = 8U;
     constexpr uint32_t kTilePackage = 9U;
     constexpr uint32_t kLodPackage = 10U;
-    std::vector<uint8_t> tile = make_composition_tiles_bytes(kTilePackage, kLodPackage);
+    std::vector<uint8_t> tile =
+        make_composition_tiles_bytes(kTilePackage, kLodPackage, layer_name, parent_name);
     std::vector<uint8_t> tags;
     put_name(tags, kTiles);
     put_name(tags, kArray);
@@ -579,6 +610,43 @@ inline PackageOwner make_composition_package() {
         "/Script/Engine", "WorldComposition", payload, script_end,
         {"Tiles", "ArrayProperty", "StructProperty", "WorldCompositionTile", "TilePkgA",
          "LodPkg"});
+}
+
+/**
+ * Builds a synthetic UWorldComposition package with a matching WorldTileInfo
+ * summary section for composition consistency validation.
+ */
+inline PackageOwner make_world_composition_consistency_package() {
+    PackageOwner package =
+        make_composition_package(GCompositionTileLongLayerName, GCompositionTileLongParentName);
+    if (!package) {
+        return PackageOwner(nullptr, lu_package_release);
+    }
+    if (!set_fstring(package->package.summary.package_name, "/Game/TilePkgA")) {
+        return PackageOwner(nullptr, lu_package_release);
+    }
+    libuasset::WorldTileInfo& info = package->package.world_tile_info.info;
+    info = libuasset::WorldTileInfo{};
+    info.position_x = GCompositionTilePositionX;
+    info.position_y = GCompositionTilePositionY;
+    info.position_z = GCompositionTilePositionZ;
+    for (std::uint32_t index = 0U; index < GCompositionTileBoundsCount; ++index) {
+        info.bounds[index] = GCompositionTileBoundsBase + static_cast<float>(index);
+    }
+    if (!set_fstring(info.layer.name, GCompositionTileLongLayerName) ||
+        !set_fstring(info.parent_tile_package_name, GCompositionTileLongParentName)) {
+        return PackageOwner(nullptr, lu_package_release);
+    }
+    info.layer.reserved0 = GCompositionTileLayerReserved0;
+    info.layer.reserved1_x = GCompositionTileLayerReserved1X;
+    info.layer.reserved1_y = GCompositionTileLayerReserved1Y;
+    info.layer.streaming_distance = GCompositionTileLayerStreamingDistance;
+    info.layer.distance_streaming_enabled = true;
+    info.hide_in_tile_view = true;
+    info.lod_info.resize(GCompositionTileLodCount);
+    info.z_order = GCompositionTileZOrder;
+    package->package.world_tile_info.present = true;
+    return package;
 }
 
 } // namespace world_allocation

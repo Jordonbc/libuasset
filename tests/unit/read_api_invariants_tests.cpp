@@ -34,7 +34,6 @@ void check(bool condition, const char* expression, int line) {
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 
 constexpr std::uint8_t kStaleByte = 0xA5U;
-constexpr std::uint32_t kSentinelU32 = 0x12345678U;
 constexpr std::uint64_t kSentinelU64 = 0x1122334455667788ULL;
 constexpr std::uintptr_t kSentinelPointer = 0x1234U;
 constexpr std::size_t kSourceSize = 4096U;

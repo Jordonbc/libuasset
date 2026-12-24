@@ -21,7 +21,6 @@
 namespace libuasset {
 namespace {
 
-constexpr const char* GSection = "object-graph";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 constexpr std::uint32_t GNoExplicitCdo = UINT32_MAX;
 constexpr std::uint32_t GNativePropertyOrdinal = UINT32_MAX;

@@ -20,8 +20,6 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-constexpr std::uint32_t kExportedRef = 0;
-
 void put_u32_order(blueprint_fixture_buf* buf, std::uint32_t value, bool swapped) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {
         const std::uint32_t shift = swapped ? 8U * (3U - index) : 8U * index;

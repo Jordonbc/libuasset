@@ -380,14 +380,14 @@ lu_status export_matches_class(lu_package* package, std::uint32_t export_index,
     lu_status status = lu_package_get_export(package, export_index, &entry, error);
     if (status != LU_OK)
         return status;
-    lu_string class_path = {nullptr, 0U};
-    status = lu_package_resolve_reference(package, entry.class_index, &class_path, error);
+    OwnedLuString class_path;
+    status = lu_package_resolve_reference(package, entry.class_index, class_path.out(), error);
     if (status != LU_OK)
         return status;
-    const char* text = class_path.data != nullptr ? class_path.data : "";
+    const lu_string& class_path_value = class_path.value();
+    const char* text = class_path_value.data != nullptr ? class_path_value.data : "";
     std::uint8_t equal = 0U;
     status = lu_object_paths_equal(text, expected_path, &equal, error);
-    lu_string_release(&class_path);
     if (status != LU_OK)
         return status;
     matches = equal != 0U;
@@ -449,21 +449,20 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
             result.has_world_export = result.world_export_count != 0U ? 1U : 0U;
             result.has_world_partition_export = result.world_partition_export_count != 0U ? 1U : 0U;
 
-            lu_string package_name = {nullptr, 0U};
-            status =
-                lu_package_get_package_name(const_cast<lu_package*>(package), &package_name, error);
+            OwnedLuString package_name;
+            status = lu_package_get_package_name(const_cast<lu_package*>(package),
+                                                 package_name.out(), error);
             if (status != LU_OK)
                 return status;
             std::string package_path;
-            if (package_name.data != nullptr)
-                package_path.assign(package_name.data, package_name.length);
-            lu_string_release(&package_name);
+            if (package_name.value().data != nullptr)
+                package_path.assign(package_name.value().data, package_name.value().length);
 
-            lu_string prefix = {nullptr, 0U};
-            lu_string base_filename = {nullptr, 0U};
+            OwnedLuString prefix;
+            OwnedLuString base_filename;
             const lu_status classify_status = lu_ofpa_classify_package_path(
                 package_path.c_str(), &result.package_path_kind, &result.package_path_scheme,
-                &result.package_path_has_scheme, &prefix, &base_filename, error);
+                &result.package_path_has_scheme, prefix.out(), base_filename.out(), error);
             bool package_path_malformed = false;
             if (classify_status == LU_OK) {
                 result.package_path_is_ofpa = 1U;
@@ -480,21 +479,17 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
                 if (error != nullptr)
                     lu_error_clear(error);
             } else {
-                lu_string_release(&prefix);
-                lu_string_release(&base_filename);
                 return classify_status;
             }
-            lu_string_release(&prefix);
-            lu_string_release(&base_filename);
 
-            lu_string class_path = {nullptr, 0U};
+            OwnedLuString class_path;
             lu_actor_metadata* metadata = nullptr;
             std::uint8_t metadata_found = 0U;
             std::uint32_t metadata_object_index = 0U;
             status = lu_package_find_actor_registry_metadata(
-                package, &metadata_found, &metadata_object_index, &class_path, &metadata, error);
+                package, &metadata_found, &metadata_object_index, class_path.out(), &metadata,
+                error);
             if (status != LU_OK) {
-                lu_string_release(&class_path);
                 lu_actor_metadata_release(metadata);
                 return status;
             }
@@ -506,7 +501,6 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
                 status = lu_package_validate_actor_registry_metadata(package, metadata_object_index,
                                                                      versions, &validation, error);
                 if (status != LU_OK) {
-                    lu_string_release(&class_path);
                     lu_actor_metadata_release(metadata);
                     return status;
                 }
@@ -522,7 +516,6 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
                     validation.class_path_matches_native_class;
                 result.actor_registry_has_class_fields = validation.has_descriptor_class_fields;
             }
-            lu_string_release(&class_path);
             lu_actor_metadata_release(metadata);
 
             if (result.contains_map != 0U && result.world_export_count == 0U)
@@ -695,8 +688,8 @@ lu_status lu_ofpa_external_package_report_get_missing(
                 return fail(error, LU_ERROR_INVALID_ARGUMENT,
                             "Missing external package index is out of range");
             const lu_ofpa_external_package_missing_entry& entry = report->missing[index];
-            lu_string path = {nullptr, 0U};
-            const lu_status status = make_lu_string(entry.path, &path, error);
+            OwnedLuString path;
+            const lu_status status = make_lu_string(entry.path, path.out(), error);
             if (status != LU_OK)
                 return status;
             lu_ofpa_external_package_missing_info info;
@@ -706,7 +699,7 @@ lu_status lu_ofpa_external_package_report_get_missing(
             info.source_index = entry.source_index;
             info.reference_count = entry.reference_count;
             *out_info = info;
-            *out_package_path = path;
+            *out_package_path = path.release();
             return LU_OK;
         },
         GSection, "Unexpected OFPA external package missing entry read failure");

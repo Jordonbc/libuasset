@@ -128,7 +128,7 @@ void put_ref(std::vector<std::uint8_t>& out, std::int32_t value, bool swapped) {
 
 void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, bool swapped) {
     put_word(out, index, swapped);
-    put_word(out, 0U, swapped);
+    put_word(out, kZeroWord, swapped);
 }
 
 void put_type_node(std::vector<std::uint8_t>& out, const TypeNode& node, bool swapped) {
@@ -186,7 +186,7 @@ void put_terminator(std::vector<std::uint8_t>& out, bool swapped) {
 void put_inline_soft_path(std::vector<std::uint8_t>& out, bool swapped) {
     put_name(out, N_SOFT_PACKAGE, swapped);
     put_name(out, N_SOFT_ASSET, swapped);
-    put_word(out, 0U, swapped);
+    put_word(out, kZeroWord, swapped);
 }
 
 void put_delegate(std::vector<std::uint8_t>& out, bool swapped, std::int32_t object_ref) {
@@ -241,14 +241,14 @@ PackageOwner make_package(bool swapped) {
     }
     {
         std::vector<std::uint8_t> value;
-        put_word(value, 0U, swapped);
+        put_word(value, kZeroWord, swapped);
         put_word(value, kOneWord, swapped);
         put_ref(value, kImportFieldRef, swapped);
         put_tag(payload, swapped, N_FIELD, unary(N_SET_PROPERTY, N_INTERFACE_PROPERTY), value);
     }
     {
         std::vector<std::uint8_t> value;
-        put_word(value, 0U, swapped);
+        put_word(value, kZeroWord, swapped);
         put_word(value, kOneWord, swapped);
         put_name(value, N_FIELD, swapped);
         put_ref(value, kImportObjectRef, swapped);
@@ -311,7 +311,7 @@ PackageOwner make_package(bool swapped) {
     }
     put_terminator(payload, swapped);
     const std::size_t script_end = payload.size();
-    put_word(payload, 0U, swapped); /* lazy GUID marker absent */
+    put_word(payload, kZeroWord, swapped); /* lazy GUID marker absent */
 
     lu_export_info entry{};
     entry.class_index = kImportObjectRef;

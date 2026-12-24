@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_metadata.h"
 #include "libuasset/libuasset_object_graph.h"
@@ -35,6 +36,7 @@ namespace {
 using libuasset::c_api_detail::export_class_is_or_derives;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "world-ownership-validation";
@@ -71,27 +73,26 @@ bool classify_reference(const lu_package* package, int32_t package_index,
 }
 
 bool package_is_external_actor_package(const lu_package* package) {
-    lu_string name{nullptr, 0U};
-    if (lu_package_get_package_name(const_cast<lu_package*>(package), &name, nullptr) != LU_OK) {
+    OwnedLuString name;
+    if (lu_package_get_package_name(const_cast<lu_package*>(package), name.out(), nullptr) !=
+        LU_OK) {
         return false;
     }
     std::string package_name;
-    if (name.data != nullptr) {
-        package_name.assign(name.data, name.length);
+    const lu_string& name_value = name.value();
+    if (name_value.data != nullptr) {
+        package_name.assign(name_value.data, name_value.length);
     }
-    lu_string_release(&name);
     if (package_name.empty()) {
         return false;
     }
     std::uint32_t kind = LU_OFPA_PACKAGE_NONE;
     std::uint32_t scheme = 0U;
     std::uint8_t has_scheme = 0U;
-    lu_string prefix{nullptr, 0U};
-    lu_string base{nullptr, 0U};
-    const lu_status status = lu_ofpa_classify_package_path(package_name.c_str(), &kind, &scheme,
-                                                           &has_scheme, &prefix, &base, nullptr);
-    lu_string_release(&prefix);
-    lu_string_release(&base);
+    OwnedLuString prefix;
+    OwnedLuString base;
+    const lu_status status = lu_ofpa_classify_package_path(
+        package_name.c_str(), &kind, &scheme, &has_scheme, prefix.out(), base.out(), nullptr);
     if (status != LU_OK) {
         return false;
     }
@@ -634,14 +635,14 @@ lu_status lu_world_ownership_report_get_finding(const lu_world_ownership_report*
                             "Report handle, index and outputs are required");
             }
             const WorldOwnershipFinding& finding = report->findings[index];
-            lu_string detail{nullptr, 0U};
-            const lu_status status = make_lu_string(finding.detail, &detail, error);
+            OwnedLuString detail;
+            const lu_status status = make_lu_string(finding.detail, detail.out(), error);
             if (status != LU_OK) {
                 return status;
             }
             *out_info = finding.info;
             out_info->struct_size = sizeof(*out_info);
-            *out_detail = detail;
+            *out_detail = detail.release();
             return LU_OK;
         },
         GSection, "Unexpected world ownership finding read failure");

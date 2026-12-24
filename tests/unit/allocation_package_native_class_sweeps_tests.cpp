@@ -42,7 +42,6 @@ constexpr std::uint32_t GIntValue = 42U;
 constexpr std::uint32_t GReplacementValue = 77U;
 constexpr std::uint32_t GNativeValueSize = 4U;
 constexpr std::uint32_t GScriptBytecodeSize = 5U;
-constexpr std::uint8_t GBinaryOrNativeFlag = 0x08U;
 constexpr std::uint32_t GClassFieldCount = 2U;
 constexpr std::uint32_t GClassScriptEnd = 0U;
 

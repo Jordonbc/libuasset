@@ -20,8 +20,6 @@ constexpr std::uint64_t kObjectCountFieldSize = 4U;
 constexpr std::uint64_t kDependencyOffsetFieldSize = 8U;
 /** Serialized size of one TBitArray NumBits field. */
 constexpr std::uint64_t kBitArrayCountFieldSize = 4U;
-/** Serialized size of the extra dependency array count field. */
-constexpr std::uint64_t kExtraDependencyCountFieldSize = 4U;
 /** Serialized size of one extra dependency entry: name reference and flags. */
 constexpr std::uint64_t kExtraDependencyEntrySize = 12U;
 /** Minimum bytes checked per registry object before record-level validation. */

@@ -61,7 +61,10 @@ class ExportResizeTransaction {
           original_override_count_(source.export_payload_overrides.size()),
           original_modified_(source.modified) {
         if (index_ < original_override_count_) {
-            original_override_ = std::move(package_.export_payload_overrides[index_]);
+            original_override_present_ = package_.export_payload_overrides[index_].has_value();
+            if (original_override_present_) {
+                original_override_ = std::move(package_.export_payload_overrides[index_].value());
+            }
         }
     }
 
@@ -75,7 +78,11 @@ class ExportResizeTransaction {
         package_.exports.entries()[index_] = original_entry_;
         package_.modified = original_modified_;
         if (index_ < original_override_count_) {
-            package_.export_payload_overrides[index_] = std::move(original_override_);
+            if (original_override_present_) {
+                package_.export_payload_overrides[index_].emplace(std::move(original_override_));
+            } else {
+                package_.export_payload_overrides[index_].reset();
+            }
         }
         if (package_.export_payload_overrides.size() > original_override_count_) {
             package_.export_payload_overrides.resize(original_override_count_);
@@ -92,7 +99,9 @@ class ExportResizeTransaction {
     ExportEntry original_entry_;
     std::size_t original_override_count_;
     bool original_modified_;
-    std::optional<std::vector<std::uint8_t>> original_override_;
+    std::vector<std::uint8_t> original_override_;
+    /** True when the captured package override slot held a value. */
+    bool original_override_present_ = false;
     bool committed_ = false;
 };
 

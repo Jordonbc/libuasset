@@ -16,6 +16,7 @@
 #include "c_api_diagnostic_detail.h"
 #include "c_api_error_guard.h"
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 
 using libuasset::ErrorCategory;
@@ -166,19 +167,18 @@ lu_status lu_package_get_asset_registry_object(lu_package* package, uint32_t ind
             const libuasset::RegistryObjectEntry& entry = objects[index];
             const std::string path = entry.object_path.to_utf8();
             const std::string class_name = entry.object_class_name.to_utf8();
-            lu_string path_result{};
-            lu_string class_result{};
-            const lu_status path_status = make_lu_string(path, &path_result, error);
+            OwnedLuString path_result;
+            OwnedLuString class_result;
+            const lu_status path_status = make_lu_string(path, path_result.out(), error);
             if (path_status != LU_OK) {
                 return path_status;
             }
-            const lu_status class_status = make_lu_string(class_name, &class_result, error);
+            const lu_status class_status = make_lu_string(class_name, class_result.out(), error);
             if (class_status != LU_OK) {
-                lu_string_release(&path_result);
                 return class_status;
             }
-            *out_object_path = path_result;
-            *out_class_name = class_result;
+            *out_object_path = path_result.release();
+            *out_class_name = class_result.release();
             *out_tag_count = static_cast<uint32_t>(entry.tags.size());
             return LU_OK;
         });

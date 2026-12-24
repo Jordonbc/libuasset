@@ -77,7 +77,7 @@ void test_runtime_decoders_both_endian() {
         put_fstring_order(cell, "CellB", swapped);
         lu_wp_cell_data_info cell_info;
         std::memset(&cell_info, 0, sizeof(cell_info));
-        lu_string debug_name = {0};
+        lu_string debug_name = {nullptr, 0U};
         size_t consumed = 0U;
         CHECK(lu_wp_runtime_cell_data_decode(swapped ? 1U : 0U, cell.data(), cell.size(),
                                              &cell_info, &debug_name, &consumed, nullptr) == LU_OK);
@@ -121,8 +121,8 @@ void test_runtime_decoders_both_endian() {
         put_name_order(stream, 5, 0, swapped);
         put_name_order(stream, 6, 0, swapped);
         put_utf8_string_order(stream, "Sub", swapped);
-        lu_string package_name = {0};
-        lu_string world_asset = {0};
+        lu_string package_name = {nullptr, 0U};
+        lu_string world_asset = {nullptr, 0U};
         size_t stream_consumed = 0U;
         CHECK(lu_package_decode_world_partition_cell_streaming_data(
                   package.get(), stream.data(), stream.size(), &package_name, &world_asset,

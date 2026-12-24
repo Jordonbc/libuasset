@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstring>
 #include <new>
+#include <type_traits>
 #include <vector>
 
 #include "c_api_internal.h"
@@ -16,24 +17,29 @@ namespace {
 /**
  * Selects the aggregated dependency name list for a public class.
  *
+ * Accepts raw storage bits so invalid C ABI enum values are rejected without an
+ * enum load.
+ *
  * @param set Aggregated dependency set.
- * @param kind Requested dependency class.
+ * @param kind_bits Raw storage representation of the requested dependency class.
  * @return Pointer to the list, or nullptr for an invalid class.
  */
-const std::vector<std::string>* select_dependency_names(const libuasset::PackageDependencySet& set,
-                                                        lu_dependency_class kind) {
-    switch (kind) {
-    case LU_DEPENDENCY_HARD:
+const std::vector<std::string>*
+select_dependency_names(const libuasset::PackageDependencySet& set,
+                        std::underlying_type_t<lu_dependency_class> kind_bits) {
+    using DependencyClassBits = std::underlying_type_t<lu_dependency_class>;
+    switch (kind_bits) {
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_HARD):
         return &set.hard_packages;
-    case LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION:
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_SOFT_PACKAGE_DECLARATION):
         return &set.soft_package_declarations;
-    case LU_DEPENDENCY_SOFT_OBJECT_PATH:
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_SOFT_OBJECT_PATH):
         return &set.soft_object_path_packages;
-    case LU_DEPENDENCY_REGISTRY_USED_IMPORT:
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_REGISTRY_USED_IMPORT):
         return &set.registry_used_import_packages;
-    case LU_DEPENDENCY_REGISTRY_USED_SOFT_PACKAGE:
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_REGISTRY_USED_SOFT_PACKAGE):
         return &set.registry_used_soft_packages;
-    case LU_DEPENDENCY_REGISTRY_EXTRA:
+    case static_cast<DependencyClassBits>(LU_DEPENDENCY_REGISTRY_EXTRA):
         return &set.registry_extra_packages;
     }
     return nullptr;
@@ -57,7 +63,8 @@ uint32_t lu_package_dependency_count(const lu_package* package, lu_dependency_cl
     if (!set) {
         return 0U;
     }
-    const std::vector<std::string>* names = select_dependency_names(*set, kind);
+    const std::underlying_type_t<lu_dependency_class> kind_bits = enum_storage_bits(kind);
+    const std::vector<std::string>* names = select_dependency_names(*set, kind_bits);
     return names == nullptr ? 0U : static_cast<uint32_t>(names->size());
 } catch (...) {
     return 0U;
@@ -79,7 +86,8 @@ lu_status lu_package_get_dependency(const lu_package* package, lu_dependency_cla
         set_error(error, set.error());
         return status_from_category(set.error().category);
     }
-    const std::vector<std::string>* names = select_dependency_names(*set, kind);
+    const std::underlying_type_t<lu_dependency_class> kind_bits = enum_storage_bits(kind);
+    const std::vector<std::string>* names = select_dependency_names(*set, kind_bits);
     if (names == nullptr) {
         return make_error_status(error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
                                  "Dependency class is invalid");

@@ -13,6 +13,7 @@
 
 #include "binary_io.h"
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "package.h"
 #include "package_tables.h"
@@ -214,13 +215,12 @@ lu_status decode_level_reflected_impl(const lu_package* package, uint32_t export
                                             GReflectedSection);
                     }
                     if (extras != nullptr) {
-                        lu_string path{nullptr, 0U};
-                        if (lu_property_value_get_reference_path(raw, 0U, &path, nullptr) ==
+                        libuasset::c_api_detail::OwnedLuString path;
+                        if (lu_property_value_get_reference_path(raw, 0U, path.out(), nullptr) ==
                                 LU_OK &&
-                            path.data != nullptr) {
-                            extras->world_partition_runtime_cell_path.assign(path.data,
-                                                                             path.length);
-                            lu_string_release(&path);
+                            path.value().data != nullptr) {
+                            extras->world_partition_runtime_cell_path.assign(
+                                path.value().data, path.value().length);
                         }
                     }
                     result.has_world_partition_runtime_cell = 1U;

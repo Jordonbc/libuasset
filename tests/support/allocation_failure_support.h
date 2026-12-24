@@ -13,6 +13,7 @@
 
 #include <libuasset/libuasset.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +43,38 @@ inline void check(bool condition, const char* expression, int line) {
         std::fprintf(stderr, "line %d: %s\n", line, expression);
         ++GFailures;
     }
+}
+
+/**
+ * Captures the full object representation of one output aggregate.
+ *
+ * Every byte is read through a volatile unsigned char pointer so padding bytes
+ * are materialized deterministically even when optimizers would otherwise drop
+ * padding from ordinary copies.
+ */
+template <typename Outputs>
+std::array<unsigned char, sizeof(Outputs)> snapshot_object_bytes(const Outputs& object) {
+    std::array<unsigned char, sizeof(Outputs)> snapshot{};
+    const volatile unsigned char* const source =
+        reinterpret_cast<const volatile unsigned char*>(&object);
+    for (std::size_t index = 0U; index < sizeof(Outputs); ++index) {
+        snapshot[index] = source[index];
+    }
+    return snapshot;
+}
+
+/** Compares every object-representation byte against a captured snapshot. */
+template <typename Outputs>
+bool object_bytes_equal(const Outputs& object,
+                        const std::array<unsigned char, sizeof(Outputs)>& snapshot) {
+    const volatile unsigned char* const source =
+        reinterpret_cast<const volatile unsigned char*>(&object);
+    for (std::size_t index = 0U; index < sizeof(Outputs); ++index) {
+        if (source[index] != snapshot[index]) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /** Allocates aligned memory through the platform allocator. */

@@ -29,7 +29,6 @@ struct lu_schema_match_report {
 namespace {
 constexpr const char* GSection = "schema-match";
 constexpr std::uint32_t GNoNode = LU_SCHEMA_NO_INDEX;
-constexpr std::string_view GStructPropertyName = "StructProperty";
 constexpr std::size_t GMaxTypeTreeDepth = 64U;
 constexpr std::size_t GMaxStructTypeChildren = 2U;
 

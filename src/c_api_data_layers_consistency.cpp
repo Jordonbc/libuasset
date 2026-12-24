@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_level_fields.h"
 #include "libuasset/libuasset_world_actor_members.h"
@@ -28,6 +29,7 @@ using libuasset::c_api_detail::ActorDescriptorScan;
 using libuasset::c_api_detail::class_ref_is_or_derives;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::package_component_from_path;
 using libuasset::c_api_detail::resolve_name_text;
 using libuasset::c_api_detail::scan_package_actor_descriptors;
@@ -214,17 +216,16 @@ lu_status collect_actor_data_layers(const lu_package* package, std::uint32_t exp
         if (status != LU_OK) {
             return status;
         }
-        lu_string path_text{nullptr, 0U};
-        status = lu_actor_member_arrays_get_data_layer_asset_path(arrays.get(), index, &path_text,
-                                                                  error);
+        OwnedLuString path_text;
+        status = lu_actor_member_arrays_get_data_layer_asset_path(arrays.get(), index,
+                                                                  path_text.out(), error);
         if (status != LU_OK) {
             return status;
         }
         std::string text;
-        if (path_text.data != nullptr) {
-            text.assign(path_text.data, path_text.length);
+        if (path_text.value().data != nullptr) {
+            text.assign(path_text.value().data, path_text.value().length);
         }
-        lu_string_release(&path_text);
 
         lu_data_layer_membership_entry_info entry;
         std::memset(&entry, 0, sizeof(entry));
@@ -453,14 +454,14 @@ lu_status lu_world_data_layers_consistency_report_get_entry(
                             "Report, index and outputs are required");
             }
             const ConsistencyEntry& entry = report->entries[index];
-            lu_string local_text{nullptr, 0U};
-            const lu_status text_status = make_lu_string(entry.text, &local_text, error);
+            OwnedLuString local_text;
+            const lu_status text_status = make_lu_string(entry.text, local_text.out(), error);
             if (text_status != LU_OK) {
                 return text_status;
             }
             *out_info = entry.info;
             out_info->struct_size = sizeof(*out_info);
-            *out_text = local_text;
+            *out_text = local_text.release();
             return LU_OK;
         },
         GSection, "Unexpected data-layer consistency entry read failure");

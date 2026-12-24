@@ -102,13 +102,10 @@ constexpr float GLodReserved1 = -0.5F;
 constexpr std::int32_t GLodReserved2 = 12;
 constexpr std::int32_t GLodReserved3 = 13;
 constexpr std::int32_t GLodPackageNumber = 2;
-constexpr std::size_t GPayloadRootControlBytes = 1U;
-constexpr std::size_t GPayloadTerminatorBytes = 8U;
 constexpr std::uint8_t GNativeTailByte0 = 0xDEU;
 constexpr std::uint8_t GNativeTailByte1 = 0xADU;
 constexpr std::uint8_t GTrailingTileByte = 0xAAU;
 constexpr std::uint8_t GNeighborPayloadByte = 0xBBU;
-constexpr std::int32_t GIntTagValueSize = 4;
 constexpr std::uint8_t GTagFlagsNone = 0U;
 constexpr std::int32_t GOldUnsupportedUe4 = libuasset::kCurrentUE4Version - 1;
 

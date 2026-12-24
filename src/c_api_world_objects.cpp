@@ -39,9 +39,6 @@ using libuasset::c_api_detail::tagged_error;
 constexpr const char* GWorldObjectsSection = "world-objects";
 constexpr const char* GWorldClassPath = "/Script/Engine.World";
 constexpr std::size_t GGuidBytes = 16U;
-constexpr std::size_t GIntVectorBytes = 12U;
-constexpr std::uint32_t GGuidWordCount = 4U;
-constexpr std::uint32_t GIntVectorComponentCount = 3U;
 
 /** Owns a decoded property value for the duration of one field read. */
 using PropertyValueOwner = std::unique_ptr<lu_property_value, void (*)(lu_property_value*)>;
@@ -91,28 +88,6 @@ lu_status decode_name_ref_field(PropertyAccessor& accessor, const char* field, b
     if (!node_name_ref(info, out)) {
         return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, "Expected Name/Enum property value",
                             GWorldObjectsSection);
-    }
-    return LU_OK;
-}
-
-/** Extracts a numeric scalar from one named property when present. */
-lu_status decode_number_field(PropertyAccessor& accessor, const char* field, bool& found,
-                              double& out, lu_error* error) {
-    found = false;
-    lu_property_value* raw = nullptr;
-    const lu_status status = accessor.decode(field, &raw, found, error);
-    if (status != LU_OK || !found) {
-        return status;
-    }
-    const PropertyValueOwner value = own_value(raw);
-    lu_value_node_info info;
-    const libuasset::Status node_status = node_info(raw, 0U, info);
-    if (!node_status) {
-        return set_error(error, node_status.error());
-    }
-    const libuasset::Status number_status = node_number(raw, info, out);
-    if (!number_status) {
-        return set_error(error, number_status.error());
     }
     return LU_OK;
 }
@@ -169,36 +144,6 @@ lu_status decode_guid_field(const lu_package* package, PropertyAccessor& accesso
     out_words[1] = guid.b;
     out_words[2] = guid.c;
     out_words[3] = guid.d;
-    return LU_OK;
-}
-
-/** Decodes one 12-byte FIntVector struct property value. */
-lu_status decode_int_vector_field(const lu_package* package, PropertyAccessor& accessor,
-                                  const char* field, bool& found, std::int32_t out_values[3],
-                                  lu_error* error) {
-    found = false;
-    lu_property_value* raw = nullptr;
-    const lu_status status = accessor.decode(field, &raw, found, error);
-    if (status != LU_OK || !found) {
-        return status;
-    }
-    const PropertyValueOwner value = own_value(raw);
-    lu_value_wire_view wire;
-    std::memset(&wire, 0, sizeof(wire));
-    if (lu_property_value_get_wire(raw, 0U, &wire, nullptr) != LU_OK || wire.data == nullptr ||
-        wire.size != GIntVectorBytes) {
-        return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                            "FIntVector struct value is not twelve wire bytes",
-                            GWorldObjectsSection);
-    }
-    libuasset::BinaryReader reader(std::span<const std::uint8_t>(wire.data, GIntVectorBytes),
-                                   package->package.byte_swapped);
-    for (std::uint32_t index = 0U; index < GIntVectorComponentCount; ++index) {
-        if (!reader.read_i32(out_values[index])) {
-            return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
-                                "FIntVector value is truncated", GWorldObjectsSection);
-        }
-    }
     return LU_OK;
 }
 

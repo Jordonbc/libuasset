@@ -31,14 +31,10 @@ constexpr std::int32_t kNameActor = 10;
 constexpr std::int32_t kNameBlueprintGeneratedClass = 11;
 constexpr std::int32_t kNameParentClass = 12;
 constexpr std::int32_t kNameGeneratedClass = 13;
-constexpr std::int32_t kNameTagA = 14;
-constexpr std::int32_t kNameTagB = 15;
 constexpr std::int32_t kNameDepPkg = 16;
 constexpr std::int32_t kNameSearchableName = 17;
 constexpr std::int32_t kNameRootKey = 18;
 constexpr std::int32_t kNameMetaTagKey = 19;
-constexpr std::int32_t kNameLayerA = 20;
-constexpr std::int32_t kNameParentTile = 21;
 constexpr std::int32_t kNameClassProperty = 22;
 constexpr std::int32_t kNameObjectProperty = 23;
 

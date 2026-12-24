@@ -229,28 +229,6 @@ Status read_delta_bool(BinaryReader& reader, bool delta_gate, std::uint8_t& has,
     return {};
 }
 
-/** Reads a delta FName or direct FName. */
-Status read_delta_name(BinaryReader& reader, const Package& package, bool delta_gate,
-                       std::uint8_t& has, NameRef& out) {
-    if (delta_gate) {
-        std::uint8_t present = 0U;
-        Status status = reader.read_u8(present);
-        if (!status) {
-            return status;
-        }
-        if (present == 0U) {
-            has = 0U;
-            return {};
-        }
-    }
-    Status status = read_name(reader, package, out);
-    if (!status) {
-        return status;
-    }
-    has = 1U;
-    return {};
-}
-
 /** Reads a delta FName or direct FName into a public name struct. */
 Status read_delta_name(BinaryReader& reader, const Package& package, bool delta_gate,
                        std::uint8_t& has, lu_name_ref& out) {

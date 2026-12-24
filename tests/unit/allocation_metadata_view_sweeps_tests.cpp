@@ -3,6 +3,7 @@
 #include <libuasset/libuasset_metadata_sections.h>
 #include <libuasset/libuasset_metadata_views.h>
 
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -65,7 +66,8 @@ void sweep_view_case(const char* label, lu_package* package, Operation operation
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs{};
-        const Outputs before = outputs;
+        const std::array<unsigned char, sizeof(Outputs)> before =
+            snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
@@ -73,7 +75,7 @@ void sweep_view_case(const char* label, lu_package* package, Operation operation
         if (result.status == LU_OK) {
             CHECK(error.code == LU_OK);
         } else if (!result.escaped_exception) {
-            CHECK(std::memcmp(&outputs, &before, sizeof(outputs)) == 0);
+            CHECK(object_bytes_equal(outputs, before));
             check_structured_internal(error);
         }
         CHECK(live_allocations() == baseline);

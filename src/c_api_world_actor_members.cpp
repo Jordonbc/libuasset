@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_object_properties.h"
 #include "libuasset/libuasset_values.h"
@@ -48,6 +49,7 @@ using libuasset::Package;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -319,17 +321,18 @@ lu_status decode_name_array_value(const lu_package* package, const lu_tagged_str
 /** Reads the rendered reference path of one soft object reference node. */
 lu_status read_soft_path_text(const lu_property_value* value, std::uint32_t node_index,
                               std::string& out_path, lu_error* error) {
-    lu_string text{nullptr, 0U};
-    const lu_status status = lu_property_value_get_reference_path(value, node_index, &text, error);
+    OwnedLuString text;
+    const lu_status status =
+        lu_property_value_get_reference_path(value, node_index, text.out(), error);
     if (status != LU_OK) {
         return status;
     }
-    if (text.data == nullptr) {
+    const lu_string& path = text.value();
+    if (path.data == nullptr) {
         out_path.clear();
     } else {
-        out_path.assign(text.data, text.length);
+        out_path.assign(path.data, path.length);
     }
-    lu_string_release(&text);
     return LU_OK;
 }
 

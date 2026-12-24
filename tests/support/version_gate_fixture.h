@@ -3,6 +3,7 @@
 #include <libuasset/libuasset.h>
 #include <libuasset/libuasset_tagged.h>
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 #include <memory>
@@ -30,10 +31,12 @@ inline constexpr std::uint32_t kAssetNameIndex = 5U;
 
 /** Appends one little-endian or byte-swapped 32-bit word. */
 inline void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
+    std::array<std::uint8_t, kWordBytes> bytes{};
     for (std::uint32_t index = 0U; index < kWordBytes; ++index) {
         const std::uint32_t shift_index = swapped ? kWordBytes - 1U - index : index;
-        out.push_back(static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFU));
+        bytes[index] = static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFU);
     }
+    out.insert(out.end(), bytes.begin(), bytes.end());
 }
 
 /** Appends one signed 32-bit word. */
@@ -43,10 +46,13 @@ inline void put_i32(std::vector<std::uint8_t>& out, std::int32_t value, bool swa
 
 /** Appends one little-endian or byte-swapped 64-bit word. */
 inline void put_u64(std::vector<std::uint8_t>& out, std::uint64_t value, bool swapped) {
+    std::array<std::uint8_t, kBytesPerWideWord> bytes{};
     for (std::uint32_t index = 0U; index < kBytesPerWideWord; ++index) {
         const std::uint32_t shift_index = swapped ? kBytesPerWideWord - 1U - index : index;
-        out.push_back(static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFULL));
+        bytes[index] =
+            static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFULL);
     }
+    out.insert(out.end(), bytes.begin(), bytes.end());
 }
 
 /** Appends one signed 64-bit word. */

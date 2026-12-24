@@ -15,6 +15,7 @@
 
 #include "binary_io.h"
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "package.h"
 #include "package_object_class.h"
@@ -32,6 +33,7 @@ namespace {
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -238,21 +240,19 @@ lu_status lu_package_validate_world_composition_consistency(const lu_package* pa
                     ++result.lod_mismatch_count;
                 }
                 if (result.has_world_tile_section != 0U && tile_name == short_name) {
-                    lu_string layer_name{nullptr, 0U};
-                    lu_string parent_name{nullptr, 0U};
-                    status = lu_world_composition_tile_layer_name(tile, &layer_name, error);
+                    OwnedLuString layer_name;
+                    OwnedLuString parent_name;
+                    status = lu_world_composition_tile_layer_name(tile, layer_name.out(), error);
                     if (status == LU_OK) {
-                        status = lu_world_composition_tile_parent_name(tile, &parent_name, error);
+                        status =
+                            lu_world_composition_tile_parent_name(tile, parent_name.out(), error);
                     }
                     if (status != LU_OK) {
-                        lu_string_release(&layer_name);
-                        lu_string_release(&parent_name);
                         return status;
                     }
-                    const bool matches = tile_metadata_matches(source.world_tile_info.info,
-                                                               tile_info, layer_name, parent_name);
-                    lu_string_release(&layer_name);
-                    lu_string_release(&parent_name);
+                    const bool matches =
+                        tile_metadata_matches(source.world_tile_info.info, tile_info,
+                                              layer_name.value(), parent_name.value());
                     if (!matches) {
                         result.issue_flags |= GIssueTileMetadataMismatch;
                     }

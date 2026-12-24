@@ -504,7 +504,7 @@ void test_material_instance_cached_stream_export() {
 
         std::vector<std::uint8_t> bad_instance_stream;
         append_tag_int(bad_instance_stream, swapped, kInstanceValue);
-        bad_instance_stream.resize(1U);
+        bad_instance_stream.erase(bad_instance_stream.begin() + 1, bad_instance_stream.end());
         std::vector<std::uint8_t> bad_tail;
         append_bool32(bad_tail, true, swapped);
         bad_tail.insert(bad_tail.end(), interface_stream.begin(), interface_stream.end());

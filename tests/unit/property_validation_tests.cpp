@@ -48,7 +48,6 @@ constexpr std::int32_t kIntValue = 42;
 constexpr std::int32_t kMapReplaceSentinel = -1;
 constexpr std::int32_t kMapInvalidRemovalCount = -2;
 constexpr std::uint32_t kInvalidOptionalPresence = 2U;
-constexpr std::uint32_t kStructGuidBytes = 16U;
 constexpr std::uint32_t kGuidWords = 4U;
 
 enum NameIndex : std::uint32_t {

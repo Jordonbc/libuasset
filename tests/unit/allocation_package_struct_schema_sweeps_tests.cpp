@@ -43,7 +43,6 @@ constexpr std::uint32_t GClassNameIndex = 3U;
 constexpr std::uint32_t GObjectNameIndex = 4U;
 constexpr std::uint32_t GAssetNameIndex = 5U;
 constexpr std::uint32_t GStructPropertyNameIndex = 6U;
-constexpr std::uint32_t GIntPropertyNameIndex = 8U;
 constexpr std::uint32_t GStructFieldTagNameIndex = 9U;
 constexpr std::uint32_t GStructChildNameIndex = 11U;
 constexpr std::uint32_t GStructPackageNameIndex = 14U;
@@ -61,7 +60,6 @@ constexpr std::uint32_t GNativeIntIndex = 8U;
 constexpr std::uint32_t GNativeTagNameIndex = 9U;
 constexpr std::uint32_t GNativeStructPropertyIndex = 10U;
 constexpr std::uint32_t GNativeStructNameIndex = 11U;
-constexpr std::uint32_t GNativeInnerClassNameIndex = 12U;
 
 void put_u32(Bytes& out, std::uint32_t value) {
     for (std::uint32_t index = 0U; index < 4U; ++index) {

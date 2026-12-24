@@ -165,7 +165,6 @@ constexpr std::uint32_t GNumeratorValue = 30000U;
 constexpr std::uint32_t GDenominatorValue = 1001U;
 constexpr std::int32_t GHoursValue = 2;
 constexpr std::uint64_t GDoubleBits = 0x4004000000000000ULL;
-constexpr std::uint32_t GFloatBits = 0x3FC00000U;
 constexpr std::uint8_t GUnknownBytes[4] = {0xDEU, 0xADU, 0xBEU, 0xEFU};
 
 struct StockCase {

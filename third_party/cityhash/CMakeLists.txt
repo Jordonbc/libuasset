@@ -55,10 +55,10 @@ endif()
 add_library(libuasset_cityhash_official OBJECT
     "${cityhash_src_SOURCE_DIR}/src/city.cc"
 )
-target_include_directories(libuasset_cityhash_official PRIVATE
+target_include_directories(libuasset_cityhash_official SYSTEM PRIVATE
     "${cityhash_src_SOURCE_DIR}/src"
-    "${_cityhash_config_dir}"
 )
+target_include_directories(libuasset_cityhash_official PRIVATE "${_cityhash_config_dir}")
 set_target_properties(libuasset_cityhash_official PROPERTIES
     POSITION_INDEPENDENT_CODE ON
 )
@@ -70,5 +70,5 @@ message(STATUS "Fetching official Google CityHash implementation at ${LIBUASSET_
 
 function(libuasset_link_cityhash target)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${LIBUASSET_CITYHASH_OBJECT_TARGET}>)
-    target_include_directories(${target} PRIVATE "${LIBUASSET_CITYHASH_INCLUDE_DIR}")
+    target_include_directories(${target} SYSTEM PRIVATE "${LIBUASSET_CITYHASH_INCLUDE_DIR}")
 endfunction()

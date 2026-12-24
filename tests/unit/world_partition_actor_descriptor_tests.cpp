@@ -269,7 +269,7 @@ void test_gate_probe_both_endian() {
         CHECK(lu_wp_actor_descriptor_get_component_init(descriptor, 0U, &type_package, &type_asset,
                                                         &name, nullptr) == LU_OK &&
               type_package.index == 1 && type_asset.index == 2 && name.index == 3);
-        lu_string subpath = {0};
+        lu_string subpath = {nullptr, 0U};
         CHECK(lu_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &subpath, nullptr) ==
                   LU_OK &&
               subpath.data != nullptr && std::string(subpath.data, subpath.length) == "hlodsub");
@@ -283,7 +283,7 @@ void test_gate_probe_both_endian() {
         CHECK(lu_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
                   LU_OK &&
               tail_size == 4U && tail != nullptr && std::memcmp(tail, "CPAY", 4U) == 0);
-        lu_string reason = {0};
+        lu_string reason = {nullptr, 0U};
         CHECK(lu_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == LU_OK &&
               reason.data != nullptr && std::strstr(reason.data, "component") != nullptr);
         lu_string_release(&reason);
@@ -449,7 +449,7 @@ void test_modern_descriptor() {
         CHECK(info.has_hlod_relevant == 1U && info.hlod_relevant == 1U &&
               info.has_hlod_layer == 1U && info.hlod_layer_is_soft_path == 1U &&
               info.hlod_layer_soft.package_name.index == 15);
-        lu_string sub = {0};
+        lu_string sub = {nullptr, 0U};
         CHECK(lu_wp_actor_descriptor_get_soft_path_subpath(descriptor, 1U, &sub, nullptr) ==
                   LU_OK &&
               sub.data != nullptr && std::string(sub.data, sub.length) == "hlodsub");
@@ -465,7 +465,7 @@ void test_modern_descriptor() {
         CHECK(lu_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
                   LU_OK &&
               tail_size == 4U && std::memcmp(tail, "MAP!", 4U) == 0);
-        lu_string reason = {0};
+        lu_string reason = {nullptr, 0U};
         CHECK(lu_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == LU_OK &&
               reason.length > 0U);
         lu_string_release(&reason);
@@ -539,7 +539,7 @@ void test_property_map_stop_and_historical() {
         CHECK(lu_wp_actor_descriptor_get_opaque_tail(descriptor, &tail, &tail_size, nullptr) ==
                   LU_OK &&
               tail_size == 4U && std::memcmp(tail, "MAP!", 4U) == 0);
-        lu_string reason = {0};
+        lu_string reason = {nullptr, 0U};
         CHECK(lu_wp_actor_descriptor_get_tail_reason(descriptor, &reason, nullptr) == LU_OK);
         CHECK(reason.data != nullptr && std::strstr(reason.data, "FPropertyPairsMap") != nullptr);
         lu_string_release(&reason);

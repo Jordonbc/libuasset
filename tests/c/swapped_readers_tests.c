@@ -367,11 +367,12 @@ static void test_swapped_public_buffer_readers(void) {
     CHECK(consumed == 9U && json_out.data != NULL && json_out.length == 4U &&
           memcmp(json_out.data, "JSON", 4U) == 0);
     lu_string_release(&json_out);
-    lu_string json_sentinel = {(char*)"keep", 4U};
+    char sentinel_text[] = "keep";
+    lu_string json_sentinel = {sentinel_text, 4U};
     consumed = 55U;
     CHECK(lu_asset_import_data_decode(1U, json, 6U, 1U, &json_sentinel, &consumed, NULL) ==
               LU_ERROR_MALFORMED_STRUCTURE &&
-          json_sentinel.data == (char*)"keep" && json_sentinel.length == 4U && consumed == 55U);
+          json_sentinel.data == sentinel_text && json_sentinel.length == 4U && consumed == 55U);
 
     /* UMaterial shader-map length-delimited framing swapped. */
     uint8_t maps[32] = {0};

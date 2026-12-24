@@ -84,7 +84,7 @@ void test_anim_sequence_compressed() {
             std::memset(&pair, 0, sizeof(pair));
             CHECK(lu_anim_compressed_data_get_track(data, 0U, &pair, nullptr) == LU_OK &&
                   pair.track_index == 2 && pair.bone_tree_index == 3);
-            lu_string curve = {0};
+            lu_string curve = {nullptr, 0U};
             CHECK(lu_anim_compressed_data_get_curve_string(data, 0U, &curve, nullptr) == LU_OK &&
                   curve.data != nullptr && curve.length == 6U &&
                   std::memcmp(curve.data, "CurveA", 6U) == 0);
@@ -210,7 +210,7 @@ void test_anim_sequence_compressed() {
         lu_anim_sequence_compressed_info info;
         std::memset(&info, 0, sizeof(info));
         lu_anim_compressed_data* data = nullptr;
-        lu_error error = {0};
+        lu_error error = {};
         CHECK(lu_package_decode_anim_sequence_compressed(overlong_package.get(), 0U, 1U, 1U, &info,
                                                          &data,
                                                          &error) == LU_ERROR_MALFORMED_STRUCTURE);

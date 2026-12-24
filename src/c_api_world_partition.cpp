@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "cityhash64.h"
 #include "package.h"
@@ -27,6 +28,7 @@ using libuasset::Error;
 using libuasset::ValueResult;
 using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::set_error;
 using libuasset::c_api_detail::tagged_error;
 
@@ -667,16 +669,20 @@ lu_status lu_package_decode_world_partition_cell_streaming_data(
             const std::string package_utf8 = package_name->to_utf8();
             const std::string asset_utf8 =
                 libuasset::c_api_detail::format_soft_object_path(source, *world_asset);
-            const lu_status first = make_lu_string(package_utf8, out_package_name, error);
+            OwnedLuString owned_package_name;
+            const lu_status first = make_lu_string(package_utf8, owned_package_name.out(), error);
             if (first != LU_OK) {
                 return first;
             }
-            const lu_status second = make_lu_string(asset_utf8, out_world_asset, error);
+            OwnedLuString owned_world_asset;
+            const lu_status second = make_lu_string(asset_utf8, owned_world_asset.out(), error);
             if (second != LU_OK) {
-                lu_string_release(out_package_name);
                 return second;
             }
-            *out_consumed = static_cast<size_t>(reader.position());
+            const size_t consumed = static_cast<size_t>(reader.position());
+            *out_package_name = owned_package_name.release();
+            *out_world_asset = owned_world_asset.release();
+            *out_consumed = consumed;
             return LU_OK;
         },
         GSection, "Unexpected cell streaming data failure");

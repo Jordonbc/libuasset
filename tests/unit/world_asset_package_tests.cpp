@@ -209,7 +209,7 @@ void test_world_native() {
         if (native != nullptr) {
             CHECK(lu_world_native_level_count(native) == 0U);
             CHECK(lu_world_native_native_end_offset(native) == 4U);
-            lu_string url = {0};
+            lu_string url = {nullptr, 0U};
             CHECK(lu_world_native_get_url(native, &url, nullptr) == LU_OK && url.length == 0U);
             lu_string_release(&url);
             lu_world_native_release(native);
@@ -249,7 +249,7 @@ void test_world_native() {
             CHECK(lu_world_native_level_count(native) == 2U);
             std::int32_t ref = -5;
             CHECK(lu_world_native_get_level_ref(native, 1U, &ref, nullptr) == LU_OK && ref == 0);
-            lu_string decoded_url = {0};
+            lu_string decoded_url = {nullptr, 0U};
             CHECK(lu_world_native_get_url(native, &decoded_url, nullptr) == LU_OK);
             CHECK(decoded_url.data != nullptr &&
                   std::string(decoded_url.data, decoded_url.length) == url);

@@ -24,7 +24,8 @@ Error malformed(const char* message) {
 
 /** Returns true when a public status describes genuinely malformed wire bytes. */
 bool is_malformed_string_status(lu_status status) {
-    const ErrorCategory category = c_api_detail::hook_error_category(status);
+    const ErrorCategory category =
+        c_api_detail::hook_error_category_bits(c_api_detail::enum_storage_bits(status));
     return category == ErrorCategory::malformed_property ||
            category == ErrorCategory::malformed_structure;
 }

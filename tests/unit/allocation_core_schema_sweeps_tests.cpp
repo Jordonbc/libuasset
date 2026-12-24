@@ -22,12 +22,8 @@ using namespace allocation_test;
 namespace {
 
 constexpr const char* kLongFieldName = "AllocationFailureInheritedField";
-constexpr const char* kLongLocalFieldName = "AllocationFailureLocalField";
-constexpr const char* kLongNestedFieldName = "AllocationFailureNestedField";
-constexpr const char* kLongFieldType = "VerseDynamicProperty";
 constexpr const char* kLongLayoutName = "AllocationFailureLayout";
 constexpr const char* kLongClassPath = "/Script/AllocationFailureModule.LongClassName";
-constexpr const char* kLongEnumEntry = "AllocationFailureEnumEntryName";
 
 /** Releases a class schema registry when leaving scope. */
 struct RegistryOwner {

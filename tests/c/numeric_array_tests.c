@@ -13,24 +13,31 @@ static unsigned Failures;
     } while (0)
 
 static void raw_tests(void) {
+    enum { kHeaderBytes = 4, kMaxElementWidth = 8,
+           kMaxWireBytes = kHeaderBytes + 2 * kMaxElementWidth };
     const uint8_t widths[] = {1, 2, 4, 8, 2, 4, 8, 4, 8};
     /* Includes a float NaN payload, double NaN payload, and signed zero. */
     const uint8_t scalar[2][8] = {{0x45, 0x23, 0xc1, 0x7f, 0, 0, 0xf8, 0x7f},
                                   {0, 0, 0, 0x80, 0, 0, 0, 0x80}};
     for (uint32_t k = 0; k < sizeof(widths); ++k) {
         const uint32_t kind = k + LU_NUMERIC_INT8;
-        const size_t width = widths[k], exact = 4 + 2 * width;
+        const size_t width = widths[k], exact = kHeaderBytes + 2 * width;
         size_t size = 0;
         CHECK(lu_numeric_array_wire_size(kind, 2, &size, NULL) == LU_OK && size == exact);
         for (uint8_t swapped = 0; swapped <= 1; ++swapped) {
-            uint8_t wire[21] = {0}, out[22], before[22];
+            uint8_t wire[kMaxWireBytes + 1] = {0};
+            uint8_t out[kMaxWireBytes + 2], before[kMaxWireBytes + 2];
             lu_numeric_value entries[3] = {0};
             uint32_t n = 99;
+            if (width > kMaxElementWidth) {
+                CHECK(width <= kMaxElementWidth);
+                continue;
+            }
             wire[swapped ? 3 : 0] = 2;
             for (size_t j = 0; j < width; ++j) {
                 const size_t offset = swapped ? width - 1 - j : j;
-                wire[4 + j] = scalar[0][offset];
-                wire[4 + width + j] = scalar[1][offset];
+                wire[kHeaderBytes + j] = scalar[0][offset];
+                wire[kHeaderBytes + width + j] = scalar[1][offset];
             }
             entries[0].kind = entries[2].kind = 99;
             CHECK(lu_numeric_array_decode(kind, swapped, wire, exact, NULL, 0, &n, NULL) == LU_OK &&

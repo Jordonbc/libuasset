@@ -36,10 +36,6 @@ void put_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     put_u8(out, static_cast<std::uint8_t>((value >> 24U) & 0xFFU));
 }
 
-void put_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
-    put_u32(out, static_cast<std::uint32_t>(value));
-}
-
 void put_name(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint32_t number = 0U) {
     put_u32(out, index);
     put_u32(out, number);

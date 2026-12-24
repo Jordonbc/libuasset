@@ -1,5 +1,6 @@
 #include <libuasset/libuasset_blueprint_graph.h>
 
+#include <array>
 #include <cstdint>
 #include <cstring>
 
@@ -58,7 +59,8 @@ void test_strproperty_allocation_error_propagation(const lu_blueprint_graph* nod
         StringOutputs outputs{};
         outputs.value.data = &sentinel;
         outputs.value.length = 77U;
-        const StringOutputs before = outputs;
+        const std::array<unsigned char, sizeof(StringOutputs)> before =
+            snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> lu_status {
@@ -88,7 +90,7 @@ void test_strproperty_allocation_error_propagation(const lu_blueprint_graph* nod
         ++failure_points;
         CHECK(result.status == LU_ERROR_INTERNAL);
         CHECK(error.code == LU_ERROR_INTERNAL);
-        CHECK(std::memcmp(&outputs, &before, sizeof(outputs)) == 0);
+        CHECK(object_bytes_equal(outputs, before));
         CHECK(live_allocations() == baseline);
     }
     CHECK(saw_success);

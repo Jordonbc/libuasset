@@ -50,40 +50,42 @@ const char* lu_version_string(void) try {
 }
 
 const char* lu_status_name(lu_status status) {
-    switch (status) {
-    case LU_OK:
+    using StatusBits = std::underlying_type_t<lu_status>;
+    const StatusBits status_bits = enum_storage_bits(status);
+    switch (status_bits) {
+    case static_cast<StatusBits>(LU_OK):
         return "ok";
-    case LU_ERROR_INVALID_ARGUMENT:
+    case static_cast<StatusBits>(LU_ERROR_INVALID_ARGUMENT):
         return "invalid-argument";
-    case LU_ERROR_IO:
+    case static_cast<StatusBits>(LU_ERROR_IO):
         return "io-error";
-    case LU_ERROR_UNSUPPORTED_VERSION:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_VERSION):
         return "unsupported-version";
-    case LU_ERROR_UNSUPPORTED_COOKED:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_COOKED):
         return "unsupported-cooked";
-    case LU_ERROR_UNSUPPORTED_SEGMENT:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_SEGMENT):
         return "unsupported-segment";
-    case LU_ERROR_UNSUPPORTED_UNVERSIONED:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_UNVERSIONED):
         return "unsupported-unversioned";
-    case LU_ERROR_UNSUPPORTED_CONTAINER:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_CONTAINER):
         return "unsupported-container";
-    case LU_ERROR_UNSUPPORTED_TEXT_FORMAT:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_TEXT_FORMAT):
         return "unsupported-text-format";
-    case LU_ERROR_UNSUPPORTED_COMPRESSION:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_COMPRESSION):
         return "unsupported-compression";
-    case LU_ERROR_MALFORMED_STRUCTURE:
+    case static_cast<StatusBits>(LU_ERROR_MALFORMED_STRUCTURE):
         return "malformed-structure";
-    case LU_ERROR_MALFORMED_PROPERTY:
+    case static_cast<StatusBits>(LU_ERROR_MALFORMED_PROPERTY):
         return "malformed-property";
-    case LU_ERROR_SCHEMA_UNRESOLVED:
+    case static_cast<StatusBits>(LU_ERROR_SCHEMA_UNRESOLVED):
         return "schema-unresolved";
-    case LU_ERROR_HASH_MISMATCH:
+    case static_cast<StatusBits>(LU_ERROR_HASH_MISMATCH):
         return "hash-mismatch";
-    case LU_ERROR_PRESERVATION:
+    case static_cast<StatusBits>(LU_ERROR_PRESERVATION):
         return "preservation-error";
-    case LU_ERROR_UNSUPPORTED_OPERATION:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_OPERATION):
         return "unsupported-operation";
-    case LU_ERROR_INTERNAL:
+    case static_cast<StatusBits>(LU_ERROR_INTERNAL):
         return "internal-error";
     }
     return "internal-error";

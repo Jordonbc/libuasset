@@ -25,7 +25,7 @@ FetchContent_MakeAvailable(md5_src)
 add_library(libuasset_md5_official OBJECT
     "${md5_src_SOURCE_DIR}/md5.c"
 )
-target_include_directories(libuasset_md5_official PRIVATE "${md5_src_SOURCE_DIR}")
+target_include_directories(libuasset_md5_official SYSTEM PRIVATE "${md5_src_SOURCE_DIR}")
 set_target_properties(libuasset_md5_official PROPERTIES
     C_STANDARD 11
     C_STANDARD_REQUIRED ON
@@ -40,5 +40,5 @@ message(STATUS "Fetching pinned MD5 implementation at ${LIBUASSET_MD5_TAG}")
 
 function(libuasset_link_md5 target)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${LIBUASSET_MD5_OBJECT_TARGET}>)
-    target_include_directories(${target} PRIVATE "${LIBUASSET_MD5_INCLUDE_DIR}")
+    target_include_directories(${target} SYSTEM PRIVATE "${LIBUASSET_MD5_INCLUDE_DIR}")
 endfunction()

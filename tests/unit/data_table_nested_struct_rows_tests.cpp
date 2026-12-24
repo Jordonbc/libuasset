@@ -32,10 +32,6 @@ constexpr std::uint32_t GSchemaArrayDim = 1U;
 constexpr std::uint32_t GIntElementSize = 4U;
 constexpr std::uint32_t GStructElementSize = 0U;
 constexpr std::uint32_t GTableExportIndex = 0U;
-constexpr std::uint32_t GRootStructExportIndex = 1U;
-constexpr std::uint32_t GParentStructExportIndex = 1U;
-constexpr std::uint32_t GChildStructExportIndex = 2U;
-constexpr std::uint32_t GNestedStructExportIndex = 2U;
 constexpr std::int32_t GRootStructReference = 2;
 constexpr std::int32_t GParentStructReference = 2;
 constexpr std::int32_t GChildStructReference = 3;
@@ -49,9 +45,7 @@ constexpr std::uint32_t GNestedValue = 77U;
 constexpr std::uint32_t GSelfNestedValue = 9U;
 constexpr std::uint32_t GRowFieldCount = 2U;
 constexpr std::uint32_t GInheritedFieldCount = 2U;
-constexpr std::uint32_t GSchemaIntNode = 1U;
 constexpr std::uint32_t GSchemaStructNode = 2U;
-constexpr std::uint32_t GNestedSchemaNode = 1U;
 
 enum NameIndex : std::uint32_t {
     N_NONE = 0,

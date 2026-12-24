@@ -18,6 +18,7 @@
 #include <libuasset/libuasset_blueprint_objects.h>
 #include <libuasset/libuasset_blueprint_variants.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -700,7 +701,8 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
     bool saw_success = false;
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs{};
-        const Outputs before = outputs;
+        const std::array<unsigned char, sizeof(Outputs)> before =
+            snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
@@ -727,8 +729,8 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
             cleanup(outputs);
         } else {
             ++failure_points;
-            check(std::memcmp(&outputs, &before, sizeof(outputs)) == 0,
-                  "outputs unchanged on failure", __LINE__);
+            check(object_bytes_equal(outputs, before), "outputs unchanged on failure",
+                  __LINE__);
             if (error.section[0] == '\0') {
                 std::fprintf(stderr, "empty error section for %s at failure index %ld: '%s'\n",
                              label, failure_index, error.message);

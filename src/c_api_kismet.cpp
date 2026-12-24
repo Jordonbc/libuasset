@@ -43,7 +43,6 @@ using libuasset::c_api_detail::set_error;
 constexpr const char* GSection = "kismet";
 constexpr uint64_t kInt32Bytes = 4U;
 constexpr uint64_t kNameBytes = 8U;
-constexpr uint64_t kGuidBytes = 16U;
 
 /** Releases an owned decoded native object handle. */
 struct NativeObjectDeleter {

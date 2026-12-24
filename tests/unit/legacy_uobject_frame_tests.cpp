@@ -120,10 +120,38 @@ bool encode(const Bytes& payload, std::int32_t ue5, bool swapped, ClassShape sha
            save(source.get(), serialized);
 }
 
+/** Owns one aligned lu_package lifetime in fixed storage for address-reuse checks. */
+class PackageLifetimeSlot {
+  public:
+    PackageLifetimeSlot() = default;
+    PackageLifetimeSlot(const PackageLifetimeSlot&) = delete;
+    PackageLifetimeSlot& operator=(const PackageLifetimeSlot&) = delete;
+
+    ~PackageLifetimeSlot() {
+        destroy();
+    }
+
+    lu_package& construct() {
+        current_ = std::construct_at(reinterpret_cast<lu_package*>(bytes_.data()));
+        return *current_;
+    }
+
+    void destroy() {
+        if (current_ != nullptr) {
+            std::destroy_at(current_);
+            current_ = nullptr;
+        }
+    }
+
+  private:
+    alignas(lu_package) std::array<unsigned char, sizeof(lu_package)> bytes_{};
+    lu_package* current_ = nullptr;
+};
+
 /** Distinguish two live lifetimes of a handle occupying the same storage. */
 bool refuses_reused_package_address(const lu_package& model) {
-    std::optional<lu_package> storage;
-    lu_package& first = storage.emplace();
+    PackageLifetimeSlot storage;
+    lu_package& first = storage.construct();
     first.package = model.package;
     const std::uintptr_t address = reinterpret_cast<std::uintptr_t>(&first);
     lu_scalar_property_snapshot* old_handle = nullptr;
@@ -134,8 +162,8 @@ bool refuses_reused_package_address(const lu_package& model) {
         lu_scalar_property_snapshot_get_info(old.get(), &info, nullptr) != LU_OK) {
         return false;
     }
-    storage.reset();
-    lu_package& replacement_owner = storage.emplace();
+    storage.destroy();
+    lu_package& replacement_owner = storage.construct();
     replacement_owner.package = model.package;
     lu_scalar_property_snapshot* new_handle = nullptr;
     const lu_status new_status =

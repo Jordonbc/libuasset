@@ -12,6 +12,7 @@
 
 #include <libuasset/libuasset.h>
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -66,6 +67,8 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs = initial;
+        const std::array<unsigned char, sizeof(Outputs)> before =
+            snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> lu_status {
@@ -74,8 +77,8 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
         } else if (!result.escaped_exception) {
-            check(std::memcmp(&outputs, &initial, sizeof(outputs)) == 0,
-                  "outputs unchanged on failure", __LINE__);
+            check(object_bytes_equal(outputs, before), "outputs unchanged on failure",
+                  __LINE__);
             check_structured_internal(error);
         }
         cleanup(outputs);

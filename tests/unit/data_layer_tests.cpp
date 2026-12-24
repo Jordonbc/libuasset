@@ -110,7 +110,7 @@ void tag_bool(std::vector<std::uint8_t>& out, std::uint32_t field, bool value, b
     put_name(out, field, 0U, swapped);
     put_type_node(out, N_BOOL_PROPERTY, 0U, swapped);
     put_word(out, 0U, swapped);
-    out.push_back(value ? GFlagBoolTrue : 0U);
+    out.push_back(value ? static_cast<std::uint8_t>(GFlagBoolTrue) : std::uint8_t{0U});
 }
 
 void tag_name_property(std::vector<std::uint8_t>& out, std::uint32_t field, std::uint32_t value,

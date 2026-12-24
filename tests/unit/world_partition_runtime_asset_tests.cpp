@@ -28,7 +28,7 @@ void test_runtime_decoders() {
     put_fstring(cell, "CellA");
     lu_wp_cell_data_info cell_info;
     std::memset(&cell_info, 0, sizeof(cell_info));
-    lu_string debug_name = {0};
+    lu_string debug_name = {nullptr, 0U};
     size_t consumed = 0U;
     CHECK(lu_wp_runtime_cell_data_decode(0U, cell.data(), cell.size(), &cell_info, &debug_name,
                                          &consumed, nullptr) == LU_OK);
@@ -257,7 +257,7 @@ void test_level_fields() {
             make_class_package("/Script/Engine", "DataLayerInstance", payload, script_end, extra);
         lu_data_layer_instance_info info;
         std::memset(&info, 0, sizeof(info));
-        lu_string state = {0}, cvar = {0};
+        lu_string state = {nullptr, 0U}, cvar = {nullptr, 0U};
         CHECK(lu_package_decode_data_layer_instance(package.get(), 0U, &info, &state, &cvar,
                                                     nullptr) == LU_OK);
         CHECK(info.has_initial_runtime_state == 1U && info.initial_runtime_state_name.index == 8 &&
@@ -382,7 +382,7 @@ void test_level_fields() {
             lu_name_ref lod;
             CHECK(lu_level_streaming_get_lod_name(fields, 1U, &lod, nullptr) == LU_OK &&
                   lod.index == 20);
-            lu_string sub = {0};
+            lu_string sub = {nullptr, 0U};
             CHECK(lu_level_streaming_get_world_asset_subpath(fields, &sub, nullptr) == LU_OK &&
                   sub.data != nullptr && std::string(sub.data, sub.length) == "sub");
             lu_string_release(&sub);
@@ -707,48 +707,6 @@ void test_actor_and_component_fields() {
                   info.creation_method_numeric == 2 && info.has_is_editor_only == 0U);
         }
     }
-}
-
-void be32(std::vector<uint8_t>& out, uint32_t value) {
-    for (unsigned shift = 0U; shift < 32U; shift += 8U) {
-        out.push_back(static_cast<uint8_t>((value >> (24U - shift)) & 0xFFU));
-    }
-}
-
-void be_name(std::vector<uint8_t>& out, uint32_t index, uint32_t number = 0U) {
-    be32(out, index);
-    be32(out, number);
-}
-
-void be_leaf(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, uint32_t size,
-             uint8_t flags) {
-    be_name(tags, name);
-    be_name(tags, type);
-    be32(tags, 0U);
-    be32(tags, size);
-    tags.push_back(flags);
-}
-
-void be_bool(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, bool value) {
-    be_leaf(tags, name, type, 0U, value ? 0x10U : 0U);
-}
-
-void be_int(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32_t value) {
-    be_leaf(tags, name, type, 4U, 0U);
-    be32(tags, static_cast<uint32_t>(value));
-}
-
-void be_float(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, float value) {
-    uint32_t bits = 0U;
-    std::memcpy(&bits, &value, 4U);
-    be_leaf(tags, name, type, 4U, 0U);
-    be32(tags, bits);
-}
-
-void be_name_value(std::vector<uint8_t>& tags, uint32_t name, uint32_t type, int32_t value,
-                   int32_t number = 0) {
-    be_leaf(tags, name, type, 8U, 0U);
-    be_name(tags, static_cast<uint32_t>(value), static_cast<uint32_t>(number));
 }
 
 } // namespace

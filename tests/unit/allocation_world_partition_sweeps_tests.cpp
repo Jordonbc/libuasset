@@ -33,6 +33,7 @@ using world_allocation::make_wp_native_normal_bytes;
 using world_allocation::make_wp_native_pie_bytes;
 using world_allocation::make_wp_native_plain_package;
 using world_allocation::sweep_checked_case;
+using world_allocation::sweep_checked_case_with;
 
 namespace {
 
@@ -150,17 +151,45 @@ void test_runtime_decoder_sweeps() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             const std::vector<uint8_t> data = make_cell_streaming_bytes();
+            constexpr size_t kSentinelPackageNameLength = 7U;
+            constexpr size_t kSentinelWorldAssetLength = 11U;
+            constexpr size_t kSentinelConsumed = 12345U;
+            char sentinel_package_name = 'N';
+            char sentinel_world_asset = 'A';
             struct StreamingDataOutputs {
                 lu_string package_name{};
                 lu_string world_asset{};
                 size_t consumed = 0U;
             };
-            sweep_checked_case<StreamingDataOutputs>(
-                "lu_package_decode_world_partition_cell_streaming_data",
+            StreamingDataOutputs initial{};
+            initial.package_name.data = &sentinel_package_name;
+            initial.package_name.length = kSentinelPackageNameLength;
+            initial.world_asset.data = &sentinel_world_asset;
+            initial.world_asset.length = kSentinelWorldAssetLength;
+            initial.consumed = kSentinelConsumed;
+            const size_t expected_consumed = data.size();
+            sweep_checked_case_with<StreamingDataOutputs>(
+                "lu_package_decode_world_partition_cell_streaming_data", initial,
                 [&package, &data](StreamingDataOutputs& outputs, lu_error* error) {
                     return lu_package_decode_world_partition_cell_streaming_data(
                         package.get(), data.data(), data.size(), &outputs.package_name,
                         &outputs.world_asset, &outputs.consumed, error);
+                },
+                [&sentinel_package_name, &sentinel_world_asset,
+                 expected_consumed](const StreamingDataOutputs& outputs) {
+                    CHECK(outputs.package_name.data != &sentinel_package_name);
+                    CHECK(outputs.world_asset.data != &sentinel_world_asset);
+                    CHECK(outputs.consumed == expected_consumed);
+                    CHECK(outputs.package_name.data != nullptr);
+                    if (outputs.package_name.data != nullptr) {
+                        CHECK(std::string(outputs.package_name.data,
+                                          outputs.package_name.length) == "CellPkg");
+                    }
+                    CHECK(outputs.world_asset.data != nullptr);
+                    if (outputs.world_asset.data != nullptr) {
+                        CHECK(std::string(outputs.world_asset.data, outputs.world_asset.length)
+                                  .find("CellAsset") != std::string::npos);
+                    }
                 },
                 [](StreamingDataOutputs& outputs) {
                     lu_string_release(&outputs.package_name);

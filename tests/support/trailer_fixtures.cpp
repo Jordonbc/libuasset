@@ -32,16 +32,10 @@ void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     append_u8(out, static_cast<std::uint8_t>((value >> 16U) & 0xFFU));
     append_u8(out, static_cast<std::uint8_t>((value >> 24U) & 0xFFU));
 }
-void append_i32(std::vector<std::uint8_t>& out, std::int32_t value) {
-    append_u32(out, static_cast<std::uint32_t>(value));
-}
 void append_u64(std::vector<std::uint8_t>& out, std::uint64_t value) {
     for (unsigned int shift = 0; shift < 64U; shift += 8U) {
         append_u8(out, static_cast<std::uint8_t>((value >> shift) & 0xFFU));
     }
-}
-void append_i64(std::vector<std::uint8_t>& out, std::int64_t value) {
-    append_u64(out, static_cast<std::uint64_t>(value));
 }
 void append_be_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
     append_u8(out, static_cast<std::uint8_t>((value >> 24U) & 0xFFU));

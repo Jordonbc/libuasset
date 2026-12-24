@@ -252,7 +252,7 @@ Fixture make_fixture(std::vector<std::uint8_t> stream, bool swapped, std::uint32
     return fixture;
 }
 
-bool export_unchanged(const Fixture& fixture) {
+inline bool export_unchanged(const Fixture& fixture) {
     const std::uint8_t* bytes = nullptr;
     std::size_t size = 0U;
     return lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==

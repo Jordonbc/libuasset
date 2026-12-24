@@ -37,6 +37,8 @@ using allocation_test::check_structured_internal;
 using allocation_test::injected_call;
 using allocation_test::kMaximumFailurePoints;
 using allocation_test::live_allocations;
+using allocation_test::object_bytes_equal;
+using allocation_test::snapshot_object_bytes;
 using world_asset_fixture::PackageOwner;
 
 /** No-op success verifier for sweep cases without extra output checks. */
@@ -66,8 +68,8 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
     bool saw_success = false;
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs = initial;
-        std::array<unsigned char, sizeof(Outputs)> before{};
-        std::memcpy(before.data(), &outputs, sizeof(Outputs));
+        const std::array<unsigned char, sizeof(Outputs)> before =
+            snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(failure_index, [&]() -> lu_status {
@@ -85,11 +87,11 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
             cleanup(outputs);
         } else if (failure_injected) {
             ++failure_points;
-            if (std::memcmp(&outputs, before.data(), sizeof(Outputs)) != 0) {
+            if (!object_bytes_equal(outputs, before)) {
                 std::fprintf(stderr, "output changed on failure for %s at failure index %ld\n",
                              label, failure_index);
             }
-            CHECK(std::memcmp(&outputs, before.data(), sizeof(Outputs)) == 0);
+            CHECK(object_bytes_equal(outputs, before));
             if (error.section[0] == '\0') {
                 std::fprintf(stderr, "empty error section for %s at failure index %ld: '%s'\n",
                              label, failure_index, error.message);

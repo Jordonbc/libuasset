@@ -53,7 +53,7 @@ else()
         "${_blake3_c_dir}/blake3_dispatch.c"
         "${_blake3_c_dir}/blake3_portable.c"
     )
-    target_include_directories(libuasset_blake3_official PUBLIC "${_blake3_c_dir}")
+    target_include_directories(libuasset_blake3_official SYSTEM PUBLIC "${_blake3_c_dir}")
     target_compile_features(libuasset_blake3_official PUBLIC c_std_99)
     set_target_properties(libuasset_blake3_official PROPERTIES
         C_STANDARD 99
@@ -82,7 +82,7 @@ function(libuasset_link_blake3 target)
         get_target_property(_blake3_includes ${LIBUASSET_BLAKE3_OBJECT_TARGET}
             INTERFACE_INCLUDE_DIRECTORIES)
         if(_blake3_includes)
-            target_include_directories(${target} PRIVATE ${_blake3_includes})
+            target_include_directories(${target} SYSTEM PRIVATE ${_blake3_includes})
         endif()
     elseif(NOT "${LIBUASSET_BLAKE3_SYSTEM_TARGET}" STREQUAL "")
         target_link_libraries(${target} PRIVATE ${LIBUASSET_BLAKE3_SYSTEM_TARGET})

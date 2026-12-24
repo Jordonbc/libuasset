@@ -177,8 +177,8 @@ bool test_legacy_struct_mapping() {
     CHECK(tag.has_legacy_struct_guid == 1U && tag.has_struct_guid_name == 0U);
     CHECK(std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) == 0);
     {
-        lu_string stored_path = {0};
-        lu_string stored_guid_name = {0};
+        lu_string stored_path = {nullptr, 0U};
+        lu_string stored_guid_name = {nullptr, 0U};
         CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
                   LU_OK &&
               string_matches(&stored_path, "OldStruct"));
@@ -210,7 +210,7 @@ bool test_legacy_struct_mapping() {
               std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) ==
                   0);
         {
-            lu_string stored_path = {0};
+            lu_string stored_path = {nullptr, 0U};
             CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
                       LU_OK &&
                   string_matches(&stored_path, "OldStruct"));
@@ -271,7 +271,7 @@ bool test_legacy_struct_mapping() {
     CHECK(tag.has_legacy_struct_guid == 1U);
     CHECK(std::memcmp(tag.tag_legacy_struct_guid, GLegacyGuidBytes, sizeof(GLegacyGuidBytes)) == 0);
     {
-        lu_string stored_path = {0};
+        lu_string stored_path = {nullptr, 0U};
         CHECK(lu_schema_match_report_get_tag_struct_path(report, 0U, &stored_path, nullptr) ==
                   LU_OK &&
               string_matches(&stored_path, "OldStruct"));

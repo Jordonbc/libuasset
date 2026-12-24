@@ -69,6 +69,13 @@ typedef struct blueprint_fixture_pkg {
     uint32_t n_ed_graph_schema;
 } blueprint_fixture_pkg;
 
+/** Returns a zero-initialized lu_error for fixture API calls. */
+static inline lu_error blueprint_fixture_zero_error(void) {
+    lu_error error;
+    memset(&error, 0, sizeof(error));
+    return error;
+}
+
 static inline void blueprint_fixture_put_bytes(blueprint_fixture_buf* buf, const void* bytes,
                                                size_t size) {
     if (buf->size + size > BLUEPRINT_FIXTURE_BUF_CAPACITY) {
@@ -193,7 +200,7 @@ static inline void blueprint_fixture_put_terminator(blueprint_fixture_buf* buf) 
 
 static inline uint32_t blueprint_fixture_add_name(lu_package* package, const char* text) {
     uint32_t index = 0U;
-    lu_error error = {0};
+    lu_error error = blueprint_fixture_zero_error();
     if (lu_package_add_name(package, text, &index, &error) != LU_OK) {
         return UINT32_MAX;
     }
@@ -210,7 +217,7 @@ static inline int32_t blueprint_fixture_add_import(lu_package* package, uint32_t
     import.object_name.index = (int32_t)object_name;
     import.outer_index = outer_index;
     uint32_t index = 0U;
-    lu_error error = {0};
+    lu_error error = blueprint_fixture_zero_error();
     if (lu_package_add_import(package, &import, &index, &error) != LU_OK) {
         return 0;
     }
@@ -227,7 +234,7 @@ static inline int32_t blueprint_fixture_add_object_import(blueprint_fixture_pkg*
 
 static inline int blueprint_fixture_setup_package(blueprint_fixture_pkg* fixture) {
     memset(fixture, 0, sizeof(*fixture));
-    lu_error error = {0};
+    lu_error error = blueprint_fixture_zero_error();
     fixture->package = lu_package_create(&error);
     if (fixture->package == NULL) {
         return 0;
@@ -344,7 +351,7 @@ static inline int blueprint_fixture_add_export(blueprint_fixture_pkg* fixture, i
     info.script_serialization_start_offset = 0;
     info.script_serialization_end_offset = script_end;
     uint32_t index = 0U;
-    lu_error error = {0};
+    lu_error error = blueprint_fixture_zero_error();
     if (lu_package_add_export(fixture->package, &info, payload, payload_size, &index, &error) !=
         LU_OK) {
         return -1;

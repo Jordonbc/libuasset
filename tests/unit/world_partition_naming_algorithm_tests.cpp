@@ -20,9 +20,6 @@ void check(bool condition, const char* expression, int line) {
 
 constexpr std::size_t kBase36Characters = 25U;
 constexpr std::size_t kBase36BufferBytes = 26U;
-constexpr unsigned kBitsPerByte = 8U;
-constexpr unsigned kUint32Bits = 32U;
-constexpr std::uint32_t kLowByteMask = 0xFFU;
 
 std::string base36_text(const char* buffer) {
     return std::string(buffer, std::strlen(buffer));
@@ -230,10 +227,11 @@ void test_argument_fail_closed_outputs() {
         CHECK(base36_text(buffer).size() == kBase36Characters);
     }
     {
-        lu_string name = {(char*)"keep", 4U};
+        char sentinel_text[] = "keep";
+        lu_string name = {sentinel_text, 4U};
         CHECK(lu_world_partition_format_cell_name(nullptr, "Grid", 0, 0, 0, 0U, 0U, 0U, 0U, &name,
                                                   nullptr) == LU_ERROR_INVALID_ARGUMENT);
-        CHECK(name.data == (char*)"keep" && name.length == 4U);
+        CHECK(name.data == sentinel_text && name.length == 4U);
         std::uint32_t words[4] = {0U, 0U, 0U, 0U};
         CHECK(lu_world_partition_spatial_cell_guid(nullptr, 0, 0, 0, 0U, 0U, 0, words, nullptr) ==
               LU_ERROR_INVALID_ARGUMENT);

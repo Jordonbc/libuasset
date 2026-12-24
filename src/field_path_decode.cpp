@@ -25,8 +25,6 @@ using namespace libuasset::c_api_detail;
 
 constexpr const char* GSection = "field-path-property";
 constexpr std::size_t GNameWireBytes = 8U;
-constexpr std::size_t GCountBytes = 4U;
-constexpr std::size_t GOwnerBytes = 4U;
 
 lu_status malformed(lu_error* error, const char* message) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, message, GSection);

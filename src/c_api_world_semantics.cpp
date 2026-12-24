@@ -4,12 +4,14 @@
 #include <cstring>
 
 #include "c_api_internal.h"
+#include "c_api_owned_string.h"
 #include "c_api_tagged_internal.h"
 #include "libuasset/libuasset_world_levels.h"
 
 namespace {
 
 using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::OwnedLuString;
 using libuasset::c_api_detail::tagged_error;
 
 constexpr const char* GSection = "world-semantics";
@@ -29,15 +31,15 @@ lu_status require_export_class(const lu_package* package, std::uint32_t export_i
         lu_package_get_export(const_cast<lu_package*>(package), export_index, &entry, error);
     if (status != LU_OK)
         return status;
-    lu_string resolved = {nullptr, 0U};
+    OwnedLuString resolved;
     status = lu_package_resolve_reference(const_cast<lu_package*>(package), entry.class_index,
-                                          &resolved, error);
+                                          resolved.out(), error);
     if (status != LU_OK)
         return status;
-    const char* text = resolved.data != nullptr ? resolved.data : "";
+    const lu_string& resolved_value = resolved.value();
+    const char* text = resolved_value.data != nullptr ? resolved_value.data : "";
     std::uint8_t equal = 0U;
     status = lu_object_paths_equal(text, expected_path, &equal, error);
-    lu_string_release(&resolved);
     if (status != LU_OK)
         return status;
     if (equal == 0U)

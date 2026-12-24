@@ -9,6 +9,7 @@
 #include "binary_types.h"
 #include "blueprint_decode.h"
 #include "c_api_blueprint_convert.h"
+#include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "ftext_decode_internal.h"
 #include "libuasset/libuasset_fstring.h"
@@ -34,31 +35,40 @@ using libuasset::c_api_detail::guard_tagged_operation;
 using libuasset::c_api_detail::make_lu_string;
 using libuasset::c_api_detail::set_error;
 
-/** Converts a public status into the internal error category. */
-ErrorCategory map_status(lu_status status) noexcept {
-    switch (status) {
-    case LU_ERROR_INVALID_ARGUMENT:
+/** Converts raw public status storage bits into the internal error category. */
+ErrorCategory map_status_bits(std::underlying_type_t<lu_status> status_bits) noexcept {
+    using StatusBits = std::underlying_type_t<lu_status>;
+    switch (status_bits) {
+    case static_cast<StatusBits>(LU_ERROR_INVALID_ARGUMENT):
         return ErrorCategory::invalid_argument;
-    case LU_ERROR_UNSUPPORTED_VERSION:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_VERSION):
         return ErrorCategory::unsupported_version;
-    case LU_ERROR_MALFORMED_STRUCTURE:
-    case LU_ERROR_MALFORMED_PROPERTY:
+    case static_cast<StatusBits>(LU_ERROR_MALFORMED_STRUCTURE):
+    case static_cast<StatusBits>(LU_ERROR_MALFORMED_PROPERTY):
         return ErrorCategory::malformed_property;
-    case LU_ERROR_SCHEMA_UNRESOLVED:
+    case static_cast<StatusBits>(LU_ERROR_SCHEMA_UNRESOLVED):
         return ErrorCategory::schema_unresolved;
-    case LU_ERROR_UNSUPPORTED_OPERATION:
+    case static_cast<StatusBits>(LU_ERROR_UNSUPPORTED_OPERATION):
         return ErrorCategory::unsupported_operation;
-    case LU_ERROR_INTERNAL:
+    case static_cast<StatusBits>(LU_ERROR_INTERNAL):
         return ErrorCategory::internal_error;
     default:
         return ErrorCategory::unsupported_operation;
     }
 }
 
+/** Converts a public status into the internal error category. */
+ErrorCategory map_status(lu_status status) noexcept {
+    return map_status_bits(libuasset::c_api_detail::enum_storage_bits(status));
+}
+
 /** Builds an internal error from a public lu_error record. */
 Error public_error(lu_status status, const lu_error& error) {
     const char* message = error.message[0] != '\0' ? error.message : "FText decode failed";
-    return libuasset::make_error(map_status(status), message, GSection, error.offset);
+    const std::underlying_type_t<lu_status> status_bits =
+        libuasset::c_api_detail::enum_storage_bits(status);
+    return libuasset::make_error(map_status(static_cast<lu_status>(status_bits)), message, GSection,
+                                 error.offset);
 }
 
 /** Fetches one public value node record. */

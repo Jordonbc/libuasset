@@ -79,7 +79,7 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   resolution with save-context filtering, world/level/World Partition
   reflected/runtime/grid/identity validation, per-codec configured limits and
   scale/memory verification are implemented. Synthetic, swap-endian, malformed/boundary,
-  C ABI and allocation-failure tests cover these paths; 420/420 normal (including
+  C ABI and allocation-failure tests cover these paths; 463/463 normal (including
   `unit.data_table_nested_struct_rows` and `unit.world_partition_external_package_validation`),
   7/7 extended.
 - **Scale/memory verification:** `REL-010.002` is Yes; real multi-GiB sparse fixtures
@@ -407,11 +407,11 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Reported Linux synthetic runs: 420/420 normal tests across GCC Debug, Release, shared, Clang and
-GCC sanitizer (ASan+UBSan) configurations; 7/7 extended, including multi-GiB sparse package opens
-above 2 GiB and 4 GiB through the mapped, regular-file-copy and memory-copy paths, plus
-address-space-capped opens that fail with structured internal errors. Clang sanitizers remain
-blocked by missing compiler-rt. Manual read-only validation of 74 local editor-authored uncooked
+Reported Linux synthetic runs: 463/463 normal tests across GCC Debug, Release, shared and Clang
+Debug configurations, plus 7/7 extended; GCC and Clang sanitizer (ASan+UBSan) configurations
+pass with leak detection enabled, including multi-GiB sparse package opens above 2 GiB and 4 GiB
+through the mapped, regular-file-copy and memory-copy paths, plus address-space-capped opens that
+fail with structured internal errors. Manual read-only validation of 74 local editor-authored uncooked
 packages (UE 4.24 / UE 5.4-5.9) passed `validate --verify-hash` and byte-identical round-trip;
 that corpus is not part of automated tests or build configuration. No native Windows or editor
 runtime interoperability inference. Remaining Unverified rows require Windows mapped-file

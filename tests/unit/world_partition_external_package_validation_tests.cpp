@@ -580,8 +580,7 @@ void test_malformed_ofpa_path_registry_flags(bool swapped) {
 }
 
 void test_descriptor_soft_paths_and_flags(bool swapped) {
-    const std::string actor_package =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    const std::string actor_package = kExistingPath;
     const std::string actor_path_package =
         "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
     const std::string hlod_package =
@@ -646,8 +645,7 @@ void test_descriptor_actor_path_soft_branch(bool swapped) {
 }
 
 void test_descriptor_hard_fnames(bool swapped) {
-    const std::string actor_package =
-        "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
+    const std::string actor_package = kExistingPath;
     const std::string actor_path_package =
         "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
     const std::string hlod_package =

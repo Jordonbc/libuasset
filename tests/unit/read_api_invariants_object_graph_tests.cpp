@@ -23,7 +23,6 @@ int GFailures = 0;
         }                                                                                          \
     } while (false)
 
-constexpr std::uint8_t kStaleByte = 0xA5U;
 constexpr std::uintptr_t kSentinelPointer = 0x1234U;
 constexpr std::size_t kSentinelLength = 7U;
 constexpr std::uint32_t kInvalidEdgeIndex = 99U;

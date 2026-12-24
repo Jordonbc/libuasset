@@ -51,8 +51,6 @@ constexpr std::uint8_t kBundleValue[kBundleValueSize] = {0xA1U, 0xA2U, 0xA3U, 0x
                                                          0xB1U, 0xB2U, 0xB3U, 0xB4U};
 constexpr std::uint8_t kBinaryOrNativeSerializeFlag = 0x08U;
 constexpr std::uint32_t kIntValueSize = 4U;
-constexpr std::uint32_t kTypeNodeCount = 1U;
-constexpr std::uint32_t kStructTypeNodeCount = 3U;
 constexpr std::uint8_t kSentinelByte = 0xAAU;
 
 void put_u8(std::vector<std::uint8_t>& out, std::uint8_t value) {

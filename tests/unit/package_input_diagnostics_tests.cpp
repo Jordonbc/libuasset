@@ -38,10 +38,17 @@ constexpr std::uint32_t kOutOfBoundsFieldValue = 0x7FFFFFFFU;
 constexpr std::uint32_t kInvalidCompressionFlags = 7U;
 constexpr std::uint32_t kNegativeCompressedChunks = 0xFFFFFFFFU;
 constexpr std::uint32_t kInvalidDataResourceSentinel = 0xFFFFFFFEU;
+constexpr std::size_t kWordBytes = sizeof(std::uint32_t);
+constexpr unsigned int kBitsPerByte = 8U;
 
 void patch_u32_le(std::vector<std::uint8_t>& bytes, std::size_t offset, std::uint32_t value) {
-    for (unsigned int shift = 0U; shift < 32U; shift += 8U) {
-        bytes[offset + shift / 8U] = static_cast<std::uint8_t>((value >> shift) & 0xFFU);
+    if (offset > bytes.size() || bytes.size() - offset < kWordBytes) {
+        check(false, "patch_u32_le fits within bytes", __LINE__);
+        return;
+    }
+    for (std::size_t byte_index = 0U; byte_index < kWordBytes; ++byte_index) {
+        bytes[offset + byte_index] =
+            static_cast<std::uint8_t>((value >> (kBitsPerByte * byte_index)) & 0xFFU);
     }
 }
 

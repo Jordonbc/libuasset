@@ -85,8 +85,6 @@ void check(bool condition, const char* expression, int line) {
 #define CHECK(expression) check((expression), #expression, __LINE__)
 
 struct ByteRangeConstants {
-    static constexpr std::uint32_t kNaniteGateFalse = 0U;
-    static constexpr std::uint32_t kNaniteGateTrue = 1U;
     static constexpr std::uint32_t kColorWord = 0x11223344U;
     static constexpr std::size_t kFieldBytes = 4U;
 };
@@ -250,7 +248,7 @@ void test_asset_import_data_record() {
     little_record.insert(little_record.end(), {0x11U, 0x22U, 0x33U});
 
     lu_asset_import_data_record_info info;
-    lu_string json = {0};
+    lu_string json = {nullptr, 0U};
     std::memset(&info, 0, sizeof(info));
     CHECK(lu_asset_import_data_record_decode(0U, little_record.data(), little_record.size(), 1U,
                                              &info, &json, nullptr) == LU_OK);
@@ -303,7 +301,7 @@ void test_asset_import_data_package() {
     CHECK(package != nullptr);
     if (package != nullptr) {
         lu_package_asset_import_data_info info;
-        lu_string json = {0};
+        lu_string json = {nullptr, 0U};
         std::memset(&info, 0, sizeof(info));
         CHECK(lu_package_decode_asset_import_data_export(package.get(), 0U, 1U, &info, &json,
                                                          nullptr) == LU_OK);

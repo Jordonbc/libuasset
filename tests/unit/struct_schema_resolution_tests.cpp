@@ -48,7 +48,6 @@ constexpr std::uint32_t GSchemaArrayDim = 1U;
 constexpr std::uint32_t GIntElementSize = 4U;
 constexpr std::uint32_t GStructElementSize = 0U;
 constexpr std::uint32_t GSelfStructExportIndex = 1U;
-constexpr std::uint32_t GParentStructExportIndex = 1U;
 constexpr std::uint32_t GChildStructExportIndex = 2U;
 constexpr std::uint32_t GNestedStructExportIndex = 2U;
 

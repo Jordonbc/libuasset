@@ -34,7 +34,6 @@ constexpr std::uint32_t GVariableElementSize = 0U;
 constexpr std::uint32_t GEnumElementSize = 8U;
 constexpr std::uint32_t GByteElementSize = 1U;
 constexpr std::int32_t GEnumReferenceA = -1;
-constexpr std::int32_t GEnumReferenceB = -2;
 constexpr std::int32_t GStructReference = -3;
 constexpr std::uint32_t GTopLevelNodeIndex = 1U;
 

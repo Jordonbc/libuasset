@@ -219,7 +219,7 @@ void test_wp_native() {
               info.external_data_layer_manager_ref == -1 && info.has_streaming_policy == 1U &&
               info.streaming_policy_ref == -1 && info.generated_package_name_count == 2U &&
               info.has_is_pie == 1U && info.is_pie == 1U);
-        lu_string name = {0};
+        lu_string name = {nullptr, 0U};
         CHECK(lu_wp_native_state_get_generated_package_name(state, 1U, &name, nullptr) == LU_OK);
         CHECK(text_of(name) == "PkgB");
         lu_string_release(&name);
@@ -256,7 +256,7 @@ void test_ofpa_helpers() {
 
     uint32_t kind = 0U, scheme = 0U;
     uint8_t has_scheme = 0U;
-    lu_string prefix = {0}, base = {0};
+    lu_string prefix = {nullptr, 0U}, base = {nullptr, 0U};
     CHECK(lu_ofpa_classify_package_path(
               "/Game/__ExternalActors__/Maps/MyMap/5K/6U/13DYS1L4SFVIB861F35D7", &kind, &scheme,
               &has_scheme, &prefix, &base, nullptr) == LU_OK);

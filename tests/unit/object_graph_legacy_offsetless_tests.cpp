@@ -33,7 +33,6 @@ constexpr std::uint32_t kWordCount = 4U;
 constexpr std::uint32_t kBitsPerByte = 8U;
 constexpr std::uint32_t kByteMask = 0xFFU;
 constexpr std::uint32_t kZeroWord = 0U;
-constexpr std::uint32_t kOneWord = 1U;
 constexpr std::int32_t kLegacyReferenceSize = 4;
 constexpr std::int32_t kClassFlagsValue = 0xABCD;
 constexpr std::int32_t kInterfacePointerOffset = 8;

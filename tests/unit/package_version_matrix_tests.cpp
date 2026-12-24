@@ -41,11 +41,6 @@ void put_i64(std::vector<std::uint8_t>& out, std::int64_t value) {
     put_u64(out, static_cast<std::uint64_t>(value));
 }
 
-void put_name(std::vector<std::uint8_t>& out, std::uint32_t index) {
-    put_u32(out, index);
-    put_u32(out, 0U);
-}
-
 libuasset::NameTable make_names() {
     libuasset::NameTable names;
     libuasset::NameEntry entry;

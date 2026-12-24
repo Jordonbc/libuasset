@@ -31,7 +31,7 @@ set(_simdutf_private_include_dir "${simdutf_src_SOURCE_DIR}/src")
 add_library(libuasset_simdutf_official OBJECT
     "${simdutf_src_SOURCE_DIR}/src/simdutf.cpp"
 )
-target_include_directories(libuasset_simdutf_official PRIVATE
+target_include_directories(libuasset_simdutf_official SYSTEM PRIVATE
     "${_simdutf_include_dir}"
     "${_simdutf_private_include_dir}"
 )
@@ -46,5 +46,5 @@ message(STATUS "Fetching official simdutf implementation at ${LIBUASSET_SIMDUTF_
 
 function(libuasset_link_simdutf target)
     target_sources(${target} PRIVATE $<TARGET_OBJECTS:${LIBUASSET_SIMDUTF_OBJECT_TARGET}>)
-    target_include_directories(${target} PRIVATE "${LIBUASSET_SIMDUTF_INCLUDE_DIR}")
+    target_include_directories(${target} SYSTEM PRIVATE "${LIBUASSET_SIMDUTF_INCLUDE_DIR}")
 endfunction()
