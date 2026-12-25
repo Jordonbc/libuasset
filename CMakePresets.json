@@ -13,7 +13,9 @@
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "BUILD_TESTING": "ON"
+        "BUILD_TESTING": "ON",
+        "LIBUASSET_BUILD_PRODUCTS": "ON",
+        "LIBUASSET_BUILD_CLI": "ON"
       }
     },
     {
@@ -24,6 +26,7 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTING": "ON",
+        "LIBUASSET_BUILD_PRODUCTS": "OFF",
         "LIBUASSET_ENABLE_EXTENDED_TESTS": "ON"
       }
     },
@@ -34,7 +37,9 @@
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
-        "BUILD_TESTING": "ON"
+        "BUILD_TESTING": "ON",
+        "LIBUASSET_BUILD_PRODUCTS": "ON",
+        "LIBUASSET_BUILD_CLI": "ON"
       }
     }
   ],

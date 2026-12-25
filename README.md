@@ -753,7 +753,8 @@ and reopens an authored nested container, and reads its sibling separately.
 ### CLI
 
 `libuasset-cli` is a development and integration-testing utility exercising
-the public C API:
+the public C API. Configuration final executables are
+`./bin/debug/libuasset-cli` and `./bin/release/libuasset-cli`:
 
 ```text
 libuasset-cli [options] <package>
@@ -809,54 +810,73 @@ Requirements: CMake 3.25+, Ninja, a C++23/C11 compiler (GCC, Clang or MSVC),
 RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg or Conan).
 
 ```sh
-just build                      # configure/build default: library + CLI only
-just build -r                   # configure/build release: library + CLI only
-just build-all                  # default configure/build including the test executable
-just build-all -r               # release configure/build including the test executable
-just test                       # build tests, then ctest --preset normal
-just test -r                    # Release build tests, then ctest --preset release
-just verify shared              # Debug shared library and normal tests
-just verify clang               # Clang Debug static library and normal tests
-just verify extended            # Debug extended tests only
+just build                      # Debug products in bin/debug/
+just build -r                   # Release products in bin/release/
+just build-all                  # Debug products in bin/debug/; test executable in build/debug/
+just build-all -r               # Release products in bin/release/; test executable in build/release/
+just test                       # build Debug products and run tests in build/debug/
+just test -r                    # build Release products and run tests in build/release/
+just verify shared              # Debug shared library and normal tests in build/shared/
+just verify clang               # Clang Debug static library and normal tests in build/clang/
+just verify extended            # Debug extended tests only in build/extended/
 just format                     # clang-format include/ src/ tools/ tests/
 just sanitize                   # ASan+UBSan in build/sanitizers/combined/
 just sanitize asan gcc          # ASan only with GCC in build/sanitizers/asan-gcc/
 just sanitize ubsan clang       # UBSan only with Clang in build/sanitizers/ubsan-clang/
-just clean                      # remove recognized generated configuration directories
-just clean-verify               # remove shared, clang, extended and sanitizer dirs
-just clean-sanitize             # remove build/sanitizers/* configuration directories
-just build-size                 # disk usage per configuration and build/ total
+just clean                      # remove recognized build configurations and recognized bin products
+just clean-verify               # remove shared, clang, extended and sanitizer dirs; keep both bin configurations
+just clean-sanitize             # remove build/sanitizers/* configuration directories only
+just build-size                 # report build/, final bin/ products and combined storage separately
 ```
 
-All generated configurations live under repo-root `build/`:
+Development, intermediate, generated and verification artefacts live under
+repo-root `build/`:
 `build/debug`, `build/release`, `build/shared`, `build/clang`,
 `build/extended`, and `build/sanitizers/` containing `asan`, `ubsan`,
 `combined`, `gcc`, `clang`, `asan-gcc`, `asan-clang`, `ubsan-gcc` and
-`ubsan-clang`. The manual production-only example below uses `build/no-tests`,
-which is not part of the managed configuration set, cleanup allow-list or
-per-configuration storage report.
+`ubsan-clang`. Final Debug and Release products live in repo-root
+`bin/debug/` and `bin/release/`: on Linux each contains `libuasset.a`,
+`libuasset.so` and `libuasset-cli`. No other directories or products are
+created directly in `bin/`. Each CLI links statically against its
+configuration's `libuasset.a`; the consolidated test executables remain in
+`build/`, with Unix-like test executables exercising the corresponding final
+shared library in `bin/debug/` or `bin/release/` (Windows/Cygwin use the
+static library because the consolidated suite calls internal symbols not
+exported by the DLL). The manual production-only example below uses
+`build/no-tests`, which is not part of the managed configuration set, cleanup
+allow-list or per-configuration storage report.
 
 Configure/build presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON`
-in `build/debug/`; `release` configures Ninja + Release + `BUILD_TESTING=ON` in
-`build/release/`; `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`
-in `build/extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default
-`ON`), `LIBUASSET_SANITIZERS` (default empty; values `address`, `undefined`
-or `address,undefined`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`),
-`BUILD_SHARED_LIBS` (default `OFF`), and `BUILD_TESTING`.
+and `LIBUASSET_BUILD_PRODUCTS=ON` in `build/debug/`, producing products in
+`bin/debug/`; `release` configures Ninja + Release + `BUILD_TESTING=ON` and
+`LIBUASSET_BUILD_PRODUCTS=ON` in `build/release/`, producing products in
+`bin/release/`. Both produce the static and shared libraries plus the CLI from
+shared compiled library objects on Unix-like targets (Windows/Cygwin compile
+separate objects because export macros differ). `extended` configures
+`LIBUASSET_ENABLE_EXTENDED_TESTS=ON` in `build/extended/` without product
+output. CMake options include `LIBUASSET_BUILD_CLI` (default `ON`),
+`LIBUASSET_BUILD_PRODUCTS` (default `OFF`; requires a top-level
+single-configuration Debug or Release build without sanitizers),
+`LIBUASSET_SANITIZERS`
+(default empty; values `address`, `undefined` or `address,undefined`),
+`LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`), `BUILD_SHARED_LIBS` (default
+`OFF`), and `BUILD_TESTING`.
 
 With `BUILD_TESTING=ON`, CMake still resolves and acquires RapidCheck at
 configure time to register tests, but the single first-party test executable
-`libuasset-tests` is marked `EXCLUDE_FROM_ALL` (static configurations produce
-`libuasset.a`, `libuasset-cli` and `libuasset-tests` in the configuration
-root; shared configurations retain their shared library). Normal builds
-compile only the library and CLI, and the aggregate `build-tests` target
-builds `libuasset-tests` (and `libuasset-cli` when present) on demand.
+`libuasset-tests` is marked `EXCLUDE_FROM_ALL`. Product configurations keep
+`libuasset-tests` in `build/debug/` or `build/release/`; other configurations
+retain their build-directory products and build a statically linked CLI where
+needed. Normal builds compile
+only the library and CLI, and the aggregate `build-tests` target builds
+`libuasset-tests` (and `libuasset-cli` when present) on demand.
 `tests/support/` sources are compiled into `libuasset-tests` rather than a
 separate support library. Test presets are `normal` (deterministic suite,
 excluding `extended`), `release` (the same suite from the Release build), and
 `extended` (opt-in extended tests).
 
-Production-only build (no test or RapidCheck configuration):
+Isolated production-only build in `build/no-tests/` (no tests, RapidCheck or
+`bin/` product routing; use `just build -r` for final Release products):
 
 ```sh
 cmake -S . -B build/no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
@@ -892,11 +912,15 @@ cmake --install build/debug --prefix /tmp/opencode/libuasset-install
 ```
 
 The install exports `libuasset::libuasset`, public headers (including generated
-`version.h`), package config/version files, and the CLI when built. When the
-system BLAKE3 target was used, the installed config records
-`find_dependency(blake3 CONFIG)`; with the FetchContent path the portable C
-objects are embedded and no extra link dependency is required. Build a shared
-library with `-DBUILD_SHARED_LIBS=ON` (Windows export macros use
+`version.h`), package config/version files, and the CLI when built. Product
+configurations additionally install and export the non-canonical variant
+(`libuasset::libuasset_shared` with default `BUILD_SHARED_LIBS=OFF`, or
+`libuasset::libuasset_static` with `BUILD_SHARED_LIBS=ON`). When the system
+BLAKE3 target was used, the
+installed config records `find_dependency(blake3 CONFIG)`; with the
+FetchContent path the portable C objects are embedded and no extra link
+dependency is required. Shared verification and other non-product shared
+builds use `-DBUILD_SHARED_LIBS=ON` (Windows export macros use
 `LIBUASSET_BUILD_SHARED`/`LIBUASSET_EXPORTS`).
 
 ### Test suites and labels
@@ -922,10 +946,12 @@ cmake --preset extended && cmake --build --preset extended --target all build-te
 ```
 
 Each test-enabled configuration produces one first-party test executable,
-`libuasset-tests`, alongside `libuasset-cli` in the configuration root (static
-configurations produce `libuasset.a`, `libuasset-cli` and `libuasset-tests`;
-shared configurations retain their shared library). Individual tests remain
-separate CTest registrations, while direct invocation uses the dispatcher:
+`libuasset-tests`, in its `build/<configuration>/` root (never in `bin/`).
+Product-configuration tests link against the corresponding final shared library
+on Unix-like targets (the static library on Windows/Cygwin) and invoke the
+matching CLI from `bin/debug/libuasset-cli` or `bin/release/libuasset-cli`.
+Individual tests remain separate CTest registrations, while direct invocation
+uses the dispatcher:
 
 ```sh
 ./build/debug/libuasset-tests --list # list registered test names
@@ -1068,6 +1094,8 @@ not change the normal Debug/Release presets or increase normal CI time.
   sections, properties, validation, writer, C ABI modules, BLAKE3/simdutf/
   CityHash/MD5 wrappers)
 - `tools/cli/` - `libuasset-cli`
+- `bin/debug/` and `bin/release/` - final configuration products (`libuasset.a`, `libuasset.so`
+  and `libuasset-cli` on Linux)
 - `cmake/` - version/config templates
 - `third_party/` - dependency integration and policy (`blake3`, `simdutf`,
   `cityhash`, `md5`, `rapidcheck`)

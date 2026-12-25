@@ -13,7 +13,8 @@ set(LIBUASSET_BLAKE3_REPOSITORY "https://github.com/BLAKE3-team/BLAKE3.git"
 set(LIBUASSET_BLAKE3_TAG "df610ddc3b93841ffc59a87e3da659a15910eb46"
     CACHE INTERNAL "Pinned official BLAKE3 revision (tag 1.8.2)")
 
-find_package(blake3 CONFIG QUIET)
+# GLOBAL keeps a package-provided BLAKE3 target visible from the root targets.
+find_package(blake3 CONFIG QUIET GLOBAL)
 
 set(_libuasset_blake3_system_target "")
 if(TARGET BLAKE3::blake3)

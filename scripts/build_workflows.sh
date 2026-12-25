@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Repository build workflow helpers invoked by justfile recipes.
+# Development, intermediate and verification artefacts live under build/;
+# final Debug/Release products live in bin/debug/ and bin/release/.
 # Usage: build_workflows.sh <command> [arguments...]
 # sanitize <kind> <compiler>
 # verify <configuration>
@@ -9,6 +11,59 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+readonly final_products=(libuasset.a libuasset.so libuasset-cli)
+readonly product_configurations=(debug release)
+readonly legacy_product_configurations=(Debug)
+readonly sanitizer_configurations=(asan ubsan combined gcc clang asan-gcc asan-clang ubsan-gcc ubsan-clang)
+readonly development_configurations=(debug release shared clang extended)
+readonly verification_configurations=(shared clang extended)
+
+is_final_product_path() {
+local path="$1" configuration product
+for configuration in "${product_configurations[@]}" "${legacy_product_configurations[@]}"; do
+for product in "${final_products[@]}"; do
+if [ "$path" = "bin/$configuration/$product" ]; then
+return 0
+fi
+done
+done
+for product in "${final_products[@]}"; do
+if [ "$path" = "bin/$product" ]; then
+return 0
+fi
+done
+return 1
+}
+
+is_product_configuration_path() {
+local path="$1" configuration
+for configuration in "${product_configurations[@]}" "${legacy_product_configurations[@]}"; do
+if [ "$path" = "bin/$configuration" ]; then
+return 0
+fi
+done
+return 1
+}
+
+is_development_path() {
+local path="$1" name
+for name in "${development_configurations[@]}"; do
+if [ "$path" = "build/$name" ]; then
+return 0
+fi
+done
+return 1
+}
+
+is_sanitizer_path() {
+local path="$1" name
+for name in "${sanitizer_configurations[@]}"; do
+if [ "$path" = "build/sanitizers/$name" ]; then
+return 0
+fi
+done
+return 1
+}
 
 run_sanitize() {
 if [ "$#" -ne 2 ]; then
@@ -36,7 +91,8 @@ elif [ "$compiler" = "clang" ]; then
 compiler_flags=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++)
 fi
 cmake -S . -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
-"-DLIBUASSET_SANITIZERS=$flags" "${compiler_flags[@]}"
+-DLIBUASSET_BUILD_PRODUCTS=OFF "-DLIBUASSET_SANITIZERS=$flags" \
+"${compiler_flags[@]}"
 cmake --build "$dir" --target all build-tests
 cmake -E env RC_PARAMS="seed=123456789 max_success=100" ASAN_OPTIONS="detect_leaks=1" \
 UBSAN_OPTIONS="halt_on_error=1:print_stacktrace=1" \
@@ -60,7 +116,8 @@ config_flags=(-DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DBUILD_SHAR
 else
 config_flags=(-DLIBUASSET_ENABLE_EXTENDED_TESTS=ON)
 fi
-cmake -S . -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON "${config_flags[@]}"
+cmake -S . -B "$dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_TESTING=ON \
+-DLIBUASSET_BUILD_PRODUCTS=OFF "${config_flags[@]}"
 cmake --build "$dir" --target all build-tests
 if [ "$configuration" = "extended" ]; then
 ctest --preset extended
@@ -103,13 +160,15 @@ printf '%s\n' "$encoded"
 # Reject paths containing another filesystem, mountpoint or bind mount.
 validate_same_device_tree() {
 local rel="$1" path="$root/$1" device
-case "$rel" in build|build/sanitizers|build/debug|build/release|build/shared|build/clang|build/extended) ;;
-build/sanitizers/asan|build/sanitizers/ubsan|build/sanitizers/combined) ;;
-build/sanitizers/gcc|build/sanitizers/clang) ;;
-build/sanitizers/asan-gcc|build/sanitizers/asan-clang) ;;
-build/sanitizers/ubsan-gcc|build/sanitizers/ubsan-clang) ;;
-*) echo "refusing to clean unexpected path: $rel" >&2; return 1 ;;
-esac
+if [ "$rel" = "bin" ] || is_product_configuration_path "$rel" ||
+is_final_product_path "$rel" || is_development_path "$rel" ||
+is_sanitizer_path "$rel" || [ "$rel" = "build" ] ||
+[ "$rel" = "build/sanitizers" ]; then
+:
+else
+echo "refusing to clean unexpected path: $rel" >&2
+return 1
+fi
 [ -e "$path" ] || return 0
 device="$(stat -c '%d' -- "$path")" || return 1
 if [ "$device" != "$root_device" ]; then
@@ -157,7 +216,11 @@ return 0
 # Validate a container directory before inspecting or emptying it.
 validate_container() {
 local rel="$1" path="$root/$1"
-case "$rel" in build|build/sanitizers) ;; *) echo "refusing to clean unexpected path: $rel" >&2; return 1 ;; esac
+if [ "$rel" != "build" ] && [ "$rel" != "build/sanitizers" ] &&
+   [ "$rel" != "bin" ] && ! is_product_configuration_path "$rel"; then
+echo "refusing to clean unexpected path: $rel" >&2
+return 1
+fi
 if [ -L "$path" ]; then echo "refusing to clean symlink: $rel" >&2; return 1; fi
 if [ -e "$path" ] && [ ! -d "$path" ]; then echo "refusing to clean non-directory: $rel" >&2; return 1; fi
 validate_same_device_tree "$rel" || return 1
@@ -167,19 +230,44 @@ return 0
 # Validate a recognized configuration directory and its parent container.
 validate_target() {
 local rel="$1" path="$root/$1"
-case "$rel" in
-build/debug|build/release|build/shared|build/clang|build/extended) ;;
-build/sanitizers/asan|build/sanitizers/ubsan|build/sanitizers/combined) ;;
-build/sanitizers/gcc|build/sanitizers/clang) ;;
-build/sanitizers/asan-gcc|build/sanitizers/asan-clang) ;;
-build/sanitizers/ubsan-gcc|build/sanitizers/ubsan-clang) ;;
-*) echo "refusing to clean unexpected path: $rel" >&2; return 1 ;;
-esac
+if ! is_development_path "$rel" && ! is_sanitizer_path "$rel"; then
+echo "refusing to clean unexpected path: $rel" >&2
+return 1
+fi
 validate_container "$(dirname "$rel")" || return 1
 if [ -L "$path" ]; then echo "refusing to clean symlink: $rel" >&2; return 1; fi
 if [ -e "$path" ] && [ ! -d "$path" ]; then echo "refusing to clean non-directory: $rel" >&2; return 1; fi
 validate_same_device_tree "$rel" || return 1
 return 0
+}
+
+# Validate one recognized final product without touching other bin/ files.
+validate_product() {
+local rel="$1" path="$root/$1"
+if ! is_final_product_path "$rel"; then
+echo "refusing to clean unexpected path: $rel" >&2
+return 1
+fi
+if [ "${rel%/*}" = "bin" ]; then
+validate_container "bin" || return 1
+else
+validate_container "${rel%/*}" || return 1
+fi
+if [ -L "$path" ]; then echo "refusing to clean symlink: $rel" >&2; return 1; fi
+if [ -e "$path" ] && [ ! -f "$path" ]; then
+echo "refusing to clean non-regular product: $rel" >&2
+return 1
+fi
+validate_same_device_tree "$rel" || return 1
+return 0
+}
+
+remove_product() {
+local rel="$1"
+validate_product "$rel" || return 1
+if [ -f "$root/$rel" ]; then
+rm -- "$root/$rel"
+fi
 }
 
 remove_target() {
@@ -200,34 +288,54 @@ fi
 
 # Validate every recognized target before deleting anything.
 local name
-for name in asan ubsan combined gcc clang asan-gcc asan-clang ubsan-gcc ubsan-clang; do
+for name in "${sanitizer_configurations[@]}"; do
 validate_target "build/sanitizers/$name" || return 1
 done
 if [ "$scope" = "all" ]; then
-for name in debug release shared clang extended; do
+for name in "${development_configurations[@]}"; do
 validate_target "build/$name" || return 1
 done
+validate_container "bin" || return 1
+for name in "${product_configurations[@]}" "${legacy_product_configurations[@]}"; do
+validate_container "bin/$name" || return 1
+for product in "${final_products[@]}"; do
+validate_product "bin/$name/$product" || return 1
+done
+done
+for product in "${final_products[@]}"; do
+validate_product "bin/$product" || return 1
+done
 elif [ "$scope" = "verify" ]; then
-for name in shared clang extended; do
+for name in "${verification_configurations[@]}"; do
 validate_target "build/$name" || return 1
 done
 fi
 
-for name in asan ubsan combined gcc clang asan-gcc asan-clang ubsan-gcc ubsan-clang; do
+for name in "${sanitizer_configurations[@]}"; do
 remove_target "build/sanitizers/$name"
 done
 if [ "$scope" = "all" ]; then
-for name in debug release shared clang extended; do
+for name in "${development_configurations[@]}"; do
 remove_target "build/$name"
 done
+for name in "${product_configurations[@]}" "${legacy_product_configurations[@]}"; do
+for product in "${final_products[@]}"; do
+remove_product "bin/$name/$product"
+done
+remove_empty_container "bin/$name"
+done
+for product in "${final_products[@]}"; do
+remove_product "bin/$product"
+done
 elif [ "$scope" = "verify" ]; then
-for name in shared clang extended; do
+for name in "${verification_configurations[@]}"; do
 remove_target "build/$name"
 done
 fi
 remove_empty_container "build/sanitizers"
 if [ "$scope" = "all" ]; then
 remove_empty_container "build"
+remove_empty_container "bin"
 fi
 }
 
@@ -242,13 +350,14 @@ if [ ! -f "$root/CMakeLists.txt" ] || [ ! -f "$root/justfile" ]; then
 echo "run from the libuasset repository root" >&2
 return 1
 fi
-local -a targets=(
-build/debug build/release build/shared build/clang build/extended
-build/sanitizers/asan build/sanitizers/ubsan build/sanitizers/combined
-build/sanitizers/gcc build/sanitizers/clang
-build/sanitizers/asan-gcc build/sanitizers/asan-clang
-build/sanitizers/ubsan-gcc build/sanitizers/ubsan-clang
-)
+local -a targets=()
+local name
+for name in "${development_configurations[@]}"; do
+targets+=("build/$name")
+done
+for name in "${sanitizer_configurations[@]}"; do
+targets+=("build/sanitizers/$name")
+done
 echo "path	apparent	allocated"
 for rel in "${targets[@]}"; do
 path="$root/$rel"
@@ -264,13 +373,62 @@ else
 echo "missing: $rel"
 fi
 done
-echo "--- total ---"
+echo "--- development build total ---"
 if [ -d "$root/build" ] && [ ! -L "$root/build" ]; then
 apparent="$(du -sh --apparent-size -- "$root/build" | awk '{print $1}')" || status=1
 allocated="$(du -sh -- "$root/build" | awk '{print $1}')" || status=1
 echo "build	$apparent	$allocated"
 else
 echo "missing: build"
+fi
+local -a bin_paths=()
+for name in "${product_configurations[@]}"; do
+local -a configuration_paths=()
+for product in "${final_products[@]}"; do
+rel="bin/$name/$product"
+path="$root/$rel"
+if [ -f "$path" ] && [ ! -L "$path" ]; then
+apparent="$(du -sh --apparent-size -- "$path" | awk '{print $1}')" || status=1
+allocated="$(du -sh -- "$path" | awk '{print $1}')" || status=1
+echo "$rel	$apparent	$allocated"
+configuration_paths+=("$path")
+bin_paths+=("$path")
+elif [ -L "$path" ]; then
+echo "skipping symlink: $rel" >&2
+else
+echo "missing: $rel"
+fi
+done
+if [ "${#configuration_paths[@]}" -gt 0 ]; then
+apparent="$(du -ch --apparent-size -- "${configuration_paths[@]}" | awk 'END {print $1}')" || status=1
+allocated="$(du -ch -- "${configuration_paths[@]}" | awk 'END {print $1}')" || status=1
+echo "bin/$name	$apparent	$allocated"
+else
+echo "missing: recognized $name products in bin/$name"
+fi
+done
+echo "--- final distributable total ---"
+if [ "${#bin_paths[@]}" -gt 0 ]; then
+apparent="$(du -ch --apparent-size -- "${bin_paths[@]}" | awk 'END {print $1}')" || status=1
+allocated="$(du -ch -- "${bin_paths[@]}" | awk 'END {print $1}')" || status=1
+echo "bin	$apparent	$allocated"
+else
+echo "missing: recognized final products in bin"
+fi
+echo "--- combined total ---"
+local -a combined_paths=()
+if [ -d "$root/build" ] && [ ! -L "$root/build" ]; then
+combined_paths+=("$root/build")
+fi
+for path in "${bin_paths[@]}"; do
+combined_paths+=("$path")
+done
+if [ "${#combined_paths[@]}" -gt 0 ]; then
+apparent="$(du -ch --apparent-size -- "${combined_paths[@]}" | awk 'END {print $1}')" || status=1
+allocated="$(du -ch -- "${combined_paths[@]}" | awk 'END {print $1}')" || status=1
+echo "combined	$apparent	$allocated"
+else
+echo "missing: build and bin"
 fi
 return "$status"
 }

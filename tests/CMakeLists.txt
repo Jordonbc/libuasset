@@ -445,10 +445,20 @@ target_include_directories(libuasset_tests PRIVATE
     ${CMAKE_SOURCE_DIR}/src
 )
 target_link_libraries(libuasset_tests PRIVATE
-    libuasset
+    ${LIBUASSET_TEST_LIBRARY_TARGET}
     Threads::Threads
     rapidcheck
 )
+set(_libuasset_tests_use_windows_shared_path FALSE)
+if((WIN32 OR CYGWIN) AND TARGET ${LIBUASSET_TEST_LIBRARY_TARGET})
+    get_target_property(_libuasset_test_library_type
+        ${LIBUASSET_TEST_LIBRARY_TARGET} TYPE)
+    if(_libuasset_test_library_type STREQUAL "SHARED_LIBRARY")
+        set(_libuasset_tests_use_windows_shared_path TRUE)
+        set(_libuasset_tests_windows_path_modification
+            "PATH=path_list_prepend:$<TARGET_FILE_DIR:${LIBUASSET_TEST_LIBRARY_TARGET}>")
+    endif()
+endif()
 target_compile_definitions(libuasset_tests PRIVATE
     "LIBUASSET_TEST_OUTPUT_DIR=\"${LIBUASSET_TEST_OUTPUT_DIR}\""
     "LIBUASSET_CMAKE_COMMAND=\"${_cmake_command}\""
@@ -506,6 +516,11 @@ if(_test_count GREATER 0)
         if(NOT _environment_name STREQUAL "")
             set_tests_properties("${_test_name}" PROPERTIES ENVIRONMENT_MODIFICATION
                 "${_environment_name}=set:${LIBUASSET_TEST_OUTPUT_DIR}/${_environment_path}")
+        endif()
+        if(_libuasset_tests_use_windows_shared_path)
+            set_property(TEST "${_test_name}" APPEND PROPERTY
+                ENVIRONMENT_MODIFICATION
+                "${_libuasset_tests_windows_path_modification}")
         endif()
     endforeach()
 endif()

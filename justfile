@@ -1,9 +1,10 @@
 # Project tasks for libuasset.
 #
-# All generated configurations live under the repository build/ directory:
-#   build/debug, build/release, build/shared, build/clang, build/extended
-#   build/sanitizers/{asan,ubsan,combined,gcc,clang}
-#   build/sanitizers/{asan-gcc,asan-clang,ubsan-gcc,ubsan-clang}
+# Development, intermediate and verification artefacts live under build/:
+# build/debug, build/release, build/shared, build/clang, build/extended
+# build/sanitizers/{asan,ubsan,combined,gcc,clang}
+# build/sanitizers/{asan-gcc,asan-clang,ubsan-gcc,ubsan-clang}
+# Final Debug/Release products are emitted directly into bin/debug/ and bin/release/.
 
 default: build
 
@@ -58,12 +59,14 @@ format:
 _format:
     find include src tools tests -type f \( -name '*.h' -o -name '*.cpp' -o -name '*.c' \) -exec clang-format -i {} +
 
-# Remove only the recognized generated configuration directories under build/.
+# Remove only recognized generated build configurations and recognized final
+# products from bin/.
 clean:
     flock -x "{{_lock}}" "{{just_executable()}}" _clean all
 
 # Remove generated verification and sanitizer configuration directories
-# (shared, clang, extended and build/sanitizers/*), retaining debug and release.
+# (shared, clang, extended and build/sanitizers/*), retaining debug, release
+# and all final products in bin/debug/ and bin/release/.
 clean-verify:
     flock -x "{{_lock}}" "{{just_executable()}}" _clean verify
 
@@ -74,7 +77,8 @@ clean-sanitize:
 _clean scope:
     bash "{{_workflows}}" clean "{{scope}}"
 
-# Report disk usage per generated configuration and total build storage.
+# Report storage for development build configurations, final Debug/Release
+# products in bin/ and their combined total.
 build-size:
     flock -x "{{_lock}}" "{{just_executable()}}" _build_size
 
