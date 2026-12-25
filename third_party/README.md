@@ -52,7 +52,7 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
 
 - **Name:** RapidCheck
 - **Purpose:** property-based and model-based testing in standalone mode (no
-  GoogleTest, Catch2 or other framework). Used only by test targets.
+  GoogleTest, Catch2 or other framework). Used only by test code.
 - **Official upstream repository:** <https://github.com/emil-e/rapidcheck>
 - **Licence:** BSD 2-Clause (Copyright (c) 2014-2015, Emil Eriksson). No
   upstream licence text is vendored into this repository.
@@ -67,8 +67,8 @@ with `BUILD_TESTING=OFF` never download, configure or require RapidCheck. See
   `rapidcheck` target exists, CMake `FetchContent` fetches the official
   repository at the pinned commit. With `BUILD_TESTING=ON` the dependency is
   resolved at configure time (fetched RapidCheck is added with
-  `add_subdirectory(... EXCLUDE_FROM_ALL)`), while test executables and
-  `libuasset_test_support` are also `EXCLUDE_FROM_ALL` and are built on demand,
+  `add_subdirectory(... EXCLUDE_FROM_ALL)`), while the single `libuasset-tests`
+  executable is `EXCLUDE_FROM_ALL` and built on demand,
   for example via the aggregate `build-tests` target, `just test`,
   `just build-all`, sanitizer or verify workflows.
 - **Build configuration:** upstream tests, examples and external test framework

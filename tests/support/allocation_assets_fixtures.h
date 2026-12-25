@@ -4,9 +4,9 @@
 /**
  * Shared synthetic fixtures and sweep driver for asset/format allocation tests.
  *
- * Each test executable includes this header from its single translation unit
- * so the allocation-failure replacement operators are defined exactly once.
- * Inputs are deterministic synthetic bytes; no real Unreal assets are used.
+ * The single libuasset-tests executable provides the centralized allocation
+ * replacement operators in allocation_failure_runtime.cpp. Inputs are
+ * deterministic synthetic bytes; no real Unreal assets are used.
  */
 
 #include <libuasset/libuasset.h>

@@ -28,8 +28,8 @@
 - Name every file, symbol and test according to its actual technical
   responsibility, following existing repository conventions. Avoid meaningless
   suffixes such as `_extra`, `_more`, `_additional`, `_new`, `_extended2` or
-  `_part2`; consolidate overlapping test suites where appropriate without
-  losing coverage or creating excessively large files.
+  `_part2`; consolidate overlapping test suites where appropriate without losing
+  coverage or creating excessively large files.
 - Permanent comments and documentation must explain technical behaviour, design
   decisions, invariants, compatibility requirements and non-obvious reasoning,
   not development history or who implemented/collaborated on a change.
@@ -153,28 +153,33 @@ All agents must obey these principles.
   (default empty; supports `address`, `undefined` and `address,undefined`),
   `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`), plus standard
   `BUILD_TESTING` and `BUILD_SHARED_LIBS`.
+- All generated configuration directories live under repo-root `build/`:
+  `build/debug`, `build/release`, `build/shared`, `build/clang`,
+  `build/extended`, and `build/sanitizers/` with `asan`, `ubsan`, `combined`,
+  `gcc`, `clang`, `asan-gcc`, `asan-clang`, `ubsan-gcc` and `ubsan-clang`.
 - Sanitizers are opt-in: `just sanitize [asan|ubsan|both] [default|gcc|clang]`
-  configures, builds and runs the normal tests in a dedicated
-  `build-sanitize-<kind>-<compiler>` directory; `LIBUASSET_SANITIZERS` can also
-  be set directly. Instrumentation applies to compilation and linking of the
-  library, CLI and tests. Unsupported toolchain/runtime combinations fail
-  configuration with a clear diagnostic (MSVC supports `address` only; GCC or
-  Clang sanitizer runtimes must be installed).
+  configures, builds and runs the normal tests in a dedicated directory under
+  `build/sanitizers/`; `LIBUASSET_SANITIZERS` can also be set directly.
+  Instrumentation applies to compilation and linking of the library, CLI and
+  tests. Unsupported toolchain/runtime combinations fail configuration with a
+  clear diagnostic (MSVC supports `address` only; GCC or Clang sanitizer
+  runtimes must be installed).
 - Production build always configures `third_party/blake3`; `third_party/rapidcheck`
   is configured only when `BUILD_TESTING=ON`. Fetched RapidCheck is added with
-  `add_subdirectory(... EXCLUDE_FROM_ALL)`, and test executables and
-  `libuasset_test_support` are likewise `EXCLUDE_FROM_ALL`; normal builds
+  `add_subdirectory(... EXCLUDE_FROM_ALL)`, and the single first-party
+  `libuasset-tests` executable is likewise `EXCLUDE_FROM_ALL`; normal builds
   therefore compile neither RapidCheck nor test-only targets even though
   `BUILD_TESTING=ON` registers them.
 - System packages are preferred when found: `find_package(blake3 CONFIG QUIET)`
   accepts `BLAKE3::blake3`/`blake3` before pinned FetchContent; RapidCheck tries
   `find_package(rapidcheck CONFIG QUIET)` before pinned FetchContent. Use
   `CMAKE_PREFIX_PATH` for local prefix installs.
-- Install/export support: `cmake --install build --prefix <prefix>` installs
-  public headers, generated `version.h`, the `libuasset::libuasset` export,
-  package config/version files and (if built) the CLI. When a system BLAKE3
-  target is used the package config records `find_dependency(blake3 CONFIG)`;
-  otherwise the pinned portable C objects are embedded into `libuasset`.
+- Install/export support: `cmake --install build/debug --prefix <prefix>`
+  installs public headers, generated `version.h`, the `libuasset::libuasset`
+  export, package config/version files and (if built) the CLI. When a system
+  BLAKE3 target is used the package config records
+  `find_dependency(blake3 CONFIG)`; otherwise the pinned portable C objects are
+  embedded into `libuasset`.
 - Shared builds use `-DBUILD_SHARED_LIBS=ON` and define
   `LIBUASSET_BUILD_SHARED`/`LIBUASSET_EXPORTS`.
 
@@ -186,18 +191,20 @@ All agents must obey these principles.
 - `tests/CMakeLists.txt` uses `CONFIGURE_DEPENDS` for `tests/support/*.{cpp,c,h}`
   and each registered test directory. Convention:
   `tests/<label>/<test_name>_tests.cpp` (or nested directories / `.c`) yields
-  executable `libuasset_<label>[_<subdir>]_<test_name>_tests` and CTest test
-  `<label>[.<subdir>].<test_name>` labelled `<label>`. The `_tests`/`_test`
-  suffix is stripped from the CTest name. Duplicate target names are fatal.
-- Registered directories: `unit` (label `unit`, no RapidCheck), `property`,
+  CTest test `<label>[.<subdir>].<test_name>` labelled `<label>` and a matching
+  test name in the single `libuasset-tests` executable. The `_tests`/`_test`
+  suffix is stripped from the test name. Duplicate test names are fatal.
+- Registered directories: `unit` (label `unit`, sources do not use RapidCheck
+  although the consolidated executable links it), `property`,
   `model`, `extended` (only when `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`; link
   RapidCheck), and `c`, `cpp`, `integration` (all labelled `integration`; `c`
-  and `cpp` add `_c`/`_cpp` target and `.c`/`.cpp` test prefixes). `.c` test
-  executables use the C++ linker.
-- Property/model/extended test targets link RapidCheck and must contain exactly
-  one `rc::check` property (reproduce mode is per executable). Every test
-  executable receives one argv argument: a unique output path under
-  `<build>/tests/test-output/<test_name>.out`. Test targets also receive the
+  and `cpp` add `_c`/`_cpp` test names and `.c`/`.cpp` test prefixes). `.c`
+  test sources are linked with the C++ linker into `libuasset-tests`.
+- The consolidated executable links RapidCheck; property/model/extended tests
+must contain exactly one
+  `rc::check` property (reproduce mode is per test). Every test execution
+  receives one argv argument: a unique output path under
+  `<build>/tests/test-output/<test_name>.out`. Tests also receive the
   `LIBUASSET_EXPECTED_VERSION` compile definition and environment variables
   `LIBUASSET_TEST_OUTPUT_DIR`, plus `LIBUASSET_CLI_PATH` when the CLI target
   exists.
@@ -213,11 +220,17 @@ All agents must obey these principles.
   The test derived from `tests/unit/golden_packages_tests.cpp` (CTest name
   `unit.golden_packages`) is a fixture setup (`golden_package_fixture`) and CLI
   scripts depend on it when that test exists.
-- Test executables and the `libuasset_test_support` support library are
-  marked `EXCLUDE_FROM_ALL`. `tests/CMakeLists.txt` defines the aggregate
-  `build-tests` target and automatically adds every discovered test executable
-  as a dependency, plus `libuasset_cli` whenever that target exists. Build tests
-  with `cmake --build <dir> --target build-tests`, `just test` or
+- Each test-enabled configuration produces one first-party test executable
+  `libuasset-tests` alongside `libuasset-cli` in the configuration root
+  (static configurations also contain `libuasset.a`; shared configurations
+  retain their shared library). `tests/support/` sources are compiled into
+  `libuasset-tests` rather than a separate `libuasset_test_support` library.
+  The dispatcher accepts `libuasset-tests --list`, `libuasset-tests --all` and
+  `libuasset-tests <test-name>`; individual tests remain separate CTest
+  registrations. `libuasset-tests` is marked `EXCLUDE_FROM_ALL`, and
+  `tests/CMakeLists.txt` defines the aggregate `build-tests` target adding it
+  plus `libuasset_cli` whenever that target exists. Build tests with
+  `cmake --build build/debug --target build-tests`, `just test` or
   `just build-all`.
 - CTest labels: `unit`, `integration`, `regression`, `property`, `model`,
   `extended`.
@@ -295,9 +308,11 @@ All agents must obey these principles.
   (for example `just build`); do not invoke compiler or build tools directly.
 - Configure and build library + CLI only (Ninja, Debug; tests configured but
   excluded from ALL): `just build` or
-  `cmake --preset default && cmake --build --preset default`.
+  `cmake --preset default && cmake --build --preset default`
+  (`build/debug/`).
 - Configure and build library + CLI only (Ninja, Release; tests excluded from
-  ALL): `just build -r` or `cmake --preset release && cmake --build --preset release`.
+  ALL): `just build -r` or
+  `cmake --preset release && cmake --build --preset release` (`build/release/`).
 - Configure and build everything including all tests: `just build-all` (Debug)
   or `just build-all -r` (Release); equivalent to building the `all` and
   `build-tests` targets.
@@ -316,31 +331,45 @@ All agents must obey these principles.
 - Extended tests (opt-in, not in the default build/test preset):
   `cmake --preset extended && cmake --build --preset extended
   --target all build-tests && ctest --preset extended`.
+- Run the single test executable directly: `./build/debug/libuasset-tests --list`,
+  `./build/debug/libuasset-tests --all` or
+  `./build/debug/libuasset-tests property.roundtrip`.
 - Custom RapidCheck seed/iteration count or failure replay: run the test
   executable directly with `RC_PARAMS`, e.g.
-  `RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests`
-  or `RC_PARAMS="reproduce=<string>" ./build/tests/libuasset_property_roundtrip_tests`.
-  Plain `ctest --test-dir build` inherits `RC_PARAMS`; the CTest presets set
-  their own `RC_PARAMS`.
-- Production-only build (no RapidCheck acquisition/build):
-  `cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF && cmake --build build-no-tests`.
-- Sanitizers (opt-in, dedicated build directories, library and tests
-  instrumented): `just sanitize` (ASan+UBSan with the default compiler),
-  `just sanitize asan`, `just sanitize ubsan`, `just sanitize both gcc` or
+  `RC_PARAMS="seed=42 max_success=250" ./build/debug/libuasset-tests property.roundtrip`
+  or `RC_PARAMS="reproduce=<string>" ./build/debug/libuasset-tests property.roundtrip`.
+  Plain `ctest --test-dir build/debug` inherits `RC_PARAMS`; the CTest presets
+  set their own `RC_PARAMS`.
+- Production-only build (no RapidCheck acquisition/build; `build/no-tests` is a
+manual unmanaged directory excluded from cleanup/reporting):
+  `cmake -S . -B build/no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release
+-DBUILD_TESTING=OFF && cmake --build build/no-tests`.
+- Sanitizers (opt-in, dedicated directories under `build/sanitizers/`, library
+  and tests instrumented): `just sanitize` (ASan+UBSan with the default
+  compiler in `build/sanitizers/combined/`), `just sanitize asan`,
+  `just sanitize ubsan`, `just sanitize both gcc` or
   `just sanitize both clang`. Direct CMake:
   `-DLIBUASSET_SANITIZERS=address`, `=undefined` or `=address,undefined`.
   Unsupported toolchain/runtime combinations fail configuration with an
   explicit diagnostic.
+- Cleanup and storage report: `just clean` removes all recognized generated
+configuration directories under `build/`; `just clean-verify` removes shared,
+clang, extended and sanitizer configurations while retaining debug/release;
+`just clean-sanitize` removes only sanitizer configurations; `just build-size`
+reports per-configuration and total build storage. Cleanup recipes operate only
+on recognized configuration paths and require explicit user approval before
+execution.
 - Install/export check:
-  `cmake --install build --prefix /tmp/opencode/libuasset-install` and configure
-  a consumer with `CMAKE_PREFIX_PATH`/`find_package(libuasset CONFIG REQUIRED)`.
+  `cmake --install build/debug --prefix /tmp/opencode/libuasset-install` and
+  configure a consumer with
+  `CMAKE_PREFIX_PATH`/`find_package(libuasset CONFIG REQUIRED)`.
 
 ## When adding tests
 - Use standard C++ checks for conventional deterministic tests; do not use
   `assert` because `NDEBUG` disables it in Release builds.
 - Use RapidCheck standalone directly (`rc::check`, `rc::gen`, `rc::state::check`,
   `RC_ASSERT`, `RC_PRE`) rather than wrapping it in another framework. Keep one
-  RapidCheck property per property/model/extended executable.
+  RapidCheck property per property/model/extended test.
 - Keep tests fast and deterministic for the normal preset; put larger/longer
   runs behind `LIBUASSET_ENABLE_EXTENDED_TESTS=ON` and the `extended` label.
 - Keep testing dependencies and fixtures separate from production targets.

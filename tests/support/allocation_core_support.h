@@ -4,10 +4,12 @@
 /**
  * Shared helpers and compact synthetic fixtures for core-family allocation sweeps.
  *
- * Test executables include allocation_failure_support.h once before this
- * header. Helpers verify that allocation-free exports issue no tracked C++
- * allocation attempt and sweep allocation-bearing exports while checking
- * structured error containment and output restoration.
+ * Test sources include allocation_failure_support.h before this header; the
+ * single libuasset-tests executable provides the centralized replacement
+ * operators in allocation_failure_runtime.cpp. Helpers verify that
+ * allocation-free exports issue no tracked C++ allocation attempt and sweep
+ * allocation-bearing exports while checking structured error containment and
+ * output restoration.
  */
 
 #include <libuasset/libuasset.h>

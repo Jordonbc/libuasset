@@ -131,6 +131,8 @@ add_library(libuasset
     ${LIBUASSET_PUBLIC_HEADERS}
 )
 add_library(libuasset::libuasset ALIAS libuasset)
+# Keep archive/shared library names as libuasset.a / libuasset.so.
+set_target_properties(libuasset PROPERTIES PREFIX "")
 target_compile_features(libuasset PUBLIC cxx_std_23)
 target_include_directories(libuasset PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>

@@ -16,6 +16,7 @@
 
 #include "base64.h"
 #include "c_api_internal.h"
+#include "support/allocation_failure_support.h"
 #include "versioning.h"
 
 namespace libuasset::c_api_detail {
@@ -27,22 +28,7 @@ lu_status collect_ofpa_descriptor_references(const lu_package* package,
 
 namespace {
 
-int GFailures = 0;
-constexpr long kFailureDisabled = -1;
-constexpr long kMaximumFailurePoints = 64;
-constexpr std::size_t kZeroAllocationSize = 1U;
-
-std::atomic<long> GAllocationAttempts{0};
-std::atomic<long> GFailureIndex{kFailureDisabled};
-std::atomic<long> GLiveAllocations{0};
-
-#define CHECK(condition)                                                                           \
-    do {                                                                                           \
-        if (!(condition)) {                                                                        \
-            std::fprintf(stderr, "line %d: %s\n", __LINE__, #condition);                           \
-            ++GFailures;                                                                           \
-        }                                                                                          \
-    } while (false)
+constexpr long kValidationFailurePointLimit = 64;
 
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 
@@ -59,45 +45,6 @@ constexpr const char* kExistingPath =
     "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D7";
 constexpr const char* kMissingPath =
     "/Game/__ExternalActors__/Maps/MyMap/5/K6/U13DYS1L4SFVIB861F35D8";
-
-/** Tracks an injected C++ allocation failure and live allocation count. */
-void* allocate_checked(std::size_t size) {
-    const long attempt = GAllocationAttempts.fetch_add(1, std::memory_order_relaxed);
-    if (GFailureIndex.load(std::memory_order_relaxed) == attempt) {
-        throw std::bad_alloc();
-    }
-    void* pointer = std::malloc(size == 0U ? kZeroAllocationSize : size);
-    if (pointer == nullptr) {
-        throw std::bad_alloc();
-    }
-    GLiveAllocations.fetch_add(1, std::memory_order_relaxed);
-    return pointer;
-}
-
-/** Releases an allocation tracked by allocate_checked. */
-void release_checked(void* pointer) noexcept {
-    if (pointer == nullptr) {
-        return;
-    }
-    GLiveAllocations.fetch_sub(1, std::memory_order_relaxed);
-    std::free(pointer);
-}
-
-/** Arms failure injection at one allocation attempt. */
-void begin_injection(long failure_index) {
-    GAllocationAttempts.store(0, std::memory_order_relaxed);
-    GFailureIndex.store(failure_index, std::memory_order_relaxed);
-}
-
-/** Disables failure injection. */
-void end_injection() {
-    GFailureIndex.store(kFailureDisabled, std::memory_order_relaxed);
-}
-
-/** Returns the number of live checked C++ allocations. */
-long live_allocations() {
-    return GLiveAllocations.load(std::memory_order_relaxed);
-}
 
 PackageOwner make_package(bool swapped, const char* package_name,
                           const std::vector<const char*>& classes) {
@@ -704,10 +651,10 @@ void test_validation_allocation_containment(bool swapped) {
                                                      nullptr, &warm_report, &warm_error) == LU_OK);
     if (warm_report != nullptr)
         lu_ofpa_external_package_report_release(warm_report);
-    const long baseline = live_allocations();
+    const long baseline = allocation_test::live_allocations();
     bool saw_injected_failure = false;
     bool saw_success = false;
-    for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
+    for (long failure_index = 0; failure_index <= kValidationFailurePointLimit; ++failure_index) {
         lu_ofpa_external_package_report* sentinel =
             reinterpret_cast<lu_ofpa_external_package_report*>(
                 static_cast<std::uintptr_t>(kSentinelHandle));
@@ -716,21 +663,21 @@ void test_validation_allocation_containment(bool swapped) {
         std::memset(&error, 0, sizeof(error));
         bool escaped = false;
         lu_status status = LU_ERROR_INTERNAL;
-        begin_injection(failure_index);
+        allocation_test::begin_injection(failure_index);
         try {
             status = lu_package_validate_ofpa_external_packages(
                 package.get(), nullptr, noop_exists_probe, nullptr, &output, &error);
         } catch (...) {
             escaped = true;
         }
-        const long attempts = GAllocationAttempts.load(std::memory_order_relaxed);
-        end_injection();
+        const long attempts = allocation_test::GAllocationAttempts.load(std::memory_order_relaxed);
+        allocation_test::end_injection();
         CHECK(!escaped);
         if (status == LU_OK) {
             CHECK(output != nullptr && output != sentinel);
             if (output != nullptr)
                 lu_ofpa_external_package_report_release(output);
-            CHECK(live_allocations() == baseline);
+            CHECK(allocation_test::live_allocations() == baseline);
             saw_success = true;
             if (attempts <= failure_index)
                 break;
@@ -740,32 +687,13 @@ void test_validation_allocation_containment(bool swapped) {
             saw_injected_failure = true;
         CHECK(status == LU_ERROR_INTERNAL);
         CHECK(output == sentinel && error.code == LU_ERROR_INTERNAL);
-        CHECK(live_allocations() == baseline);
+        CHECK(allocation_test::live_allocations() == baseline);
     }
     CHECK(saw_injected_failure);
     CHECK(saw_success);
 }
 
 } // namespace
-
-void* operator new(std::size_t size) {
-    return allocate_checked(size);
-}
-void* operator new[](std::size_t size) {
-    return allocate_checked(size);
-}
-void operator delete(void* pointer) noexcept {
-    release_checked(pointer);
-}
-void operator delete[](void* pointer) noexcept {
-    release_checked(pointer);
-}
-void operator delete(void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
-void operator delete[](void* pointer, std::size_t) noexcept {
-    release_checked(pointer);
-}
 
 int main() {
     for (std::uint8_t swapped = 0U; swapped <= 1U; ++swapped) {
@@ -782,5 +710,5 @@ int main() {
         test_descriptor_hard_fnames(is_swapped);
     }
     test_validation_allocation_containment(false);
-    return GFailures == 0 ? 0 : 1;
+    return allocation_test::GFailures == 0 ? 0 : 1;
 }

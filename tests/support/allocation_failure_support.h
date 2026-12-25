@@ -4,11 +4,12 @@
 /**
  * Shared C++ allocation-failure injection harness for tests.
  *
- * A test executable includes this header exactly once because it provides
- * process-wide replacement `operator new`/`operator delete` definitions. The
- * header tracks live allocations, injects `std::bad_alloc` at a selected
- * allocation attempt, and offers sweep helpers that verify exception
- * containment and output ownership restoration.
+ * The single test executable links one runtime translation unit
+ * (`allocation_failure_runtime.cpp`) that centralizes the process-wide
+ * replacement `operator new`/`operator delete` definitions, routing all
+ * allocation and deallocation through the tracked `malloc`/`free` harness.
+ * This header supplies the shared inline tracking state, injection helpers and
+ * sweep utilities that verify exception containment and ownership restoration.
  */
 
 #include <libuasset/libuasset.h>
@@ -293,85 +294,5 @@ void sweep_string_getter(const char* label, lu_package* package, Operation opera
 } // namespace allocation_test
 
 #define CHECK(expression) ::allocation_test::check((expression), #expression, __LINE__)
-
-void* operator new(std::size_t size) {
-    return allocation_test::allocate_checked(size);
-}
-
-void* operator new[](std::size_t size) {
-    return allocation_test::allocate_checked(size);
-}
-
-void* operator new(std::size_t size, const std::nothrow_t&) noexcept {
-    try {
-        return allocation_test::allocate_checked(size);
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new[](std::size_t size, const std::nothrow_t&) noexcept {
-    try {
-        return allocation_test::allocate_checked(size);
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment) {
-    return allocation_test::allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment) {
-    return allocation_test::allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-}
-
-void* operator new(std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
-    try {
-        return allocation_test::allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void* operator new[](std::size_t size, std::align_val_t alignment, const std::nothrow_t&) noexcept {
-    try {
-        return allocation_test::allocate_aligned_checked(size, static_cast<std::size_t>(alignment));
-    } catch (...) {
-        return nullptr;
-    }
-}
-
-void operator delete(void* pointer) noexcept {
-    allocation_test::release_checked(pointer);
-}
-
-void operator delete[](void* pointer) noexcept {
-    allocation_test::release_checked(pointer);
-}
-
-void operator delete(void* pointer, std::size_t) noexcept {
-    allocation_test::release_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::size_t) noexcept {
-    allocation_test::release_checked(pointer);
-}
-
-void operator delete(void* pointer, std::align_val_t) noexcept {
-    allocation_test::release_aligned_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::align_val_t) noexcept {
-    allocation_test::release_aligned_checked(pointer);
-}
-
-void operator delete(void* pointer, std::size_t, std::align_val_t) noexcept {
-    allocation_test::release_aligned_checked(pointer);
-}
-
-void operator delete[](void* pointer, std::size_t, std::align_val_t) noexcept {
-    allocation_test::release_aligned_checked(pointer);
-}
 
 #endif // LIBUASSET_TESTS_SUPPORT_ALLOCATION_FAILURE_SUPPORT_H

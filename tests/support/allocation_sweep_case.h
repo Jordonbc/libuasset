@@ -4,10 +4,12 @@
 /**
  * Shared output fixtures and case driver for C API allocation sweeps.
  *
- * Test executables include allocation_failure_support.h once before this
- * header. This header provides common multi-string output layouts and a
- * generic driver that checks structured errors, output cleanup, and live
- * allocation restoration for one injected-failure operation.
+ * Test sources include allocation_failure_support.h before this header; the
+ * single libuasset-tests executable provides the centralized replacement
+ * operators in allocation_failure_runtime.cpp. This header provides common
+ * multi-string output layouts and a generic driver that checks structured
+ * errors, output cleanup, and live allocation restoration for one
+ * injected-failure operation.
  */
 
 #include <libuasset/libuasset.h>

@@ -811,40 +811,56 @@ RapidCheck in standalone mode (no GoogleTest, Catch2, vcpkg or Conan).
 ```sh
 just build                      # configure/build default: library + CLI only
 just build -r                   # configure/build release: library + CLI only
-just build-all                  # default configure/build including all tests
-just build-all -r               # release configure/build including all tests
+just build-all                  # default configure/build including the test executable
+just build-all -r               # release configure/build including the test executable
 just test                       # build tests, then ctest --preset normal
 just test -r                    # Release build tests, then ctest --preset release
 just verify shared              # Debug shared library and normal tests
 just verify clang               # Clang Debug static library and normal tests
 just verify extended            # Debug extended tests only
 just format                     # clang-format include/ src/ tools/ tests/
-just sanitize                   # ASan+UBSan in dedicated build-sanitize-both-default/
-just sanitize asan gcc          # ASan only with GCC in build-sanitize-asan-gcc/
-just sanitize ubsan clang       # UBSan only with Clang in build-sanitize-ubsan-clang/
+just sanitize                   # ASan+UBSan in build/sanitizers/combined/
+just sanitize asan gcc          # ASan only with GCC in build/sanitizers/asan-gcc/
+just sanitize ubsan clang       # UBSan only with Clang in build/sanitizers/ubsan-clang/
+just clean                      # remove recognized generated configuration directories
+just clean-verify               # remove shared, clang, extended and sanitizer dirs
+just clean-sanitize             # remove build/sanitizers/* configuration directories
+just build-size                 # disk usage per configuration and build/ total
 ```
 
+All generated configurations live under repo-root `build/`:
+`build/debug`, `build/release`, `build/shared`, `build/clang`,
+`build/extended`, and `build/sanitizers/` containing `asan`, `ubsan`,
+`combined`, `gcc`, `clang`, `asan-gcc`, `asan-clang`, `ubsan-gcc` and
+`ubsan-clang`. The manual production-only example below uses `build/no-tests`,
+which is not part of the managed configuration set, cleanup allow-list or
+per-configuration storage report.
+
 Configure/build presets: `default` configures Ninja + Debug + `BUILD_TESTING=ON`
-in `build/`; `release` configures Ninja + Release + `BUILD_TESTING=ON` in
-`build-release/`; `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`
-in `build-extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default
+in `build/debug/`; `release` configures Ninja + Release + `BUILD_TESTING=ON` in
+`build/release/`; `extended` configures `LIBUASSET_ENABLE_EXTENDED_TESTS=ON`
+in `build/extended/`. CMake options include `LIBUASSET_BUILD_CLI` (default
 `ON`), `LIBUASSET_SANITIZERS` (default empty; values `address`, `undefined`
 or `address,undefined`), `LIBUASSET_ENABLE_EXTENDED_TESTS` (default `OFF`),
 `BUILD_SHARED_LIBS` (default `OFF`), and `BUILD_TESTING`.
 
 With `BUILD_TESTING=ON`, CMake still resolves and acquires RapidCheck at
-configure time to register tests, but test executables and
-`libuasset_test_support` are marked `EXCLUDE_FROM_ALL`: normal builds compile
-only the library and CLI, and the aggregate `build-tests` target builds all
-test executables on demand. Test presets are `normal` (deterministic suite,
+configure time to register tests, but the single first-party test executable
+`libuasset-tests` is marked `EXCLUDE_FROM_ALL` (static configurations produce
+`libuasset.a`, `libuasset-cli` and `libuasset-tests` in the configuration
+root; shared configurations retain their shared library). Normal builds
+compile only the library and CLI, and the aggregate `build-tests` target
+builds `libuasset-tests` (and `libuasset-cli` when present) on demand.
+`tests/support/` sources are compiled into `libuasset-tests` rather than a
+separate support library. Test presets are `normal` (deterministic suite,
 excluding `extended`), `release` (the same suite from the Release build), and
 `extended` (opt-in extended tests).
 
 Production-only build (no test or RapidCheck configuration):
 
 ```sh
-cmake -S . -B build-no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
-cmake --build build-no-tests
+cmake -S . -B build/no-tests -G Ninja -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+cmake --build build/no-tests
 ```
 
 System packages are used when available: `find_package(blake3 CONFIG QUIET)`
@@ -870,7 +886,7 @@ Install and consume the CMake package:
 ```sh
 cmake --preset default
 cmake --build --preset default
-cmake --install build --prefix /tmp/opencode/libuasset-install
+cmake --install build/debug --prefix /tmp/opencode/libuasset-install
 # Downstream: find_package(libuasset CONFIG REQUIRED),
 # link libuasset::libuasset, set CMAKE_PREFIX_PATH to the install prefix.
 ```
@@ -905,19 +921,32 @@ ctest --preset release                   # requires Release tests built first (j
 cmake --preset extended && cmake --build --preset extended --target all build-tests && ctest --preset extended
 ```
 
-RapidCheck reads `RC_PARAMS`. Presets set their own `RC_PARAMS`; to override or
-replay, run executables directly or use `ctest --test-dir build` (which inherits
-the environment):
+Each test-enabled configuration produces one first-party test executable,
+`libuasset-tests`, alongside `libuasset-cli` in the configuration root (static
+configurations produce `libuasset.a`, `libuasset-cli` and `libuasset-tests`;
+shared configurations retain their shared library). Individual tests remain
+separate CTest registrations, while direct invocation uses the dispatcher:
 
 ```sh
-RC_PARAMS="seed=42 max_success=250" ./build/tests/libuasset_property_roundtrip_tests
-RC_PARAMS="reproduce=<string printed by RapidCheck>" ./build/tests/libuasset_property_roundtrip_tests
+./build/debug/libuasset-tests --list # list registered test names
+./build/debug/libuasset-tests --all # run every registered test
+./build/debug/libuasset-tests property.roundtrip # run one test
+```
+
+RapidCheck reads `RC_PARAMS`. Presets set their own `RC_PARAMS`; to override or
+replay, run the executable directly or use `ctest --test-dir build/debug` (which
+inherits the environment):
+
+```sh
+RC_PARAMS="seed=42 max_success=250" ./build/debug/libuasset-tests property.roundtrip
+RC_PARAMS="reproduce=<string printed by RapidCheck>" ./build/debug/libuasset-tests property.roundtrip
 ```
 
 Sanitizers are opt-in and instrument compilation and linking of the library,
 CLI and test targets. `just sanitize [asan|ubsan|both] [default|gcc|clang]`
-configures a dedicated Debug build directory
-(`build-sanitize-<kind>-<compiler>`), builds it, and runs the normal CTest
+configures a dedicated Debug build directory under `build/sanitizers/`
+(`asan`, `ubsan`, `combined`, `gcc`, `clang`, `asan-gcc`, `asan-clang`,
+`ubsan-gcc` or `ubsan-clang`), builds it, and runs the normal CTest
 suite with leak detection and UBSan halt-on-error enabled. Omit the arguments
 to use `both` and the default compiler. Direct CMake use accepts
 `-DLIBUASSET_SANITIZERS=address`, `=undefined` or `=address,undefined`

@@ -15,9 +15,13 @@ the include path.
 
 ## Allocation-failure and export-coverage support
 
-`allocation_failure_support.h` provides the shared replacement `operator new`
-harness, live-allocation tracking, injected `std::bad_alloc` sweeps and
-package/string sweep helpers. Include it exactly once per test executable.
+`allocation_failure_support.h` provides the shared inline tracking state,
+injected `std::bad_alloc` sweeps and package/string sweep helpers.
+`allocation_failure_runtime.cpp` supplies the single process-wide replacement
+`operator new`/`operator delete` definitions compiled into `libuasset-tests`.
+Because the consolidated test executable contains all tests, global allocation
+and deallocation for the whole process are routed through this tracked
+`malloc`/`free` harness; global operators are centralized in that runtime.
 
 `public_export_manifest.h` classifies public `LU_API` exports as
 allocation-swept or allocation-free with justification. The

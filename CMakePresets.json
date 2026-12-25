@@ -10,7 +10,7 @@
       "name": "default",
       "displayName": "Default (Ninja, Debug)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build",
+      "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTING": "ON"
@@ -20,7 +20,7 @@
       "name": "extended",
       "displayName": "Extended tests (Ninja, Debug)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-extended",
+      "binaryDir": "${sourceDir}/build/extended",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "BUILD_TESTING": "ON",
@@ -31,7 +31,7 @@
       "name": "release",
       "displayName": "Release (Ninja)",
       "generator": "Ninja",
-      "binaryDir": "${sourceDir}/build-release",
+      "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release",
         "BUILD_TESTING": "ON"
