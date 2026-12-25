@@ -27,7 +27,7 @@ constexpr std::uint32_t GFlagHas3DPosition = 0x1U;
 constexpr std::uint32_t GFlagHasHideAndParent = 0x2U;
 constexpr std::size_t GMaxCompositionEntries = 1U << 20;
 
-lu_status report(lu_error* error, lu_status status, const Error& source) {
+lu_status report(lu_error* error, const Error& source) {
     return set_error(error, source);
 }
 
@@ -93,6 +93,10 @@ lu_status lu_package_encode_world_tile_info(const lu_package* package,
             if (info->struct_size != sizeof(lu_world_tile_info)) {
                 return invalid(error, "Invalid lu_world_tile_info struct_size", "info.struct_size");
             }
+            if (lod_count > package->package.limits.max_container_elements ||
+                lod_count > static_cast<size_t>(std::numeric_limits<std::int32_t>::max())) {
+                return invalid(error, "World tile info LOD count exceeds limit", "info.lod_count");
+            }
             if (info->lod_count != lod_count) {
                 return invalid(error, "World tile info lod_count disagrees with supplied array",
                                "info.lod_count");
@@ -110,11 +114,11 @@ lu_status lu_package_encode_world_tile_info(const lu_package* package,
             FString parent;
             Status converted = from_public_fstring(layer_name, layer);
             if (!converted) {
-                return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                return report(error, converted.error());
             }
             converted = from_public_fstring(parent_tile_package_name, parent);
             if (!converted) {
-                return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                return report(error, converted.error());
             }
             WorldTileInfoSection section;
             section.present = true;
@@ -223,11 +227,11 @@ lu_status lu_world_composition_tile_encode(
             FString parent;
             Status converted = from_public_fstring(layer_name, layer);
             if (!converted) {
-                return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                return report(error, converted.error());
             }
             converted = from_public_fstring(parent_name, parent);
             if (!converted) {
-                return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                return report(error, converted.error());
             }
             if (!has_hide_parent &&
                 (info->hide_in_tile_view != 0U || !parent.is_semantically_empty())) {
@@ -248,7 +252,7 @@ lu_status lu_world_composition_tile_encode(
             }
             converted = writer.write_fstring(layer);
             if (!converted) {
-                return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                return report(error, converted.error());
             }
             writer.write_i32(info->layer_reserved0);
             writer.write_i32(info->layer_reserved1_x);
@@ -259,7 +263,7 @@ lu_status lu_world_composition_tile_encode(
                 writer.write_bool32(info->hide_in_tile_view != 0U);
                 converted = writer.write_fstring(parent);
                 if (!converted) {
-                    return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+                    return report(error, converted.error());
                 }
             }
             writer.write_i32(static_cast<std::int32_t>(lod_count));
@@ -294,10 +298,6 @@ lu_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uint32_
     if (tile.lod_count != static_cast<std::size_t>(tile.info.lod_count)) {
         return invalid(error, "World composition tile lod_count disagrees with array",
                        "tile.lod_count");
-    }
-    if (tile.info.lod_count < 0) {
-        return invalid(error, "World composition tile lod_count is negative",
-                       "tile.info.lod_count");
     }
     if (tile.lod_count > bounded_entries() ||
         tile.lod_count > static_cast<size_t>(std::numeric_limits<std::int32_t>::max())) {
@@ -337,11 +337,11 @@ lu_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uint32_
     FString parent;
     Status converted = from_public_fstring(tile.layer_name, layer);
     if (!converted) {
-        return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+        return report(error, converted.error());
     }
     converted = from_public_fstring(tile.parent_name, parent);
     if (!converted) {
-        return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+        return report(error, converted.error());
     }
     if (!has_hide_parent &&
         (tile.info.hide_in_tile_view != 0U || !parent.is_semantically_empty())) {
@@ -361,7 +361,7 @@ lu_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uint32_
     }
     converted = staged.write_fstring(layer);
     if (!converted) {
-        return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+        return report(error, converted.error());
     }
     staged.write_i32(tile.info.layer_reserved0);
     staged.write_i32(tile.info.layer_reserved1_x);
@@ -372,7 +372,7 @@ lu_status append_composition_tile(BinaryWriter& writer, uint8_t swapped, uint32_
         staged.write_bool32(tile.info.hide_in_tile_view != 0U);
         converted = staged.write_fstring(parent);
         if (!converted) {
-            return report(error, LU_ERROR_INVALID_ARGUMENT, converted.error());
+            return report(error, converted.error());
         }
     }
     staged.write_i32(static_cast<std::int32_t>(tile.lod_count));

@@ -50,27 +50,6 @@ void append_name(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint3
     append_word(out, number, swapped);
 }
 
-void append_guid(std::vector<std::uint8_t>& out, std::uint32_t a, std::uint32_t b, std::uint32_t c,
-                 std::uint32_t d, bool swapped) {
-    append_word(out, a, swapped);
-    append_word(out, b, swapped);
-    append_word(out, c, swapped);
-    append_word(out, d, swapped);
-}
-
-void append_modern_tag(std::vector<std::uint8_t>& out, std::uint32_t name, std::uint32_t type,
-                       std::uint32_t payload_size, std::uint8_t flags, const std::uint8_t* value,
-                       std::size_t value_size, bool swapped) {
-    append_name(out, name, 0U, swapped);
-    append_name(out, type, 0U, swapped);
-    append_word(out, 0U, swapped);
-    append_word(out, payload_size, swapped);
-    out.push_back(flags);
-    if (value_size != 0U) {
-        out.insert(out.end(), value, value + value_size);
-    }
-}
-
 void test_world_composition_tiles_writer() {
     for (const bool swapped : {false, true}) {
         lu_fstring_view layer{};

@@ -43,18 +43,6 @@ template <typename Operation> void sweep_buffer(const char* label, Operation ope
         });
 }
 
-void append_u32(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (std::uint32_t index = 0U; index < 4U; ++index) {
-        out.push_back(static_cast<std::uint8_t>((value >> (8U * index)) & 0xFFU));
-    }
-}
-
-void append_ascii(std::vector<std::uint8_t>& out, const char* text) {
-    const std::uint32_t length = static_cast<std::uint32_t>(std::strlen(text) + 1U);
-    append_u32(out, length);
-    out.insert(out.end(), text, text + length);
-}
-
 PackageOwner make_package() {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     CHECK(package != nullptr);
@@ -142,9 +130,6 @@ void sweep_package_payloads(PackageOwner& package) {
 }
 
 void sweep_world_exports(PackageOwner& package) {
-    uint8_t* data = nullptr;
-    std::size_t size = 0U;
-    lu_error error{};
     lu_fstring_value* layer = nullptr;
     lu_fstring_view view{};
     view.form = LU_FSTRING_ANSI;

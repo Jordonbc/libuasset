@@ -20,10 +20,7 @@ namespace {
 
 using c_api_detail::numeric_type;
 
-constexpr std::size_t GCountWidth = sizeof(std::int32_t);
-constexpr std::size_t GNameWidth = 8U;
 constexpr std::int32_t GReplaceSentinel = -1;
-constexpr std::size_t GGuidWordCount = 4U;
 
 /** Decodes one complete container value with bounded node/string budgets. */
 class Decoder {

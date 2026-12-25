@@ -21,7 +21,6 @@ using namespace libuasset::c_api_detail;
 using namespace libuasset::container_detail;
 
 constexpr const char* GSection = "container-authoring";
-constexpr std::size_t GArchiveWordBytes = sizeof(std::int32_t);
 
 lu_status report(lu_error* error, lu_status status, const char* message) noexcept {
     return tagged_error(error, status, message, GSection);

@@ -14,6 +14,11 @@
 namespace {
 
 int GFailures = 0;
+/** Reduced limits proving generated-name count is bounded before traversal. */
+constexpr std::size_t kTightContainerElementLimit = 1U;
+constexpr std::size_t kTightSectionEntryLimit = 1U;
+constexpr std::size_t kOversizedNameCount = kTightContainerElementLimit + 1U;
+constexpr std::size_t kTightStringCharacterLimit = 1U;
 #define CHECK(condition)                                                                           \
     do {                                                                                           \
         if (!(condition)) {                                                                        \
@@ -193,6 +198,23 @@ void test_wp_native(bool swapped) {
     uint8_t* unchanged = &sentinel;
     std::size_t unchanged_size = 77U;
     lu_wp_native_info bad = pie;
+    /** Low limits make the second entry invalid only if array validation runs. */
+    package->package.limits.max_container_elements = kTightContainerElementLimit;
+    package->package.limits.max_section_entries = kTightSectionEntryLimit;
+    package->package.limits.max_string_characters = kTightStringCharacterLimit;
+    lu_wp_native_info limited = pie;
+    limited.generated_package_name_count = static_cast<std::uint32_t>(kOversizedNameCount);
+    unchanged = &sentinel;
+    unchanged_size = 77U;
+    lu_error limited_error{};
+    CHECK(lu_package_encode_world_partition_native(package.get(), &limited, 0U, names,
+                                                   kOversizedNameCount, &unchanged, &unchanged_size,
+                                                   &limited_error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(unchanged == &sentinel && unchanged_size == 77U);
+    CHECK(limited_error.code == LU_ERROR_INVALID_ARGUMENT &&
+          std::string(limited_error.path) == "WorldPartition.GeneratedNames");
+    package->package.limits = libuasset::ParseLimits{};
+
     bad.generated_package_name_count = 1U;
     CHECK(lu_package_encode_world_partition_native(package.get(), &bad, 0U, names, 2U, &unchanged,
                                                    &unchanged_size,

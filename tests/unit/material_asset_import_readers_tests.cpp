@@ -89,25 +89,18 @@ struct ByteRangeConstants {
     static constexpr std::size_t kFieldBytes = 4U;
 };
 
-void put_u32_swapped(std::vector<std::uint8_t>& out, std::uint32_t value) {
-    for (unsigned int shift = 32U; shift > 0U; shift -= 8U) {
-        out.push_back(static_cast<std::uint8_t>((value >> (shift - 8U)) & 0xFFU));
-    }
-}
-
-void put_u32_order(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
-    if (swapped) {
-        put_u32_swapped(out, value);
-    } else {
-        put32(out, value);
-    }
-}
-
 std::vector<std::uint8_t> build_fstring(const std::string& text, bool swapped) {
-    std::vector<std::uint8_t> out;
-    put_u32_order(out, static_cast<std::uint32_t>(text.size() + 1U), swapped);
-    out.insert(out.end(), text.begin(), text.end());
-    out.push_back(0U);
+    constexpr std::size_t kLengthBytes = 4U;
+    std::vector<std::uint8_t> out(kLengthBytes + text.size() + 1U, 0U);
+    const std::uint32_t length = static_cast<std::uint32_t>(text.size() + 1U);
+    for (std::size_t index = 0U; index < kLengthBytes; ++index) {
+        out[index] = swapped ? static_cast<std::uint8_t>((length >> (24U - index * 8U)) & 0xFFU)
+                             : static_cast<std::uint8_t>((length >> (index * 8U)) & 0xFFU);
+    }
+    const std::uint8_t* const text_bytes = reinterpret_cast<const std::uint8_t*>(text.data());
+    if (!text.empty()) {
+        std::memcpy(out.data() + kLengthBytes, text_bytes, text.size());
+    }
     return out;
 }
 

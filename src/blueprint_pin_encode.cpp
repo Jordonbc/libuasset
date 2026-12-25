@@ -41,11 +41,6 @@ Error encode_error(ErrorCategory category, std::string message) {
 Error argument_error(const char* message) {
     return encode_error(ErrorCategory::invalid_argument, message);
 }
-
-Error malformed_error(const char* message) {
-    return encode_error(ErrorCategory::malformed_property, message);
-}
-
 Status require_name(const Package& package, const NameRef& ref, const char* field) {
     const Status status = package.names.validate_reference(ref, package.limits);
     if (!status) {

@@ -21,6 +21,11 @@
 namespace {
 
 int GFailures = 0;
+/** Reduced package limits used to exercise world tile encode bounds deterministically. */
+constexpr std::size_t kTightContainerElementLimit = 1U;
+constexpr std::size_t kTightSectionEntryLimit = 0U;
+constexpr std::size_t kOversizedLodCount = kTightContainerElementLimit + 1U;
+constexpr std::uint32_t kInvalidLodStructSize = 0U;
 
 void check(bool condition, const char* expression, int line) {
     if (!condition) {
@@ -333,6 +338,32 @@ void test_world_tile_c_api() {
                                                 &lod, 1U, &untouched, &untouched_size,
                                                 nullptr) == LU_ERROR_INVALID_ARGUMENT);
         CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 77U);
+
+        /** Invalid second entry proves the count bound is checked before array access. */
+        lu_world_tile_lod_info oversized_lods[kOversizedLodCount] = {lod, lod};
+        oversized_lods[kTightContainerElementLimit].struct_size = kInvalidLodStructSize;
+        package->package.limits.max_container_elements = kTightContainerElementLimit;
+        package->package.limits.max_section_entries = kTightSectionEntryLimit;
+        untouched = reinterpret_cast<uint8_t*>(&GFailures);
+        untouched_size = 77U;
+        public_info.lod_count = static_cast<std::uint32_t>(kOversizedLodCount);
+        lu_error oversized_error{};
+        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+                                                oversized_lods, kOversizedLodCount, &untouched,
+                                                &untouched_size,
+                                                &oversized_error) == LU_ERROR_INVALID_ARGUMENT);
+        CHECK(untouched == reinterpret_cast<uint8_t*>(&GFailures) && untouched_size == 77U);
+        CHECK(oversized_error.code == LU_ERROR_INVALID_ARGUMENT &&
+              std::string(oversized_error.path) == "info.lod_count");
+
+        /** A lower section-entry limit must not affect the container-count check. */
+        package->package.limits.max_container_elements = kOversizedLodCount;
+        public_info.lod_count = 1U;
+        BufferOwner section_limit_bytes;
+        CHECK(lu_package_encode_world_tile_info(package, &public_info, layer.value, parent.value,
+                                                &lod, 1U, &section_limit_bytes.data,
+                                                &section_limit_bytes.size, nullptr) == LU_OK);
+        package->package.limits = libuasset::ParseLimits{};
 
         const StringOwner wide = make_wide();
         public_info.lod_count = 0U;

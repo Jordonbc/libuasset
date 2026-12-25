@@ -53,30 +53,57 @@ enum TestName : uint32_t {
     N_NAME_COUNT
 };
 
+static_assert(N_NONE == 0, "GNames enum must start at zero");
+static_assert(N_INT_PROPERTY == N_NONE + 1, "GNames enum must be contiguous");
+static_assert(N_BOOL_PROPERTY == N_INT_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_STRUCT_PROPERTY == N_BOOL_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_ARRAY_PROPERTY == N_STRUCT_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_MAP_PROPERTY == N_ARRAY_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_ENUM_PROPERTY == N_MAP_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_FIELDPATH_PROPERTY == N_ENUM_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_VERSE_CLASS_PROPERTY == N_FIELDPATH_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_SOFT_CLASS_PROPERTY == N_VERSE_CLASS_PROPERTY + 1,
+              "GNames enum must be contiguous");
+static_assert(N_FIELD_A == N_SOFT_CLASS_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_FIELD_B == N_FIELD_A + 1, "GNames enum must be contiguous");
+static_assert(N_KEY_ONE == N_FIELD_B + 1, "GNames enum must be contiguous");
+static_assert(N_KEY_TWO == N_KEY_ONE + 1, "GNames enum must be contiguous");
+static_assert(N_REP_NOTIFY == N_KEY_TWO + 1, "GNames enum must be contiguous");
+static_assert(N_FIELD_CLASS == N_REP_NOTIFY + 1, "GNames enum must be contiguous");
+static_assert(N_INNER_FIELD == N_FIELD_CLASS + 1, "GNames enum must be contiguous");
+static_assert(N_MAP_KEY_FIELD == N_INNER_FIELD + 1, "GNames enum must be contiguous");
+static_assert(N_MAP_VALUE_FIELD == N_MAP_KEY_FIELD + 1, "GNames enum must be contiguous");
+static_assert(N_UNDERLYING_FIELD == N_MAP_VALUE_FIELD + 1, "GNames enum must be contiguous");
+static_assert(N_EXTERNAL_PROPERTY == N_UNDERLYING_FIELD + 1, "GNames enum must be contiguous");
+static_assert(N_EXTERNAL_NAME == N_EXTERNAL_PROPERTY + 1, "GNames enum must be contiguous");
+static_assert(N_NAME_COUNT == N_EXTERNAL_NAME + 1, "GNames enum must be contiguous");
+
 const char* const GNames[N_NAME_COUNT] = {
-    [N_NONE] = "None",
-    [N_INT_PROPERTY] = "IntProperty",
-    [N_BOOL_PROPERTY] = "BoolProperty",
-    [N_STRUCT_PROPERTY] = "StructProperty",
-    [N_ARRAY_PROPERTY] = "ArrayProperty",
-    [N_MAP_PROPERTY] = "MapProperty",
-    [N_ENUM_PROPERTY] = "EnumProperty",
-    [N_FIELDPATH_PROPERTY] = "FieldPathProperty",
-    [N_VERSE_CLASS_PROPERTY] = "VerseClassProperty",
-    [N_SOFT_CLASS_PROPERTY] = "SoftClassProperty",
-    [N_FIELD_A] = "FieldA",
-    [N_FIELD_B] = "FieldB",
-    [N_KEY_ONE] = "KeyOne",
-    [N_KEY_TWO] = "KeyTwo",
-    [N_REP_NOTIFY] = "RepNotify",
-    [N_FIELD_CLASS] = "FieldClass",
-    [N_INNER_FIELD] = "InnerField",
-    [N_MAP_KEY_FIELD] = "MapKeyField",
-    [N_MAP_VALUE_FIELD] = "MapValueField",
-    [N_UNDERLYING_FIELD] = "UnderlyingField",
-    [N_EXTERNAL_PROPERTY] = "PluginProperty",
-    [N_EXTERNAL_NAME] = "ExternalName",
+    "None",
+    "IntProperty",
+    "BoolProperty",
+    "StructProperty",
+    "ArrayProperty",
+    "MapProperty",
+    "EnumProperty",
+    "FieldPathProperty",
+    "VerseClassProperty",
+    "SoftClassProperty",
+    "FieldA",
+    "FieldB",
+    "KeyOne",
+    "KeyTwo",
+    "RepNotify",
+    "FieldClass",
+    "InnerField",
+    "MapKeyField",
+    "MapValueField",
+    "UnderlyingField",
+    "PluginProperty",
+    "ExternalName",
 };
+
+static_assert(sizeof(GNames) / sizeof(GNames[0]) == N_NAME_COUNT, "GNames count must match enum");
 
 /** Independent little-endian wire builder mirroring the schema list format. */
 struct Wire {

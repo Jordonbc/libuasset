@@ -234,12 +234,14 @@ void test_loaded_table_appends(bool swapped, const char* label) {
             CHECK(payload != nullptr && std::equal(payload, payload + payload_size, proved.data));
             lu_package_details details_after{};
             CHECK(lu_package_get_details(reopened.get(), &details_after, &error) == LU_OK);
-            CHECK(details_after.names_referenced_from_export_data_count >=
-                  static_cast<std::uint32_t>(appended_index + 1U));
-            CHECK(details_after.names_referenced_from_export_data_count <=
-                  lu_package_name_count(reopened.get()));
-            CHECK(details_after.names_referenced_from_export_data_count >=
-                  details_before.names_referenced_from_export_data_count);
+            CHECK(details_after.names_referenced_from_export_data_count >= 0);
+            const std::uint32_t referenced_after =
+                static_cast<std::uint32_t>(details_after.names_referenced_from_export_data_count);
+            const std::uint32_t referenced_before =
+                static_cast<std::uint32_t>(details_before.names_referenced_from_export_data_count);
+            CHECK(referenced_after >= static_cast<std::uint32_t>(appended_index + 1U));
+            CHECK(referenced_after <= lu_package_name_count(reopened.get()));
+            CHECK(referenced_after >= referenced_before);
         }
     }
     lu_buffer_release(serialized);

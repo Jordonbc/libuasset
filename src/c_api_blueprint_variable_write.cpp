@@ -64,18 +64,6 @@ bool validate_name_ref(const Package& package, const NameRef& ref, std::string& 
     }
     return true;
 }
-
-bool validate_package_ref(const Package& package, std::int32_t index, std::string& message,
-                          const char* field) {
-    const libuasset::PackageIndexClassification classified =
-        libuasset::classify_package_index(index, package.export_count(), package.import_count());
-    if (!classified.valid) {
-        message = std::string(field) + " package index is out of range";
-        return false;
-    }
-    return true;
-}
-
 Guid guid_from_bytes(const std::uint8_t bytes[GGuidBytes]) {
     std::uint32_t words[4] = {0U, 0U, 0U, 0U};
     for (std::size_t word = 0U; word < 4U; ++word) {

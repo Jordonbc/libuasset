@@ -107,12 +107,15 @@ std::vector<std::uint8_t> check_pinned_shrink(std::span<const std::uint8_t> befo
     }
     // Compare the entire file outside the owned payload, SerialSize and SavedHash.
     std::vector<std::uint8_t> expected(before.begin(), before.end());
-    std::ranges::copy(bytes.subspan(kSavedHashOffset, kSavedHashSize),
-                      expected.begin() + static_cast<std::ptrdiff_t>(kSavedHashOffset));
-    std::ranges::copy(bytes.subspan(kF5FirstSerialSizeOffset, sizeof(std::int64_t)),
-                      expected.begin() + static_cast<std::ptrdiff_t>(kF5FirstSerialSizeOffset));
-    std::ranges::copy(replacement, expected.begin() + static_cast<std::ptrdiff_t>(
-                                                          test_fixtures::kF5PayloadOffset));
+    for (std::size_t index = 0U; index < kSavedHashSize; ++index) {
+        expected[kSavedHashOffset + index] = bytes[kSavedHashOffset + index];
+    }
+    for (std::size_t index = 0U; index < sizeof(std::int64_t); ++index) {
+        expected[kF5FirstSerialSizeOffset + index] = bytes[kF5FirstSerialSizeOffset + index];
+    }
+    for (std::size_t index = 0U; index < replacement.size(); ++index) {
+        expected[test_fixtures::kF5PayloadOffset + index] = replacement[index];
+    }
     std::fill_n(expected.begin() +
                     static_cast<std::ptrdiff_t>(test_fixtures::kF5PayloadOffset + replacement_size),
                 kInitialSize - replacement_size, 0U);

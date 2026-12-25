@@ -35,6 +35,7 @@ constexpr std::uint32_t GWorldNonLoading = 1U;
 constexpr std::uint32_t GWpNormal = 0U;
 constexpr std::uint32_t GWpPie = 1U;
 constexpr std::uint32_t GMaxActorMetadataVersions = 1024U;
+constexpr std::size_t GMaxGeneratedPackageNames = 1U << 20;
 
 /** Converts one public owned FString into internal raw form; NULL is empty. */
 libuasset::Status from_public_fstring(const lu_fstring_value* value, FString& out) {
@@ -147,6 +148,21 @@ lu_status lu_package_encode_world_partition_native(const lu_package* package,
                                         "PIE-duplicate mode requires complete presence metadata",
                                         GSection);
                 }
+            }
+            const std::size_t max_generated_names =
+                libuasset::bounded_limit(libuasset::effective_max_entries(package->package.limits),
+                                         GMaxGeneratedPackageNames);
+            if (generated_name_count > max_generated_names ||
+                generated_name_count >
+                    static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+                libuasset::c_api_detail::set_bounded_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "World partition generated package name count exceeds limit", GSection);
+                if (error != nullptr) {
+                    libuasset::c_api_detail::copy_c_string(error->path, sizeof(error->path),
+                                                           "WorldPartition.GeneratedNames");
+                }
+                return LU_ERROR_INVALID_ARGUMENT;
             }
             std::vector<FString> names;
             names.reserve(generated_name_count);

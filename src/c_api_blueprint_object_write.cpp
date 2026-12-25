@@ -30,21 +30,6 @@ bool validate_export_index(const lu_package* package, std::uint32_t export_index
     return package != nullptr && export_index < package->package.export_count();
 }
 
-lu_status publish(const std::vector<std::uint8_t>& bytes, std::uint8_t** out_data,
-                  std::size_t* out_size, lu_error* error) {
-    std::uint8_t* buffer =
-        static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
-    if (buffer == nullptr) {
-        return fail(error, LU_ERROR_INTERNAL, "Blueprint object output allocation failed");
-    }
-    if (!bytes.empty()) {
-        std::memcpy(buffer, bytes.data(), bytes.size());
-    }
-    *out_data = buffer;
-    *out_size = bytes.size();
-    return LU_OK;
-}
-
 } // namespace
 
 lu_status lu_blueprint_encode_native_object_payload(const lu_package* package,

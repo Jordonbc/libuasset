@@ -16,7 +16,6 @@ using namespace libuasset::asset_write_detail;
 namespace {
 
 constexpr const char* GSection = "texture-export-write";
-constexpr std::size_t GStripFlagsBytes = 2U;
 
 lu_status invalid(lu_error* error, const char* message) {
     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT, message, GSection);

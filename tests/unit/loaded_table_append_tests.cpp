@@ -27,6 +27,7 @@ void check(bool passed, const char* expression, int line) {
         ++GFailures;
     }
 }
+#undef CHECK
 #define CHECK(condition) check(static_cast<bool>(condition), #condition, __LINE__)
 
 Bytes write_ok(lu_package* package, lu_error& error) {

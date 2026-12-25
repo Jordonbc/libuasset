@@ -34,8 +34,6 @@ constexpr const char* kPackageSuffix = ".uasset";
 constexpr const char* kGoldenFixturePackage = "/unit.golden_packages.out/f1.uasset";
 constexpr const char* kGoldenFixtureSetupName = "unit.golden_packages";
 constexpr const char* kGoldenFixtureKey = "golden_package_fixture";
-constexpr char kWindowsQuote = '"';
-constexpr char kWindowsBackslash = '\\';
 constexpr int kSuccess = 0;
 constexpr int kFailure = 1;
 constexpr int kSignaledExitBase = 128;
@@ -48,10 +46,12 @@ struct ProcessResult {
 };
 
 #if defined(_WIN32)
+constexpr char kWindowsQuote = '"';
+constexpr char kWindowsBackslash = '\\';
+
 /** Quotes one argument following Windows CRT parsing rules. */
 std::string QuoteWindowsArgument(const std::string& argument) {
-    if (!argument.empty() &&
-        argument.find_first_of(" \t\n\v\"") == std::string::npos) {
+    if (!argument.empty() && argument.find_first_of(" \t\n\v\"") == std::string::npos) {
         return argument;
     }
     std::string quoted;
@@ -205,8 +205,7 @@ std::vector<const libuasset_tests::TestEntry*> SortedTestEntries() {
         entries.push_back(&libuasset_tests::GLibuassetTestEntries[index]);
     }
     std::sort(entries.begin(), entries.end(),
-              [](const libuasset_tests::TestEntry* left,
-                 const libuasset_tests::TestEntry* right) {
+              [](const libuasset_tests::TestEntry* left, const libuasset_tests::TestEntry* right) {
                   return std::strcmp(left->name, right->name) < 0;
               });
     return entries;
@@ -280,9 +279,8 @@ bool ResolveCliPath(const std::string& executable_path, std::string& cli_path) {
 }
 
 /** Runs one registered test (source test in-process or script via CMake). */
-int RunTestEntry(const libuasset_tests::TestEntry& entry,
-                 const std::string& output_directory, const std::string& executable_path,
-                 int extra_argc, char** extra_argv) {
+int RunTestEntry(const libuasset_tests::TestEntry& entry, const std::string& output_directory,
+                 const std::string& executable_path, int extra_argc, char** extra_argv) {
     if (entry.name == nullptr || entry.name[0] == '\0') {
         std::fprintf(stderr, "cannot run a test entry with an empty name\n");
         return kFailure;
@@ -375,21 +373,20 @@ int main(int argc, char** argv) {
             return kFailure;
         }
         std::vector<const libuasset_tests::TestEntry*> entries = SortedTestEntries();
-        std::sort(entries.begin(), entries.end(),
-                  [](const libuasset_tests::TestEntry* left,
-                     const libuasset_tests::TestEntry* right) {
-                      if (left->fixture_setup != right->fixture_setup) {
-                          return left->fixture_setup;
-                      }
-                      return std::strcmp(left->name, right->name) < 0;
-                  });
+        std::sort(
+            entries.begin(), entries.end(),
+            [](const libuasset_tests::TestEntry* left, const libuasset_tests::TestEntry* right) {
+                if (left->fixture_setup != right->fixture_setup) {
+                    return left->fixture_setup;
+                }
+                return std::strcmp(left->name, right->name) < 0;
+            });
         std::vector<std::string> failed_names;
         bool golden_fixture_failed = false;
         for (const libuasset_tests::TestEntry* entry : entries) {
             if (golden_fixture_failed && entry->fixture_required != nullptr &&
                 std::strcmp(entry->fixture_required, kGoldenFixtureKey) == 0) {
-                std::fprintf(stderr,
-                             "test '%s' not run because fixture '%s' failed setup\n",
+                std::fprintf(stderr, "test '%s' not run because fixture '%s' failed setup\n",
                              entry->name, entry->fixture_required);
                 failed_names.push_back(entry->name);
                 continue;

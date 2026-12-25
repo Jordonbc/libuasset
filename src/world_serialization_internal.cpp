@@ -280,9 +280,6 @@ encode_wp_cell_object_mapping(const WpCellMappingEncoding& mapping) {
                                            mapping.native_class_package, mapping.native_class_name,
                                            mapping.container_package,    mapping.world_package,
                                            mapping.loaded_path};
-    const std::array<NameRef, 6> class_names{
-        mapping.base_class_package, mapping.base_class_name,   mapping.native_class_package,
-        mapping.native_class_name,  mapping.container_package, mapping.world_package};
     for (const NameRef& name : all_names) {
         if (mapping.package->names.get(name.index) == nullptr) {
             return std::unexpected(world_error(

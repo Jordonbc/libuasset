@@ -16,7 +16,6 @@ constexpr std::uint32_t kExtensionMaskReserved = GExtensionMaskReserved;
 constexpr std::uint32_t kExtensionMaskOverridable = GExtensionMaskOverridable;
 constexpr std::uint32_t kExtensionMaskExternalObjects = GExtensionMaskExternalObjects;
 constexpr std::uint32_t kExtensionMaskKnown = GExtensionMaskKnown;
-constexpr std::uint32_t kRootControlMaskOverridden = GRootControlMaskOverridden;
 constexpr std::uint32_t kRootControlMaskKnown = GRootControlMaskOverridden;
 constexpr std::uint32_t kTagFlagHasArrayIndex = GTagFlagHasArrayIndex;
 constexpr std::uint32_t kTagFlagHasPropertyGuid = GTagFlagHasPropertyGuid;

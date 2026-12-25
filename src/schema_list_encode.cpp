@@ -138,7 +138,7 @@ class SchemaEncoder {
         if (seen != property_count) {
             return fail("Schema property chain length disagrees with property_count");
         }
-        return std::move(writer_.take_bytes());
+        return writer_.take_bytes();
     }
 
   private:
