@@ -1,5 +1,7 @@
 #pragma once
 
+#if defined(__cplusplus)
+
 #include <string_view>
 
 namespace libuasset {
@@ -10,10 +12,14 @@ inline constexpr std::string_view project_name = "@PROJECT_NAME@";
 inline constexpr std::string_view version = "@PROJECT_VERSION@";
 
 /**
- * Returns the configured project version string.
- *
- * The returned view remains valid for the lifetime of the process.
- */
-std::string_view version_string() noexcept;
+* Returns the configured project version string.
+*
+* The returned view remains valid for the lifetime of the process.
+*/
+inline std::string_view version_string() noexcept {
+return version;
+}
 
-}  // namespace libuasset
+} // namespace libuasset
+
+#endif

@@ -171,7 +171,7 @@ foreach(_directory IN LISTS _test_directories)
         elseif(_file_name STREQUAL "thumbnail_payload_tests")
             set(_fixture_required "golden_package_fixture")
             set(_environment_name "LIBUASSET_THUMBNAIL_FIXTURE")
-            set(_environment_relative_path "unit.golden_packages.out/metadata_rich.uasset")
+            set(_environment_relative_path "unit.package.golden_packages.out/metadata_rich.uasset")
         endif()
 
         list(APPEND LIBUASSET_TEST_NAMES "${_test_name}")
@@ -248,7 +248,7 @@ if(TARGET libuasset_cli)
         endif()
 
         set(_fixture_required "")
-        if("unit.golden_packages" IN_LIST LIBUASSET_TEST_NAMES)
+        if("unit.package.golden_packages" IN_LIST LIBUASSET_TEST_NAMES)
             set(_fixture_required "golden_package_fixture")
         endif()
 
@@ -443,6 +443,7 @@ set_target_properties(libuasset_tests PROPERTIES
 target_include_directories(libuasset_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${CMAKE_SOURCE_DIR}/src
+    ${CMAKE_SOURCE_DIR}/src/api
 )
 target_link_libraries(libuasset_tests PRIVATE
     ${LIBUASSET_TEST_LIBRARY_TARGET}

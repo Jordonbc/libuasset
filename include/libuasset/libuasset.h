@@ -4,8 +4,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <libuasset/libuasset_validation_policy.h>
-
 /**
  * Shared-library symbol visibility/export macro for the public C ABI.
  */
@@ -42,13 +40,13 @@ typedef enum lu_status {
     LU_OK = 0,
     /** A required pointer, index, option, or input value was invalid. */
     LU_ERROR_INVALID_ARGUMENT = 1,
-    /** A filesystem or stream read/write operation failed. */
+    /** A filesystem, stream, or memory operation failed. */
     LU_ERROR_IO = 2,
     /** Package or custom version is outside the supported range. */
     LU_ERROR_UNSUPPORTED_VERSION = 3,
     /** Cooked package content or cooked/filtered package flags are unsupported. */
     LU_ERROR_UNSUPPORTED_COOKED = 4,
-    /** A cooked split segment (or companion segment) is unsupported. */
+    /** A cooked split segment or companion segment is unsupported. */
     LU_ERROR_UNSUPPORTED_SEGMENT = 5,
     /** Unversioned properties or a zero-version package are unsupported. */
     LU_ERROR_UNSUPPORTED_UNVERSIONED = 6,
@@ -56,9 +54,9 @@ typedef enum lu_status {
     LU_ERROR_UNSUPPORTED_CONTAINER = 7,
     /** A text structured-archive input format is unsupported. */
     LU_ERROR_UNSUPPORTED_TEXT_FORMAT = 8,
-    /** Legacy package compression fields/chunks are unsupported. */
+    /** Legacy package compression fields or chunks are unsupported. */
     LU_ERROR_UNSUPPORTED_COMPRESSION = 9,
-    /** Input bytes violate the package structure or bounds. */
+    /** Input bytes violate package structure or bounds. */
     LU_ERROR_MALFORMED_STRUCTURE = 10,
     /** A tagged property stream violates property encoding rules. */
     LU_ERROR_MALFORMED_PROPERTY = 11,
@@ -66,7 +64,7 @@ typedef enum lu_status {
     LU_ERROR_SCHEMA_UNRESOLVED = 12,
     /** Recomputed SavedHash does not match the stored value. */
     LU_ERROR_HASH_MISMATCH = 13,
-    /** The operation would fail to preserve opaque or original package bytes. */
+    /** The operation could not preserve opaque or original package bytes. */
     LU_ERROR_PRESERVATION = 14,
     /** The requested mutation is unsupported for this package. */
     LU_ERROR_UNSUPPORTED_OPERATION = 15,
@@ -94,11 +92,28 @@ typedef enum lu_reference_kind {
 } lu_reference_kind;
 
 /**
+ * Semantic validation policy used when opening packages and building reports.
+ *
+ * Lenient mode keeps semantic anomalies as warnings and accepts otherwise
+ * structurally valid packages. Strict mode escalates semantic diagnostics to
+ * errors and rejects at open. Suppress-warnings hides semantic warning
+ * diagnostics without failing while retaining findings for later reports.
+ */
+typedef enum lu_validation_mode {
+    /** Keep semantic anomalies as warnings (default). */
+    LU_VALIDATION_MODE_LENIENT = 0,
+    /** Escalate semantic anomalies to errors and reject on open. */
+    LU_VALIDATION_MODE_STRICT = 1,
+    /** Suppress semantic warning diagnostics without failing. */
+    LU_VALIDATION_MODE_SUPPRESS_WARNINGS = 2
+} lu_validation_mode;
+
+/**
  * Bounded error diagnostic returned by public API functions.
  *
- * The struct is initialized by library functions (or lu_error_clear); callers
- * may pass NULL where an error output is accepted. String fields are
- * NUL-terminated and truncated to their fixed capacities if necessary.
+ * Library functions initialize the struct (or lu_error_clear does); callers
+ * may pass NULL wherever an error output is accepted. String fields are
+ * NUL-terminated and truncated to their fixed capacities when necessary.
  */
 typedef struct lu_error {
     /** Size of this structure in bytes, set by the library. */
@@ -119,27 +134,23 @@ typedef struct lu_error {
     uint8_t has_offset;
     /** Nonzero when the failure produced no output or partial modification. */
     uint8_t no_output;
-    /** Reserved padding; must be zero. */
+    /** Reserved padding; zero. */
     uint8_t reserved[6];
     /** Logical section/object/property path when known; NUL-terminated. */
     char path[256];
     /** Offending value/limit description when known; NUL-terminated. */
     char limit[128];
-    /** Nonzero when this failure carries custom-version context fields. */
+    /** Nonzero when custom-version context fields are populated. */
     uint8_t has_custom_version;
     /** Nonzero when custom_version_bound is meaningful. */
     uint8_t has_custom_version_bound;
-    /** Reserved padding; must be zero. */
+    /** Reserved padding; zero. */
     uint8_t custom_version_reserved[2];
     /** Custom-version GUID key words A..D when has_custom_version is nonzero. */
     uint32_t custom_version_key_words[4];
-    /** Stored custom-version revision value when has_custom_version is nonzero. */
+    /** Stored custom-version revision when has_custom_version is nonzero. */
     int32_t custom_version_stored;
-    /**
-     * Allowed custom-version bound when has_custom_version_bound is nonzero:
-     * zero for a negative-revision minimum, or the registered latest supported
-     * revision for a newer-revision failure.
-     */
+    /** Allowed custom-version bound when has_custom_version_bound is nonzero. */
     int32_t custom_version_bound;
 } lu_error;
 
@@ -156,8 +167,7 @@ typedef struct lu_string {
 } lu_string;
 
 /**
- * In-package FName reference consisting of an index into the name table and
- * an instance number used to disambiguate names.
+ * In-package FName reference: a name-table index plus a disambiguating number.
  */
 typedef struct lu_name_ref {
     /** Name table index; must be non-negative. */
@@ -165,6 +175,64 @@ typedef struct lu_name_ref {
     /** FName number suffix; zero for an unsuffixed name. */
     int32_t number;
 } lu_name_ref;
+
+/**
+ * Options controlling how a package is opened.
+ *
+ * Initialize with lu_open_options_init; zero-initialization is also accepted.
+ * struct_size may be 0 or at least sizeof(lu_open_options).
+ */
+typedef struct lu_open_options {
+    /** Size of this structure in bytes. */
+    uint32_t struct_size;
+    /** Nonzero requests verification of the stored SavedHash while opening. */
+    uint8_t verify_saved_hash;
+    /** Nonzero enables the target-engine compatibility gate. */
+    uint8_t require_compatible_engine;
+    /** Reserved padding; must be zero when the compatibility gate is enabled. */
+    uint8_t reserved[2];
+    /** Target engine major version. */
+    uint16_t target_engine_major;
+    /** Target engine minor version. */
+    uint16_t target_engine_minor;
+    /** Target engine patch version. */
+    uint16_t target_engine_patch;
+    /** Reserved padding; must be zero when the compatibility gate is enabled. */
+    uint16_t reserved2;
+    /** Target engine changelist including any licensee high bit. */
+    uint32_t target_engine_changelist;
+    /**
+     * Optional NUL-terminated UTF-8 target branch; NULL means empty.
+     * Compatibility compares numeric versions and changelist ordering.
+     */
+    const char* target_engine_branch;
+    /** lu_validation_mode value; zero selects lenient validation. */
+    uint8_t validation_mode;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved3[7];
+} lu_open_options;
+
+/**
+ * Options controlling package serialization.
+ *
+ * Initialize with lu_write_options_init; zero-initialization is also accepted.
+ * struct_size may be 0 or at least sizeof(lu_write_options).
+ */
+typedef struct lu_write_options {
+    /** Size of this structure in bytes. */
+    uint32_t struct_size;
+    /** Nonzero re-parses and validates serialized bytes before returning. */
+    uint8_t verify_after_write;
+    /** Nonzero also verifies the stored SavedHash during self-validation. */
+    uint8_t verify_saved_hash;
+    /**
+     * Nonzero explicitly opts in to relocating opaque unmodified exports and
+     * opaque bulk/tail bytes at caller risk. Default zero refuses them.
+     */
+    uint8_t allow_opaque_export_relocation;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[5];
+} lu_write_options;
 
 /**
  * Snapshot of package summary metadata returned by lu_package_get_info.
@@ -277,7 +345,7 @@ typedef struct lu_export_info {
     uint8_t not_for_client;
     /** Nonzero when the export is not for server. */
     uint8_t not_for_server;
-    /** Nonzero when the export is an inherited instance. */
+    /** Nonzero when the export is a localized (inherited) instance. */
     uint8_t is_inherited_instance;
     /** Nonzero when not always loaded for editor game. */
     uint8_t not_always_loaded_for_editor_game;
@@ -317,477 +385,224 @@ typedef struct lu_export_info {
  */
 typedef struct lu_package lu_package;
 
-/* Version and error helpers. */
-/**
- * Returns the project name constant ("libuasset").
- *
- * The returned pointer points to static storage and must not be freed.
- */
+/* Version, error, string, and option helpers. */
+/** Returns the static project name constant ("libuasset"). */
 LU_API const char* lu_project_name(void);
-/**
- * Returns the library version string.
- *
- * The returned pointer remains valid for the lifetime of the process and must
- * not be freed.
- */
+/** Returns the static library version string. */
 LU_API const char* lu_version_string(void);
-/**
- * Returns a stable machine-readable name for a status code.
- *
- * @param status Status value to name.
- * @return Static string; unknown values map to "internal-error".
- */
+/** Returns a stable machine-readable name for a status code. */
 LU_API const char* lu_status_name(lu_status status);
-/**
- * Resets an error struct to the empty state and sets its struct_size.
- *
- * @param error Error struct to clear; NULL is ignored.
- */
+/** Clears an error struct and sets its struct_size; NULL is ignored. */
 LU_API void lu_error_clear(lu_error* error);
-/**
- * Frees the heap buffer of a string returned by the library.
- *
- * @param string String to release; NULL is ignored. The struct is reset.
- */
+/** Releases a library-allocated lu_string; NULL is ignored. */
 LU_API void lu_string_release(lu_string* string);
-/**
- * Frees a buffer returned by lu_package_write_memory.
- *
- * @param data Buffer pointer returned by the library; NULL is ignored.
- */
+/** Releases a buffer returned by lu_package_write_memory; NULL is ignored. */
 LU_API void lu_buffer_release(uint8_t* data);
-/**
- * Initializes open options to all zero with the current struct_size.
- *
- * @param options Options to initialize; NULL is ignored.
- */
+/** Initializes open options to defaults (all zero); NULL is ignored. */
 LU_API void lu_open_options_init(lu_open_options* options);
-/**
- * Initializes write options with verification enabled and current struct_size.
- *
- * @param options Options to initialize; NULL is ignored.
- */
+/** Initializes write options with verification enabled; NULL is ignored. */
 LU_API void lu_write_options_init(lu_write_options* options);
 
 /*
- * Package lifetime:
- * - A lu_package returned by an open/create function is owned by the caller
- *   and must be released with lu_package_release.
- * - Functions taking lu_package* do not transfer ownership.
+ * Package lifetime and thread safety:
+ * - A lu_package returned by open/create is owned by the caller and must be
+ *   released with lu_package_release. Functions taking lu_package* do not
+ *   transfer ownership.
  * - Error outputs may be NULL; when non-NULL they are cleared on success and
  *   filled with a bounded diagnostic on failure.
- *
- * Thread-safety contract:
- * - Operations on independent lu_package handles are safe to run concurrently,
- *   including open/create/write/query/validate/release of separate handles.
- * - Read-only queries on the same handle are safe to run concurrently provided
- *   no other thread mutates or releases that handle.
- * - The same handle is NOT safe for concurrent mutation, or concurrent
- *   mutation and any other operation. Callers must serialize such access.
- * - Process-global custom-version registration is internally synchronized;
- *   callers do not need an external lock for that registration API.
- * - Error structs, output strings/buffers and callback contexts must not be
- *   shared between concurrent calls.
+ * - Operations on independent handles are safe to run concurrently. Read-only
+ *   queries on one handle are safe concurrently while no thread mutates or
+ *   releases it. Concurrent mutation or mutation mixed with any other access
+ *   requires caller serialization. Custom-version registration is internally
+ *   synchronized. Error structs, owned outputs, callback contexts and returned
+ *   borrowed pointers must not be shared between concurrent calls.
  */
-/**
- * Opens and parses a package from a file path encoded as UTF-8.
- *
- * @param path_utf8 Non-empty UTF-8 path to a package file.
- * @param options Optional open options; NULL uses defaults.
- * @param error Optional error output.
- * @return New package handle owned by the caller, or NULL on failure.
- */
+/** Opens and parses a package from a UTF-8 file path. */
 LU_API lu_package* lu_package_open_file(const char* path_utf8, const lu_open_options* options,
                                         lu_error* error);
-/**
- * Opens and parses a package from an in-memory buffer.
- *
- * The package retains its own copy of the bytes, so the caller may reuse the
- * input buffer after this function returns.
- *
- * @param data Input bytes; may be NULL only when size is 0.
- * @param size Number of input bytes.
- * @param options Optional open options; NULL uses defaults.
- * @param error Optional error output.
- * @return New package handle owned by the caller, or NULL on failure.
- */
+/** Opens and parses a package from a copied in-memory buffer. */
 LU_API lu_package* lu_package_open_memory(const uint8_t* data, size_t size,
                                           const lu_open_options* options, lu_error* error);
-/**
- * Creates an empty programmatic package suitable for table additions.
- *
- * @param error Optional error output.
- * @return New package handle owned by the caller, or NULL on failure.
- */
+/** Creates an empty programmatic package suitable for table additions. */
 LU_API lu_package* lu_package_create(lu_error* error);
-/**
- * Releases a package handle and all memory it owns.
- *
- * @param package Package to release; NULL is ignored.
- */
+/** Releases a package handle and all memory it owns; NULL is ignored. */
 LU_API void lu_package_release(lu_package* package);
 
-/* Package metadata and table queries. */
-/**
- * Copies summary metadata for a package into out_info.
- *
- * @param package Non-NULL package handle.
- * @param out_info Non-NULL output struct overwritten by the library.
- * @param error Optional error output.
- * @return LU_OK on success or LU_ERROR_INVALID_ARGUMENT on invalid arguments.
- */
+/* Package summary and table queries. */
+/** Copies summary metadata for a package into out_info. */
 LU_API lu_status lu_package_get_info(lu_package* package, lu_package_info* out_info,
                                      lu_error* error);
-/**
- * Returns the number of names, or 0 for NULL package.
- */
+/** Returns the name count, or 0 for NULL package. */
 LU_API uint32_t lu_package_name_count(lu_package* package);
-/**
- * Returns the number of imports, or 0 for NULL package.
- */
+/** Returns the import count, or 0 for NULL package. */
 LU_API uint32_t lu_package_import_count(lu_package* package);
-/**
- * Returns the number of exports, or 0 for NULL package.
- */
+/** Returns the export count, or 0 for NULL package. */
 LU_API uint32_t lu_package_export_count(lu_package* package);
-
-/*
- * Returned lu_string values own heap memory allocated by the library and must
- * be released with lu_string_release.
- */
-/**
- * Resolves a raw name table index to a UTF-8 string.
- *
- * @param package Non-NULL package handle.
- * @param name_index Index into the name table.
- * @param out_string Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid arguments/index, or
- *         LU_ERROR_INTERNAL if allocation fails.
- */
+/** Resolves a raw name table index to a UTF-8 string. */
 LU_API lu_status lu_package_get_name(lu_package* package, uint32_t name_index,
                                      lu_string* out_string, lu_error* error);
-/**
- * Resolves an FName reference to a UTF-8 string, appending "_<number>" when
- * the reference number is nonzero.
- *
- * @param package Non-NULL package handle.
- * @param name FName reference to resolve.
- * @param out_string Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or a status describing the invalid reference/allocation error.
- */
+/** Resolves an FName reference, appending "_<number>" when number is nonzero. */
 LU_API lu_status lu_package_resolve_name(lu_package* package, lu_name_ref name,
                                          lu_string* out_string, lu_error* error);
-/**
- * Copies an import table entry into out_info.
- *
- * @param package Non-NULL package handle.
- * @param import_index Index into the import table.
- * @param out_info Non-NULL output struct overwritten by the library.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/** Copies an import table entry into out_info. */
 LU_API lu_status lu_package_get_import(lu_package* package, uint32_t import_index,
                                        lu_import_info* out_info, lu_error* error);
-/**
- * Copies an export table entry into out_info.
- *
- * @param package Non-NULL package handle.
- * @param export_index Index into the export table.
- * @param out_info Non-NULL output struct overwritten by the library.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/** Copies an export table entry into out_info. */
 LU_API lu_status lu_package_get_export(lu_package* package, uint32_t export_index,
                                        lu_export_info* out_info, lu_error* error);
-
 /*
- * Raw export payload access. The returned pointer is owned by the package and
- * is valid until the package is released or any modification operation on the
- * package is called. Do not free the returned pointer.
+ * Returns a borrowed view of an export's raw serialized payload. The pointer is
+ * owned by the package and remains valid until release or any modification.
  */
-/**
- * Returns a borrowed view of an export's raw serialized payload.
- *
- * @param package Non-NULL package handle.
- * @param export_index Index into the export table.
- * @param out_data Non-NULL output pointer receiving package-owned bytes.
- * @param out_size Non-NULL output receiving the byte count.
- * @param error Optional error output.
- * @return LU_OK, or LU_ERROR_INVALID_ARGUMENT when arguments are invalid or
- *         the export index/payload is unavailable.
- */
+/** Returns a borrowed raw export payload view. */
 LU_API lu_status lu_package_get_export_payload(lu_package* package, uint32_t export_index,
                                                const uint8_t** out_data, size_t* out_size,
                                                lu_error* error);
 
 /* Reference and dependency queries. */
-/**
- * Classifies a package index as null, local export, import, or invalid.
- *
- * @param package Non-NULL package handle.
- * @param package_index Raw package index to classify.
- * @param out_kind Non-NULL output classification.
- * @param out_resolved_index Non-NULL output receiving the resolved table index
- *        (-1 when there is no resolved index).
- * @param error Optional error output.
- * @return LU_OK, or LU_ERROR_INVALID_ARGUMENT when pointer arguments are NULL.
- */
+/** Classifies a raw package index as null, local export, import, or invalid. */
 LU_API lu_status lu_package_classify_reference(lu_package* package, int32_t package_index,
                                                lu_reference_kind* out_kind,
                                                int32_t* out_resolved_index, lu_error* error);
-/**
- * Resolves a package index to its dotted object path string.
- *
- * @param package Non-NULL package handle.
- * @param package_index Package index to resolve.
- * @param out_path Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK, an error status for malformed/cyclic outer chains, or
- *         LU_ERROR_INVALID_ARGUMENT for invalid arguments.
- */
+/** Resolves a package index to its stored canonical dotted object path. */
 LU_API lu_status lu_package_resolve_reference(lu_package* package, int32_t package_index,
                                               lu_string* out_path, lu_error* error);
-/*
- * Path equality and redirect policy:
- * - lu_package_resolve_reference returns the stored canonical path; core
- *   redirects, redirector fix-ups and external package loading are never
- *   applied implicitly, and stored reference bytes are preserved.
- * - Identity comparison is case-insensitive for package/name path segments
- *   while stored case is retained for rewrite. Use lu_object_paths_equal for
- *   that comparison.
- */
 /**
- * Compares two canonical object/package paths case-insensitively (ASCII).
- *
- * @param left Non-NULL UTF-8 path.
- * @param right Non-NULL UTF-8 path.
- * @param out_equal Non-NULL output receiving 1 when equal, 0 otherwise.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for NULL arguments.
+ * Resolves a zero-based export index to its stored canonical dotted/colon path.
+ * On success out_path owns a UTF-8 buffer released with lu_string_release;
+ * redirects and external loading are not applied. Fails with
+ * LU_ERROR_INVALID_ARGUMENT for NULL outputs or an out-of-range export and
+ * LU_ERROR_MALFORMED_STRUCTURE for an unresolvable name or outer chain. Outputs
+ * are unchanged on error.
+ */
+LU_API lu_status lu_package_get_export_path(lu_package* package, uint32_t export_index,
+                                            lu_string* out_path, lu_error* error);
+/**
+ * Finds the first export whose canonical path equals path (ASCII
+ * case-insensitive, no redirects or external loading). On match out_found is 1
+ * and out_export_index receives the zero-based index; when not found out_found
+ * is 0 and out_export_index is unchanged; both return LU_OK. NULL arguments are
+ * invalid; unresolvable export paths return LU_ERROR_MALFORMED_STRUCTURE.
+ * Outputs are unchanged on error.
+ */
+LU_API lu_status lu_package_find_export_by_path(lu_package* package, const char* path,
+                                                uint8_t* out_found, uint32_t* out_export_index,
+                                                lu_error* error);
+/**
+ * Compares canonical object/package paths case-insensitively (ASCII).
+ * Redirects and external package loading are never applied implicitly.
  */
 LU_API lu_status lu_object_paths_equal(const char* left, const char* right, uint8_t* out_equal,
                                        lu_error* error);
-/**
- * Returns the number of exports with dependency lists, or 0 for NULL package.
- */
+/** Returns the number of exports with dependency lists, or 0 for NULL package. */
 LU_API uint32_t lu_package_depends_export_count(lu_package* package);
-/**
- * Returns the dependency count for an export, or 0 on NULL/invalid input.
- *
- * When package or export_index is invalid, an error is written if provided.
- *
- * @param package Package handle.
- * @param export_index Export whose dependency list is queried.
- * @param error Optional error output.
- */
+/** Returns the dependency count for an export, or 0 on NULL/invalid input. */
 LU_API uint32_t lu_package_depends_count(lu_package* package, uint32_t export_index,
                                          lu_error* error);
-/**
- * Returns a package index from an export's dependency list.
- *
- * @param package Non-NULL package handle.
- * @param export_index Export whose dependency list is queried.
- * @param dependency_index Index within that dependency list.
- * @param out_package_index Non-NULL output receiving the raw package index.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for NULL arguments/out-of-range.
- */
+/** Returns one package index from an export's dependency list. */
 LU_API lu_status lu_package_get_depends(lu_package* package, uint32_t export_index,
                                         uint32_t dependency_index, int32_t* out_package_index,
                                         lu_error* error);
-/**
- * Returns the number of soft package references, or 0 for NULL package.
- */
+/** Returns the soft package reference count, or 0 for NULL package. */
 LU_API uint32_t lu_package_soft_package_reference_count(lu_package* package);
-/**
- * Copies a soft package reference name.
- *
- * @param package Non-NULL package handle.
- * @param index Index into the soft package reference list.
- * @param out_name Non-NULL output name reference.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/** Copies a soft package reference name. */
 LU_API lu_status lu_package_get_soft_package_reference(lu_package* package, uint32_t index,
                                                        lu_name_ref* out_name, lu_error* error);
-/**
- * Returns the number of soft object paths, or 0 for NULL package.
- */
+/** Returns the soft object path count, or 0 for NULL package. */
 LU_API uint32_t lu_package_soft_object_path_count(lu_package* package);
-/**
- * Formats a soft object path as a UTF-8 string.
- *
- * @param package Non-NULL package handle.
- * @param index Index into the soft object path table.
- * @param out_path Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/** Formats a soft object path as a UTF-8 string. */
 LU_API lu_status lu_package_get_soft_object_path(lu_package* package, uint32_t index,
                                                  lu_string* out_path, lu_error* error);
 
 /* Diagnostics and validation. */
-/**
- * Returns the number of diagnostics, or 0 for NULL package.
- */
+/** Returns the diagnostic count, or 0 for NULL package. */
 LU_API uint32_t lu_package_diagnostic_count(lu_package* package);
-/**
- * Copies a diagnostic's severity and message.
- *
- * @param package Non-NULL package handle.
- * @param index Index into the diagnostic list.
- * @param out_severity Non-NULL output severity.
- * @param out_message Non-NULL output string released with lu_string_release.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
- */
+/** Copies a diagnostic's severity and message. */
 LU_API lu_status lu_package_get_diagnostic(lu_package* package, uint32_t index,
                                            lu_severity* out_severity, lu_string* out_message,
                                            lu_error* error);
 /**
- * Validates the package, optionally recomputing its SavedHash.
- *
- * Verification applies when verify_saved_hash is nonzero and the package was
- * loaded from source without modification; otherwise the package is
- * self-serialized and validated. A zero verify_saved_hash returns LU_OK.
- *
- * @param package Non-NULL package handle.
- * @param verify_saved_hash Nonzero to verify the stored SavedHash.
- * @param error Optional error output.
- * @return LU_OK or a validation/serialization error status.
+ * Validates the package, optionally recomputing its SavedHash. A zero
+ * verify_saved_hash returns LU_OK.
  */
 LU_API lu_status lu_package_validate(lu_package* package, uint8_t verify_saved_hash,
                                      lu_error* error);
 
-/* Supported package modifications (programmatic packages allow table additions). */
+/* Supported package modifications and safe append helpers. */
 /**
- * Replaces an export's serialized payload and script offset range.
- *
- * @param package Non-NULL package handle.
- * @param export_index Index into the export table.
- * @param data Payload bytes; may be NULL only when size is 0.
- * @param size Number of payload bytes.
- * @param script_start Script serialization start offset within the payload.
- * @param script_end Exclusive end offset. Use exactly (0,0) for no script;
- * otherwise the package must store these fields and 0 <= start < end <= size.
- * @param error Optional error output.
- * @return LU_OK or an error describing invalid arguments/ranges.
+ * Replaces an export's payload and script range. Use exactly (0,0) for no
+ * script; otherwise the package must store these fields and
+ * 0 <= script_start < script_end <= size.
  */
 LU_API lu_status lu_package_set_export_payload(lu_package* package, uint32_t export_index,
                                                const uint8_t* data, size_t size,
                                                int64_t script_start, int64_t script_end,
                                                lu_error* error);
-/**
- * Sets the package flags, rejecting unversioned/cooked flags.
- *
- * @param package Non-NULL package handle.
- * @param flags New package flag bits.
- * @param error Optional error output.
- * @return LU_OK, LU_ERROR_UNSUPPORTED_UNVERSIONED,
- *         LU_ERROR_UNSUPPORTED_COOKED, or an argument error.
- */
+/** Sets package flags, rejecting unversioned/cooked flags. */
 LU_API lu_status lu_package_set_package_flags(lu_package* package, uint32_t flags, lu_error* error);
-
-/* Programmatic package creation and safe append helpers. */
 /**
- * Adds or reuses a UTF-8 name. Equal names return the existing table index.
- *
- * Programmatic packages intern names normally. Loaded packages only append
- * new entries at the end of the name table: every existing name keeps its
- * index, slot and bytes so opaque references stay valid. When an appended or
- * reused name index is at or above NamesReferencedFromExportDataCount, that
- * boundary is raised to NameCount as a compatible export-data upper bound;
- * otherwise a reused name leaves the package unchanged. Removing, renaming
- * or reindexing existing names remains refused.
- *
- * @param package Non-NULL programmatic or loaded source package handle.
- * @param utf8_name Non-NULL valid UTF-8 name.
- * @param out_name_index Non-NULL output receiving the existing or appended index.
- * @param error Optional error output.
- * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid UTF-8/full table.
+ * Adds or reuses a UTF-8 name. Loaded packages append new entries at the end
+ * of the name table so existing indices, slots and bytes stay valid; existing
+ * names return their index unchanged.
  */
 LU_API lu_status lu_package_add_name(lu_package* package, const char* utf8_name,
                                      uint32_t* out_name_index, lu_error* error);
 /**
- * Appends an import entry to a programmatic or loaded package.
- *
- * Loaded packages accept append-only imports when the existing layout satisfies
- * the writer's safe relocation proof: existing rows and indices are unchanged,
- * the new row is appended at the end, names must exist and outer/class/super
- * references must resolve. Offset-table, trailer, opaque-tail, bulk and unknown
- * layout cases are refused before mutation.
- *
- * @param package Non-NULL package handle.
- * @param info Non-NULL import description.
- * @param out_import_index Non-NULL output receiving the new index.
- * @param error Optional error output.
- * @return LU_OK or an error describing invalid references/layout/package kind.
+ * Appends an import entry. Loaded packages accept append-only imports only
+ * when the existing layout satisfies the writer's safe relocation proof;
+ * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
  */
 LU_API lu_status lu_package_add_import(lu_package* package, const lu_import_info* info,
                                        uint32_t* out_import_index, lu_error* error);
 /**
- * Appends an export entry and payload to a programmatic or loaded package.
- *
- * Loaded packages require the canonical offset-independent UObject payload
- * proof contract; arbitrary opaque bytes are refused. Existing export rows and
- * indices stay stable and the new export is appended at the end. Offset-table,
- * trailer, opaque-tail, bulk and unknown layout cases are refused before
- * mutation. The package write path then performs full relocation proof and
- * validates final counts, offsets, script spans and SavedHash.
- *
- * @param package Non-NULL package handle.
- * @param info Non-NULL export description.
- * @param payload Payload bytes; may be NULL only when payload_size is 0.
- * @param payload_size Number of payload bytes.
- * @param out_export_index Non-NULL output receiving the new index.
- * @param error Optional error output.
- * @return LU_OK or an error describing invalid references/proof/layout.
+ * Appends an export and payload. Loaded packages require the canonical
+ * offset-independent UObject payload proof; arbitrary opaque bytes and
+ * offset-table, trailer, opaque-tail, bulk and unknown layouts are refused.
  */
 LU_API lu_status lu_package_add_export(lu_package* package, const lu_export_info* info,
                                        const uint8_t* payload, size_t payload_size,
                                        uint32_t* out_export_index, lu_error* error);
 
 /*
- * Serialization. lu_package_write_memory allocates a buffer that must be
- * released with lu_buffer_release. lu_package_write_file writes a temporary
- * file next to the target and atomically replaces the destination only after
- * serialization and verification succeed.
+ * Serialization. lu_package_write_memory allocates a buffer released with
+ * lu_buffer_release. lu_package_write_file writes a sibling temporary file
+ * and atomically replaces the destination only after verification succeeds.
  */
-/**
- * Serializes a package into a newly allocated memory buffer.
- *
- * @param package Non-NULL package handle.
- * @param options Optional write options; NULL uses defaults.
- * @param out_data Non-NULL output receiving a malloc'd buffer to release with
- *        lu_buffer_release.
- * @param out_size Non-NULL output receiving the buffer size.
- * @param error Optional error output.
- * @return LU_OK or a serialization/argument/internal error status.
- */
+/** Serializes a package into a newly allocated memory buffer. */
 LU_API lu_status lu_package_write_memory(lu_package* package, const lu_write_options* options,
                                          uint8_t** out_data, size_t* out_size, lu_error* error);
-/**
- * Serializes a package and atomically replaces a destination file.
- *
- * A temporary file is written beside path_utf8 and renamed over the target
- * only after serialization and any requested verification succeed.
- *
- * @param package Non-NULL package handle.
- * @param path_utf8 Non-empty UTF-8 destination path.
- * @param options Optional write options; NULL uses defaults.
- * @param error Optional error output.
- * @return LU_OK, an argument/serialization error, or LU_ERROR_IO.
- */
+/** Serializes a package and atomically replaces a destination file. */
 LU_API lu_status lu_package_write_file(lu_package* package, const char* path_utf8,
                                        const lu_write_options* options, lu_error* error);
+
+/* Simple typed property access on the current export payload. */
+/**
+ * Counts top-level tagged properties of an export using the same authoritative
+ * object framing as the advanced property API. out_count is unchanged on error.
+ */
+LU_API lu_status lu_package_property_count(lu_package* package, uint32_t export_index,
+                                           uint32_t* out_count, lu_error* error);
+/** Copies one property's resolved name; ordinal zero is the first property. */
+LU_API lu_status lu_package_get_property_name(lu_package* package, uint32_t export_index,
+                                              uint32_t ordinal, lu_string* out_name,
+                                              lu_error* error);
+/** Reads one plain inline BoolProperty as 0 or 1. */
+LU_API lu_status lu_package_get_property_bool(lu_package* package, uint32_t export_index,
+                                              uint32_t ordinal, uint8_t* out_value,
+                                              lu_error* error);
+/** Edits one plain inline BoolProperty in place; value must be 0 or 1. */
+LU_API lu_status lu_package_set_property_bool(lu_package* package, uint32_t export_index,
+                                              uint32_t ordinal, uint8_t value, lu_error* error);
+/** Reads one exact plain IntProperty as a 32-bit signed integer. */
+LU_API lu_status lu_package_get_property_int32(lu_package* package, uint32_t export_index,
+                                               uint32_t ordinal, int32_t* out_value,
+                                               lu_error* error);
+/** Edits one exact plain IntProperty in place without moving offsets or bytes. */
+LU_API lu_status lu_package_set_property_int32(lu_package* package, uint32_t export_index,
+                                               uint32_t ordinal, int32_t value, lu_error* error);
 
 #ifdef __cplusplus
 }
 #endif
-
-#include <libuasset/libuasset_metadata.h>
-#include <libuasset/libuasset_metadata_sections.h>
 
 #endif /* LIBUASSET_LIBUASSET_H */

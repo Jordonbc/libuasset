@@ -1,0 +1,156 @@
+#include <libuasset/advanced/property/bool.h>
+
+#include <cstring>
+#include <span>
+#include <vector>
+
+#include "api/common/c_api_tagged_internal.h"
+#include "format/binary_io.h"
+#include "property/typed_property_access.h"
+
+using namespace libuasset;
+using namespace libuasset::c_api_detail;
+
+namespace {
+constexpr const char* kSection = "bool-property";
+constexpr uint8_t kTrue = 1;
+constexpr unsigned GBool32Width = 4U;
+
+lu_status report(lu_error* error, lu_status status, const char* description) noexcept {
+    return tagged_error(error, status, description, kSection);
+}
+
+uint8_t field_bool(const BoolPropertyField& field) noexcept {
+    return (field.export_bytes[field.offset] & field.mask) ? kTrue : 0;
+}
+} // namespace
+
+lu_status lu_bool_value_decode(const uint8_t* data, size_t size, uint8_t* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!data || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing bool input or output");
+            if (size != 1 || *data > kTrue)
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Expected exactly one byte of 0 or 1");
+            *out = *data;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_archive_bool_decode(uint8_t swapped, const uint8_t* data, size_t size, uint8_t* out,
+                                 lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!data || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing archive bool input or output");
+            if (size != GBool32Width)
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Generic archive bool requires exactly four bytes");
+            BinaryReader reader(std::span<const std::uint8_t>(data, size), swapped != 0U);
+            bool value = false;
+            if (!reader.read_bool32(value))
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "Generic archive bool must be 0 or 1");
+            *out = value ? kTrue : 0U;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_bool_property_value_get(const lu_property_value* value, uint32_t node_index,
+                                     uint8_t* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing property value or bool output");
+            lu_value_node_info info;
+            std::memset(&info, 0, sizeof(info));
+            const lu_status status = lu_property_value_get_node(value, node_index, &info, error);
+            if (status != LU_OK)
+                return status;
+            if (info.kind != LU_VALUE_BOOL)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Property value node is not a decoded Boolean value");
+            *out = info.boolean != 0U ? kTrue : 0U;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!out || size != 1 || value > kTrue)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Expected 0 or 1 and one output byte");
+            *out = value;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t* out, size_t size,
+                                 lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || swapped > 1U || size != GBool32Width || value > kTrue) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Expected 0 or 1, a byte order and four output bytes");
+            }
+            BinaryWriter writer(swapped != 0U);
+            writer.write_bool32(value != 0U);
+            std::memcpy(out, writer.bytes().data(), GBool32Width);
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_package_get_bool_property(lu_package* package, const lu_tagged_stream_range* range,
+                                       uint32_t ordinal, uint8_t* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || !out)
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, range or output");
+            const ValueResult<BoolPropertyField> field =
+                locate_bool_property_field(package->package, *range, ordinal);
+            if (!field)
+                return set_error(error, field.error());
+            *out = field_bool(*field);
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_package_set_bool_property(lu_package* package, const lu_tagged_stream_range* range,
+                                       uint32_t ordinal, uint8_t value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || value > kTrue)
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Missing package or invalid bool input");
+            const ValueResult<BoolPropertyField> field =
+                locate_bool_property_field(package->package, *range, ordinal);
+            if (!field)
+                return set_error(error, field.error());
+            if (field_bool(*field) == value)
+                return LU_OK;
+            std::vector<uint8_t> replacement = copy_export_payload(field->export_bytes);
+            uint8_t& encoded = replacement[field->offset];
+            encoded = static_cast<uint8_t>((encoded & ~field->mask) | (value ? field->mask : 0));
+            const Status result = commit_export_payload(package->package, range->export_index,
+                                                        std::move(replacement));
+            return result ? LU_OK : set_error(error, result.error());
+        },
+        kSection);
+}

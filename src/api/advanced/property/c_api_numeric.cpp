@@ -1,0 +1,115 @@
+#include <libuasset/advanced/property/numeric.h>
+
+#include <cstring>
+#include <vector>
+
+#include "api/common/c_api_tagged_internal.h"
+#include "core/numeric_types.h"
+#include "property/numeric_scalar_codec.h"
+#include "property/typed_property_access.h"
+
+using namespace libuasset;
+using namespace libuasset::c_api_detail;
+
+namespace {
+
+constexpr const char* kNumericSection = "numeric-property";
+
+lu_status numeric_error(lu_error* error, lu_status code, const char* description) noexcept {
+    return tagged_error(error, code, description, kNumericSection);
+}
+
+} // namespace
+
+lu_status lu_numeric_decode(uint32_t kind, uint8_t swapped, const uint8_t* data, size_t size,
+                            lu_numeric_value* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!out || !data || swapped > 1)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar input");
+            const NumericType* type = numeric_type(kind);
+            if (type == nullptr)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+            const auto result =
+                decode_numeric_scalar(*type, swapped != 0, std::span<const uint8_t>(data, size));
+            if (!result)
+                return set_error(error, result.error());
+            std::memcpy(out, &*result, sizeof(*result));
+            return LU_OK;
+        },
+        kNumericSection, "Unexpected numeric scalar decode error");
+}
+
+lu_status lu_numeric_encode(const lu_numeric_value* value, uint8_t swapped, uint8_t* out,
+                            size_t size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!value || !out || swapped > 1)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Invalid scalar output");
+            const NumericType* type = numeric_type(value->kind);
+            if (type == nullptr)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Unknown numeric kind");
+            if (size != type->width) {
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT, "Wrong scalar output width");
+            }
+            const Status result =
+                encode_numeric_scalar(*type, swapped != 0, *value, std::span<uint8_t>(out, size));
+            return result ? LU_OK : set_error(error, result.error());
+        },
+        kNumericSection, "Unexpected numeric scalar encode error");
+}
+
+lu_status lu_package_get_numeric_property(lu_package* package, const lu_tagged_stream_range* range,
+                                          uint32_t property_index, lu_numeric_value* out,
+                                          lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || !out)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Missing package, range, or output");
+            const ValueResult<NumericPropertyField> field =
+                locate_numeric_property_field(package->package, *range, property_index);
+            if (!field)
+                return set_error(error, field.error());
+            const auto value = decode_numeric_scalar(
+                *field->type, package->package.byte_swapped,
+                field->export_bytes.subspan(field->offset, field->type->width));
+            if (!value)
+                return set_error(error, value.error());
+            *out = *value;
+            return LU_OK;
+        },
+        kNumericSection, "Unexpected numeric property error");
+}
+
+lu_status lu_package_set_numeric_property(lu_package* package, const lu_tagged_stream_range* range,
+                                          uint32_t property_index, const lu_numeric_value* value,
+                                          lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || !value)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Missing package, range, or value");
+            const ValueResult<NumericPropertyField> field =
+                locate_numeric_property_field(package->package, *range, property_index);
+            if (!field)
+                return set_error(error, field.error());
+            if (value->kind != field->type->kind)
+                return numeric_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                     "Replacement numeric kind does not match the tag");
+            std::vector<uint8_t> replacement = copy_export_payload(field->export_bytes);
+            const Status encoded = encode_numeric_scalar(
+                *field->type, package->package.byte_swapped, *value,
+                std::span<uint8_t>(replacement.data() + field->offset, field->type->width));
+            if (!encoded)
+                return set_error(error, encoded.error());
+            const Status result = commit_export_payload(package->package, range->export_index,
+                                                        std::move(replacement));
+            return result ? LU_OK : set_error(error, result.error());
+        },
+        kNumericSection, "Unexpected numeric property error");
+}

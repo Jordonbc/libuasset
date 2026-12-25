@@ -224,6 +224,7 @@ function(libuasset_create_object_library target variant)
     target_compile_features(${target} PRIVATE cxx_std_23)
     target_include_directories(${target} PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/src"
         "${CMAKE_CURRENT_BINARY_DIR}/include"
     )
     if(variant STREQUAL "shared")

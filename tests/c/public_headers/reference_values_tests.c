@@ -1,5 +1,0 @@
-#include <libuasset/libuasset_reference_values.h>
-
-int main(void) {
-    return 0;
-}

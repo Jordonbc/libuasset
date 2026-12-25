@@ -1,0 +1,368 @@
+#include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/world/world_levels.h>
+#include <libuasset/advanced/world/world_partition.h>
+#include <libuasset/advanced/world/world_partition_runtime.h>
+
+#include <cstdlib>
+#include <cstring>
+#include <limits>
+#include <set>
+#include <span>
+#include <tuple>
+#include <vector>
+
+#include "api/common/c_api_internal.h"
+#include "api/common/c_api_tagged_internal.h"
+#include "core/base64.h"
+#include "core/parse_limits.h"
+#include "package/package.h"
+#include "package/package_tables.h"
+#include "world/world_serialization_internal.h"
+
+namespace {
+
+using libuasset::Error;
+using libuasset::FString;
+using libuasset::ValueResult;
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::make_lu_string;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
+
+constexpr const char* GSection = "world-encode";
+constexpr std::uint32_t GWorldLoading = 0U;
+constexpr std::uint32_t GWorldNonLoading = 1U;
+constexpr std::uint32_t GWpNormal = 0U;
+constexpr std::uint32_t GWpPie = 1U;
+constexpr std::uint32_t GMaxActorMetadataVersions = 1024U;
+constexpr std::size_t GMaxGeneratedPackageNames = 1U << 20;
+
+/** Converts one public owned FString into internal raw form; NULL is empty. */
+libuasset::Status from_public_fstring(const lu_fstring_value* value, FString& out) {
+    if (libuasset::c_api_detail::copy_public_fstring(value, out, GSection, nullptr) != LU_OK) {
+        return std::unexpected(libuasset::make_error(libuasset::ErrorCategory::invalid_argument,
+                                                     "Invalid FString value", GSection));
+    }
+    return {};
+}
+
+/** Commits an encoded byte vector to an allocated buffer. */
+lu_status commit_bytes(const std::vector<std::uint8_t>& bytes, uint8_t** out_data, size_t* out_size,
+                       lu_error* error) {
+    return libuasset::c_api_detail::publish_lu_bytes(bytes, out_data, out_size,
+                                                     "Output allocation failed", GSection, error);
+}
+
+} // namespace
+
+lu_status lu_package_encode_world_native(const lu_package* package, uint32_t archive_mode,
+                                         int32_t persistent_level, const int32_t* level_refs,
+                                         size_t level_count, int32_t current_level,
+                                         const lu_fstring_value* url, uint8_t** out_data,
+                                         size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_data == nullptr || out_size == nullptr ||
+                (level_refs == nullptr && level_count != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, references and outputs are required", GSection);
+            }
+            if (archive_mode != GWorldLoading && archive_mode != GWorldNonLoading &&
+                archive_mode != 2U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "UWorld archive mode value is invalid", GSection);
+            }
+            if (archive_mode == GWorldLoading && level_count != 0U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Loading/saving mode accepts no Levels array", GSection);
+            }
+            FString url_value;
+            libuasset::Status converted = from_public_fstring(url, url_value);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            const std::span<const std::int32_t> refs =
+                level_refs == nullptr ? std::span<const std::int32_t>()
+                                      : std::span<const std::int32_t>(level_refs, level_count);
+            ValueResult<std::vector<std::uint8_t>> encoded = libuasset::encode_world_native_prefix(
+                package->package, archive_mode, persistent_level, refs, current_level, url_value);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected UWorld native encode failure");
+}
+
+lu_status lu_package_encode_world_partition_native(const lu_package* package,
+                                                   const lu_wp_native_info* info,
+                                                   uint8_t include_streaming_policy_on_cook_gate,
+                                                   const lu_fstring_value* const* generated_names,
+                                                   size_t generated_name_count, uint8_t** out_data,
+                                                   size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || info == nullptr || out_data == nullptr ||
+                out_size == nullptr || (generated_names == nullptr && generated_name_count != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, info, names and outputs are required", GSection);
+            }
+            if (info->struct_size != sizeof(*info)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid lu_wp_native_info struct_size", GSection);
+            }
+            if (info->archive_mode != GWpNormal && info->archive_mode != GWpPie) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "WorldPartition archive mode value is invalid", GSection);
+            }
+            if (info->is_cooked > 1U || info->is_pie > 1U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "WorldPartition boolean fields must be 0 or 1", GSection);
+            }
+            if (info->archive_mode == GWpNormal) {
+                if (info->has_cooked == 0U || info->generated_package_name_count != 0U ||
+                    generated_name_count != 0U) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Normal mode requires bCooked and no generated names",
+                                        GSection);
+                }
+                const bool policy_present = info->has_cooked_streaming_policy != 0U;
+                if (policy_present &&
+                    (info->is_cooked == 0U || include_streaming_policy_on_cook_gate == 0U)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Cooked StreamingPolicy gate/presence mismatch", GSection);
+                }
+                if (!policy_present && info->streaming_policy_ref != 0) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "StreamingPolicy reference requires presence flag",
+                                        GSection);
+                }
+            } else {
+                if (info->has_external_data_layer_manager == 0U ||
+                    info->has_streaming_policy == 0U || info->has_generated_package_names == 0U ||
+                    info->has_is_pie == 0U ||
+                    generated_name_count != info->generated_package_name_count) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "PIE-duplicate mode requires complete presence metadata",
+                                        GSection);
+                }
+            }
+            const std::size_t max_generated_names =
+                libuasset::bounded_limit(libuasset::effective_max_entries(package->package.limits),
+                                         GMaxGeneratedPackageNames);
+            if (generated_name_count > max_generated_names ||
+                generated_name_count >
+                    static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+                libuasset::c_api_detail::set_bounded_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "World partition generated package name count exceeds limit", GSection);
+                if (error != nullptr) {
+                    libuasset::c_api_detail::copy_c_string(error->path, sizeof(error->path),
+                                                           "WorldPartition.GeneratedNames");
+                }
+                return LU_ERROR_INVALID_ARGUMENT;
+            }
+            std::vector<FString> names;
+            names.reserve(generated_name_count);
+            for (size_t index = 0U; index < generated_name_count; ++index) {
+                FString name;
+                const libuasset::Status converted =
+                    from_public_fstring(generated_names[index], name);
+                if (!converted) {
+                    return set_error(error, converted.error());
+                }
+                names.push_back(std::move(name));
+            }
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_world_partition_native_prefix(
+                    package->package, info->archive_mode, info->is_cooked != 0U,
+                    info->streaming_policy_ref, include_streaming_policy_on_cook_gate != 0U,
+                    info->external_data_layer_manager_ref, names, info->is_pie != 0U);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected UWorldPartition native encode failure");
+}
+
+lu_status lu_wp_runtime_cell_data_encode(uint8_t swapped, const lu_fstring_value* debug_name,
+                                         uint8_t** out_data, size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (swapped > 1U || out_data == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Byte order and outputs are required", GSection);
+            }
+            FString name;
+            const libuasset::Status converted = from_public_fstring(debug_name, name);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_wp_runtime_cell_data_prefix(swapped != 0U, name);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected runtime cell data encode failure");
+}
+
+lu_status lu_package_encode_world_partition_cell_streaming_data(
+    const lu_package* package, const lu_fstring_value* package_name,
+    const lu_soft_path_value* world_asset, uint8_t** out_data, size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || world_asset == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, input and outputs are required", GSection);
+            }
+            FString name;
+            const libuasset::Status converted = from_public_fstring(package_name, name);
+            if (!converted) {
+                return set_error(error, converted.error());
+            }
+            libuasset::SoftObjectPath path{};
+            path.variant = libuasset::SoftObjectPath::Variant::modern_direct;
+            path.package_name = {world_asset->package_name.index, world_asset->package_name.number};
+            path.asset_name = {world_asset->asset_name.index, world_asset->asset_name.number};
+            if (world_asset->sub_path.length != 0U) {
+                if (world_asset->sub_path.data == nullptr) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Soft path subpath pointer is missing", GSection);
+                }
+                path.sub_path.bytes.assign(world_asset->sub_path.data,
+                                           world_asset->sub_path.length);
+            }
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_wp_cell_streaming_data(package->package, name, path);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected cell streaming data encode failure");
+}
+
+lu_status lu_package_encode_wp_runtime_cell_object_mapping(
+    const lu_package* package, const lu_wp_cell_mapping_encode_input* input, uint8_t** out_data,
+    size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || input == nullptr || out_data == nullptr ||
+                out_size == nullptr ||
+                (input->opaque_override_bytes == nullptr && input->opaque_override_size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, input and outputs are required", GSection);
+            }
+            if (input->struct_size != 0U && input->struct_size < sizeof(*input)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "lu_wp_cell_mapping_encode_input struct_size is too small",
+                                    GSection);
+            }
+            if (input->is_editor_only > 1U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "bIsEditorOnly must be 0 or 1", GSection);
+            }
+            libuasset::WpCellMappingEncoding mapping{};
+            mapping.package = &package->package;
+            mapping.package_name = {input->package.index, input->package.number};
+            mapping.path_name = {input->path.index, input->path.number};
+            mapping.base_class_package = {input->base_class_package_name.index,
+                                          input->base_class_package_name.number};
+            mapping.base_class_name = {input->base_class_name.index, input->base_class_name.number};
+            mapping.native_class_package = {input->native_class_package_name.index,
+                                            input->native_class_package_name.number};
+            mapping.native_class_name = {input->native_class_name.index,
+                                         input->native_class_name.number};
+            for (size_t index = 0U; index < 4U; ++index) {
+                mapping.container_id_words[index] = input->container_id_words[index];
+                mapping.actor_instance_guid_words[index] = input->actor_instance_guid_words[index];
+            }
+            mapping.container_rotation = input->container_rotation;
+            mapping.container_translation = input->container_translation;
+            mapping.container_scale = input->container_scale;
+            mapping.editor_rotation = input->editor_parent_rotation;
+            mapping.editor_translation = input->editor_parent_translation;
+            mapping.editor_scale = input->editor_parent_scale;
+            mapping.container_package = {input->container_package.index,
+                                         input->container_package.number};
+            mapping.world_package = {input->world_package.index, input->world_package.number};
+            mapping.loaded_path = {input->loaded_path.index, input->loaded_path.number};
+            mapping.is_editor_only = input->is_editor_only != 0U;
+            mapping.property_override_count = input->property_override_count;
+            mapping.opaque_override_bytes =
+                input->opaque_override_size == 0U
+                    ? std::span<const std::uint8_t>()
+                    : std::span<const std::uint8_t>(input->opaque_override_bytes,
+                                                    input->opaque_override_size);
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_wp_cell_object_mapping(mapping);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            return commit_bytes(*encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected cell object mapping encode failure");
+}
+
+lu_status lu_actor_metadata_encode(const uint8_t* descriptor, size_t descriptor_size,
+                                   const lu_actor_metadata_version* versions,
+                                   uint32_t version_count, lu_string* out_base64, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out_base64 == nullptr || (descriptor == nullptr && descriptor_size != 0U) ||
+                (versions == nullptr && version_count != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Descriptor, versions and output are required", GSection);
+            }
+            if (version_count > GMaxActorMetadataVersions ||
+                version_count > static_cast<uint32_t>(std::numeric_limits<std::int32_t>::max())) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "ActorMetaData version count exceeds limit", GSection);
+            }
+            std::vector<std::uint8_t> bytes;
+            bytes.reserve(4U + static_cast<size_t>(version_count) * 20U + descriptor_size);
+            auto append_u32 = [&bytes](std::uint32_t value) {
+                for (std::uint32_t index = 0U; index < 4U; ++index)
+                    bytes.push_back(static_cast<std::uint8_t>(value >> (8U * index)));
+            };
+            append_u32(version_count);
+            std::set<std::tuple<uint32_t, uint32_t, uint32_t, uint32_t>> seen;
+            for (uint32_t index = 0U; index < version_count; ++index) {
+                const lu_actor_metadata_version& entry = versions[index];
+                if (entry.struct_size != sizeof(entry)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Invalid lu_actor_metadata_version struct_size", GSection);
+                }
+                if (entry.version < 0) {
+                    return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                                        "ActorMetaData custom version is negative", GSection);
+                }
+                const std::tuple<uint32_t, uint32_t, uint32_t, uint32_t> key(
+                    entry.key_words[0], entry.key_words[1], entry.key_words[2], entry.key_words[3]);
+                if (!seen.emplace(key).second) {
+                    return tagged_error(error, LU_ERROR_MALFORMED_STRUCTURE,
+                                        "ActorMetaData custom version key is duplicated", GSection);
+                }
+                for (const std::uint32_t word : entry.key_words) {
+                    append_u32(word);
+                }
+                append_u32(static_cast<std::uint32_t>(entry.version));
+            }
+            if (descriptor_size != 0U) {
+                bytes.insert(bytes.end(), descriptor, descriptor + descriptor_size);
+            }
+            const std::string encoded = libuasset::encode_base64(bytes);
+            return make_lu_string(encoded, out_base64, error);
+        },
+        GSection, "Unexpected ActorMetaData encode failure");
+}

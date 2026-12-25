@@ -1,0 +1,82 @@
+#include <libuasset/advanced/assets/static_mesh_reader.h>
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "api/common/c_api_internal.h"
+#include "api/common/c_api_tagged_internal.h"
+#include "assets/asset_payload_write.h"
+#include "format/binary_io.h"
+
+using namespace libuasset;
+using namespace libuasset::c_api_detail;
+using namespace libuasset::asset_write_detail;
+
+namespace {
+
+constexpr const char* GSection = "static-mesh-export-write";
+constexpr std::size_t GReservedCount = 3U;
+
+} // namespace
+
+lu_status lu_package_encode_static_mesh_export_payload(const lu_package* package,
+                                                       const lu_static_mesh_export_write_desc* desc,
+                                                       std::uint8_t** out_data,
+                                                       std::size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || desc == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, StaticMesh description and outputs are required",
+                                    GSection);
+            }
+            bool reserved_zero = true;
+            for (std::size_t index = 0U; index < GReservedCount; ++index) {
+                if (desc->reserved[index] != 0U)
+                    reserved_zero = false;
+            }
+            if (desc->struct_size != sizeof(lu_static_mesh_export_write_desc) || !reserved_zero ||
+                desc->has_nav_collision_ref > 1U || desc->is_class_default_object > 1U ||
+                desc->has_lazy_guid > 1U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid StaticMesh payload descriptor size, flags or padding",
+                                    GSection);
+            }
+            if (desc->has_nav_collision_ref == 0U && desc->nav_collision_ref != 0) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "NavCollision reference supplied while the gate is clear",
+                                    GSection);
+            }
+            if (desc->opaque_tail_size != 0U && desc->opaque_tail == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "StaticMesh opaque tail bytes are missing", GSection);
+            }
+            const lu_status marker = validate_lazy_marker_fields(
+                desc->is_class_default_object, desc->has_lazy_guid, desc->lazy_guid_words, error);
+            if (marker != LU_OK)
+                return marker;
+            BinaryWriter tail_writer(package->package.byte_swapped);
+            tail_writer.write_u8(desc->global_strip_flags);
+            tail_writer.write_u8(desc->class_strip_flags);
+            tail_writer.write_bool32(false); /* uncooked: bCooked = false */
+            tail_writer.write_i32(desc->body_setup_ref);
+            if (desc->has_nav_collision_ref != 0U)
+                tail_writer.write_i32(desc->nav_collision_ref);
+            const Guid guid{desc->lighting_guid_words[0], desc->lighting_guid_words[1],
+                            desc->lighting_guid_words[2], desc->lighting_guid_words[3]};
+            tail_writer.write_guid(guid);
+            if (desc->opaque_tail_size != 0U) {
+                tail_writer.write_bytes(
+                    std::span<const std::uint8_t>(desc->opaque_tail, desc->opaque_tail_size));
+            }
+            const bool include_marker = desc->is_class_default_object == 0U;
+            return compose_asset_object_payload(
+                package, desc->stream, include_marker, desc->has_lazy_guid != 0U,
+                desc->lazy_guid_words, nullptr, 0U, tail_writer.bytes().data(),
+                tail_writer.bytes().size(), out_data, out_size, error);
+        },
+        GSection, "Unexpected StaticMesh export payload encode error");
+}

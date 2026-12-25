@@ -1,0 +1,504 @@
+#ifndef LIBUASSET_ADVANCED_PROPERTY_FTEXT_H
+#define LIBUASSET_ADVANCED_PROPERTY_FTEXT_H
+
+#include <libuasset/libuasset.h>
+
+#include <libuasset/advanced/property/fstring.h>
+#include <libuasset/advanced/property/values.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Tri-state layout gate values supplied to FText decoders.
+ *
+ * ZERO (auto) resolves a gate only where specified data unambiguously determines
+ * the layout and otherwise returns LU_ERROR_SCHEMA_UNRESOLVED. ONE selects the
+ * absent layout; TWO selects the present layout. Public callers use 1 or 2 for
+ * gates whose specification ordinal is not enumerated.
+ */
+#define LU_FTEXT_GATE_AUTO 0U
+#define LU_FTEXT_GATE_ABSENT 1U
+#define LU_FTEXT_GATE_PRESENT 2U
+
+/**
+ * Caller callback decoding one NamedFormat argument-key string whose exact
+ * string class is unresolved by specification U-001.
+ *
+ * The callback receives the remaining bytes at the key position and must set
+ * consumed to the exact positive number of bytes read (at most available_size)
+ * and out_key_text to an owned NUL-terminated UTF-8 string allocated with
+ * malloc-compatible storage. On success the library adopts out_key_text and
+ * releases it with lu_string_release; on error out_key_text, if set, is also
+ * released by the library. The callback must not throw. error may be NULL.
+ */
+typedef lu_status (*lu_ftext_named_format_key_decoder)(void* user_data, const uint8_t* data,
+                                                       size_t available_size, size_t* consumed,
+                                                       lu_string* out_key_text, lu_error* error);
+
+/** Caller-supplied NamedFormat argument-key schema hook. */
+typedef struct lu_ftext_named_format_hook {
+    /** Size of this structure in bytes, set by the caller (0 or sizeof). */
+    uint32_t struct_size;
+    /** Opaque caller pointer passed unchanged to decode; lifetime caller-owned. */
+    void* user_data;
+    /** Required callback when this hook is supplied. */
+    lu_ftext_named_format_key_decoder decode;
+} lu_ftext_named_format_hook;
+
+/**
+ * Caller-supplied FText layout gates for external-schema resolution.
+ *
+ * Gates not relevant to the selected history or argument type are ignored.
+ * struct_size must be 0 or at least sizeof(lu_ftext_decode_gates); zeroed
+ * fields mean auto. Valid values are 0..2.
+ */
+typedef struct lu_ftext_decode_gates {
+    /** Size of this structure in bytes, set by the caller. */
+    uint32_t struct_size;
+    /** Pre-FTEXT_HISTORY top-level Namespace/Key presence (pre-368 only). */
+    uint8_t legacy_namespace_key;
+    /** ArgumentFormat/FormatArgumentData ArgumentName is FString (1) or FText (2).
+     * The specification names VER_UE4_K2NODE_VAR_REFERENCEGUIDS without
+     * enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
+    uint8_t argument_name_is_fstring;
+    /** FFormatArgumentData Type byte is serialized (absent assumes Text). The
+     * specification names FEditorObjectVersion::TextFormatArgumentDataIsVariant
+     * without enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
+    uint8_t argument_data_has_variant_type;
+    /** FFormatArgumentData Int width: absent = 32-bit, present = 64-bit.
+     * Specification 12.3 section 1.5 gives the gate value
+     * FUE5ReleaseStreamObjectVersion::TextFormatArgumentData64bitSupport (12),
+     * but the custom-version GUID is not enumerated in the specifications, so
+     * auto returns SCHEMA_UNRESOLVED for Int arguments. */
+    uint8_t argument_data_int64_support;
+    /** FNumberFormattingOptions AlwaysSign bool is serialized. The
+     * specification names FEditorObjectVersion::AddedAlwaysSignNumberFormattingOption
+     * without enumerating its ordinal, so auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
+    uint8_t options_always_sign;
+    /** AsCurrency stores a leading CurrencyCode FString. The specification names
+     * VER_UE4_ADDED_CURRENCY_CODE_TO_FTEXT without enumerating its ordinal, so
+     * auto returns LU_ERROR_SCHEMA_UNRESOLVED. */
+    uint8_t currency_code_present;
+    /** FFormatArgumentData UInt width: absent = 32-bit, present = 64-bit.
+     * Specification 12.3 section 1.5 omits a UInt width row, so auto always
+     * returns SCHEMA_UNRESOLVED and callers must select the layout explicitly. */
+    uint8_t argument_data_uint64_support;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[7];
+    /** Optional NamedFormat key codec hook; NULL leaves U-001 unresolved. */
+    const lu_ftext_named_format_hook* named_format_hook;
+} lu_ftext_decode_gates;
+
+/**
+ * Decode one standalone FText record from a bounded buffer into a value
+ * snapshot.
+ *
+ * The package supplies stored versions, byte order, names and reference
+ * tables. gates may be NULL (all auto); for pre-FTEXT_HISTORY packages the
+ * caller must explicitly supply legacy_namespace_key because the namespace/
+ * key gate ordinal is not enumerated. gates->named_format_hook may be NULL;
+ * without it NamedFormat count>0 returns LU_ERROR_SCHEMA_UNRESOLVED (U-001),
+ * while provided it decodes argument keys and pairs. Decoding consumes exactly
+ * one FText record and reports its encoded size in consumed without requiring
+ * the input to end there. Nested FText values inherit the same gates and hook.
+ * Unknown histories, unresolved gates and unsupported arguments return
+ * LU_ERROR_SCHEMA_UNRESOLVED. On success release the snapshot with
+ * lu_property_value_release; outputs are unchanged on error.
+ */
+LU_API lu_status lu_package_decode_ftext_value(const lu_package* package, const uint8_t* data,
+                                               size_t size, const lu_ftext_decode_gates* gates,
+                                               lu_property_value** out_value, size_t* consumed,
+                                               lu_error* error);
+
+/**
+ * Read one plain tagged TextProperty by ordinal from a caller-verified stream
+ * and decode it with the supplied gates/hook. Modern and legacy tag
+ * generations are accepted. The resulting snapshot is relative to the
+ * property value region and carries the property name. On error out_value is
+ * unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_get_ftext_property_value(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
+    const lu_ftext_decode_gates* gates, lu_property_value** out_value, lu_error* error);
+
+/**
+ * Decoded FNumberFormattingOptions record.
+ *
+ * The AlwaysSign field is present only when the stored
+ * FEditorObjectVersion is at least AddedAlwaysSignNumberFormattingOption.
+ * The specification does not enumerate that numeric gate (U-009), so the
+ * caller supplies whether the field is serialized; the library never
+ * guesses it from unrelated versions.
+ */
+typedef struct lu_number_formatting_options {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored AlwaysSign value when always_sign_serialized is nonzero. */
+    uint8_t always_sign;
+    /** Stored UseGrouping value. */
+    uint8_t use_grouping;
+    /** Stored rounding mode 0..6. */
+    uint8_t rounding_mode;
+    /** Nonzero when the AlwaysSign field was serialized. */
+    uint8_t always_sign_serialized;
+    /** Stored MinimumIntegralDigits. */
+    int32_t minimum_integral_digits;
+    /** Stored MaximumIntegralDigits. */
+    int32_t maximum_integral_digits;
+    /** Stored MinimumFractionalDigits. */
+    int32_t minimum_fractional_digits;
+    /** Stored MaximumFractionalDigits. */
+    int32_t maximum_fractional_digits;
+} lu_number_formatting_options;
+
+/**
+ * Encode one FNumberFormattingOptions record into a caller buffer.
+ *
+ * Uses the package byte order and options->always_sign_serialized as the
+ * AlwaysSign presence flag. always_sign and use_grouping must be 0 or 1,
+ * rounding_mode in 0..6, and size must exactly match the encoded record
+ * (21 bytes, or 25 bytes when AlwaysSign is serialized). out_data is
+ * unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_ftext_encode_number_formatting_options(
+    const lu_package* package, const lu_number_formatting_options* options, uint8_t* out_data,
+    size_t size, lu_error* error);
+
+/**
+ * Validate and re-emit one standalone top-level FText record.
+ *
+ * The record is decoded with the supplied gates (auto gates require caller
+ * selection where unresolved) using the package byte order, then its exact
+ * consumed wire bytes are copied into a newly allocated buffer. Copying the
+ * validated original bytes preserves the stored representation (flags,
+ * history form and string encodings) without normalization. Release out_data
+ * with lu_buffer_release; outputs remain unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_ftext_encode_record(const lu_package* package, const uint8_t* data, size_t size,
+                                        const lu_ftext_decode_gates* gates, uint8_t** out_data,
+                                        size_t* out_size, size_t* consumed, lu_error* error);
+
+/** Decode one standalone FFormatArgumentValue into a snapshot. */
+LU_API lu_status lu_package_decode_ftext_argument_value(const lu_package* package,
+                                                        const uint8_t* data, size_t size,
+                                                        const lu_ftext_decode_gates* gates,
+                                                        lu_property_value** out_value,
+                                                        size_t* consumed, lu_error* error);
+
+/**
+ * Decode one standalone FFormatArgumentData into a snapshot.
+ *
+ * The gates argument_name_is_fstring, argument_data_has_variant_type,
+ * argument_data_int64_support and argument_data_uint64_support select the
+ * layout when stored versions cannot prove it. Gates whose specification
+ * ordinal is not enumerated must be supplied explicitly; auto returns
+ * LU_ERROR_SCHEMA_UNRESOLVED rather than guessing. consumed reports bytes read.
+ */
+LU_API lu_status lu_package_decode_ftext_argument_data(const lu_package* package,
+                                                       const uint8_t* data, size_t size,
+                                                       const lu_ftext_decode_gates* gates,
+                                                       lu_property_value** out_value,
+                                                       size_t* consumed, lu_error* error);
+
+/** ETextFlag bits from specification 12.3 section 1.2. */
+enum lu_ftext_flag {
+    LU_FTEXT_FLAG_TRANSIENT = 0x01U,
+    LU_FTEXT_FLAG_CULTURE_INVARIANT = 0x02U,
+    LU_FTEXT_FLAG_CONVERTED_PROPERTY = 0x04U,
+    LU_FTEXT_FLAG_IMMUTABLE = 0x08U,
+    LU_FTEXT_FLAG_INITIALIZED_FROM_STRING = 0x10U
+};
+
+/** All defined ETextFlag bits. */
+#define LU_FTEXT_FLAG_KNOWN_MASK 0x1fU
+
+/** Save-only flags masked to zero in persistent archives. */
+#define LU_FTEXT_FLAG_SAVE_ONLY_MASK                                                               \
+    (LU_FTEXT_FLAG_CONVERTED_PROPERTY | LU_FTEXT_FLAG_INITIALIZED_FROM_STRING)
+
+/** ETextHistoryType stored in the top-level FText byte (-1 is None). */
+enum lu_ftext_history_type {
+    LU_FTEXT_HISTORY_NONE = -1,
+    LU_FTEXT_HISTORY_BASE = 0,
+    LU_FTEXT_HISTORY_NAMED_FORMAT = 1,
+    LU_FTEXT_HISTORY_ORDERED_FORMAT = 2,
+    LU_FTEXT_HISTORY_ARGUMENT_FORMAT = 3,
+    LU_FTEXT_HISTORY_AS_NUMBER = 4,
+    LU_FTEXT_HISTORY_AS_PERCENT = 5,
+    LU_FTEXT_HISTORY_AS_CURRENCY = 6,
+    LU_FTEXT_HISTORY_AS_DATE = 7,
+    LU_FTEXT_HISTORY_AS_TIME = 8,
+    LU_FTEXT_HISTORY_AS_DATE_TIME = 9,
+    LU_FTEXT_HISTORY_TRANSFORM = 10,
+    LU_FTEXT_HISTORY_STRING_TABLE_ENTRY = 11,
+    LU_FTEXT_HISTORY_TEXT_GENERATOR = 12
+};
+
+/** History payload selector for structured FText encoding. */
+enum lu_ftext_encode_history {
+    /** Do not serialize a history; requires empty or culture-invariant text. */
+    LU_FTEXT_ENCODE_HISTORY_NONE = -1,
+    LU_FTEXT_ENCODE_HISTORY_BASE = 0,
+    LU_FTEXT_ENCODE_HISTORY_NAMED_FORMAT = 1,
+    LU_FTEXT_ENCODE_HISTORY_ORDERED_FORMAT = 2,
+    LU_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT = 3,
+    LU_FTEXT_ENCODE_HISTORY_AS_NUMBER = 4,
+    LU_FTEXT_ENCODE_HISTORY_AS_PERCENT = 5,
+    LU_FTEXT_ENCODE_HISTORY_AS_CURRENCY = 6,
+    LU_FTEXT_ENCODE_HISTORY_AS_DATE = 7,
+    LU_FTEXT_ENCODE_HISTORY_AS_TIME = 8,
+    LU_FTEXT_ENCODE_HISTORY_AS_DATE_TIME = 9,
+    LU_FTEXT_ENCODE_HISTORY_TRANSFORM = 10,
+    LU_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY = 11,
+    LU_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR = 12
+};
+
+/** Opaque structured FText description for standalone encoding. */
+typedef struct lu_ftext_encode_desc lu_ftext_encode_desc;
+
+/** Create an owned FText encoding description with default None history. */
+LU_API lu_status lu_ftext_encode_desc_create(uint32_t flags, lu_ftext_encode_desc** out,
+                                             lu_error* error);
+
+/** Release a description. NULL is accepted. */
+LU_API void lu_ftext_encode_desc_release(lu_ftext_encode_desc* desc);
+
+/** Set the history type and clear history payload fields. */
+LU_API lu_status lu_ftext_encode_desc_set_history(lu_ftext_encode_desc* desc, int32_t history,
+                                                  lu_error* error);
+
+/** Set the culture-invariant marker and optional FString for None history. */
+LU_API lu_status lu_ftext_encode_desc_set_none_invariant(lu_ftext_encode_desc* desc,
+                                                         uint8_t has_string,
+                                                         const lu_fstring_value* string,
+                                                         lu_error* error);
+
+/** Set Base history namespace/key/source strings; dev_notes may be NULL. */
+LU_API lu_status lu_ftext_encode_desc_set_base(lu_ftext_encode_desc* desc,
+                                               const lu_fstring_value* name_space,
+                                               const lu_fstring_value* key,
+                                               const lu_fstring_value* source,
+                                               const lu_fstring_value* dev_notes, lu_error* error);
+
+/** Set the nested FormatText FText bytes for Named/Ordered/ArgumentFormat. */
+LU_API lu_status lu_ftext_encode_desc_set_format_text(lu_ftext_encode_desc* desc,
+                                                      const uint8_t* format_wire,
+                                                      size_t format_size, lu_error* error);
+
+/** Set OrderedFormat argument value wire records. */
+LU_API lu_status lu_ftext_encode_desc_set_ordered_arguments(lu_ftext_encode_desc* desc,
+                                                            const uint8_t* const* values,
+                                                            const size_t* sizes, uint32_t count,
+                                                            lu_error* error);
+
+/** Set ArgumentFormat argument data wire records. */
+LU_API lu_status lu_ftext_encode_desc_set_argument_data(lu_ftext_encode_desc* desc,
+                                                        const uint8_t* const* values,
+                                                        const size_t* sizes, uint32_t count,
+                                                        lu_error* error);
+
+/** Set NamedFormat pair wire records. Nonzero counts require caller key wire
+ * bytes whose string class is verified through the supplied
+ * lu_ftext_decode_gates.named_format_hook at encode time. */
+LU_API lu_status lu_ftext_encode_desc_set_named_format(
+    lu_ftext_encode_desc* desc, const uint8_t* const* key_wires, const size_t* key_sizes,
+    const uint8_t* const* value_wires, const size_t* value_sizes, uint32_t count, lu_error* error);
+
+/** Set AsCurrency CurrencyCode (present only with currency gate). */
+LU_API lu_status lu_ftext_encode_desc_set_currency_code(lu_ftext_encode_desc* desc,
+                                                        const lu_fstring_value* currency,
+                                                        lu_error* error);
+
+/** Set the AsDate/AsTime/AsDateTime SourceDateTime int64 tick value. */
+LU_API lu_status lu_ftext_encode_desc_set_date_time(lu_ftext_encode_desc* desc, int64_t ticks,
+                                                    uint8_t date_style, uint8_t time_style,
+                                                    const lu_fstring_value* custom_pattern,
+                                                    const lu_fstring_value* time_zone,
+                                                    const lu_fstring_value* culture_name,
+                                                    lu_error* error);
+
+/** Set numeric history source value and options. Value wire is FFormatArgumentValue. */
+LU_API lu_status lu_ftext_encode_desc_set_number_common(lu_ftext_encode_desc* desc,
+                                                        const uint8_t* source_value,
+                                                        size_t source_size, uint8_t has_options,
+                                                        const lu_number_formatting_options* options,
+                                                        const lu_fstring_value* culture_name,
+                                                        lu_error* error);
+
+/** Set Transform history nested source FText wire and transform type 0/1. */
+LU_API lu_status lu_ftext_encode_desc_set_transform(lu_ftext_encode_desc* desc,
+                                                    const uint8_t* source_wire, size_t source_size,
+                                                    uint8_t transform_type, lu_error* error);
+
+/** Set StringTableEntry history table FName and key string. */
+LU_API lu_status lu_ftext_encode_desc_set_string_table(lu_ftext_encode_desc* desc,
+                                                       lu_name_ref table_id,
+                                                       const lu_fstring_value* key,
+                                                       lu_error* error);
+
+/** Set TextGenerator history generator id and optional contents bytes. */
+LU_API lu_status lu_ftext_encode_desc_set_text_generator(lu_ftext_encode_desc* desc,
+                                                         lu_name_ref generator_id,
+                                                         const uint8_t* contents,
+                                                         size_t contents_size, lu_error* error);
+
+/**
+ * Encode one complete FText record from a structured description.
+ *
+ * Uses the package byte order, versions and name table. Version gates for
+ * unresolved ordinals (argument name class, argument data widths, AlwaysSign,
+ * CurrencyCode, delegate payload versions) must be supplied through gates and
+ * fail closed with LU_ERROR_SCHEMA_UNRESOLVED in auto mode. Save-only flag bits
+ * are masked on persistent save; unknown flag bits are rejected. The output
+ * is allocated with malloc-compatible storage; release with lu_buffer_release.
+ * On any error both outputs remain unchanged.
+ */
+LU_API lu_status lu_package_encode_ftext(const lu_package* package,
+                                         const lu_ftext_encode_desc* desc,
+                                         const lu_ftext_decode_gates* gates, uint8_t** out_data,
+                                         size_t* out_size, lu_error* error);
+
+/**
+ * Apply documented persistent-save flag masking to stored FText flags.
+ *
+ * ConvertedProperty and InitializedFromString are masked to zero in a
+ * persistent archive and restored in memory after save. Stored flags with
+ * undefined bits are rejected as malformed; out_masked is unchanged on
+ * error. error may be NULL.
+ */
+LU_API lu_status lu_ftext_mask_save_only_flags(uint32_t stored_flags, uint32_t* out_masked,
+                                               lu_error* error);
+
+/**
+ * Decode one FNumberFormattingOptions record from a bounded buffer.
+ *
+ * The record uses the package byte order. Both archive bools must be
+ * exactly 0 or 1 and the rounding mode must be in 0..6. Trailing bytes are
+ * allowed because the record may be embedded in an FText history; consumed
+ * receives the exact number of bytes read. On error out is unchanged.
+ * error may be NULL.
+ */
+LU_API lu_status lu_ftext_decode_number_formatting_options(const lu_package* package,
+                                                           const uint8_t* data, size_t size,
+                                                           uint8_t always_sign_serialized,
+                                                           lu_number_formatting_options* out,
+                                                           size_t* consumed, lu_error* error);
+
+/** Immutable stored Base FText history, owned by the caller. Does not
+ * perform localization lookup or format text. */
+typedef struct lu_ftext_base_value lu_ftext_base_value;
+
+/** A borrowed view into a stored Base history. All strings remain raw
+ * FStrings, preserving the stored encoding. dev_notes is NULL when the
+ * package's Fortnite custom version predates that field. Fields can be
+ * inspected with lu_fstring_get_view and must not be released separately. */
+typedef struct lu_ftext_base_view {
+    uint32_t flags;
+    const lu_fstring_value* name_space;
+    const lu_fstring_value* key;
+    const lu_fstring_value* source;
+    const lu_fstring_value* dev_notes;
+} lu_ftext_base_view;
+
+/** Read one tagged TextProperty with Base history by ordinal in a
+ * caller-verified stream. The stored file/custom versions determine the
+ * supported layout. Pre-history, None, non-Base and unknown histories are
+ * rejected without decoding their contents. Out is unchanged on error. */
+LU_API lu_status lu_package_get_ftext_base(lu_package* package, const lu_tagged_stream_range* range,
+                                           uint32_t ordinal, lu_ftext_base_value** out,
+                                           lu_error* error);
+
+/** Get borrowed fields, valid until the Base value is released. Out is
+ * unchanged on error. */
+LU_API lu_status lu_ftext_base_get_view(const lu_ftext_base_value* value, lu_ftext_base_view* out,
+                                        lu_error* error);
+
+/** Release a Base FText value returned by the library. NULL is accepted. */
+LU_API void lu_ftext_base_release(lu_ftext_base_value* value);
+
+/** Replace only the existing wire-size-matched source string in Base
+ * history. Flags, namespace, key, DevNotes, tag and all other bytes are
+ * unchanged. No localization tables are changed; use the normal package
+ * writer to save. Any error leaves the export unchanged. */
+LU_API lu_status lu_package_set_ftext_base_source(lu_package* package,
+                                                  const lu_tagged_stream_range* range,
+                                                  uint32_t ordinal, const lu_fstring_value* source,
+                                                  lu_error* error);
+
+/** Owned snapshot of explicit stored FText None history. No text is looked up,
+ * synthesized or formatted by the library. */
+typedef struct lu_ftext_none_value lu_ftext_none_value;
+
+/** Stored flags and whether this version serializes the presence marker.
+ * invariant_string is NULL when no string was stored, not when a stored FString
+ * is empty. A non-NULL string is borrowed until the history is released. */
+typedef struct lu_ftext_none_view {
+    uint32_t flags;
+    uint8_t marker_serialized;
+    const lu_fstring_value* invariant_string;
+} lu_ftext_none_view;
+
+/** Read only explicit None history from a plain TextProperty. The stored
+ * FileVersionUE4 and Dev-Editor custom version determine the layout.
+ * Other histories are rejected. Out remains unchanged on error. */
+LU_API lu_status lu_package_get_ftext_none(lu_package* package, const lu_tagged_stream_range* range,
+                                           uint32_t ordinal, lu_ftext_none_value** out,
+                                           lu_error* error);
+
+/** Read the immutable stored fields, without changing out on error. */
+LU_API lu_status lu_ftext_none_get_view(const lu_ftext_none_value* value, lu_ftext_none_view* out,
+                                        lu_error* error);
+
+/** Release the owned history. NULL is accepted. */
+LU_API void lu_ftext_none_release(lu_ftext_none_value* value);
+
+/** Replace an already-present invariant FString with a same-wire-size value.
+ * Does not add a missing string, change flags/marker, or rewrite other bytes.
+ * Failure leaves the export unchanged. */
+LU_API lu_status lu_package_set_ftext_none_string(lu_package* package,
+                                                  const lu_tagged_stream_range* range,
+                                                  uint32_t ordinal, const lu_fstring_value* text,
+                                                  lu_error* error);
+
+/** Owned stored StringTableEntry FText history. It is independent of the
+ * package lifetime; the TableId is a reference into the source name table. */
+typedef struct lu_ftext_table_value lu_ftext_table_value;
+
+/** Stored FText flags, table identifier and borrowed lossless key. No table
+ * is resolved or loaded. Key remains valid until the history is released. */
+typedef struct lu_ftext_table_view {
+    uint32_t flags;
+    lu_name_ref table_id;
+    const lu_fstring_value* key;
+} lu_ftext_table_view;
+
+/** Read a plain tagged TextProperty's exact StringTableEntry history.
+ * Modern and legacy tag generations are accepted. Caller supplies a verified
+ * tagged range. Other histories and unsupported tag framing are rejected.
+ * Out is unchanged on failure. */
+LU_API lu_status lu_package_get_ftext_table(lu_package* package,
+                                            const lu_tagged_stream_range* range, uint32_t ordinal,
+                                            lu_ftext_table_value** out, lu_error* error);
+
+/** Inspect an immutable StringTableEntry history; out is unchanged on error. */
+LU_API lu_status lu_ftext_table_get_view(const lu_ftext_table_value* value,
+                                         lu_ftext_table_view* out, lu_error* error);
+
+/** Release a value returned by the library. NULL is accepted. */
+LU_API void lu_ftext_table_release(lu_ftext_table_value* value);
+
+/** Replace only the encoded key of an existing supported StringTableEntry
+ * history with a same-wire-size FString. The table ID, flags, tag and
+ * surrounding bytes are unchanged; no table assets or dependencies are
+ * resolved or modified. A failed edit leaves the export unchanged. */
+LU_API lu_status lu_package_set_ftext_table_key(lu_package* package,
+                                                const lu_tagged_stream_range* range,
+                                                uint32_t ordinal, const lu_fstring_value* key,
+                                                lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

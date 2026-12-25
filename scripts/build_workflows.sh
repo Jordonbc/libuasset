@@ -4,7 +4,7 @@
 # final Debug/Release products live in bin/debug/ and bin/release/.
 # Usage: build_workflows.sh <command> [arguments...]
 # sanitize <kind> <compiler>
-# verify <configuration>
+# verify <configuration>  (shared|clang|extended|install)
 # clean <scope>
 # build-size
 
@@ -15,8 +15,8 @@ readonly final_products=(libuasset.a libuasset.so libuasset-cli)
 readonly product_configurations=(debug release)
 readonly legacy_product_configurations=(Debug)
 readonly sanitizer_configurations=(asan ubsan combined gcc clang asan-gcc asan-clang ubsan-gcc ubsan-clang)
-readonly development_configurations=(debug release shared clang extended)
-readonly verification_configurations=(shared clang extended)
+readonly development_configurations=(debug release shared clang extended install-consumer)
+readonly verification_configurations=(shared clang extended install-consumer)
 
 is_final_product_path() {
 local path="$1" configuration product
@@ -105,7 +105,11 @@ echo "usage: build_workflows.sh verify <configuration>" >&2
 return 1
 fi
 local configuration="$1" dir
-case "$configuration" in shared|clang|extended) ;; *) echo "expected shared, clang or extended: $configuration" >&2; return 1 ;; esac
+case "$configuration" in shared|clang|extended|install) ;; *) echo "expected shared, clang, extended or install: $configuration" >&2; return 1 ;; esac
+if [ "$configuration" = "install" ]; then
+run_install_consumer
+return "$?"
+fi
 dir="build/$configuration"
 cd "$repo" || return 1
 local config_flags=()
@@ -339,6 +343,69 @@ remove_empty_container "bin"
 fi
 }
 
+run_install_consumer() {
+if [ "$#" -ne 0 ]; then
+echo "usage: build_workflows.sh verify install" >&2
+return 1
+fi
+local root dir run_dir producer prefix downstream package
+root="$(cd "$repo" && pwd -P)" || return 1
+if [ ! -f "$root/CMakeLists.txt" ] || [ ! -f "$root/justfile" ]; then
+echo "run from the libuasset repository root" >&2
+return 1
+fi
+dir="$root/build/install-consumer"
+if [ -L "$dir" ]; then
+echo "refusing to use symlinked build/install-consumer" >&2
+return 1
+fi
+mkdir -p "$dir"
+# Unique run directory under the managed build root: no deletion or cleanup.
+run_dir="$(mktemp -d "$dir/run.XXXXXX")" || return 1
+producer="$run_dir/producer"
+prefix="$run_dir/prefix"
+downstream="$run_dir/downstream"
+package="$root/tests/install_consumer/package"
+mkdir -p "$prefix" "$downstream"
+# Fresh dedicated producer from the current source tree, built under the
+# existing just lock (never recursively invokes the build recipe).
+cmake -S "$root" -B "$producer" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+-DBUILD_TESTING=OFF -DLIBUASSET_BUILD_PRODUCTS=ON \
+-DLIBUASSET_BUILD_CLI=OFF
+cmake --build "$producer"
+cmake --install "$producer" --prefix "$prefix"
+if find "$prefix" -type l | grep -q .; then
+echo "installed prefix contains symlinks" >&2
+return 1
+fi
+local source_compiler source_cxx_compiler source_make_program
+source_compiler="$(awk -F= '$1 ~ /^CMAKE_C_COMPILER:/ {print $2; exit}' "$producer/CMakeCache.txt")"
+source_cxx_compiler="$(awk -F= '$1 ~ /^CMAKE_CXX_COMPILER:/ {print $2; exit}' "$producer/CMakeCache.txt")"
+source_make_program="$(awk -F= '$1 ~ /^CMAKE_MAKE_PROGRAM:/ {print $2; exit}' "$producer/CMakeCache.txt")"
+local variant expected_type expected_variant build_dir
+for variant in canonical variant; do
+expected_type=STATIC_LIBRARY
+expected_variant=""
+if [ "$variant" = "variant" ]; then
+expected_variant=libuasset_shared
+fi
+build_dir="$downstream/$variant"
+cmake -S "$package" -B "$build_dir" -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+-DCMAKE_C_COMPILER="${source_compiler:-cc}" \
+-DCMAKE_CXX_COMPILER="${source_cxx_compiler:-c++}" \
+-DCMAKE_MAKE_PROGRAM="${source_make_program:-ninja}" \
+-DLIBUASSET_INSTALL_PREFIX="$prefix" \
+-DLIBUASSET_EXPECTED_TYPE="$expected_type" \
+-DLIBUASSET_EXPECTED_VARIANT="$expected_variant"
+cmake --build "$build_dir"
+ctest --test-dir "$build_dir" --output-on-failure
+if [ "$variant" = "canonical" ]; then
+echo "install-consumer: canonical libuasset::libuasset (${expected_type}) headers+link+run passed"
+else
+echo "install-consumer: variant libuasset::${expected_variant} headers+link+run passed"
+fi
+done
+}
 run_build_size() {
 if [ "$#" -ne 0 ]; then
 echo "usage: build_workflows.sh build-size" >&2

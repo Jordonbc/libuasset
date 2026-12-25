@@ -71,7 +71,7 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   specification/code evidence; the 11 previously Unverified rows are classified as 2
   verified, 5 Partial and 4 environmental Unverified. Every non-Yes row retains a concrete
   blocker.
-- **Implemented coverage:** property/struct/schema support includes tagged native core/float
+- **Implemented coverage:** the simple C API includes bounded typed property enumeration and same-size plain Bool/Int32 read-edit access using authoritative export framing (no string resizing); property/struct/schema support includes tagged native core/float
   edits, pre-LWC widening, expected struct GUID matching, ArrayDim fail-closed behavior and
   multicast compaction; validation/diagnostics includes custom-version context, ClassIndex 0
   rejection, `.bin` rejection, validation ordering, strict/suppress policy and diagnostic
@@ -80,7 +80,7 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   reflected/runtime/grid/identity validation, per-codec configured limits and
   scale/memory verification are implemented. Synthetic, swap-endian, malformed/boundary,
   C ABI and allocation-failure tests cover these paths; 505/505 normal (including
-  `unit.data_table_nested_struct_rows` and `unit.world_partition_external_package_validation`),
+  `unit.assets.data_table_nested_struct_rows` and `unit.world.world_partition_external_package_validation`),
   7/7 extended.
 - **Scale/memory verification:** `REL-010.002` is Yes; real multi-GiB sparse fixtures
   exercise mapped, regular-file-copy and memory-copy opens above 2 GiB and 4 GiB, plus

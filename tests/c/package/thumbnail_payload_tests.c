@@ -1,0 +1,120 @@
+#include <libuasset/advanced/package/metadata_sections.h>
+#include <libuasset/advanced/package/thumbnail.h>
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Deliberately opaque synthetic bytes, not a real image or a package fixture on disk. */
+static const uint8_t GPayload[] = {1U, 2U, 3U, 4U};
+enum { WIRE_I32_SIZE = 4, THUMBNAIL_HEADER_SIZE = 3 * WIRE_I32_SIZE };
+
+#define REQUIRE(condition)                                                                         \
+    do {                                                                                           \
+        if (!(condition)) {                                                                        \
+            fprintf(stderr, "thumbnail consumer line %d: %s\n", __LINE__, #condition);             \
+            return 1;                                                                              \
+        }                                                                                          \
+    } while (0)
+
+/** Check the public payload and metadata agree, including ownership of strings vs bytes. */
+static int check_entry(lu_package* package, int jpeg, size_t expected_size, uint64_t* offset) {
+    const uint8_t* data = GPayload;
+    size_t size = SIZE_MAX;
+    lu_thumbnail_info info = {0};
+    lu_string object_class = {0}, path = {0};
+    lu_error error = {0};
+    REQUIRE(lu_package_thumbnail_count(package) == 1);
+    REQUIRE(lu_package_get_thumbnail(package, 0, &info, &object_class, &path, &error) == LU_OK);
+    REQUIRE(strcmp(object_class.data, "Blueprint") == 0 && strcmp(path.data, "TestAsset") == 0);
+    lu_string_release(&object_class);
+    lu_string_release(&path);
+    REQUIRE(info.is_jpeg == jpeg && info.compressed_size == expected_size);
+    REQUIRE(lu_package_get_thumbnail_payload(package, 0, &data, &size, &error) == LU_OK);
+    REQUIRE(error.code == LU_OK && size == expected_size);
+    if (size == 0) {
+        REQUIRE(data == NULL);
+    } else {
+        REQUIRE(data != NULL && memcmp(data, GPayload, size) == 0);
+    }
+    if (offset != NULL) {
+        *offset = info.payload_offset;
+    }
+    return 0;
+}
+
+/** Invalid outputs and absent entries must not leave a stale borrowed view. */
+static int check_errors(lu_package* empty) {
+    const uint8_t* data = GPayload;
+    size_t size = SIZE_MAX;
+    lu_error error = {0};
+    REQUIRE(lu_package_thumbnail_count(empty) == 0);
+    REQUIRE(lu_package_get_thumbnail_payload(empty, 0, &data, &size, &error) ==
+            LU_ERROR_INVALID_ARGUMENT);
+    REQUIRE(error.code == LU_ERROR_INVALID_ARGUMENT && strcmp(error.section, "thumbnails") == 0);
+    REQUIRE(data == NULL && size == 0);
+    data = GPayload;
+    REQUIRE(lu_package_get_thumbnail_payload(empty, 0, &data, NULL, NULL) ==
+                LU_ERROR_INVALID_ARGUMENT &&
+            data == NULL);
+    size = SIZE_MAX;
+    REQUIRE(lu_package_get_thumbnail_payload(empty, 0, NULL, &size, NULL) ==
+                LU_ERROR_INVALID_ARGUMENT &&
+            size == 0);
+    data = GPayload;
+    size = SIZE_MAX;
+    REQUIRE(lu_package_get_thumbnail_payload(NULL, 0, &data, &size, NULL) ==
+                LU_ERROR_INVALID_ARGUMENT &&
+            data == NULL && size == 0);
+    return 0;
+}
+
+/** Exercise a true C consumer with an independently generated metadata-rich input. */
+int main(int argc, char** argv) {
+    const char* path = getenv("LIBUASSET_THUMBNAIL_FIXTURE");
+    if (path == NULL && argc == 2) {
+        path = argv[1]; /* Also permit running against an installed library. */
+    }
+    REQUIRE(path != NULL);
+    lu_error error = {0};
+    lu_package* empty = lu_package_create(&error);
+    REQUIRE(empty != NULL && check_errors(empty) == 0);
+    lu_package_release(empty);
+
+    lu_package* original = lu_package_open_file(path, NULL, &error);
+    REQUIRE(original != NULL);
+    uint64_t payload_offset = 0;
+    REQUIRE(check_entry(original, 1, sizeof(GPayload), &payload_offset) == 0);
+    const uint8_t* stale = GPayload;
+    size_t count = SIZE_MAX;
+    REQUIRE(lu_package_get_thumbnail_payload(original, UINT32_MAX, &stale, &count, &error) ==
+                LU_ERROR_INVALID_ARGUMENT &&
+            stale == NULL && count == 0);
+
+    uint8_t* wire = NULL;
+    size_t wire_size = 0;
+    REQUIRE(lu_package_write_memory(original, NULL, &wire, &wire_size, &error) == LU_OK);
+    lu_package_release(original);
+    lu_package* reopened = lu_package_open_memory(wire, wire_size, NULL, &error);
+    REQUIRE(reopened != NULL && check_entry(reopened, 1, sizeof(GPayload), &payload_offset) == 0);
+    lu_package_release(reopened);
+
+    /* Branch from the synthetic wire input, without relying on a media decoder.
+       Width/height/count are little-endian int32 fields immediately before the bytes. */
+    REQUIRE(payload_offset <= wire_size &&
+            THUMBNAIL_HEADER_SIZE + sizeof(GPayload) <= wire_size - (size_t)payload_offset);
+    uint8_t* header = wire + (size_t)payload_offset;
+    memset(header + WIRE_I32_SIZE, 0, WIRE_I32_SIZE);
+    header[WIRE_I32_SIZE] = 32; /* Positive height denotes PNG on the wire. */
+    lu_package* png = lu_package_open_memory(wire, wire_size, NULL, &error);
+    REQUIRE(png != NULL && check_entry(png, 0, sizeof(GPayload), NULL) == 0);
+    memset(header, 0, THUMBNAIL_HEADER_SIZE); /* Present entry: no image data. */
+    lu_package* blank = lu_package_open_memory(wire, wire_size, NULL, &error);
+    lu_buffer_release(wire);
+    REQUIRE(blank != NULL && check_entry(blank, 0, 0, NULL) == 0);
+    /* Borrowed package storage is independent of the already released input buffer. */
+    REQUIRE(check_entry(png, 0, sizeof(GPayload), NULL) == 0);
+    lu_package_release(blank);
+    lu_package_release(png);
+    return 0;
+}

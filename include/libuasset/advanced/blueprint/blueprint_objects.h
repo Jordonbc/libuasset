@@ -1,0 +1,742 @@
+#ifndef LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_OBJECTS_H
+#define LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_OBJECTS_H
+
+#include <libuasset/libuasset.h>
+
+#include <libuasset/advanced/blueprint/blueprint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Blueprint-family object kinds classified from the export ClassIndex object
+ * path. Interface and function-library blueprints are inferred from a
+ * Blueprint ParentClass reference to UInterface/BlueprintFunctionLibrary.
+ */
+typedef enum lu_blueprint_object_kind {
+    /** Class path is not a supported Blueprint-family object. */
+    LU_BLUEPRINT_OBJECT_UNKNOWN = 0,
+    /** UBlueprint export. */
+    LU_BLUEPRINT_OBJECT_BLUEPRINT = 1,
+    /** UBlueprintCore export. */
+    LU_BLUEPRINT_OBJECT_BLUEPRINT_CORE = 2,
+    /** UBlueprintGeneratedClass export object. */
+    LU_BLUEPRINT_OBJECT_BLUEPRINT_GENERATED_CLASS = 3,
+    /** UAnimBlueprint export. */
+    LU_BLUEPRINT_OBJECT_ANIM_BLUEPRINT = 4,
+    /** UWidgetBlueprint export. */
+    LU_BLUEPRINT_OBJECT_WIDGET_BLUEPRINT = 5,
+    /** UBlueprint with UInterface parent class (inferred). */
+    LU_BLUEPRINT_OBJECT_INTERFACE_BLUEPRINT = 6,
+    /** UBlueprint with BlueprintFunctionLibrary parent class (inferred). */
+    LU_BLUEPRINT_OBJECT_FUNCTION_LIBRARY = 7,
+    /** UUserDefinedEnum export. */
+    LU_BLUEPRINT_OBJECT_USER_DEFINED_ENUM = 8,
+    /** UUserDefinedStruct export. */
+    LU_BLUEPRINT_OBJECT_USER_DEFINED_STRUCT = 9,
+    /** UBlueprintExtension export/subclass. */
+    LU_BLUEPRINT_OBJECT_EXTENSION = 10,
+    /** UEdGraph export. */
+    LU_BLUEPRINT_OBJECT_ED_GRAPH = 11,
+    /** UEdGraphNode export. */
+    LU_BLUEPRINT_OBJECT_ED_GRAPH_NODE = 12,
+    /** UAnimBlueprintGeneratedClass export (BGC-derived generation layout). */
+    LU_BLUEPRINT_OBJECT_ANIM_BP_GENERATED_CLASS = 13,
+    /** UWidgetBlueprintGeneratedClass export (BGC-derived generation layout). */
+    LU_BLUEPRINT_OBJECT_WIDGET_BP_GENERATED_CLASS = 14
+} lu_blueprint_object_kind;
+
+/**
+ * Identity role of a reflected tag matched by effective property name, type
+ * tree family, optional authoritative PropertyGuids redirect and ArrayIndex.
+ */
+typedef enum lu_blueprint_field_id {
+    LU_BLUEPRINT_FIELD_UNKNOWN = 0,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_GUID,
+    LU_BLUEPRINT_FIELD_PARENT_CLASS,
+    LU_BLUEPRINT_FIELD_GENERATED_CLASS,
+    LU_BLUEPRINT_FIELD_SKELETON_GENERATED_CLASS,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_TYPE,
+    LU_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
+    LU_BLUEPRINT_FIELD_SIMPLE_CONSTRUCTION_SCRIPT,
+    LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
+    LU_BLUEPRINT_FIELD_FUNCTION_GRAPHS,
+    LU_BLUEPRINT_FIELD_DELEGATE_SIGNATURE_GRAPHS,
+    LU_BLUEPRINT_FIELD_MACRO_GRAPHS,
+    LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATES,
+    LU_BLUEPRINT_FIELD_TIMELINES,
+    LU_BLUEPRINT_FIELD_COMPONENT_CLASS_OVERRIDES,
+    LU_BLUEPRINT_FIELD_INHERITABLE_COMPONENT_HANDLER,
+    LU_BLUEPRINT_FIELD_NEW_VARIABLES,
+    LU_BLUEPRINT_FIELD_GENERATED_VARIABLES,
+    LU_BLUEPRINT_FIELD_CATEGORY_SORTING,
+    LU_BLUEPRINT_FIELD_IMPORTED_NAMESPACES,
+    LU_BLUEPRINT_FIELD_IMPLEMENTED_INTERFACES,
+    LU_BLUEPRINT_FIELD_LAST_EDITED_DOCUMENTS,
+    LU_BLUEPRINT_FIELD_BOOKMARKS,
+    LU_BLUEPRINT_FIELD_BOOKMARK_NODES,
+    LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX,
+    LU_BLUEPRINT_FIELD_EXTENSIONS,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_STATUS,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_DESCRIPTION,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_NAMESPACE,
+    LU_BLUEPRINT_FIELD_BLUEPRINT_CATEGORY,
+    LU_BLUEPRINT_FIELD_HIDE_CATEGORIES,
+    LU_BLUEPRINT_FIELD_B_DEPRECATE,
+    LU_BLUEPRINT_FIELD_SHOULD_COOK_PROPERTY_GUIDS,
+    LU_BLUEPRINT_FIELD_COMPILE_MODE,
+    LU_BLUEPRINT_FIELD_B_HAS_BEEN_REGENERATED,
+    LU_BLUEPRINT_FIELD_B_IS_REGENERATING_ON_LOAD,
+    LU_BLUEPRINT_FIELD_B_BEING_COMPILED,
+    LU_BLUEPRINT_FIELD_B_QUEUED_FOR_COMPILATION,
+    LU_BLUEPRINT_FIELD_INTERMEDIATE_GENERATED_GRAPHS,
+    LU_BLUEPRINT_FIELD_EVENT_GRAPHS,
+    LU_BLUEPRINT_FIELD_PRIVATE_CACHED_MACRO_INFO,
+    LU_BLUEPRINT_FIELD_OLD_TO_NEW_COMPONENT_TEMPLATE_NAMES,
+    LU_BLUEPRINT_FIELD_PROPERTY_GUIDS,
+    LU_BLUEPRINT_FIELD_COOKED_PROPERTY_GUIDS,
+    LU_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES,
+    LU_BLUEPRINT_FIELD_B_HAS_COOKED_COMPONENT_INSTANCING_DATA,
+    LU_BLUEPRINT_FIELD_B_SUPPORTS_DYNAMIC_INSTANCED_REFERENCE,
+    LU_BLUEPRINT_FIELD_B_IS_SPARSE_CLASS_DATA_SERIALIZABLE,
+    LU_BLUEPRINT_FIELD_B_IS_INTERNAL_CLASS,
+    LU_BLUEPRINT_FIELD_B_IS_NATIVE_PROPERTY_INIT_FAST_PATH_DISABLED,
+    LU_BLUEPRINT_FIELD_DYNAMIC_BINDING_OBJECTS,
+    LU_BLUEPRINT_FIELD_FIELD_NOTIFIES,
+    LU_BLUEPRINT_FIELD_UBER_GRAPH_FUNCTION,
+    LU_BLUEPRINT_FIELD_FAST_CALL_PAIRS_DEPRECATED,
+    LU_BLUEPRINT_FIELD_OVERRIDEN_ARCHETYPE_FOR_CDO,
+    LU_BLUEPRINT_FIELD_CALLED_FUNCTIONS,
+    LU_BLUEPRINT_FIELD_COOKED_COMPONENT_INSTANCING_DATA,
+    LU_BLUEPRINT_FIELD_TARGET_SKELETON,
+    LU_BLUEPRINT_FIELD_GROUPS,
+    LU_BLUEPRINT_FIELD_B_IS_TEMPLATE,
+    LU_BLUEPRINT_FIELD_B_USE_MULTITHREADED_ANIMATION_UPDATE,
+    LU_BLUEPRINT_FIELD_B_WARN_ABOUT_BLUEPRINT_USAGE,
+    LU_BLUEPRINT_FIELD_B_ENABLE_LINKED_ANIM_LAYER_INSTANCE_SHARING,
+    LU_BLUEPRINT_FIELD_BINDINGS,
+    LU_BLUEPRINT_FIELD_ANIMATIONS,
+    LU_BLUEPRINT_FIELD_WIDGET_VARIABLE_NAME_TO_GUID_MAP,
+    LU_BLUEPRINT_FIELD_PALETTE_CATEGORY,
+    LU_BLUEPRINT_FIELD_B_CAN_CALL_INITIALIZED_WITHOUT_PLAYER_CONTEXT,
+    LU_BLUEPRINT_FIELD_WIDGET_TREE,
+    LU_BLUEPRINT_FIELD_WIDGET_GENERATED_CLASS,
+    LU_BLUEPRINT_FIELD_DISPLAY_NAME_MAP,
+    LU_BLUEPRINT_FIELD_USER_STRUCT_GUID,
+    LU_BLUEPRINT_FIELD_USER_STRUCT_STATUS,
+    LU_BLUEPRINT_FIELD_PROPERTY_IDS,
+    LU_BLUEPRINT_FIELD_EDITOR_DATA,
+    LU_BLUEPRINT_FIELD_USER_STRUCT_DATA,
+    LU_BLUEPRINT_FIELD_SCHEMA,
+    LU_BLUEPRINT_FIELD_NODES,
+    LU_BLUEPRINT_FIELD_B_EDITABLE,
+    LU_BLUEPRINT_FIELD_B_ALLOW_DELETION,
+    LU_BLUEPRINT_FIELD_B_ALLOW_RENAMING,
+    LU_BLUEPRINT_FIELD_SUBGRAPHS,
+    LU_BLUEPRINT_FIELD_GRAPH_GUID,
+    LU_BLUEPRINT_FIELD_INTERFACE_GUID,
+    LU_BLUEPRINT_FIELD_DEPRECATED_PINS,
+    LU_BLUEPRINT_FIELD_NODE_POS_X,
+    LU_BLUEPRINT_FIELD_NODE_POS_Y,
+    LU_BLUEPRINT_FIELD_NODE_WIDTH,
+    LU_BLUEPRINT_FIELD_NODE_HEIGHT,
+    LU_BLUEPRINT_FIELD_ADVANCED_PIN_DISPLAY,
+    LU_BLUEPRINT_FIELD_ENABLED_STATE,
+    LU_BLUEPRINT_FIELD_NODE_COMMENT,
+    LU_BLUEPRINT_FIELD_ERROR_TYPE,
+    LU_BLUEPRINT_FIELD_ERROR_MSG,
+    LU_BLUEPRINT_FIELD_NODE_GUID
+} lu_blueprint_field_id;
+
+/** Generic decoded value state for one reflected tag. */
+typedef enum lu_blueprint_tag_decode_state {
+    /** Generic property-value snapshot decoded the tag value. */
+    LU_BLUEPRINT_TAG_DECODED = 0,
+    /** Value was bounded but unsupported by the generic decoder; bytes preserved. */
+    LU_BLUEPRINT_TAG_OPAQUE_UNSUPPORTED = 1,
+    /** Value was decoded by a Blueprint-specific custom decoder. */
+    LU_BLUEPRINT_TAG_CUSTOM = 2,
+    /** Tag was recognized but skipped by a caller-supplied version/gate context. */
+    LU_BLUEPRINT_TAG_SKIPPED = 3
+} lu_blueprint_tag_decode_state;
+
+/**
+ * Caller-supplied Blueprint native-tail gate context.
+ *
+ * Version ordinals remain in lu_blueprint_format (assembly/custom-version
+ * streams not present in the package). This structure supplies the remaining
+ * in-memory/status gates documented by the Blueprint payload contracts.
+ * Zero-initialized values mean the optional native blocks/skips are absent.
+ */
+typedef struct lu_blueprint_object_context {
+    /** Size of this structure in bytes; 0 or at least sizeof(this). */
+    uint32_t struct_size;
+    /** Nonzero when loading a regenerating Blueprint (suppresses legacy GeneratedClass ref). */
+    uint8_t legacy_regenerating_on_load;
+    /** Nonzero when BGC sparse class data is serializable/not skipped. */
+    uint8_t sparse_class_data_serializable;
+    /** Nonzero when loading a skipped sparse class data block (seek to export end). */
+    uint8_t sparse_class_data_skipped;
+    /**
+     * Nonzero when a resolved SparseClassDataStruct is missing or mismatched;
+     * the loader seeks to export end without interpreting sparse class data.
+     */
+    uint8_t sparse_class_data_struct_unavailable;
+    /** Nonzero when a UserDefinedStruct status is up to date for default-instance storage. */
+    uint8_t user_defined_struct_status_up_to_date;
+    /** Nonzero for CDO/duplicate UserDefinedStruct that skips default-instance Data. */
+    uint8_t user_defined_struct_cdo_or_duplicate;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[2];
+} lu_blueprint_object_context;
+
+/** Metadata and identity of one reflected property tag in wire order. */
+typedef struct lu_blueprint_tag_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Matched lu_blueprint_field_id (UNKNOWN when unmatched). */
+    uint32_t matched_field;
+    /** lu_blueprint_tag_decode_state for the tag value. */
+    uint32_t decode_state;
+    /** Stored property name reference. */
+    lu_name_ref name;
+    /** Stored root type name reference. */
+    lu_name_ref root_type;
+    /** Resolved stored property name text. */
+    lu_string property_name;
+    /** Effective name after PropertyGuids redirect matching. */
+    lu_string effective_name;
+    /** Resolved root type name text. */
+    lu_string root_type_name;
+    /** Rendered complete type tree text. */
+    lu_string type_tree_text;
+    /** Property GUID mapped name text when has_guid_mapped_name is nonzero. */
+    lu_string guid_mapped_name;
+    /** Stored array index when has_array_index is nonzero. */
+    int32_t array_index;
+    /** Nonzero when ArrayIndex was stored. */
+    uint8_t has_array_index;
+    /** Nonzero when the tag carried a PropertyGuid. */
+    uint8_t has_property_guid;
+    /** Stored PropertyGuid bytes in little-endian word order. */
+    uint8_t property_guid[16];
+    /** Nonzero when a PropertyGuid map entry matched this tag's GUID. */
+    uint8_t has_guid_mapped_name;
+    /** Nonzero when the GUID-mapped name differs from the stored name. */
+    uint8_t guid_redirected;
+    /** Nonzero when tag value bytes are present. */
+    uint8_t has_value_bytes;
+    /** Nonzero when SkipSerialize was set in the tag. */
+    uint8_t skipped_serialize;
+    /** Nonzero for a modern complete-type tag. */
+    uint8_t modern;
+    /** Stored modern tag flags byte (zero for legacy tags). */
+    uint8_t flags;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Absolute tag offset within the export payload. */
+    uint64_t tag_offset;
+    /** Serialized tag header byte count. */
+    uint64_t tag_size;
+    /** Absolute value offset within the export payload. */
+    uint64_t value_offset;
+    /** Serialized value size. */
+    uint64_t value_size;
+} lu_blueprint_tag_info;
+
+/** Releases owned strings in a tag info structure and zeroes it. */
+LU_API void lu_blueprint_tag_info_release(lu_blueprint_tag_info* value);
+
+/** Opaque Blueprint-family object snapshot. */
+typedef struct lu_blueprint_object lu_blueprint_object;
+
+/** Opaque decoded FBPVariableDescription snapshot. */
+typedef struct lu_blueprint_variable lu_blueprint_variable;
+
+/** Summary of a decoded Blueprint-family object export. */
+typedef struct lu_blueprint_object_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** lu_blueprint_object_kind. */
+    uint32_t kind;
+    /** Export table index. */
+    uint32_t export_index;
+    /** Number of non-terminating reflected tags. */
+    uint32_t tag_count;
+    /** Number of tags with no matched Blueprint field identity. */
+    uint32_t unknown_field_count;
+    /** Number of tags with opaque unsupported generic values. */
+    uint32_t opaque_value_count;
+    /** Number of decoded NewVariables entries. */
+    uint32_t variable_count;
+    /** Number of decoded GeneratedVariables entries. */
+    uint32_t generated_variable_count;
+    /** Authoritative PropertyGuids map entry count. */
+    uint32_t property_guid_count;
+    /** CookedPropertyGuids map entry count. */
+    uint32_t cooked_property_guid_count;
+    /** Tagged stream offset relative to the export payload. */
+    uint64_t stream_offset;
+    /** Tagged stream length including the None terminator. */
+    uint64_t stream_length;
+    /** Offset after the lazy GUID marker (or after the CDO tagged stream). */
+    uint64_t native_tail_offset;
+    /** Export payload offset after the decoded frame. */
+    uint64_t trailing_offset;
+    /** Number of trailing bytes outside the decoded frame. */
+    uint64_t trailing_size;
+    /** Lazy-object GUID words in native word order. */
+    uint32_t lazy_guid_words[4];
+    /** Stored BlueprintGuid bytes when has_blueprint_guid is nonzero. */
+    uint8_t blueprint_guid[16];
+    /** Stored ParentClass package index. */
+    int32_t parent_class_ref;
+    /** Stored GeneratedClass package index. */
+    int32_t generated_class_ref;
+    /** Stored SkeletonGeneratedClass package index. */
+    int32_t skeleton_generated_class_ref;
+    /** Stored SimpleConstructionScript package index. */
+    int32_t simple_construction_script_ref;
+    /** Stored InheritableComponentHandler package index. */
+    int32_t inheritable_component_handler_ref;
+    /** Stored TargetSkeleton package index. */
+    int32_t target_skeleton_ref;
+    /** Stored WidgetTree package index. */
+    int32_t widget_tree_ref;
+    /** Stored WidgetGeneratedClass package index. */
+    int32_t widget_generated_class_ref;
+    /** Stored UserDefinedStruct EditorData package index. */
+    int32_t editor_data_ref;
+    /** Stored BlueprintSystemVersion value. */
+    int32_t blueprint_system_version;
+    /** Stored NumReplicatedProperties value. */
+    int32_t num_replicated_properties;
+    /** Stored BlueprintType byte when numeric. */
+    uint8_t blueprint_type;
+    /** Stored CompileMode byte when numeric. */
+    uint8_t compile_mode;
+    /** Nonzero when BlueprintGuid was present. */
+    uint8_t has_blueprint_guid;
+    /** Nonzero when ParentClass was present. */
+    uint8_t has_parent_class;
+    /** Nonzero when GeneratedClass was present. */
+    uint8_t has_generated_class;
+    /** Nonzero when SkeletonGeneratedClass was present. */
+    uint8_t has_skeleton_generated_class;
+    /** Nonzero when SimpleConstructionScript was present. */
+    uint8_t has_simple_construction_script;
+    /** Nonzero when InheritableComponentHandler was present. */
+    uint8_t has_inheritable_component_handler;
+    /** Nonzero when TargetSkeleton was present. */
+    uint8_t has_target_skeleton;
+    /** Nonzero when WidgetTree was present. */
+    uint8_t has_widget_tree;
+    /** Nonzero when WidgetGeneratedClass was present. */
+    uint8_t has_widget_generated_class;
+    /** Nonzero when EditorData was present. */
+    uint8_t has_editor_data;
+    /** Nonzero when BlueprintSystemVersion was present. */
+    uint8_t has_blueprint_system_version;
+    /** Nonzero when NumReplicatedProperties was present. */
+    uint8_t has_num_replicated_properties;
+    /** Nonzero when BlueprintType was present. */
+    uint8_t has_blueprint_type;
+    /** Nonzero when CompileMode was present. */
+    uint8_t has_compile_mode;
+    /** Nonzero when the lazy GUID marker was present (non-CDO). */
+    uint8_t has_lazy_guid_marker;
+    /** Nonzero when the lazy GUID annotation carried a GUID. */
+    uint8_t has_lazy_guid;
+    /** Nonzero when this export is a class default object body. */
+    uint8_t is_class_default_object;
+    /** Nonzero when trailing bytes exist after the decoded frame. */
+    uint8_t has_trailing_bytes;
+    /** Nonzero when trailing bytes are a CDO sparse-class-data boundary. */
+    uint8_t has_sparse_class_data_trailing;
+    /** Nonzero when authoritative PropertyGuids map was present. */
+    uint8_t has_property_guids_map;
+    /** Nonzero when CookedPropertyGuids map was present. */
+    uint8_t has_cooked_property_guids_map;
+    /** Number of trailing bytes consumed by recognized native legacy/sparse fields. */
+    uint64_t legacy_tail_consumed;
+    /** Nonzero when legacy UBlueprintCore discarded load bool was present. */
+    uint8_t has_legacy_discarded_bool;
+    /** Stored legacy UBlueprintCore discarded load bool value. */
+    uint8_t legacy_discarded_bool;
+    /** Nonzero when legacy SkeletonGeneratedClass reference was present. */
+    uint8_t has_legacy_skeleton_generated_class;
+    /** Legacy SkeletonGeneratedClass package reference. */
+    int32_t legacy_skeleton_generated_class_ref;
+    /** Nonzero when legacy GeneratedClass reference was present. */
+    uint8_t has_legacy_generated_class;
+    /** Legacy GeneratedClass package reference. */
+    int32_t legacy_generated_class_ref;
+    /** Nonzero when BGC CDO SparseClassDataStruct reference was present. */
+    uint8_t has_sparse_class_struct_ref;
+    /** Stored BGC CDO SparseClassDataStruct package reference. */
+    int32_t sparse_class_struct_ref;
+    /** Nonzero when a BGC CDO sparse class data block was recognized. */
+    uint8_t has_sparse_class_data;
+    /** Nonzero when sparse class data was skipped on load. */
+    uint8_t sparse_class_data_skipped;
+    /**
+     * Nonzero when the resolved SparseClassDataStruct was missing or
+     * mismatched and the loader skipped to the export end.
+     */
+    uint8_t sparse_class_data_struct_unavailable;
+    /** Export-payload-relative start of BGC CDO sparse class data block. */
+    uint64_t sparse_class_data_offset;
+    /** BGC CDO sparse class data block byte length. */
+    uint64_t sparse_class_data_size;
+    /** Nonzero when a UUserDefinedStruct Data default-instance tag was present. */
+    uint8_t has_user_struct_data;
+    /** Nonzero when the UserDefinedStruct Data gate was satisfied. */
+    uint8_t user_struct_data_gate_satisfied;
+    /** Nonzero when UserDefinedStruct Data was skipped by context. */
+    uint8_t user_struct_data_skipped;
+    /** Nonzero when UserDefinedStruct Data was decoded as a tagged nested stream. */
+    uint8_t user_struct_data_decoded;
+    /** Export-payload-relative start of UserDefinedStruct Data value bytes. */
+    uint64_t user_struct_data_offset;
+    /** UserDefinedStruct Data value byte length. */
+    uint64_t user_struct_data_size;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} lu_blueprint_object_info;
+
+/**
+ * Decodes one Blueprint-family export's reflected tagged stream.
+ *
+ * Frame discovery uses the package's authoritative UE5 script offsets and
+ * CDO distinction via lu_package_read_export_properties; current UE5.9
+ * UBlueprint/UBlueprintCore/BGC/extension objects carry reflected tags followed
+ * by the lazy GUID marker (or just the tagged stream for a CDO body). Tags are
+ * matched by name, PropertyGuid redirect, type tree and ArrayIndex, never by
+ * offset. Unknown tags and unsupported values preserve exact bytes. The format
+ * snapshot supplies Blueprint gate values for custom pin/variable records.
+ * On failure *out is unchanged. Release with lu_blueprint_object_release.
+ * context may be NULL (zero gate context); it supplies in-memory gate flags
+ * whose version ordinals are in format.
+ */
+LU_API lu_status lu_blueprint_decode_object(lu_package* package, uint32_t export_index,
+                                            const lu_blueprint_format* format,
+                                            const lu_blueprint_object_context* context,
+                                            lu_blueprint_object** out, lu_error* error);
+
+/** Copies the object summary. */
+LU_API lu_status lu_blueprint_object_get_info(const lu_blueprint_object* object,
+                                              lu_blueprint_object_info* out, lu_error* error);
+
+/** Copies the resolved export class path into an owned string. */
+LU_API lu_status lu_blueprint_object_get_class_path(const lu_blueprint_object* object,
+                                                    lu_string* out, lu_error* error);
+
+/** Number of non-terminating reflected tags in wire order. */
+LU_API uint32_t lu_blueprint_object_tag_count(const lu_blueprint_object* object);
+
+/** Copies metadata for one reflected tag. Release with lu_blueprint_tag_info_release. */
+LU_API lu_status lu_blueprint_object_get_tag(const lu_blueprint_object* object, uint32_t index,
+                                             lu_blueprint_tag_info* out, lu_error* error);
+
+/** Borrows exact raw tag bytes (tag header plus value) for a tag index. */
+LU_API lu_status lu_blueprint_object_get_tag_raw(const lu_blueprint_object* object, uint32_t index,
+                                                 const uint8_t** out_data, size_t* out_size,
+                                                 lu_error* error);
+
+/** Borrows trailing bytes after the decoded frame/native legacy/sparse blocks. */
+LU_API lu_status lu_blueprint_object_get_trailing_bytes(const lu_blueprint_object* object,
+                                                        const uint8_t** out_data, size_t* out_size,
+                                                        lu_error* error);
+
+/** Borrows the recognized BGC CDO sparse class data bytes until release. */
+LU_API lu_status lu_blueprint_object_get_sparse_class_data_bytes(const lu_blueprint_object* object,
+                                                                 const uint8_t** out_data,
+                                                                 size_t* out_size, lu_error* error);
+
+/** Borrows exact UUserDefinedStruct Data struct value bytes until release. */
+LU_API lu_status lu_blueprint_object_get_user_struct_data_value(const lu_blueprint_object* object,
+                                                                const uint8_t** out_data,
+                                                                size_t* out_size, lu_error* error);
+
+/** Copies one scalar object reference field; out_present receives 0/1. */
+LU_API lu_status lu_blueprint_object_get_ref(const lu_blueprint_object* object, uint32_t field_id,
+                                             int32_t* out_ref, uint8_t* out_present,
+                                             lu_error* error);
+
+/** Returns the element count of a reflected reference array field. */
+LU_API lu_status lu_blueprint_object_ref_array_count(const lu_blueprint_object* object,
+                                                     uint32_t field_id, uint32_t* out_count,
+                                                     lu_error* error);
+
+/** Copies one reference array entry by zero-based index. */
+LU_API lu_status lu_blueprint_object_ref_array_get(const lu_blueprint_object* object,
+                                                   uint32_t field_id, uint32_t index,
+                                                   int32_t* out_ref, lu_error* error);
+
+/** Copies a scalar string/name/enum-text field into an owned string. */
+LU_API lu_status lu_blueprint_object_get_string(const lu_blueprint_object* object,
+                                                uint32_t field_id, lu_string* out, lu_error* error);
+
+/** Copies a scalar integer field into an owned int64; out_present receives 0/1. */
+LU_API lu_status lu_blueprint_object_get_i64(const lu_blueprint_object* object, uint32_t field_id,
+                                             int64_t* out_value, uint8_t* out_present,
+                                             lu_error* error);
+
+/** Copies a scalar unsigned integer field into an owned uint64. */
+LU_API lu_status lu_blueprint_object_get_u64(const lu_blueprint_object* object, uint32_t field_id,
+                                             uint64_t* out_value, uint8_t* out_present,
+                                             lu_error* error);
+
+/** Copies a scalar byte field into out_value; out_present receives 0/1. */
+LU_API lu_status lu_blueprint_object_get_u8(const lu_blueprint_object* object, uint32_t field_id,
+                                            uint8_t* out_value, uint8_t* out_present,
+                                            lu_error* error);
+
+/** Copies a scalar boolean field into out_value (0/1); out_present receives 0/1. */
+LU_API lu_status lu_blueprint_object_get_bool(const lu_blueprint_object* object, uint32_t field_id,
+                                              uint8_t* out_value, uint8_t* out_present,
+                                              lu_error* error);
+
+/** Copies a scalar GUID struct field; out_present receives 0/1. */
+LU_API lu_status lu_blueprint_object_get_guid(const lu_blueprint_object* object, uint32_t field_id,
+                                              uint8_t out_guid[16], uint8_t* out_present,
+                                              lu_error* error);
+
+/**
+ * Number of active text entries in a decoded array or set field.
+ *
+ * Supports documented text/name collections such as CategorySorting
+ * (array of FName), ImportedNamespaces (set of FString) and string/name
+ * HideCategories entries. Set removal records and non-text elements are not
+ * counted; when the field is absent or not an array/set, *out_count is zero.
+ */
+LU_API lu_status lu_blueprint_object_text_collection_count(const lu_blueprint_object* object,
+                                                           uint32_t field_id, uint32_t* out_count,
+                                                           lu_error* error);
+
+/**
+ * Copies one active text entry from a decoded array or set field.
+ *
+ * out_name receives the stored FName reference when the element is a name or
+ * enum node; out_has_name is zero for FString elements. out_text receives the
+ * resolved owned text released with lu_string_release. Outputs are unchanged
+ * on error.
+ */
+LU_API lu_status lu_blueprint_object_get_text_collection_entry(
+    const lu_blueprint_object* object, uint32_t field_id, uint32_t index, lu_name_ref* out_name,
+    uint8_t* out_has_name, lu_string* out_text, lu_error* error);
+
+/**
+ * Number of active entries in a decoded FName-key to integer-value map field.
+ *
+ * Supports documented maps such as ComponentTemplateNameIndex. Map removal
+ * records and entries whose key/value types do not match are not counted;
+ * when the field is absent or not a map, *out_count is zero.
+ */
+LU_API lu_status lu_blueprint_object_name_int_map_count(const lu_blueprint_object* object,
+                                                        uint32_t field_id, uint32_t* out_count,
+                                                        lu_error* error);
+
+/**
+ * Copies one active FName-key to integer-value map entry.
+ *
+ * out_key receives the stored FName key reference, out_key_text its resolved
+ * owned text released with lu_string_release, and out_value the integer value.
+ * Outputs are unchanged on error.
+ */
+LU_API lu_status lu_blueprint_object_get_name_int_map_entry(const lu_blueprint_object* object,
+                                                            uint32_t field_id, uint32_t index,
+                                                            lu_name_ref* out_key,
+                                                            lu_string* out_key_text,
+                                                            int32_t* out_value, lu_error* error);
+
+/** Number of decoded variables in NewVariables or GeneratedVariables. */
+LU_API uint32_t lu_blueprint_object_variable_count(const lu_blueprint_object* object,
+                                                   uint32_t collection_field);
+
+/**
+ * Copies one stored variable into a standalone owned variable snapshot.
+ * Release with lu_blueprint_variable_release. collection_field is
+ * LU_BLUEPRINT_FIELD_NEW_VARIABLES or LU_BLUEPRINT_FIELD_GENERATED_VARIABLES.
+ */
+LU_API lu_status lu_blueprint_object_get_variable(const lu_blueprint_object* object,
+                                                  uint32_t collection_field, uint32_t index,
+                                                  lu_blueprint_variable** out, lu_error* error);
+
+/** Summary of one decoded FBPVariableDescription. */
+typedef struct lu_blueprint_variable_info {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Number of decoded metadata entries. */
+    uint32_t metadata_count;
+    /** Number of unmatched/unknown nested tags preserved in raw bytes. */
+    uint32_t unknown_property_count;
+    /** Stored VarName FName reference. */
+    lu_name_ref var_name_ref;
+    /** Stored RepNotifyFunc FName reference. */
+    lu_name_ref rep_notify_ref;
+    /** Stored VarGuid bytes. */
+    uint8_t var_guid[16];
+    /** Stored PropertyFlags value. */
+    uint64_t property_flags;
+    /** Stored ReplicationCondition numeric byte when numeric form was used. */
+    uint8_t replication_condition;
+    /** Nonzero when VarName was present. */
+    uint8_t has_var_name;
+    /** Nonzero when VarGuid was present. */
+    uint8_t has_var_guid;
+    /** Nonzero when VarType was present and decoded. */
+    uint8_t has_var_type;
+    /** Nonzero when FriendlyName was present. */
+    uint8_t has_friendly_name;
+    /** Nonzero when Category FText was present. */
+    uint8_t has_category;
+    /** Nonzero when Category text was materialized for display. */
+    uint8_t has_category_text;
+    /** Nonzero when PropertyFlags was present. */
+    uint8_t has_property_flags;
+    /** Nonzero when RepNotifyFunc was present. */
+    uint8_t has_rep_notify;
+    /** Nonzero when ReplicationCondition numeric byte was present. */
+    uint8_t has_replication_condition;
+    /** Nonzero when ReplicationCondition stored an enum/name value. */
+    uint8_t has_replication_condition_name;
+    /** Nonzero when DefaultValue was present. */
+    uint8_t has_default_value;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+} lu_blueprint_variable_info;
+
+/** String selector for lu_blueprint_variable_get_string. */
+typedef enum lu_blueprint_variable_string_field {
+    LU_BLUEPRINT_VAR_STRING_VAR_NAME = 0,
+    LU_BLUEPRINT_VAR_STRING_FRIENDLY_NAME = 1,
+    LU_BLUEPRINT_VAR_STRING_CATEGORY = 2,
+    LU_BLUEPRINT_VAR_STRING_REP_NOTIFY_FUNC = 3,
+    LU_BLUEPRINT_VAR_STRING_REPLICATION_CONDITION = 4,
+    LU_BLUEPRINT_VAR_STRING_DEFAULT_VALUE = 5
+} lu_blueprint_variable_string_field;
+
+/**
+ * Decodes one FBPVariableDescription from its exact nested tagged struct value.
+ *
+ * Fields are matched by name/type tree/ArrayIndex and may appear in any order.
+ * VarType uses the supplied Blueprint format snapshot for FEdGraphPinType gates.
+ * Unknown fields and unexpected type mismatches are skipped by Size and kept
+ * in the raw snapshot. out_consumed receives the exact struct stream bytes.
+ */
+LU_API lu_status lu_blueprint_decode_variable(const lu_package* package, const uint8_t* data,
+                                              size_t size, const lu_blueprint_format* format,
+                                              lu_blueprint_variable** out, size_t* out_consumed,
+                                              lu_error* error);
+
+/** Copies variable summary fields. */
+LU_API lu_status lu_blueprint_variable_get_info(const lu_blueprint_variable* variable,
+                                                lu_blueprint_variable_info* out, lu_error* error);
+
+/** Copies one variable string field into an owned lu_string. */
+LU_API lu_status lu_blueprint_variable_get_string(const lu_blueprint_variable* variable,
+                                                  uint32_t field, lu_string* out, lu_error* error);
+
+/** Copies the decoded VarType record; release with lu_blueprint_pin_type_release. */
+LU_API lu_status lu_blueprint_variable_get_pin_type(const lu_blueprint_variable* variable,
+                                                    lu_blueprint_pin_type* out, lu_error* error);
+
+/** Copies one metadata entry key/value into owned strings. NULL outputs are skipped. */
+LU_API lu_status lu_blueprint_variable_get_metadata(const lu_blueprint_variable* variable,
+                                                    uint32_t index, lu_string* out_key,
+                                                    lu_string* out_value, lu_error* error);
+
+/** Borrows exact raw nested tagged stream bytes of the decoded variable. */
+LU_API lu_status lu_blueprint_variable_get_raw(const lu_blueprint_variable* variable,
+                                               const uint8_t** out_data, size_t* out_size,
+                                               lu_error* error);
+
+/** Releases a standalone variable snapshot. NULL is accepted. */
+LU_API void lu_blueprint_variable_release(lu_blueprint_variable* variable);
+
+/** Blueprint GUID map identity kind. */
+typedef enum lu_blueprint_guid_map_kind {
+    /** Authoritative editor PropertyGuids map on a generated class. */
+    LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS = 0,
+    /** Cooked-only CookedPropertyGuids map. */
+    LU_BLUEPRINT_GUID_MAP_COOKED_PROPERTY_GUIDS = 1,
+    /** Widget blueprint WidgetVariableNameToGuidMap. */
+    LU_BLUEPRINT_GUID_MAP_WIDGET_VARIABLE_NAMES = 2
+} lu_blueprint_guid_map_kind;
+
+/** One decoded Name -> FGuid map entry. */
+typedef struct lu_blueprint_guid_entry {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored Name key reference. */
+    lu_name_ref name;
+    /** Resolved key name text. */
+    lu_string name_text;
+    /** Stored GUID bytes in little-endian word order. */
+    uint8_t guid[16];
+} lu_blueprint_guid_entry;
+
+/** Releases owned strings in a GUID entry and zeroes it. */
+LU_API void lu_blueprint_guid_entry_release(lu_blueprint_guid_entry* value);
+
+/** Number of entries in one selected Name->FGuid map. */
+LU_API uint32_t lu_blueprint_object_guid_map_count(const lu_blueprint_object* object,
+                                                   uint32_t map_kind);
+
+/** Copies one Name->FGuid map entry. Release with lu_blueprint_guid_entry_release. */
+LU_API lu_status lu_blueprint_object_get_guid_map_entry(const lu_blueprint_object* object,
+                                                        uint32_t map_kind, uint32_t index,
+                                                        lu_blueprint_guid_entry* out,
+                                                        lu_error* error);
+
+/** Looks up a mapped property name by GUID. out receives owned text when found. */
+LU_API lu_status lu_blueprint_object_find_name_by_guid(const lu_blueprint_object* object,
+                                                       uint32_t map_kind, const uint8_t guid[16],
+                                                       lu_string* out_name, uint8_t* out_found,
+                                                       lu_error* error);
+
+/** Looks up a mapped GUID by property name. out_found receives 0/1. */
+LU_API lu_status lu_blueprint_object_find_guid_by_name(const lu_blueprint_object* object,
+                                                       uint32_t map_kind, const char* name_utf8,
+                                                       uint8_t out_guid[16], uint8_t* out_found,
+                                                       lu_error* error);
+
+/** Property GUID schema validation counters. */
+typedef struct lu_blueprint_guid_validation {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Authoritative map entry count. */
+    uint32_t map_entry_count;
+    /** Duplicate Name keys in the map. */
+    uint32_t duplicate_map_name_count;
+    /** Duplicate GUID values in the map. */
+    uint32_t duplicate_map_guid_count;
+    /** Reflected tags carrying a PropertyGuid. */
+    uint32_t tag_guid_count;
+    /** Tags whose GUID matched an authoritative map entry. */
+    uint32_t matched_tag_guid_count;
+    /** Tags whose GUID was absent from the authoritative map. */
+    uint32_t unknown_tag_guid_count;
+    /** Tags whose stored name differed from the GUID-mapped property name. */
+    uint32_t redirected_tag_count;
+    /** Tags whose name matches a map entry but carries a different GUID. */
+    uint32_t name_guid_mismatch_count;
+} lu_blueprint_guid_validation;
+
+/** Validates per-tag PropertyGuids against the authoritative editor map. */
+LU_API lu_status lu_blueprint_object_validate_property_guids(const lu_blueprint_object* object,
+                                                             lu_blueprint_guid_validation* out,
+                                                             lu_error* error);
+
+/** Releases a Blueprint-family object snapshot. NULL is accepted. */
+LU_API void lu_blueprint_object_release(lu_blueprint_object* object);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif /* LIBUASSET_ADVANCED_BLUEPRINT_BLUEPRINT_OBJECTS_H */

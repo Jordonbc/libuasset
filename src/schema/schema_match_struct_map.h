@@ -1,0 +1,137 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+#include "format/binary_types.h"
+#include "package/package.h"
+#include "property/properties.h"
+#include "schema/schema_list.h"
+#include <libuasset/advanced/schema/schema.h>
+#include <libuasset/advanced/schema/schema_match.h>
+
+namespace libuasset::schema_match_detail {
+
+/** Folds ASCII letters to lowercase for case-insensitive identity keys. */
+std::string fold_ascii(std::string_view text);
+
+/** Compares two ASCII strings case-insensitively without locale rules. */
+bool ascii_case_equal(std::string_view left, std::string_view right) noexcept;
+
+/** Resolves a package FName reference to UTF-8 text, or empty on failure. */
+std::string resolve_name_text(const Package& package, const NameRef& reference);
+
+/** Copies a GUID into the little-endian A, B, C, D word layout used by reports. */
+void copy_guid(const Guid& guid, std::uint8_t (&out)[16]) noexcept;
+
+/** Original stored struct identity extracted from one StructProperty tag. */
+struct StoredStructIdentity {
+    /** True when the tag carries a resolved struct path identity. */
+    bool present = false;
+    /** Stored struct name reference (modern path leaf or legacy StructName). */
+    NameRef name{};
+    /** Stored struct short name text. */
+    std::string leaf;
+    /** Rendered modern type path or legacy StructName text. */
+    std::string rendered;
+    /** Folded leaf text used for mapping index lookups. */
+    std::string folded_leaf;
+    /** Folded rendered path text used for mapping index lookups. */
+    std::string folded_rendered;
+    /** True when a modern GUID child is present with nonempty text. */
+    bool has_modern_guid = false;
+    /** Modern GUID child FName reference. */
+    NameRef modern_guid_name{};
+    /** Resolved modern GUID child FName text. */
+    std::string modern_guid;
+    /** Folded modern GUID child text used for mapping index lookups. */
+    std::string folded_modern_guid;
+    /** True when a legacy StructGuid field is present. */
+    bool has_legacy_guid = false;
+    /** Legacy StructGuid bytes in A, B, C, D word order. */
+    std::uint8_t legacy_guid[16] = {};
+};
+
+/** Expected struct identity resolved from a schema StructProperty reference. */
+struct ExpectedStructIdentity {
+    /** True when the schema reference resolved to a usable object path. */
+    bool present = false;
+    /** Resolved canonical schema struct object path. */
+    std::string path;
+    /** Final object path component (short struct name). */
+    std::string leaf;
+    /** Folded canonical object path for mapping comparisons. */
+    std::string folded_path;
+    /** Folded short struct name for mapping comparisons. */
+    std::string folded_leaf;
+};
+
+/** Extracts original stored struct identity from a StructProperty tag. */
+StoredStructIdentity extract_stored_struct_identity(const Package& package,
+                                                    const TaggedPropertyTag& tag);
+
+/** Extracts original stored struct identity from one modern StructProperty type node. */
+StoredStructIdentity extract_struct_identity_from_node(const Package& package,
+                                                       const TypeNameNode& struct_node);
+
+/** Resolves expected struct identity from one schema StructProperty node. */
+ExpectedStructIdentity expected_struct_identity(const Package& package,
+                                                const std::vector<SchemaNodeRecord>& nodes,
+                                                std::uint32_t node_index);
+
+/**
+ * Hash-indexed explicit renamed-struct mappings.
+ *
+ * Construction validates duplicate selectors, lookup is constant-time per
+ * stored identity, and consistency checks inspect only the selectors present
+ * on one tag rather than scanning the whole mapping list.
+ */
+class StructMapIndex {
+  public:
+    /**
+     * Adds one validated mapping entry.
+     *
+     * @return False when an existing selector names a different expected path.
+     */
+    bool add(std::uint32_t kind, std::string_view stored_text, std::string_view expected_path,
+             const std::uint8_t* legacy_guid);
+
+    /**
+     * Adds an expected schema custom-GUID identity for implicit GUID equality.
+     *
+     * @param expected_path Expected schema struct path or short name.
+     * @param modern_guid Expected modern GUID FName text, or empty when absent.
+     * @param legacy_guid Expected legacy 16-byte GUID, or null when absent.
+     * @return False when duplicate selectors name conflicting expected paths.
+     */
+    bool add_expected_guid(std::string_view expected_path, std::string_view modern_guid,
+                           const std::uint8_t* legacy_guid);
+
+    /** Returns false when matching selectors name conflicting expected targets. */
+    bool targets_consistent(const StoredStructIdentity& stored) const;
+
+    /** Returns mapping flags whose selectors match stored and expected identities. */
+    std::uint32_t mapping_flags(const StoredStructIdentity& stored,
+                                const ExpectedStructIdentity& expected) const;
+
+  private:
+    std::unordered_map<std::string, std::string> path_targets_;
+    std::unordered_map<std::string, std::string> modern_guid_targets_;
+    std::unordered_map<std::string, std::string> legacy_guid_targets_;
+    std::unordered_map<std::string, std::string> expected_modern_guid_targets_;
+    std::unordered_map<std::string, std::string> expected_legacy_guid_targets_;
+};
+
+/**
+ * Validates public mapping/expected-GUID entries and builds the lookup index.
+ *
+ * Every entry must use the current lu_schema_match_struct_map_entry size so
+ * array element indexing always matches the declared C structure stride.
+ */
+Status build_struct_map_index(const lu_schema_match_struct_map_entry* entries, std::uint32_t count,
+                              const ParseLimits& limits, StructMapIndex& out);
+
+} // namespace libuasset::schema_match_detail

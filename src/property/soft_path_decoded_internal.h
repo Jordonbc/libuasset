@@ -1,0 +1,34 @@
+#pragma once
+
+#include <libuasset/advanced/property/soft_path.h>
+
+namespace libuasset {
+
+struct Package;
+struct SoftObjectPath;
+struct VersionView;
+
+} // namespace libuasset
+
+namespace libuasset::c_api_detail {
+
+/**
+ * Exports one decoded internal soft-object-path value into public metadata.
+ *
+ * Fills encoding, table_index, stored component references/strings, wire
+ * compatibility flags and rendered path. The caller owns any allocated strings
+ * in out; on error the operation leaves no partially allocated strings.
+ *
+ * @param package Source package supplying the name table.
+ * @param path Parsed internal soft-object-path value.
+ * @param table_index Soft-object-path table index, or -1 for inline storage.
+ * @param versions Stored package versions controlling compatibility flags.
+ * @param out Receives decoded public fields.
+ * @param error Optional error output.
+ * @return LU_OK or an error status.
+ */
+lu_status export_soft_path_decoded(const Package& package, const SoftObjectPath& path,
+                                   int32_t table_index, const VersionView& versions,
+                                   lu_soft_path_decoded& out, lu_error* error);
+
+} // namespace libuasset::c_api_detail

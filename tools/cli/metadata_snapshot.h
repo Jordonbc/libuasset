@@ -1,5 +1,7 @@
 #pragma once
 
+#include <libuasset/advanced/package/metadata.h>
+#include <libuasset/advanced/package/metadata_sections.h>
 #include <libuasset/libuasset.h>
 
 #include <cstdint>
