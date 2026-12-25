@@ -1,6 +1,8 @@
 #include "libuasset/libuasset_delegates.h"
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <string>
@@ -30,6 +32,10 @@ constexpr std::int32_t GCompactPayloadVersion = 263;
 constexpr std::size_t GMinDelegateBytes = 12U;
 constexpr std::size_t GPayloadMarkerBytes = 4U;
 constexpr std::string_view GPayloadSuffix = "[bHasPayload]";
+/** Safety bound for one caller-supplied dynamic delegate payload. */
+constexpr std::size_t GMaxDelegatePayloadBytes = 16U << 20;
+/** Largest multicast invocation count representable in the int32 prefix. */
+constexpr std::uint32_t GMaxMulticastCount = 0x7FFFFFFFU;
 
 lu_status malformed(lu_error* error, const char* message) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, message, GSection);
@@ -240,6 +246,99 @@ lu_status decode_multicast(const lu_package* package, std::span<const std::uint8
     return LU_OK;
 }
 
+/** Validate one caller delegate description before version-framed encoding. */
+lu_status validate_delegate_spec(const Package& package, const lu_script_delegate_spec& value,
+                                 lu_error* error) {
+    if (value.struct_size != 0U && value.struct_size < sizeof(lu_script_delegate_spec)) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "lu_script_delegate_spec.struct_size is too small", GSection);
+    }
+    if (value.has_function_name > 1U || value.payload_present > 1U ||
+        (value.payload_size != 0U && value.payload == nullptr) ||
+        (value.payload_present == 0U && value.payload_size != 0U) ||
+        value.payload_size > GMaxDelegatePayloadBytes) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Invalid delegate function or payload description", GSection);
+    }
+    const PackageIndexClassification classified = classify_package_index(
+        value.package_index, static_cast<std::int32_t>(package.exports.entries().size()),
+        static_cast<std::int32_t>(package.imports.entries().size()));
+    if (!classified.valid) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Delegate object package index is outside the package tables",
+                            GSection);
+    }
+    const NameRef function{value.function_name.index, value.function_name.number};
+    if (!package.names.validate_reference(function, package.limits)) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Delegate function FName is outside the name table", GSection);
+    }
+    const bool is_none = package.names.is_none(function);
+    if ((value.has_function_name != 0U) == is_none) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Delegate function name flag disagrees with its stored FName",
+                            GSection);
+    }
+    if (value.payload_present != 0U && (value.package_index == 0 || is_none)) {
+        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                            "An unbound or None-function delegate cannot carry payload bytes",
+                            GSection);
+    }
+    return LU_OK;
+}
+
+/** Append one delegate record according to the stored payload version. */
+Status encode_delegate_record(const Package& package, const lu_script_delegate_spec& value,
+                              BinaryWriter& writer) {
+    writer.write_i32(value.package_index);
+    writer.write_name_ref(NameRef{value.function_name.index, value.function_name.number});
+    const VersionView versions(package.summary.versions, package.summary.custom_versions);
+    const std::int32_t payload_version = versions.delegate_payload_version();
+    if (payload_version == GPayloadMarkerVersion) {
+        writer.write_bool32(value.payload_present != 0U);
+        if (value.payload_present != 0U && value.payload_size != 0U) {
+            writer.write_bytes(std::span<const std::uint8_t>(value.payload, value.payload_size));
+        }
+        return {};
+    }
+    if (payload_version >= GCompactPayloadVersion) {
+        const NameEntry* entry = package.names.get(value.function_name.index);
+        if (entry == nullptr) {
+            return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                              "Delegate function FName entry is missing",
+                                              GSection));
+        }
+        const std::string base = entry->name.to_utf8();
+        const bool suffix = base.size() >= GPayloadSuffix.size() &&
+                            base.compare(base.size() - GPayloadSuffix.size(), GPayloadSuffix.size(),
+                                         GPayloadSuffix) == 0;
+        if (suffix != (value.payload_present != 0U)) {
+            return std::unexpected(make_error(
+                ErrorCategory::invalid_argument,
+                "Compact delegate payload presence disagrees with the function name suffix",
+                GSection));
+        }
+        if (value.payload_present != 0U && value.payload_size != 0U) {
+            writer.write_bytes(std::span<const std::uint8_t>(value.payload, value.payload_size));
+        }
+        return {};
+    }
+    if (value.payload_present != 0U || value.payload_size != 0U) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_version,
+            "Delegate payload bytes require FortniteMain delegate version 262 or later", GSection));
+    }
+    return {};
+}
+
+/** Copy exact encoded bytes into caller-owned malloc storage. */
+lu_status publish_encoded_bytes(BinaryWriter& writer, uint8_t** out_data, size_t* out_size,
+                                lu_error* error, const char* section) {
+    const std::vector<std::uint8_t> bytes = writer.take_bytes();
+    return publish_lu_bytes(bytes, out_data, out_size, "Delegate output allocation failed", section,
+                            error);
+}
+
 /** Match one plain delegate tag in either tag generation. */
 lu_status locate_delegate(const Package& package, const lu_tagged_stream_range& range,
                           std::uint32_t ordinal, bool multicast,
@@ -415,4 +514,83 @@ lu_status lu_delegate_list_get(const lu_delegate_list_value* list, uint32_t inde
 
 void lu_delegate_list_release(lu_delegate_list_value* list) {
     delete list;
+}
+
+lu_status lu_package_encode_script_delegate(const lu_package* package,
+                                            const lu_script_delegate_spec* value,
+                                            uint8_t** out_data, size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || value == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, delegate description and outputs are required",
+                                    GSection);
+            }
+            const lu_status valid = validate_delegate_spec(package->package, *value, error);
+            if (valid != LU_OK)
+                return valid;
+            BinaryWriter writer(package->package.byte_swapped);
+            const Status encoded = encode_delegate_record(package->package, *value, writer);
+            if (!encoded)
+                return set_error(error, encoded.error());
+            return publish_encoded_bytes(writer, out_data, out_size, error, GSection);
+        },
+        GSection, "Unexpected script delegate encode error");
+}
+
+lu_status lu_package_encode_multicast_delegate(const lu_package* package,
+                                               const lu_multicast_delegate_spec* value,
+                                               uint8_t** out_data, size_t* out_size,
+                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || value == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, multicast description and outputs are required",
+                                    GSection);
+            }
+            if (value->struct_size != 0U &&
+                value->struct_size < sizeof(lu_multicast_delegate_spec)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "lu_multicast_delegate_spec.struct_size is too small",
+                                    GSection);
+            }
+            if ((value->entry_count != 0U && value->entries == nullptr) ||
+                static_cast<std::uint64_t>(value->entry_count) >
+                    package->package.limits.max_container_elements ||
+                value->entry_count > GMaxMulticastCount) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Multicast invocation list is invalid or exceeds limits",
+                                    GSection);
+            }
+            BinaryWriter writer(package->package.byte_swapped);
+            std::int32_t emitted = 0;
+            std::vector<const lu_script_delegate_spec*> kept;
+            kept.reserve(value->entry_count);
+            for (std::uint32_t index = 0U; index < value->entry_count; ++index) {
+                const lu_script_delegate_spec& entry = value->entries[index];
+                const lu_status valid = validate_delegate_spec(package->package, entry, error);
+                if (valid != LU_OK)
+                    return valid;
+                const NameRef function{entry.function_name.index, entry.function_name.number};
+                const bool has_function = !package->package.names.is_none(function);
+                const bool compactable = entry.package_index == 0 || !has_function;
+                if (compactable)
+                    continue;
+                kept.push_back(&entry);
+                ++emitted;
+            }
+            writer.write_i32(emitted);
+            for (const lu_script_delegate_spec* entry : kept) {
+                const Status encoded = encode_delegate_record(package->package, *entry, writer);
+                if (!encoded)
+                    return set_error(error, encoded.error());
+            }
+            return publish_encoded_bytes(writer, out_data, out_size, error, GSection);
+        },
+        GSection, "Unexpected multicast delegate encode error");
 }

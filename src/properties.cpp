@@ -2,28 +2,29 @@
 
 #include <limits>
 
+#include "tagged_stream_constants.h"
+
 namespace libuasset {
 
 namespace {
 
 constexpr std::uint64_t kUint8Width = 1;
 constexpr std::uint64_t kInt32Width = 4;
-constexpr std::uint8_t kLegacyBoolTrueValue = 1U;
-constexpr std::uint8_t kMaxOverriddenPropertyOperation = 6U;
-constexpr std::uint32_t kExtensionMaskReserved = 0x01U;
-constexpr std::uint32_t kExtensionMaskOverridable = 0x02U;
-constexpr std::uint32_t kExtensionMaskExternalObjects = 0x04U;
-constexpr std::uint32_t kExtensionMaskKnown =
-    kExtensionMaskOverridable | kExtensionMaskExternalObjects;
-constexpr std::uint32_t kRootControlMaskOverridden = 0x02U;
-constexpr std::uint32_t kRootControlMaskKnown = kRootControlMaskOverridden;
-constexpr std::uint32_t kTagFlagHasArrayIndex = 0x01U;
-constexpr std::uint32_t kTagFlagHasPropertyGuid = 0x02U;
-constexpr std::uint32_t kTagFlagHasExtensions = 0x04U;
-constexpr std::uint32_t kTagFlagHasBinaryOrNativeSerialize = 0x08U;
-constexpr std::uint32_t kTagFlagBoolTrue = 0x10U;
-constexpr std::uint32_t kTagFlagSkippedSerialize = 0x20U;
-constexpr std::uint32_t kTagFlagUnknownMask = 0xC0U;
+constexpr std::uint32_t kLegacyBoolTrueValue = 1U;
+constexpr std::uint32_t kMaxOverriddenPropertyOperation = GMaxOverriddenPropertyOperation;
+constexpr std::uint32_t kExtensionMaskReserved = GExtensionMaskReserved;
+constexpr std::uint32_t kExtensionMaskOverridable = GExtensionMaskOverridable;
+constexpr std::uint32_t kExtensionMaskExternalObjects = GExtensionMaskExternalObjects;
+constexpr std::uint32_t kExtensionMaskKnown = GExtensionMaskKnown;
+constexpr std::uint32_t kRootControlMaskOverridden = GRootControlMaskOverridden;
+constexpr std::uint32_t kRootControlMaskKnown = GRootControlMaskOverridden;
+constexpr std::uint32_t kTagFlagHasArrayIndex = GTagFlagHasArrayIndex;
+constexpr std::uint32_t kTagFlagHasPropertyGuid = GTagFlagHasPropertyGuid;
+constexpr std::uint32_t kTagFlagHasExtensions = GTagFlagHasExtensions;
+constexpr std::uint32_t kTagFlagHasBinaryOrNativeSerialize = GTagFlagHasBinaryOrNativeSerialize;
+constexpr std::uint32_t kTagFlagBoolTrue = GTagFlagBoolTrue;
+constexpr std::uint32_t kTagFlagSkippedSerialize = GTagFlagSkippedSerialize;
+constexpr std::uint32_t kTagFlagUnknownMask = GTagFlagUnknownMask;
 
 constexpr std::size_t kMinTypeNameNodeBytes = kInt32Width + 8U;
 

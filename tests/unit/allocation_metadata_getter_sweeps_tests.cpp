@@ -75,20 +75,17 @@ void test_summary_getters(lu_package* package) {
         [](lu_package* p, OneString& o, lu_error* e) {
             return lu_package_get_package_name(p, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
     package->package.summary.package_name = original_package_name;
 
-    const libuasset::FString original_localization_id =
-        package->package.summary.localization_id;
+    const libuasset::FString original_localization_id = package->package.summary.localization_id;
     package->package.summary.localization_id = libuasset::FString::from_ascii(kLongMetadataText);
     sweep_package_case<OneString>(
         "lu_package_get_localization_id", package,
         [](lu_package* p, OneString& o, lu_error* e) {
             return lu_package_get_localization_id(p, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
     package->package.summary.localization_id = original_localization_id;
 
     sweep_package_case<OneString>(
@@ -96,8 +93,7 @@ void test_summary_getters(lu_package* package) {
         [](lu_package* p, OneString& o, lu_error* e) {
             return lu_package_describe_flags(p, 0xFFFFFFFFU, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     struct SectionOutputs {
         lu_string name{};
@@ -277,8 +273,7 @@ void test_metadata_section_getters(lu_package* package) {
             (void)p;
             return lu_asset_registry_describe_extra_dependency_flags(3U, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     CHECK(lu_package_searchable_name_entry_count(package) > 0U);
     struct SearchableEntryOutputs {
@@ -300,8 +295,7 @@ void test_metadata_section_getters(lu_package* package) {
         [](lu_package* p, OneString& o, lu_error* e) {
             return lu_package_get_searchable_name(p, 0U, 0U, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
     package->package.names.entries()[kSearchableNameIndex].name = original_searchable_name;
 
     struct ThumbnailOutputs {
@@ -414,8 +408,7 @@ void test_name_table_is_none_allocation_free() {
     add_entry(make_wide_fstring(u"Non\u00e9"));
     {
         libuasset::FString leading_surrogate = make_wide_fstring(u"one");
-        leading_surrogate.utf16.insert(leading_surrogate.utf16.begin(),
-                                       kUnpairedHighSurrogateUnit);
+        leading_surrogate.utf16.insert(leading_surrogate.utf16.begin(), kUnpairedHighSurrogateUnit);
         add_entry(std::move(leading_surrogate));
     }
     {
@@ -431,8 +424,8 @@ void test_name_table_is_none_allocation_free() {
         bool expected;
     };
     const NoneCase cases[] = {
-        {0, 0, true},  {1, 0, true},  {2, 0, true},  {3, 0, false}, {4, 0, false},
-        {0, 1, false}, {5, 0, true},  {6, 0, true},  {7, 0, true},  {8, 0, false},
+        {0, 0, true},  {1, 0, true},   {2, 0, true},  {3, 0, false},  {4, 0, false},
+        {0, 1, false}, {5, 0, true},   {6, 0, true},  {7, 0, true},   {8, 0, false},
         {9, 0, false}, {10, 0, false}, {11, 0, true}, {-1, 0, false}, {99, 0, false},
     };
     const long baseline = live_allocations();

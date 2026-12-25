@@ -316,7 +316,7 @@ std::vector<std::uint8_t> build_f5_package() {
                             885u,
                             952u,
                             913u,
-                            1u,
+                            8u,
                         });
 
     append_name_entry(out, "None");
@@ -374,7 +374,7 @@ std::vector<std::uint8_t> build_f6_base_package() {
                             652u,
                             725u,
                             680u,
-                            3u,
+                            8u,
                         });
 
     append_name_entry(out, "None");

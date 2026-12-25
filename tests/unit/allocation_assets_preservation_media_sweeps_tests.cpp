@@ -111,8 +111,8 @@ void test_preservation_sweeps() {
     sweep_assets_case<CustomVersionOutputs>(
         "lu_asset_preservation_get_custom_version", CustomVersionOutputs{},
         [report](CustomVersionOutputs& out, lu_error* error) {
-            return lu_asset_preservation_get_custom_version(
-                report, 0U, &out.info, &out.key, &out.friendly, &out.registered, error);
+            return lu_asset_preservation_get_custom_version(report, 0U, &out.info, &out.key,
+                                                            &out.friendly, &out.registered, error);
         },
         [](const CustomVersionOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.struct_size == sizeof(out.info));
@@ -183,8 +183,8 @@ void test_audio_decoder_sweeps() {
 
     lu_sound_wave_native_info wave_info{};
     std::size_t wave_consumed = 0U;
-    CHECK(lu_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &wave_info,
-                                      &wave_consumed, nullptr) == LU_OK);
+    CHECK(lu_sound_wave_native_decode(0U, wave.data(), wave.size(), 0U, &wave_info, &wave_consumed,
+                                      nullptr) == LU_OK);
     sweep_no_outputs(
         "lu_sound_wave_validate_uncooked",
         [&wave_info](lu_error* error) {
@@ -333,8 +333,8 @@ void test_texture_sweeps() {
 
     lu_texture2d_prefix_info prefix_info{};
     std::size_t consumed = 0U;
-    CHECK(lu_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &prefix_info,
-                                     &consumed, nullptr) == LU_OK);
+    CHECK(lu_texture2d_prefix_decode(0U, prefix2d.data(), prefix2d.size(), &prefix_info, &consumed,
+                                     nullptr) == LU_OK);
     sweep_no_outputs(
         "lu_texture2d_validate_uncooked",
         [&prefix_info](lu_error* error) {
@@ -387,7 +387,8 @@ void test_editor_bulk_validation_sweep() {
 } // namespace
 
 int main(int argc, char** argv) {
-    const char* output_path = argc > 1 ? argv[1] : "allocation_assets_preservation_media_sweeps.out";
+    const char* output_path =
+        argc > 1 ? argv[1] : "allocation_assets_preservation_media_sweeps.out";
     (void)output_path;
     test_preservation_sweeps();
     test_audio_classification_sweep();

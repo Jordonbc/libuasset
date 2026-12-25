@@ -158,9 +158,11 @@ lu_status lu_package_write_stream(lu_package* package, const lu_write_callbacks*
                                     GSection);
             }
             libuasset::WriteOptions write_options;
-            if (!parse_write_options(options, write_options)) {
-                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
-                                    "lu_write_options.struct_size is too small", GSection);
+            const char* option_error = nullptr;
+            if (!parse_write_options(options, write_options, &option_error)) {
+                return tagged_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    option_error != nullptr ? option_error : "Invalid lu_write_options", GSection);
             }
             ValueResult<libuasset::WriteResult> serialized =
                 libuasset::serialize_package(package->package, write_options);

@@ -3,6 +3,8 @@
 
 #include <libuasset/libuasset.h>
 #include <libuasset/libuasset_asset_types.h>
+#include <libuasset/libuasset_data_asset.h>
+#include <libuasset/libuasset_property_stream_write.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -47,6 +49,16 @@ LU_API lu_status lu_material_force_nanite_usage_decode(uint8_t swapped, const ui
                                                        size_t* out_consumed, lu_error* error);
 
 /**
+ * Encodes the 4-byte generic bool bForceNaniteUsage field into caller storage.
+ *
+ * force_nanite_usage must be 0 or 1 and out must have exactly four bytes in
+ * the supplied byte order; outputs are unchanged on error. Only this field is
+ * emitted; surrounding version-gated material fields remain opaque/caller-owned.
+ */
+LU_API lu_status lu_material_force_nanite_usage_encode(uint8_t swapped, uint8_t force_nanite_usage,
+                                                       uint8_t* out, size_t size, lu_error* error);
+
+/**
  * Decoded legacy FColor material-input constant value.
  *
  * Legacy color expression-input constants store one packed FColor uint32 word
@@ -81,6 +93,17 @@ typedef struct lu_material_expression_legacy_color_info {
 LU_API lu_status lu_material_expression_legacy_color_decode(
     uint8_t swapped, const uint8_t* data, size_t size, uint8_t has_legacy_color_input,
     lu_material_expression_legacy_color_info* out, size_t* out_consumed, lu_error* error);
+
+/**
+ * Encodes the legacy material-expression color constant raw FColor word.
+ *
+ * Writes exactly four bytes in the supplied byte order into caller storage;
+ * raw packed component conventions are preserved. Outputs are unchanged on
+ * error. Only this legacy word is emitted; other constant tails remain opaque.
+ */
+LU_API lu_status lu_material_expression_legacy_color_encode(uint8_t swapped, uint32_t color_word,
+                                                            uint8_t* out, size_t size,
+                                                            lu_error* error);
 
 /** Package-bound UMaterial inline shader-map framing result. */
 typedef struct lu_material_shader_maps_inspection {
@@ -215,6 +238,69 @@ LU_API lu_status lu_package_decode_asset_import_data_export(const lu_package* pa
                                                             uint8_t has_json_blob_gate,
                                                             lu_package_asset_import_data_info* out,
                                                             lu_string* out_json, lu_error* error);
+
+/**
+ * Description of one UAssetImportData export payload to encode.
+ *
+ * When has_json_blob_gate is nonzero, json_string_wire must supply the exact
+ * complete serialized FString wire bytes (including its length prefix and
+ * terminator) in the package byte order; the bytes are validated as one exact
+ * FString and copied verbatim as the record prefix without JSON schema parsing
+ * or normalization. When the gate is zero no JSON prefix may be supplied.
+ * stream describes the Super reflected tagged property suffix (NULL means
+ * empty). A non-CDO export appends the ordinary lazy-object GUID marker; no
+ * deprecated source-path/timestamp fields are emitted.
+ */
+typedef struct lu_asset_import_data_payload_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_asset_import_data_payload_desc). */
+    uint32_t struct_size;
+    /** Caller-supplied combined version/editor-filter JSON prefix gate. */
+    uint8_t has_json_blob_gate;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+    /** Complete serialized JSON FString wire bytes; required only when the gate is set. */
+    const uint8_t* json_string_wire;
+    /** Byte count of json_string_wire. */
+    size_t json_string_wire_size;
+    /** Super reflected tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+} lu_asset_import_data_payload_desc;
+
+/**
+ * Encodes one UAssetImportData export payload.
+ *
+ * Emits the optional opaque JSON FString prefix exactly as supplied, then the
+ * Super reflected tagged property stream and lazy-object marker. The JSON
+ * payload's semantic schema and deprecated-field migration are unresolved and
+ * deliberately not interpreted. Cooked, filtered, unversioned or invalid
+ * framing fails without modifying outputs. On success release out_data with
+ * lu_buffer_release. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_asset_import_data_payload(
+    const lu_package* package, const lu_asset_import_data_payload_desc* desc, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
+
+/**
+ * Encodes one UAssetUserData-family export payload with documented base layout.
+ *
+ * UAssetUserData base class has no native prefix, suffix or Serialize override;
+ * its tagged properties and subclass property content are carried solely by
+ * the supplied reflected property stream, followed by the ordinary lazy GUID
+ * marker unless the export is a class default object. Subclass native blocks
+ * are not specified and must not be passed; callers using this entry point
+ * assert the composition has no undocumented native payload. Cooked/filtered
+ * package states and invalid marker flags fail without modifying outputs.
+ */
+LU_API lu_status lu_package_encode_asset_user_data_payload(const lu_package* package,
+                                                           const lu_data_asset_payload_desc* desc,
+                                                           uint8_t** out_data, size_t* out_size,
+                                                           lu_error* error);
 
 /** Documented UAssetUserData base-class composition. */
 typedef struct lu_asset_user_data_info {

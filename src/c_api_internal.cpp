@@ -269,15 +269,28 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out, const 
     return true;
 }
 
-bool parse_write_options(const lu_write_options* options, WriteOptions& out) {
+bool parse_write_options(const lu_write_options* options, WriteOptions& out,
+                         const char** out_error) {
     if (options == nullptr) {
         return true;
     }
     if (options->struct_size != 0 && options->struct_size < sizeof(lu_write_options)) {
+        if (out_error != nullptr) {
+            *out_error = "lu_write_options.struct_size is too small";
+        }
         return false;
+    }
+    for (std::size_t index = 0U; index < sizeof(options->reserved); ++index) {
+        if (options->reserved[index] != 0U) {
+            if (out_error != nullptr) {
+                *out_error = "lu_write_options reserved padding must be zero";
+            }
+            return false;
+        }
     }
     out.verify_after_write = options->verify_after_write != 0U;
     out.verify_saved_hash = options->verify_saved_hash != 0U;
+    out.allow_opaque_export_relocation = options->allow_opaque_export_relocation != 0U;
     return true;
 }
 
@@ -320,6 +333,58 @@ lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* erro
     buffer[text.size()] = '\0';
     out->data = buffer;
     out->length = text.size();
+    return LU_OK;
+}
+
+lu_status publish_lu_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
+                           std::size_t* out_size, const char* message, const char* section,
+                           lu_error* error) {
+    std::uint8_t* buffer =
+        static_cast<std::uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
+    if (buffer == nullptr) {
+        return set_bounded_error(error, LU_ERROR_INTERNAL, message, section);
+    }
+    if (!bytes.empty()) {
+        std::memcpy(buffer, bytes.data(), bytes.size());
+    }
+    *out_data = buffer;
+    *out_size = bytes.size();
+    return LU_OK;
+}
+
+lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, const char* section,
+                              lu_error* error) {
+    if (value == nullptr) {
+        out = FString::empty();
+        return LU_OK;
+    }
+    lu_fstring_view view{};
+    const lu_status status = lu_fstring_get_view(value, &view, error);
+    if (status != LU_OK) {
+        return status;
+    }
+    if (view.form > LU_FSTRING_UTF16 || (view.form == LU_FSTRING_EMPTY && view.units != 0U) ||
+        (view.form == LU_FSTRING_UTF16 ? view.utf16 == nullptr && view.units != 0U
+                                       : view.ansi == nullptr && view.units != 0U)) {
+        return set_bounded_error(error, LU_ERROR_INVALID_ARGUMENT, "Malformed FString view",
+                                 section);
+    }
+    FString converted;
+    if (view.form == LU_FSTRING_EMPTY) {
+        converted = FString::empty();
+    } else {
+        converted.encoding =
+            view.form == LU_FSTRING_UTF16 ? FString::Encoding::utf16 : FString::Encoding::ansi;
+        converted.encoded_as_zero_length = false;
+        if (view.units != 0U) {
+            if (converted.encoding == FString::Encoding::utf16) {
+                converted.utf16.assign(view.utf16, view.utf16 + view.units);
+            } else {
+                converted.ansi.assign(reinterpret_cast<const char*>(view.ansi), view.units);
+            }
+        }
+    }
+    out = std::move(converted);
     return LU_OK;
 }
 

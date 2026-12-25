@@ -55,12 +55,10 @@ void sweep_property_value_creation(const std::vector<std::uint8_t>& bytes, lu_pa
     CHECK(value != nullptr);
     if (value != nullptr) {
         const std::string long_text(kLongPropertyText);
-        const std::uint32_t offset =
-            static_cast<std::uint32_t>(value->document.text_pool.size());
+        const std::uint32_t offset = static_cast<std::uint32_t>(value->document.text_pool.size());
         value->document.text_pool.insert(value->document.text_pool.end(), long_text.begin(),
                                          long_text.end());
-        const libuasset::ValueTextSpan span{offset,
-                                            static_cast<std::uint32_t>(long_text.size())};
+        const libuasset::ValueTextSpan span{offset, static_cast<std::uint32_t>(long_text.size())};
         libuasset::DecodedValueNode& node = value->document.nodes[0];
         node.property_name_text = span;
         node.type_text = span;
@@ -101,8 +99,7 @@ void sweep_property_value_getters(lu_property_value* value) {
             return lu_property_value_get_property_name(
                 static_cast<const lu_property_value*>(context), 0U, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     sweep_package_case<OneString>(
         "lu_property_value_get_type_name", value,
@@ -110,8 +107,7 @@ void sweep_property_value_getters(lu_property_value* value) {
             return lu_property_value_get_type_name(static_cast<const lu_property_value*>(context),
                                                    0U, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     sweep_package_case<OneString>(
         "lu_property_value_get_name_text", value,
@@ -119,8 +115,7 @@ void sweep_property_value_getters(lu_property_value* value) {
             return lu_property_value_get_name_text(static_cast<const lu_property_value*>(context),
                                                    0U, &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     sweep_package_case<OneString>(
         "lu_property_value_get_string", value,
@@ -128,8 +123,7 @@ void sweep_property_value_getters(lu_property_value* value) {
             return lu_property_value_get_string(static_cast<const lu_property_value*>(context), 0U,
                                                 &o.value, e);
         },
-        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); },
-        cleanup_one);
+        [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
     const long fstring_baseline = live_allocations();
     sweep_allocation_failures("lu_property_value_get_fstring", [&](long failure_index) {

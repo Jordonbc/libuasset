@@ -72,9 +72,9 @@ inline PackageOwner make_interface_cached_export_package() {
     tail.push_back(GStreamOpaqueByte);
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "MaterialInterface", payload, static_cast<std::int64_t>(script_end),
-        {"CachedValue", "IntProperty"});
+    return world_asset_fixture::make_class_package("/Script/Engine", "MaterialInterface", payload,
+                                                   static_cast<std::int64_t>(script_end),
+                                                   {"CachedValue", "IntProperty"});
 }
 
 /** Builds a MaterialInstanceConstant export with interface and instance streams. */
@@ -92,9 +92,9 @@ inline PackageOwner make_instance_cached_export_package() {
     tail.push_back(0x5BU);
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "MaterialInstanceConstant", payload,
-        static_cast<std::int64_t>(script_end), {"CachedValue", "IntProperty"});
+    return world_asset_fixture::make_class_package("/Script/Engine", "MaterialInstanceConstant",
+                                                   payload, static_cast<std::int64_t>(script_end),
+                                                   {"CachedValue", "IntProperty"});
 }
 
 /** Builds a Material export carrying two shader-map blocks and opaque tail bytes. */
@@ -103,8 +103,8 @@ inline PackageOwner make_shader_maps_package() {
     tail.insert(tail.end(), GShaderOpaqueBytes, GShaderOpaqueBytes + sizeof(GShaderOpaqueBytes));
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "Material", payload, static_cast<std::int64_t>(script_end));
+    return world_asset_fixture::make_class_package("/Script/Engine", "Material", payload,
+                                                   static_cast<std::int64_t>(script_end));
 }
 
 /** Adds one minimal child export to a material fixture package. */
@@ -182,8 +182,8 @@ inline PackageOwner make_anim_sequence_package() {
     tail.push_back(0xBBU);
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "AnimSequence", payload, static_cast<std::int64_t>(script_end));
+    return world_asset_fixture::make_class_package("/Script/Engine", "AnimSequence", payload,
+                                                   static_cast<std::int64_t>(script_end));
 }
 
 /** Builds a UAssetImportData export containing a JSON blob and opaque tail. */
@@ -192,8 +192,7 @@ inline PackageOwner make_asset_import_data_package() {
     world_asset_fixture::put_fstring(payload, "{\"SourceFiles\":[{\"DisplayLabelName\":\"A\"}]}");
     payload.push_back(0x90U);
     payload.push_back(0x91U);
-    return world_asset_fixture::make_class_package("/Script/Engine", "AssetImportData", payload,
-                                                   0);
+    return world_asset_fixture::make_class_package("/Script/Engine", "AssetImportData", payload, 0);
 }
 
 /** Builds a USoundWave export with a native flags/GUID tail. */
@@ -201,8 +200,8 @@ inline PackageOwner make_inspect_audio_package() {
     const Bytes tail = allocation_assets_fixtures::build_sound_wave_tail();
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "SoundWave", payload, static_cast<std::int64_t>(script_end));
+    return world_asset_fixture::make_class_package("/Script/Engine", "SoundWave", payload,
+                                                   static_cast<std::int64_t>(script_end));
 }
 
 /** Builds a UStaticMesh export with a native strip/reference/GUID tail. */
@@ -210,8 +209,8 @@ inline PackageOwner make_inspect_static_mesh_package() {
     const Bytes tail = allocation_assets_fixtures::build_static_mesh_prefix();
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "StaticMesh", payload, static_cast<std::int64_t>(script_end));
+    return world_asset_fixture::make_class_package("/Script/Engine", "StaticMesh", payload,
+                                                   static_cast<std::int64_t>(script_end));
 }
 
 /** Builds a UTexture2D export with a native strip/bCooked tail. */
@@ -219,8 +218,8 @@ inline PackageOwner make_inspect_texture_package() {
     const Bytes tail = allocation_assets_fixtures::build_texture2d_native_prefix();
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload({}, tail, &script_end);
-    return world_asset_fixture::make_class_package(
-        "/Script/Engine", "Texture2D", payload, static_cast<std::int64_t>(script_end));
+    return world_asset_fixture::make_class_package("/Script/Engine", "Texture2D", payload,
+                                                   static_cast<std::int64_t>(script_end));
 }
 
 /** Builds package bytes with a local Method=None trailer entry. */

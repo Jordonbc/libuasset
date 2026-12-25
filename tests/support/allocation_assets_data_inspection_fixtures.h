@@ -30,13 +30,13 @@ constexpr std::uint32_t GStructType = 10U;
 constexpr std::uint32_t GBundleChildType = 11U;
 constexpr std::uint32_t GBundleOrdinal = 2U;
 constexpr std::uint8_t GBundleTagFlag = 0x08U;
-constexpr std::uint8_t GBundleBytes[8] = {0xA1U, 0xA2U, 0xA3U, 0xA4U,
-                                          0xB1U, 0xB2U, 0xB3U, 0xB4U};
+constexpr std::uint8_t GBundleBytes[8] = {0xA1U, 0xA2U, 0xA3U, 0xA4U, 0xB1U, 0xB2U, 0xB3U, 0xB4U};
 
 /** Builds a PrimaryDataAsset package with int, string and bundle properties. */
 inline PackageOwner make_data_asset_package() {
     Bytes tags;
-    world_asset_fixture::tag_int(tags, GScoreName, GIntType, static_cast<std::int32_t>(GScoreValue));
+    world_asset_fixture::tag_int(tags, GScoreName, GIntType,
+                                 static_cast<std::int32_t>(GScoreValue));
     Bytes label_value;
     world_asset_fixture::put_fstring(label_value, "Hello");
     world_asset_fixture::tag_leaf(tags, GLabelName, GStrType,

@@ -8,6 +8,7 @@
 #include "binary_io.h"
 #include "package_object_class.h"
 #include "properties.h"
+#include "schema_list.h"
 #include "schema_registry.h"
 
 namespace libuasset {
@@ -469,6 +470,7 @@ Status read_class_fields(const Package& package, BinaryReader& reader, const Par
     if (!status) {
         return status;
     }
+    out.uclass_dummy_name = dummy_name;
     if (versions.ue4_at_least(ue4_version::kAddedCookedToUClass)) {
         bool cooked = false;
         status = read_bool_field(reader, "UClass bCooked", cooked);
@@ -524,6 +526,7 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
     const VersionView versions(package.summary.versions, package.summary.custom_versions);
     std::uint64_t native_offset = 0U;
     LazyMarkerRead lazy_marker;
+    std::span<const std::uint8_t> script_stream_bytes;
     if (exact_uclass) {
         const bool has_offsets =
             package.summary.versions.ue5_at_least(ue5_version::kScriptSerializationOffset);
@@ -554,8 +557,9 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
             return std::unexpected(make_error(ErrorCategory::malformed_property,
                                               "Export script offsets are out of range", GSection));
         }
-        const std::span<const std::uint8_t> script_bytes =
+        script_stream_bytes =
             payload.subspan(static_cast<std::size_t>(start), static_cast<std::size_t>(end - start));
+        const std::span<const std::uint8_t>& script_bytes = script_stream_bytes;
         Diagnostics diagnostics;
         const ValueResult<TaggedPropertyStream> parsed =
             parse_tagged_property_stream(script_bytes, true, versions, package.names,
@@ -577,6 +581,10 @@ ValueResult<NativeObjectSnapshot> decode_native_object(const Package& package,
         native_offset = lazy_marker.end_offset;
     }
     NativeObjectSnapshot result;
+    result.exact_uclass = exact_uclass;
+    if (!exact_uclass) {
+        result.script_stream.assign(script_stream_bytes.begin(), script_stream_bytes.end());
+    }
     result.info.struct_size = sizeof(result.info);
     result.info.kind = static_cast<std::uint32_t>(*class_kind);
     result.info.native_tail_offset = native_offset;

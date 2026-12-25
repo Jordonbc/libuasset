@@ -65,7 +65,7 @@ bool is_string_source_type(std::string_view name) noexcept {
 /** True for destination string-like property type names. */
 bool is_string_destination_type(std::string_view name) noexcept {
     return name == "StrProperty" || name == "Utf8StrProperty" || name == "AnsiStrProperty" ||
-           name == "NameProperty";
+           name == "NameProperty" || name == "TextProperty";
 }
 
 /** True for container property type names supported recursively. */
@@ -527,6 +527,14 @@ Status convert_string(ConvertContext const& context, DecodedValueNode& node,
         node.has_name_ref = false;
         node.name_ref = {};
         return context.set_text(node.name_text, text);
+    }
+    if (destination.name == "TextProperty") {
+        node.kind = LU_VALUE_TEXT;
+        node.has_text_history = 1U;
+        node.text_history = -1;
+        node.text_flags = 0U;
+        node.first_child = LU_VALUE_NO_INDEX;
+        return context.set_text(node.string_text, text);
     }
     return std::unexpected(make_error(ErrorCategory::schema_unresolved,
                                       "Destination string type conversion is not supported",

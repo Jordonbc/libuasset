@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -172,6 +173,43 @@ struct SectionRange {
     }
 };
 
+/** One staged package trailer lookup entry and its local payload bytes. */
+struct TrailerPayloadStage {
+    /** Access mode: 0 local, 1 referenced, 2 virtualized. */
+    std::uint8_t access_mode = 0U;
+    /** Stored EPayloadFlags (only None is defined). */
+    std::uint16_t flags = 0U;
+    /** Stored EPayloadFilterReason bitmask. */
+    std::uint16_t filter_flags = 0U;
+    /** Payload identifier FIoHash bytes. */
+    std::array<std::uint8_t, 20> identifier{};
+    /** Referenced external absolute offset, or -1 for virtualized/local. */
+    std::int64_t offset_in_file = -1;
+    /** Stored compressed size for nonlocal entries. */
+    std::uint64_t compressed_size = 0U;
+    /** Stored raw size for every entry. */
+    std::uint64_t raw_size = 0U;
+    /** Complete method-None FCompressedBuffer bytes for local entries. */
+    std::vector<std::uint8_t> encoded_payload;
+};
+
+/**
+ * Proof contract for appending one export to a loaded package.
+ *
+ * Loaded-package export append is authorized only when the caller supplies an
+ * explicit proof path and the writer can independently verify every moved
+ * original and new export before publishing.
+ */
+enum class LoadedExportAppendProof : std::uint8_t {
+    /** No proof supplied; loaded export append is refused. */
+    none = 0,
+    /**
+     * Caller asserts the entry plus payload is a canonical offset-independent
+     * UObject payload provable by the writer's native/tagged proof.
+     */
+    canonical_offset_independent_uobject = 1,
+};
+
 /** Policy for semantic validation findings during load and report generation. */
 enum class ValidationMode : std::uint8_t {
     /** Keep semantic anomalies as warning diagnostics. */
@@ -262,6 +300,24 @@ struct Package {
     PackageTrailerInfo trailer;
     /** True when a package trailer was present in the source. */
     bool has_trailer = false;
+    /** True when world-tile section bytes were authored or edited after load. */
+    bool world_tile_modified = false;
+    /** Proof contract for each appended loaded export; shorter vectors mean no proof. */
+    std::vector<LoadedExportAppendProof> loaded_export_append_proofs;
+    /** True when loaded/public edits supplied a trailer override. */
+    bool trailer_override = false;
+    /** True when the override keeps an authored trailer. */
+    bool authored_trailer_present = false;
+    /** Authored trailer format version (1 or 2). */
+    std::int32_t authored_trailer_version = 2;
+    /** Authored trailer lookup entries and encoded local payload bytes. */
+    std::vector<TrailerPayloadStage> authored_trailer_payloads;
+    /** True when the caller supplied fully reconstructed bulk-region payload bytes. */
+    bool bulk_region_override = false;
+    /** Reconstructed bulk data payload bytes appended at BulkDataStartOffset. */
+    std::vector<std::uint8_t> staged_bulk_region;
+    /** Name count parsed from source, used to detect loaded name-table edits. */
+    std::size_t loaded_name_count = 0U;
     /** Offset of the trailing package file tag in the source buffer. */
     std::uint64_t end_tag_offset = 0;
     /** Diagnostics collected during load/validation. */
@@ -369,16 +425,25 @@ struct Package {
     Status set_package_flags(std::uint32_t flags);
 
     /**
-     * Adds or reuses a name in a programmatic package.
+     * Adds or reuses a name.
+     *
+     * Programmatic packages intern names normally. Loaded packages only append
+     * new entries at the end of the table: existing entries keep their indices,
+     * slots and bytes so opaque references remain valid. Duplicate names return
+     * the existing index without mutation.
      *
      * @param utf8 UTF-8 name text.
      * @param out_index Receives the existing or newly appended name index.
      * @return Empty Status on success, invalid_argument for bad UTF-8/full
-     *         table, or unsupported_operation for a loaded package.
+     *         table, or unsupported_operation when the package is neither loaded
+     *         from source nor programmatic.
      */
     Status add_name(std::string_view utf8, std::uint32_t& out_index);
     /**
-     * Appends an import in a programmatic package after validating names.
+     * Appends an import to a programmatic or loaded package after validating names.
+     *
+     * Loaded packages only append at the end with validated names, acyclic
+     * outers and unchanged existing indices.
      *
      * @param entry Import entry to append.
      * @param out_index Receives the new import index.
@@ -386,16 +451,25 @@ struct Package {
      */
     Status add_import(const ImportEntry& entry, std::uint32_t& out_index);
     /**
-     * Appends an export and its payload in a programmatic package.
+     * Appends an export and its payload to a programmatic package, or to a
+     * loaded package only with explicit offset-independent proof.
      *
-     * @param entry Export entry; serial size/offset are replaced by the payload
-     *        size and initial offset 0.
-     * @param payload Initial serialized payload bytes.
-     * @param out_index Receives the new export index.
-     * @return Empty Status on success or an error describing the failure.
+     * Loaded appends preserve every existing index and only append at the end.
+     * Existing header/body geometry must satisfy the writer relocation proof;
+     * unsafe opaque, offset-table, trailer, gap or unknown layouts are rejected
+     * before mutation. The export payload must satisfy the supplied proof
+     * contract.
+     *
+     * @param entry New export metadata.
+     * @param payload New export payload bytes.
+     * @param out_index Receives the appended export index.
+     * @param proof Proof contract for loaded packages; ignored for programmatic
+     * packages.
+     * @return Empty Status or a structured failure error.
      */
     Status add_export(const ExportEntry& entry, std::span<const std::uint8_t> payload,
-                      std::uint32_t& out_index);
+                      std::uint32_t& out_index,
+                      LoadedExportAppendProof proof = LoadedExportAppendProof::none);
 };
 
 /**

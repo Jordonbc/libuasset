@@ -180,7 +180,8 @@ void test_decode_object_sweep(lu_package* package, const lu_blueprint_format& fo
 void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
                                         const lu_blueprint_object* struct_object) {
     free_case<ObjectInfoOutputs>(
-        "lu_blueprint_object_get_info", [object](ObjectInfoOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_info",
+        [object](ObjectInfoOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_info(object, &o.info, e);
         },
         [](const ObjectInfoOutputs& o, const SweepResult& r) {
@@ -192,14 +193,16 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](ObjectInfoOutputs&) {});
 
     free_case<StringOutputs>(
-        "lu_blueprint_object_get_class_path", [object](StringOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_class_path",
+        [object](StringOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_class_path(object, &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { lu_string_release(&o.value); });
 
     free_case<TagOutputs>(
-        "lu_blueprint_object_get_tag", [object](TagOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_tag",
+        [object](TagOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_tag(object, 0U, &o.info, e);
         },
         [](const TagOutputs& o, const SweepResult& r) {
@@ -211,7 +214,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](TagOutputs& o) { lu_blueprint_tag_info_release(&o.info); });
 
     free_case<BytesOutputs>(
-        "lu_blueprint_object_get_tag_raw", [object](BytesOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_tag_raw",
+        [object](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_tag_raw(object, 0U, &o.data, &o.size, e);
         },
         [](const BytesOutputs& o, const SweepResult& r) {
@@ -222,14 +226,15 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](BytesOutputs&) {});
 
     free_case<BytesOutputs>(
-        "lu_blueprint_object_get_trailing_bytes", [object](BytesOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_trailing_bytes",
+        [object](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_trailing_bytes(object, &o.data, &o.size, e);
         },
         [](const BytesOutputs&, const SweepResult&) {}, [](BytesOutputs&) {});
 
     free_case<BytesOutputs>(
-        "lu_blueprint_object_get_sparse_class_data_bytes", [object](BytesOutputs& o,
-                                                                     lu_error* e) {
+        "lu_blueprint_object_get_sparse_class_data_bytes",
+        [object](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_sparse_class_data_bytes(object, &o.data, &o.size, e);
         },
         [](const BytesOutputs&, const SweepResult&) {}, [](BytesOutputs&) {});
@@ -238,7 +243,7 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         "lu_blueprint_object_get_user_struct_data_value",
         [struct_object](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_user_struct_data_value(struct_object, &o.data, &o.size,
-                                                                   e);
+                                                                  e);
         },
         [](const BytesOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -248,7 +253,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](BytesOutputs&) {});
 
     free_case<RefOutputs>(
-        "lu_blueprint_object_get_ref", [object](RefOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_ref",
+        [object](RefOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_ref(object, LU_BLUEPRINT_FIELD_PARENT_CLASS, &o.ref,
                                                &o.present, e);
         },
@@ -260,7 +266,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](RefOutputs&) {});
 
     sweep_case<RefArrayCountOutputs>(
-        "lu_blueprint_object_ref_array_count", [object](RefArrayCountOutputs& o, lu_error* e) {
+        "lu_blueprint_object_ref_array_count",
+        [object](RefArrayCountOutputs& o, lu_error* e) {
             return lu_blueprint_object_ref_array_count(object, LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
                                                        &o.count, e);
         },
@@ -272,14 +279,16 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](RefArrayCountOutputs&) {});
 
     sweep_case<RefArrayGetOutputs>(
-        "lu_blueprint_object_ref_array_get", [object](RefArrayGetOutputs& o, lu_error* e) {
+        "lu_blueprint_object_ref_array_get",
+        [object](RefArrayGetOutputs& o, lu_error* e) {
             return lu_blueprint_object_ref_array_get(object, LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES, 0U,
-                                                      &o.ref, e);
+                                                     &o.ref, e);
         },
         [](const RefArrayGetOutputs&, const SweepResult&) {}, [](RefArrayGetOutputs&) {});
 
     sweep_case<StringOutputs>(
-        "lu_blueprint_object_get_string", [object](StringOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_string",
+        [object](StringOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_string(object, LU_BLUEPRINT_FIELD_BLUEPRINT_DISPLAY_NAME,
                                                   &o.value, e);
         },
@@ -287,7 +296,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](StringOutputs& o) { lu_string_release(&o.value); });
 
     free_case<IntOutputs>(
-        "lu_blueprint_object_get_i64", [object](IntOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_i64",
+        [object](IntOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_i64(object, LU_BLUEPRINT_FIELD_BLUEPRINT_SYSTEM_VERSION,
                                                &o.value, &o.present, e);
         },
@@ -299,9 +309,10 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](IntOutputs&) {});
 
     free_case<UInt64Outputs>(
-        "lu_blueprint_object_get_u64", [object](UInt64Outputs& o, lu_error* e) {
-            return lu_blueprint_object_get_u64(
-                object, LU_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES, &o.value, &o.present, e);
+        "lu_blueprint_object_get_u64",
+        [object](UInt64Outputs& o, lu_error* e) {
+            return lu_blueprint_object_get_u64(object, LU_BLUEPRINT_FIELD_NUM_REPLICATED_PROPERTIES,
+                                               &o.value, &o.present, e);
         },
         [](const UInt64Outputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -311,7 +322,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](UInt64Outputs&) {});
 
     free_case<ByteOutputs>(
-        "lu_blueprint_object_get_u8", [object](ByteOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_u8",
+        [object](ByteOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_u8(object, LU_BLUEPRINT_FIELD_BLUEPRINT_TYPE, &o.value,
                                               &o.present, e);
         },
@@ -323,7 +335,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](ByteOutputs&) {});
 
     free_case<BoolOutputs>(
-        "lu_blueprint_object_get_bool", [object](BoolOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_bool",
+        [object](BoolOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_bool(object, LU_BLUEPRINT_FIELD_B_RECOMPILE_ON_LOAD,
                                                 &o.value, &o.present, e);
         },
@@ -335,7 +348,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](BoolOutputs&) {});
 
     free_case<GuidOutputs>(
-        "lu_blueprint_object_get_guid", [object](GuidOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_guid",
+        [object](GuidOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_guid(object, LU_BLUEPRINT_FIELD_BLUEPRINT_GUID, o.guid,
                                                 &o.present, e);
         },
@@ -347,10 +361,10 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](GuidOutputs&) {});
 
     sweep_case<TextCountOutputs>(
-        "lu_blueprint_object_text_collection_count", [object](TextCountOutputs& o, lu_error* e) {
-            return lu_blueprint_object_text_collection_count(object,
-                                                             LU_BLUEPRINT_FIELD_HIDE_CATEGORIES,
-                                                             &o.count, e);
+        "lu_blueprint_object_text_collection_count",
+        [object](TextCountOutputs& o, lu_error* e) {
+            return lu_blueprint_object_text_collection_count(
+                object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES, &o.count, e);
         },
         [](const TextCountOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -360,8 +374,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](TextCountOutputs&) {});
 
     sweep_case<TextEntryOutputs>(
-        "lu_blueprint_object_get_text_collection_entry", [object](TextEntryOutputs& o,
-                                                                  lu_error* e) {
+        "lu_blueprint_object_get_text_collection_entry",
+        [object](TextEntryOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_text_collection_entry(
                 object, LU_BLUEPRINT_FIELD_HIDE_CATEGORIES, 0U, &o.name, &o.has_name, &o.text, e);
         },
@@ -369,7 +383,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](TextEntryOutputs& o) { lu_string_release(&o.text); });
 
     sweep_case<MapCountOutputs>(
-        "lu_blueprint_object_name_int_map_count", [object](MapCountOutputs& o, lu_error* e) {
+        "lu_blueprint_object_name_int_map_count",
+        [object](MapCountOutputs& o, lu_error* e) {
             return lu_blueprint_object_name_int_map_count(
                 object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, &o.count, e);
         },
@@ -381,7 +396,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](MapCountOutputs&) {});
 
     sweep_case<MapEntryOutputs>(
-        "lu_blueprint_object_get_name_int_map_entry", [object](MapEntryOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_name_int_map_entry",
+        [object](MapEntryOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_name_int_map_entry(
                 object, LU_BLUEPRINT_FIELD_COMPONENT_TEMPLATE_NAME_INDEX, 0U, &o.key, &o.key_text,
                 &o.value, e);
@@ -390,9 +406,10 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
         [](MapEntryOutputs& o) { lu_string_release(&o.key_text); });
 
     sweep_case<MapCountOutputs>(
-        "lu_blueprint_object_field_array_count", [object](MapCountOutputs& o, lu_error* e) {
-            return lu_blueprint_object_field_array_count(
-                object, LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES, &o.count, e);
+        "lu_blueprint_object_field_array_count",
+        [object](MapCountOutputs& o, lu_error* e) {
+            return lu_blueprint_object_field_array_count(object, LU_BLUEPRINT_FIELD_UBERGRAPH_PAGES,
+                                                         &o.count, e);
         },
         [](const MapCountOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -404,7 +421,8 @@ void test_object_info_and_scalar_sweeps(const lu_blueprint_object* object,
 
 void test_guid_map_sweeps(const lu_blueprint_object* object, const std::uint8_t map_guid[16]) {
     free_case<GuidMapEntryOutputs>(
-        "lu_blueprint_object_get_guid_map_entry", [object](GuidMapEntryOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_guid_map_entry",
+        [object](GuidMapEntryOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_guid_map_entry(
                 object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, 0U, &o.entry, e);
         },
@@ -430,7 +448,8 @@ void test_guid_map_sweeps(const lu_blueprint_object* object, const std::uint8_t 
         [](FindNameOutputs& o) { lu_string_release(&o.name); });
 
     free_case<FindGuidOutputs>(
-        "lu_blueprint_object_find_guid_by_name", [object](FindGuidOutputs& o, lu_error* e) {
+        "lu_blueprint_object_find_guid_by_name",
+        [object](FindGuidOutputs& o, lu_error* e) {
             return lu_blueprint_object_find_guid_by_name(
                 object, LU_BLUEPRINT_GUID_MAP_PROPERTY_GUIDS, "VarA", o.guid, &o.found, e);
         },
@@ -458,9 +477,10 @@ void test_guid_map_sweeps(const lu_blueprint_object* object, const std::uint8_t 
 void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_blueprint_object* object,
                           lu_blueprint_variable* variable) {
     sweep_case<VariablePointerOutputs>(
-        "lu_blueprint_object_get_variable", [object](VariablePointerOutputs& o, lu_error* e) {
-            return lu_blueprint_object_get_variable(
-                object, LU_BLUEPRINT_FIELD_NEW_VARIABLES, 0U, &o.variable, e);
+        "lu_blueprint_object_get_variable",
+        [object](VariablePointerOutputs& o, lu_error* e) {
+            return lu_blueprint_object_get_variable(object, LU_BLUEPRINT_FIELD_NEW_VARIABLES, 0U,
+                                                    &o.variable, e);
         },
         [](const VariablePointerOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -470,11 +490,11 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_bluepri
         [](VariablePointerOutputs& o) { release_variable(o.variable); });
 
     sweep_case<VariableDecodeOutputs>(
-        "lu_blueprint_decode_variable", [&fixture](VariableDecodeOutputs& o, lu_error* e) {
-            return lu_blueprint_decode_variable(fixture.package.package,
-                                                fixture.variable_bytes.data(),
-                                                fixture.variable_bytes.size(), &fixture.format,
-                                                &o.variable, &o.consumed, e);
+        "lu_blueprint_decode_variable",
+        [&fixture](VariableDecodeOutputs& o, lu_error* e) {
+            return lu_blueprint_decode_variable(
+                fixture.package.package, fixture.variable_bytes.data(),
+                fixture.variable_bytes.size(), &fixture.format, &o.variable, &o.consumed, e);
         },
         [&fixture](const VariableDecodeOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -485,7 +505,8 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_bluepri
         [](VariableDecodeOutputs& o) { release_variable(o.variable); });
 
     free_case<VariableInfoOutputs>(
-        "lu_blueprint_variable_get_info", [variable](VariableInfoOutputs& o, lu_error* e) {
+        "lu_blueprint_variable_get_info",
+        [variable](VariableInfoOutputs& o, lu_error* e) {
             return lu_blueprint_variable_get_info(variable, &o.info, e);
         },
         [](const VariableInfoOutputs& o, const SweepResult& r) {
@@ -497,15 +518,17 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_bluepri
         [](VariableInfoOutputs&) {});
 
     free_case<StringOutputs>(
-        "lu_blueprint_variable_get_string", [variable](StringOutputs& o, lu_error* e) {
-            return lu_blueprint_variable_get_string(
-                variable, LU_BLUEPRINT_VAR_STRING_FRIENDLY_NAME, &o.value, e);
+        "lu_blueprint_variable_get_string",
+        [variable](StringOutputs& o, lu_error* e) {
+            return lu_blueprint_variable_get_string(variable, LU_BLUEPRINT_VAR_STRING_FRIENDLY_NAME,
+                                                    &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { lu_string_release(&o.value); });
 
     free_case<PinTypeOutputs>(
-        "lu_blueprint_variable_get_pin_type", [variable](PinTypeOutputs& o, lu_error* e) {
+        "lu_blueprint_variable_get_pin_type",
+        [variable](PinTypeOutputs& o, lu_error* e) {
             return lu_blueprint_variable_get_pin_type(variable, &o.type, e);
         },
         [](const PinTypeOutputs& o, const SweepResult& r) {
@@ -516,7 +539,8 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_bluepri
         [](PinTypeOutputs& o) { lu_blueprint_pin_type_release(&o.type); });
 
     free_case<MetadataOutputs>(
-        "lu_blueprint_variable_get_metadata", [variable](MetadataOutputs& o, lu_error* e) {
+        "lu_blueprint_variable_get_metadata",
+        [variable](MetadataOutputs& o, lu_error* e) {
             return lu_blueprint_variable_get_metadata(variable, 0U, &o.key, &o.value, e);
         },
         [](const MetadataOutputs& o, const SweepResult& r) {
@@ -529,7 +553,8 @@ void test_variable_sweeps(const BlueprintSweepFixture& fixture, const lu_bluepri
         });
 
     free_case<RawBytesOutputs>(
-        "lu_blueprint_variable_get_raw", [variable](RawBytesOutputs& o, lu_error* e) {
+        "lu_blueprint_variable_get_raw",
+        [variable](RawBytesOutputs& o, lu_error* e) {
             return lu_blueprint_variable_get_raw(variable, &o.data, &o.size, e);
         },
         [](const RawBytesOutputs& o, const SweepResult& r) {
@@ -544,7 +569,8 @@ void test_variant_sweeps(const lu_blueprint_object* anim_object,
                          const lu_blueprint_object* enum_object,
                          const lu_blueprint_object* struct_object) {
     free_case<AnimGroupOutputs>(
-        "lu_blueprint_object_get_anim_group", [anim_object](AnimGroupOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_anim_group",
+        [anim_object](AnimGroupOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_anim_group(anim_object, 0U, &o.group, e);
         },
         [](const AnimGroupOutputs& o, const SweepResult& r) {
@@ -553,7 +579,8 @@ void test_variant_sweeps(const lu_blueprint_object* anim_object,
         [](AnimGroupOutputs& o) { lu_blueprint_anim_group_release(&o.group); });
 
     free_case<DisplayNameOutputs>(
-        "lu_blueprint_object_get_display_name", [enum_object](DisplayNameOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_display_name",
+        [enum_object](DisplayNameOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_display_name(enum_object, 0U, &o.entry, e);
         },
         [](const DisplayNameOutputs& o, const SweepResult& r) {
@@ -563,7 +590,8 @@ void test_variant_sweeps(const lu_blueprint_object* anim_object,
         [](DisplayNameOutputs& o) { lu_blueprint_display_name_entry_release(&o.entry); });
 
     free_case<PropertyIdOutputs>(
-        "lu_blueprint_object_get_property_id", [struct_object](PropertyIdOutputs& o, lu_error* e) {
+        "lu_blueprint_object_get_property_id",
+        [struct_object](PropertyIdOutputs& o, lu_error* e) {
             return lu_blueprint_object_get_property_id(struct_object, 0U, &o.entry, e);
         },
         [](const PropertyIdOutputs& o, const SweepResult& r) {
@@ -590,8 +618,7 @@ int main() {
     lu_blueprint_object* struct_object = nullptr;
     lu_blueprint_variable* variable = nullptr;
     CHECK(lu_blueprint_decode_object(fixture.package.package, fixture.blueprint_export,
-                                     &fixture.format, nullptr, &blueprint_object,
-                                     &error) == LU_OK);
+                                     &fixture.format, nullptr, &blueprint_object, &error) == LU_OK);
     CHECK(lu_blueprint_decode_object(fixture.package.package, fixture.anim_export, &fixture.format,
                                      nullptr, &anim_object, &error) == LU_OK);
     CHECK(lu_blueprint_decode_object(fixture.package.package, fixture.enum_export, &fixture.format,

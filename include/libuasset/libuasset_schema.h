@@ -274,6 +274,33 @@ LU_API lu_status lu_package_decode_schema_list(const lu_package* package, const 
                                                lu_error* error);
 
 /**
+ * Encodes a decoded schema property list back to the package wire format.
+ *
+ * Emits the same signed int32 PropertyCount, field type FNames, FField base,
+ * metadata maps, FProperty base and per-type/nested extras that
+ * lu_package_decode_schema_list consumes. The snapshot may include registered
+ * external field extras; they are re-encoded from the decoded extra records.
+ * Metadata FStrings retain their decoded ANSI or UTF-16 encoding. Byte order
+ * follows the package. Unknown property kinds, invalid node links, cycles,
+ * out-of-range name/package references, malformed booleans and entries
+ * exceeding the same limits as decoding fail without producing output.
+ *
+ * @param package Package supplying byte order, names and table bounds.
+ * @param list Schema list produced by decoding or schema resolution.
+ * @param editor_metadata Must be 1 to emit the editor metadata block.
+ * @param out_data Receives an allocated byte buffer on success; release with
+ *        lu_buffer_release. Unchanged on failure.
+ * @param out_size Receives the encoded byte length on success; unchanged on
+ *        failure.
+ * @param error Optional error output.
+ * @return LU_OK or a public status code.
+ */
+LU_API lu_status lu_package_encode_schema_list(const lu_package* package,
+                                               const lu_schema_list* list, uint8_t editor_metadata,
+                                               uint8_t** out_data, size_t* out_size,
+                                               lu_error* error);
+
+/**
  * Returns the total number of schema nodes including the root, or zero for NULL.
  */
 LU_API uint32_t lu_schema_list_node_count(const lu_schema_list* list);

@@ -1,12 +1,15 @@
 #include "libuasset/libuasset_field_path.h"
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "binary_io.h"
+#include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "package_tables.h"
 
@@ -25,6 +28,7 @@ using namespace libuasset::c_api_detail;
 
 constexpr const char* GSection = "field-path-property";
 constexpr std::size_t GNameWireBytes = 8U;
+constexpr std::uint32_t GMaxFieldPathCount = 0x7FFFFFFFU;
 
 lu_status malformed(lu_error* error, const char* message) noexcept {
     return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, message, GSection);
@@ -189,6 +193,81 @@ lu_status lu_package_get_field_path_property(lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected FieldPath property error");
+}
+
+lu_status lu_package_encode_field_path_value(const lu_package* package,
+                                             const lu_field_path_spec* value, uint8_t** out_data,
+                                             size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || value == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, field path description and outputs are required",
+                                    GSection);
+            }
+            if (value->struct_size != 0U && value->struct_size < sizeof(lu_field_path_spec)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "lu_field_path_spec.struct_size is too small", GSection);
+            }
+            if ((value->segment_count != 0U && value->segments == nullptr) ||
+                value->segment_count > GMaxFieldPathCount ||
+                static_cast<std::uint64_t>(value->segment_count) >
+                    package->package.limits.max_container_elements) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "FieldPath segment count is invalid or exceeds limits",
+                                    GSection);
+            }
+            const Package& source = package->package;
+            const VersionView versions(source.summary.versions, source.summary.custom_versions);
+            const bool owner_gate = versions.field_path_owner_serialized();
+            const bool has_owner = value->owner_package_index != 0;
+            if (!has_owner && value->segment_count != 0U) {
+                return tagged_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "FieldPath segments require a nonzero owner; no owner normalizes to an "
+                    "empty path with segment_count zero",
+                    GSection);
+            }
+            std::vector<NameRef> segments;
+            if (has_owner) {
+                const PackageIndexClassification owner = classify_package_index(
+                    value->owner_package_index,
+                    static_cast<std::int32_t>(source.exports.entries().size()),
+                    static_cast<std::int32_t>(source.imports.entries().size()));
+                if (!owner.valid) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "FieldPath owner is outside the package tables", GSection);
+                }
+                if (!owner_gate) {
+                    return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                                        "FieldPath owner requires the stored owner version gate",
+                                        GSection);
+                }
+                segments.reserve(value->segment_count);
+                for (std::uint32_t index = 0U; index < value->segment_count; ++index) {
+                    const NameRef reference{value->segments[index].index,
+                                            value->segments[index].number};
+                    if (!source.names.validate_reference(reference, source.limits)) {
+                        return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                            "FieldPath segment name is outside the name table",
+                                            GSection);
+                    }
+                    segments.push_back(reference);
+                }
+            }
+            BinaryWriter writer(source.byte_swapped);
+            writer.write_i32(static_cast<std::int32_t>(segments.size()));
+            for (const NameRef& reference : segments)
+                writer.write_name_ref(reference);
+            if (owner_gate)
+                writer.write_i32(value->owner_package_index);
+            const std::vector<uint8_t> bytes = writer.take_bytes();
+            return publish_lu_bytes(bytes, out_data, out_size, "FieldPath output allocation failed",
+                                    GSection, error);
+        },
+        GSection, "Unexpected FieldPath encode error");
 }
 
 lu_status lu_field_path_get_view(const lu_field_path_value* value, lu_field_path_view* out,

@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_WORLD_LEVELS_H
 
 #include "libuasset.h"
+#include "libuasset_fstring.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -58,6 +59,24 @@ LU_API uint64_t lu_world_native_native_end_offset(const lu_world_native* native)
 
 /** Releases a world native handle. NULL is accepted. */
 LU_API void lu_world_native_release(lu_world_native* native);
+
+/**
+ * Encodes a UWorld native/legacy prefix for the selected archive mode.
+ *
+ * Loading/saving mode (0) emits exactly PersistentLevel (4 bytes) and requires
+ * zero/empty Levels/URL inputs and a UE5 package with script offsets.
+ * Non-loading mode (1) emits PersistentLevel, Levels array count/references,
+ * CurrentLevel and URL FString preserving ANSI/UTF-16 form. Legacy EditorViews
+ * (2) is refused as unspecified. References use package byte order and are
+ * validated against the package tables; counts are bounded by package limits.
+ * Only the prefix is emitted; script offsets and package layout remain the
+ * package writer's responsibility. Outputs unchanged on failure.
+ */
+LU_API lu_status lu_package_encode_world_native(const lu_package* package, uint32_t archive_mode,
+                                                int32_t persistent_level, const int32_t* level_refs,
+                                                size_t level_count, int32_t current_level,
+                                                const lu_fstring_value* url, uint8_t** out_data,
+                                                size_t* out_size, lu_error* error);
 
 /** Fixed summary of decoded UWorld member reference arrays. */
 typedef struct lu_world_members_info {

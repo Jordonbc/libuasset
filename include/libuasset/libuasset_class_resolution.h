@@ -161,8 +161,7 @@ typedef struct lu_resolved_class_nested_struct_info {
  * @param error Optional error output.
  * @return LU_OK or a structured failure status.
  */
-LU_API lu_status lu_package_resolve_class_schema(const lu_package* package,
-                                                 int32_t class_reference,
+LU_API lu_status lu_package_resolve_class_schema(const lu_package* package, int32_t class_reference,
                                                  lu_external_schema_context* context,
                                                  lu_resolved_class_schema** out_schema,
                                                  lu_error* error);
@@ -208,7 +207,8 @@ LU_API uint32_t lu_resolved_class_schema_schema_node_count(const lu_resolved_cla
 /** Copies one root merged schema node descriptor. */
 LU_API lu_status lu_resolved_class_schema_get_schema_node(const lu_resolved_class_schema* schema,
                                                           uint32_t node_index,
-                                                          lu_schema_node_info* out, lu_error* error);
+                                                          lu_schema_node_info* out,
+                                                          lu_error* error);
 
 /** Copies the declaring package/export provenance of one root schema node. */
 LU_API lu_status lu_resolved_class_schema_get_schema_node_source(
@@ -237,9 +237,8 @@ LU_API lu_status lu_resolved_class_schema_get_nested_struct_package_path(
     const lu_resolved_class_schema* schema, uint32_t nested_index, lu_string* out, lu_error* error);
 
 /** Returns the number of effective top-level fields in one nested struct schema. */
-LU_API uint32_t
-lu_resolved_class_schema_nested_struct_field_count(const lu_resolved_class_schema* schema,
-                                                  uint32_t nested_index);
+LU_API uint32_t lu_resolved_class_schema_nested_struct_field_count(
+    const lu_resolved_class_schema* schema, uint32_t nested_index);
 
 /** Copies one effective field descriptor from a nested struct schema. */
 LU_API lu_status lu_resolved_class_schema_get_nested_struct_field(

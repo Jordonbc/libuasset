@@ -8,7 +8,7 @@
 namespace public_export_manifest::blueprint_family {
 
 /** Blueprint-family exports physically invoked under injected allocation failure. */
-inline constexpr std::array<ExportClassification, 26> GSweptExports{{
+inline constexpr std::array<ExportClassification, 41> GSweptExports{{
     ExportClassification{"lu_animation_blueprint_get_target_skeleton",
                          "copies target-skeleton path text and decodes optional fields under "
                          "allocation failure"},
@@ -85,6 +85,48 @@ inline constexpr std::array<ExportClassification, 26> GSweptExports{{
     ExportClassification{"lu_blueprint_validate_package_graphs",
                          "decodes supported exports, checks identities and allocates a validation "
                          "report under allocation failure"},
+    ExportClassification{"lu_blueprint_encode_pin",
+                         "encodes a UEdGraphPin body into allocated bytes under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_encode_pin_array",
+                         "encodes an optimized pin array into allocated bytes under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_encode_pin_ref",
+                         "encodes a pin reference into allocated bytes under allocation failure"},
+    ExportClassification{"lu_blueprint_encode_pin_ref_array",
+                         "encodes a pin reference array into allocated bytes under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_encode_pin_type",
+                         "encodes a pin type into allocated bytes under allocation failure"},
+    ExportClassification{"lu_blueprint_encode_terminal_type",
+                         "encodes a terminal type into allocated bytes under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_encode_graph_payload",
+                         "composes a reflected Blueprint graph payload under allocation failure"},
+    ExportClassification{"lu_blueprint_rebuild_graph_payload",
+                         "rebuilds a Blueprint graph payload through allocated buffers under "
+                         "allocation failure"},
+    ExportClassification{"lu_blueprint_pin_array_edit_links",
+                         "decodes, edits and re-encodes Blueprint pin arrays under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_encode_native_object_payload",
+                         "encodes native object payloads through allocated buffers under "
+                         "allocation failure"},
+    ExportClassification{"lu_blueprint_encode_variable_description",
+                         "encodes a Blueprint variable description payload under allocation "
+                         "failure"},
+    ExportClassification{"lu_blueprint_decode_kismet_opcodes",
+                         "validates arguments and reports unsupported bytecode decoding under "
+                         "allocation failure"},
+    ExportClassification{"lu_blueprint_regenerate_kismet_bytecode",
+                         "validates export index and reports unsupported bytecode generation "
+                         "under allocation failure"},
+    ExportClassification{"lu_blueprint_decode_bgc_sparse_class_data",
+                         "validates export index and reports unsupported sparse-data decoding "
+                         "under allocation failure"},
+    ExportClassification{"lu_blueprint_encode_bgc_sparse_class_data",
+                         "validates export index and reports unsupported sparse-data encoding "
+                         "under allocation failure"},
 }};
 
 /** Blueprint-family allocation-free suffix/prefix rules. */

@@ -274,6 +274,36 @@ LU_API lu_status lu_package_get_bulk_payload(const lu_package* package, uint32_t
                                              uint64_t record_offset, const uint8_t** out_data,
                                              size_t* out_size, lu_error* error);
 
+/**
+ * Computes the persisted PayloadContentId FIoHash for caller-provided bytes.
+ *
+ * The 20-byte output is the BLAKE3 20-byte digest prefix of the raw payload
+ * bytes, matching package-aware content-id verification. data may be NULL only
+ * when size is zero. out_content_id is unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
+                                                   uint8_t out_content_id[20], lu_error* error);
+
+/**
+ * Encodes one persistent FEditorBulkData fixed prefix.
+ *
+ * Transient flags (HasRegistered, IsTornOff, WasDetached) and
+ * LegacyKeyWasGuidDerived are cleared. Conflicting persisted flags, negative
+ * PayloadSize/OffsetInFile and inconsistent OffsetInFile presence are rejected.
+ * No payload bytes are emitted. Output bytes are written only on success.
+ *
+ * @param info Non-NULL metadata to encode.
+ * @param swapped Nonzero for byte-swapped multi-byte fields.
+ * @param out Required destination buffer.
+ * @param out_capacity Destination byte capacity (at least 56).
+ * @param out_consumed Required destination receiving 48 or 56.
+ * @param error Optional structured error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT or LU_ERROR_MALFORMED_STRUCTURE.
+ */
+LU_API lu_status lu_editor_bulk_data_encode(const lu_editor_bulk_data_info* info, uint8_t swapped,
+                                            uint8_t* out, size_t out_capacity, size_t* out_consumed,
+                                            lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

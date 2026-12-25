@@ -72,8 +72,7 @@ lu_status resolve_property_delta_internal(const Package& source, uint32_t export
                                           const lu_schema_list* schema,
                                           const lu_property_delta_context* context,
                                           const PropertyDeltaInternalOptions& options,
-                                          lu_property_delta_result** out_result,
-                                          lu_error* error) {
+                                          lu_property_delta_result** out_result, lu_error* error) {
     return guard_tagged_operation(
         error,
         [&]() -> lu_status {
@@ -349,8 +348,9 @@ lu_status resolve_property_delta_internal(const Package& source, uint32_t export
                 if (!guid_match) {
                     if ((field.flags & LU_PROPERTY_DELTA_HAS_SCHEMA_NODE) != 0U) {
                         const SchemaNodeRecord& node = schema->nodes[field.schema_node_index];
-                        const Package& node_package = libuasset::c_api_detail::schema_package_for_node(
-                            options.schema_node_packages, field.schema_node_index, source);
+                        const Package& node_package =
+                            libuasset::c_api_detail::schema_package_for_node(
+                                options.schema_node_packages, field.schema_node_index, source);
                         if (!libuasset::c_api_detail::name_refs_match(
                                 node_package, from_public(node.info.name), source, tag.name)) {
                             return false;

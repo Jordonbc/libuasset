@@ -89,15 +89,13 @@ inline void cleanup_four(FourStrings& outputs) {
  * error pointer. Successful outputs are verified and then released through the
  * cleanup callback; every iteration must preserve the live allocation baseline.
  */
-template <typename Outputs, typename Context, typename Operation, typename Verify,
-          typename Cleanup>
+template <typename Outputs, typename Context, typename Operation, typename Verify, typename Cleanup>
 void sweep_package_case(const char* label, Context context, Operation operation, Verify verify,
                         Cleanup cleanup) {
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs{};
-        const std::array<unsigned char, sizeof(Outputs)> before =
-            snapshot_object_bytes(outputs);
+        const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(
@@ -105,8 +103,7 @@ void sweep_package_case(const char* label, Context context, Operation operation,
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
         } else if (!result.escaped_exception) {
-            check(object_bytes_equal(outputs, before), "outputs unchanged on failure",
-                  __LINE__);
+            check(object_bytes_equal(outputs, before), "outputs unchanged on failure", __LINE__);
             if (error.section[0] == '\0') {
                 std::fprintf(stderr, "empty error section for %s at failure index %ld: '%s'\n",
                              label, failure_index, error.message);

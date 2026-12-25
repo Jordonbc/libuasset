@@ -62,9 +62,8 @@ void test_metadata_getter_sweeps(lu_package* package) {
     libuasset::FString additional;
     CHECK(set_fstring(additional, kLongAdditionalPackage));
     package->package.summary.additional_packages_to_cook.push_back(std::move(additional));
-    const std::uint32_t additional_index =
-        static_cast<std::uint32_t>(package->package.summary.additional_packages_to_cook.size() -
-                                   1U);
+    const std::uint32_t additional_index = static_cast<std::uint32_t>(
+        package->package.summary.additional_packages_to_cook.size() - 1U);
     sweep_package_case<OneString>(
         "lu_package_get_additional_package", package,
         [additional_index](lu_package* p, OneString& o, lu_error* e) {
@@ -81,8 +80,7 @@ void test_metadata_getter_sweeps(lu_package* package) {
         [](lu_package* p, AlignmentSpanOutputs& o, lu_error* e) {
             return lu_package_get_alignment_span(p, 0U, &o.info, e);
         },
-        [](const AlignmentSpanOutputs&, const SweepResult&) {},
-        [](AlignmentSpanOutputs&) {});
+        [](const AlignmentSpanOutputs&, const SweepResult&) {}, [](AlignmentSpanOutputs&) {});
 
     struct AlignmentReportOutputs {
         lu_alignment_report_info info{};
@@ -92,8 +90,7 @@ void test_metadata_getter_sweeps(lu_package* package) {
         [](lu_package* p, AlignmentReportOutputs& o, lu_error* e) {
             return lu_package_get_alignment_report(p, &o.info, e);
         },
-        [](const AlignmentReportOutputs&, const SweepResult&) {},
-        [](AlignmentReportOutputs&) {});
+        [](const AlignmentReportOutputs&, const SweepResult&) {}, [](AlignmentReportOutputs&) {});
 
     CHECK(lu_package_dependency_count(package, LU_DEPENDENCY_HARD) > 0U);
     sweep_package_case<OneString>(
@@ -205,8 +202,7 @@ void test_metadata_getter_sweeps(lu_package* package) {
         [](lu_package* p, NameDiagnosticsOutputs& o, lu_error* e) {
             return lu_package_get_name_table_diagnostics(p, &o.info, e);
         },
-        [](const NameDiagnosticsOutputs&, const SweepResult&) {},
-        [](NameDiagnosticsOutputs&) {});
+        [](const NameDiagnosticsOutputs&, const SweepResult&) {}, [](NameDiagnosticsOutputs&) {});
 
     struct NameEntryDiagnosticsOutputs {
         lu_name_table_entry_diagnostics_info info{};
@@ -230,9 +226,7 @@ void test_metadata_getter_sweeps(lu_package* package) {
         [](lu_package* p, DiagnosticOutputs& o, lu_error* e) {
             return lu_package_get_diagnostic(p, 0U, &o.severity, &o.message, e);
         },
-        [](const DiagnosticOutputs& o, const SweepResult& r) {
-            verify_string(o.message, r);
-        },
+        [](const DiagnosticOutputs& o, const SweepResult& r) { verify_string(o.message, r); },
         [](DiagnosticOutputs& o) { lu_string_release(&o.message); });
 }
 
@@ -415,8 +409,8 @@ void test_inspection_string_sweeps(const lu_package_inspection* inspection) {
     sweep_package_case<GatherContextOutputs>(
         "lu_package_inspection_get_gatherable_text_context", inspection,
         [](const lu_package_inspection* p, GatherContextOutputs& o, lu_error* e) {
-            return lu_package_inspection_get_gatherable_text_context(
-                p, 0U, 0U, &o.info, &o.first, &o.second, &o.third, e);
+            return lu_package_inspection_get_gatherable_text_context(p, 0U, 0U, &o.info, &o.first,
+                                                                     &o.second, &o.third, e);
         },
         [](const GatherContextOutputs& o, const SweepResult& r) {
             verify_string(o.first, r);
@@ -574,9 +568,8 @@ void test_trailer_sweeps(const std::vector<std::uint8_t>& bytes) {
     sweep_package_case<TrailerCounts>(
         "lu_package_validate_trailer_payloads", package,
         [](lu_package* p, TrailerCounts& o, lu_error* e) {
-            return lu_package_validate_trailer_payloads(p, &o.entry_count, &o.local_count,
-                                                        &o.referenced_count, &o.virtualized_count,
-                                                        e);
+            return lu_package_validate_trailer_payloads(
+                p, &o.entry_count, &o.local_count, &o.referenced_count, &o.virtualized_count, e);
         },
         [](const TrailerCounts& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -614,9 +607,7 @@ void test_trailer_sweeps(const std::vector<std::uint8_t>& bytes) {
             [](const lu_package_inspection* p, TrailerEntryOutputs& o, lu_error* e) {
                 return lu_package_inspection_get_trailer_entry(p, 0U, &o.info, &o.mode, e);
             },
-            [](const TrailerEntryOutputs& o, const SweepResult& r) {
-                verify_string(o.mode, r);
-            },
+            [](const TrailerEntryOutputs& o, const SweepResult& r) { verify_string(o.mode, r); },
             [](TrailerEntryOutputs& o) { lu_string_release(&o.mode); });
         lu_package_inspection_release(inspection);
     }
@@ -629,8 +620,8 @@ int main(int argc, char** argv) {
     const std::string input_path = std::string(output_path) + ".input";
     const std::vector<std::uint8_t> metadata = test_fixtures::build_metadata_rich_package();
     lu_error open_error{};
-    lu_package* package = lu_package_open_memory(metadata.data(), metadata.size(), nullptr,
-                                                 &open_error);
+    lu_package* package =
+        lu_package_open_memory(metadata.data(), metadata.size(), nullptr, &open_error);
     CHECK(package != nullptr);
     if (package != nullptr) {
         test_metadata_getter_sweeps(package);
@@ -652,9 +643,10 @@ int main(int argc, char** argv) {
     test_open_variant_sweeps(f1, input_path.c_str());
     const std::vector<std::uint8_t> raw = {'H', 'i'};
     const std::vector<std::uint8_t> buffer = test_fixtures::trailer::build_uncompressed_buffer(raw);
-    const test_fixtures::trailer::TrailerEntry trailer_entry = test_fixtures::trailer::make_local_entry(
-        kTrailerLocalSeed, static_cast<std::uint64_t>(buffer.size()),
-        static_cast<std::uint64_t>(kTrailerLocalRawSize));
+    const test_fixtures::trailer::TrailerEntry trailer_entry =
+        test_fixtures::trailer::make_local_entry(kTrailerLocalSeed,
+                                                 static_cast<std::uint64_t>(buffer.size()),
+                                                 static_cast<std::uint64_t>(kTrailerLocalRawSize));
     const std::vector<std::uint8_t> trailer_package = test_fixtures::trailer::attach_trailer(
         test_fixtures::build_f1_package(),
         test_fixtures::trailer::build_trailer(kTrailerVersion, {trailer_entry}, buffer));

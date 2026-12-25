@@ -69,8 +69,7 @@ constexpr std::uint32_t GShaderMapBlockLengthB = 2U;
 constexpr std::uint8_t GShaderMapBlockA[3] = {0x11U, 0x22U, 0x33U};
 constexpr std::uint8_t GShaderMapBlockB[2] = {0x44U, 0x55U};
 constexpr const char GJsonText[] = "{\"key\":\"allocation-sweep-payload\"}";
-constexpr std::uint32_t GJsonTextLength =
-    static_cast<std::uint32_t>(sizeof(GJsonText) - 1U);
+constexpr std::uint32_t GJsonTextLength = static_cast<std::uint32_t>(sizeof(GJsonText) - 1U);
 constexpr std::uint32_t GSoundUncookedFlags = 0x00000002U;
 constexpr std::uint8_t GGlobalStripByte = 0x01U;
 constexpr std::uint8_t GClassStripByte = 0x82U;
@@ -100,9 +99,9 @@ constexpr std::uint32_t GWidgetRefCount = 2U;
 constexpr std::int32_t GRootWidgetRef = 1;
 constexpr std::uint32_t GPreservationNameCount = 12U;
 constexpr const char* GPreservationNames[GPreservationNameCount] = {
-    "None",          "/Script/CoreUObject", "Package",       "Class",
-    "/Script/Engine", "Texture2D",           "FieldInt",      "IntProperty",
-    "UnknownField",  "UnknownProperty",     "SkippedField",  "SkippedType"};
+    "None",           "/Script/CoreUObject", "Package",      "Class",
+    "/Script/Engine", "Texture2D",           "FieldInt",     "IntProperty",
+    "UnknownField",   "UnknownProperty",     "SkippedField", "SkippedType"};
 constexpr std::uint32_t GPreservationFieldName = 6U;
 constexpr std::uint32_t GPreservationFieldType = 7U;
 constexpr std::uint32_t GPreservationUnknownName = 8U;
@@ -113,19 +112,19 @@ constexpr std::uint32_t GPreservationFieldValue = 123456U;
 constexpr std::uint32_t GPreservationUnknownValue = 0xCAFEBABEU;
 constexpr std::uint8_t GUnknownTagFlag = 0x80U;
 constexpr std::uint8_t GSkippedTagFlag = 0x20U;
-constexpr std::uint8_t GBulkPayload[8] = {0xDEU, 0xADU, 0xBEU, 0xEFU,
-                                          0x01U, 0x02U, 0x03U, 0x04U};
-constexpr std::uint32_t GEditorBulkIdWords[4] = {0x01234567U, 0x89ABCDEFU, 0x10203040U, 0x50607080U};
-constexpr std::uint8_t GEditorBulkContentId[20] = {
-    0x00U, 0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U, 0x77U, 0x88U, 0x99U,
-    0xAAU, 0xBBU, 0xCCU, 0xDDU, 0xEEU, 0xFFU, 0x10U, 0x20U, 0x30U, 0x40U};
+constexpr std::uint8_t GBulkPayload[8] = {0xDEU, 0xADU, 0xBEU, 0xEFU, 0x01U, 0x02U, 0x03U, 0x04U};
+constexpr std::uint32_t GEditorBulkIdWords[4] = {0x01234567U, 0x89ABCDEFU, 0x10203040U,
+                                                 0x50607080U};
+constexpr std::uint8_t GEditorBulkContentId[20] = {0x00U, 0x11U, 0x22U, 0x33U, 0x44U, 0x55U, 0x66U,
+                                                   0x77U, 0x88U, 0x99U, 0xAAU, 0xBBU, 0xCCU, 0xDDU,
+                                                   0xEEU, 0xFFU, 0x10U, 0x20U, 0x30U, 0x40U};
 constexpr std::int64_t GEditorBulkPayloadSize = 8;
 constexpr std::int64_t GEditorBulkOffset = 64;
 constexpr std::uint64_t GEditorBulkStreamPosition = 56U;
 constexpr std::uint32_t GEditorBulkCount = 1U;
 constexpr std::int32_t GPreservationCustomVersion = 273;
 constexpr lu_custom_version_key GPreservationCustomKey = {0x601D1886U, 0xAC644F84U, 0xAA16D3DEU,
-                                                           0x0DEAC7D6U};
+                                                          0x0DEAC7D6U};
 constexpr std::int32_t GMetaOffset = 4096;
 constexpr std::int32_t GThumbnailOffset = 8192;
 constexpr std::int32_t GRegistryOffset = 12288;
@@ -135,9 +134,9 @@ constexpr std::uint32_t GFormatOptionMinIntegral = 1U;
 constexpr std::uint32_t GFormatOptionMaxIntegral = 2U;
 constexpr std::uint32_t GFormatOptionMinFractional = 3U;
 constexpr std::uint32_t GFormatOptionMaxFractional = 4U;
-constexpr std::uint32_t GFtextMaskStoredFlags =
-    LU_FTEXT_FLAG_CONVERTED_PROPERTY | LU_FTEXT_FLAG_INITIALIZED_FROM_STRING |
-    LU_FTEXT_FLAG_IMMUTABLE;
+constexpr std::uint32_t GFtextMaskStoredFlags = LU_FTEXT_FLAG_CONVERTED_PROPERTY |
+                                                LU_FTEXT_FLAG_INITIALIZED_FROM_STRING |
+                                                LU_FTEXT_FLAG_IMMUTABLE;
 constexpr std::uint32_t GLegacyBulkFlags = LU_BULK_FLAG_SERIALIZE_COMPRESSED_ZLIB;
 constexpr std::uint32_t GCompressedRawLayoutBytes = 4U;
 
@@ -277,9 +276,8 @@ inline Bytes build_compressed_buffer_bytes() {
 
 /** Builds a valid v1 legacy compressed bulk framing header with opaque tail. */
 inline Bytes build_bulk_framing_bytes() {
-    return Bytes{0xC1U, 0x83U, 0x2AU, 0x9EU, 0x00U, 0x00U, 0x00U, 0x00U,
-                 0x00U, 0x00U, 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
-                 0xAAU, 0xBBU, 0xCCU, 0xDDU};
+    return Bytes{0xC1U, 0x83U, 0x2AU, 0x9EU, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U,
+                 0x01U, 0x00U, 0x00U, 0x00U, 0x00U, 0x00U, 0xAAU, 0xBBU, 0xCCU, 0xDDU};
 }
 
 /** Builds one FBulkData metadata record with zero flags. */
@@ -311,8 +309,8 @@ inline PackageOwner make_ftext_package(std::uint32_t ue5, const Bytes& wire,
             return PackageOwner(nullptr, lu_package_release);
         }
     }
-    const char* names[] = {"None",         "/Script/CoreUObject", "Package", "Class",
-                           "Object",       "Asset",                "Caption", "TextProperty"};
+    const char* names[] = {"None",    "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+                           "Caption", "TextProperty"};
     std::uint32_t index = 0U;
     for (const char* name : names) {
         if (lu_package_add_name(package.get(), name, &index, nullptr) != LU_OK) {
@@ -484,8 +482,8 @@ inline PackageOwner make_preservation_package() {
     entry.script_serialization_start_offset = 0;
     entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
     std::uint32_t export_index = 0U;
-    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(),
-                              &export_index, nullptr) != LU_OK) {
+    if (lu_package_add_export(package.get(), &entry, payload.data(), payload.size(), &export_index,
+                              nullptr) != LU_OK) {
         return PackageOwner(nullptr, lu_package_release);
     }
     package->package.summary.metadata_offset = GMetaOffset;
@@ -517,8 +515,8 @@ inline PackageOwner make_input_action_package() {
     put_word(modifier_value, 1U);
     put_word(modifier_value, 0U);
     Bytes tags;
-    world_asset_fixture::tag_array(tags, GInputTriggersName, GArrayPropertyName, GObjectPropertyName,
-                                   trigger_value);
+    world_asset_fixture::tag_array(tags, GInputTriggersName, GArrayPropertyName,
+                                   GObjectPropertyName, trigger_value);
     world_asset_fixture::tag_array(tags, GInputModifiersName, GArrayPropertyName,
                                    GObjectPropertyName, modifier_value);
     std::size_t script_end = 0U;
@@ -541,8 +539,8 @@ inline PackageOwner make_umg_widget_tree_package() {
     }
     Bytes tags;
     world_asset_fixture::tag_object(tags, GUmgRootWidgetName, GObjectPropertyName, GRootWidgetRef);
-    world_asset_fixture::tag_array(tags, GUmgAllWidgetsName, GArrayPropertyName, GObjectPropertyName,
-                                   widget_value);
+    world_asset_fixture::tag_array(tags, GUmgAllWidgetsName, GArrayPropertyName,
+                                   GObjectPropertyName, widget_value);
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload(tags, {}, &script_end);
     PackageOwner package = world_asset_fixture::make_class_package(
@@ -575,10 +573,8 @@ void sweep_assets_case(const char* label, Outputs before, Operation operation, V
             allocation_test::snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        allocation_test::SweepResult result =
-            allocation_test::injected_call(failure_index, [&]() -> lu_status {
-                return operation(outputs, &error);
-            });
+        allocation_test::SweepResult result = allocation_test::injected_call(
+            failure_index, [&]() -> lu_status { return operation(outputs, &error); });
         allocation_test::end_injection();
         CHECK(!result.escaped_exception);
         if (result.escaped_exception) {
@@ -624,8 +620,8 @@ void sweep_no_outputs(const char* label, Operation operation, bool expect_failur
     struct NoOutputs {};
     sweep_assets_case<NoOutputs>(
         label, NoOutputs{}, [&](NoOutputs&, lu_error* error) { return operation(error); },
-        [](const NoOutputs&, const allocation_test::SweepResult&) {},
-        [](NoOutputs&) {}, expect_failure_points);
+        [](const NoOutputs&, const allocation_test::SweepResult&) {}, [](NoOutputs&) {},
+        expect_failure_points);
 }
 
 } // namespace allocation_assets_fixtures

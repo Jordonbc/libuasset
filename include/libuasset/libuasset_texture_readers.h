@@ -3,6 +3,7 @@
 
 #include <libuasset/libuasset.h>
 #include <libuasset/libuasset_asset_types.h>
+#include <libuasset/libuasset_property_stream_write.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -274,6 +275,58 @@ LU_API lu_status lu_package_inspect_texture_export(const lu_package* package, ui
                                                    uint8_t exposed_to_cooked_path,
                                                    lu_texture_export_inspection* out,
                                                    lu_error* error);
+
+/**
+ * Description of one uncooked UTexture/UTexture2D export payload to encode.
+ *
+ * The reflected property frame is supplied as a caller-described tagged
+ * stream and ordinary lazy-object marker; native tail begins with the exact
+ * two-byte FStripDataFlags. UTexture2D additionally writes the 4-byte generic
+ * bool bCooked=false. Any bytes after that documented prefix are supplied by
+ * the caller as opaque trailing bytes and preserved verbatim; no Source,
+ * AssetImportData, LightingGuid, mip or cooked platform layout is invented.
+ * Cooked branch encoding is refused by policy.
+ */
+typedef struct lu_texture_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_texture_export_write_desc). */
+    uint32_t struct_size;
+    /** Reflected top-level tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Nonzero when this is UTexture2D rather than base UTexture. */
+    uint8_t is_texture2d;
+    /** Nonzero when the caller's exposed-to-cooked-path marker is set; refused. */
+    uint8_t exposed_to_cooked_path;
+    /** Stored GlobalStripFlags byte, preserved verbatim. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte, preserved verbatim. */
+    uint8_t class_strip_flags;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+    /** Opaque trailing native bytes after the documented prefix; may be NULL when size is 0. */
+    const uint8_t* opaque_tail;
+    /** Byte count of opaque_tail. */
+    size_t opaque_tail_size;
+} lu_texture_export_write_desc;
+
+/**
+ * Encodes the documented uncooked UTexture/UTexture2D export payload shape.
+ *
+ * Reflected properties and lazy marker use the standard object framing;
+ * the derived native tail is FStripDataFlags (plus bCooked=false for
+ * UTexture2D) followed by caller-preserved opaque bytes. Cooked indicators,
+ * exposed cooked-path input, forbidden package states and inconsistent flags
+ * fail closed with outputs unchanged. Release out_data with lu_buffer_release.
+ */
+LU_API lu_status lu_package_encode_texture_export_payload(const lu_package* package,
+                                                          const lu_texture_export_write_desc* desc,
+                                                          uint8_t** out_data, size_t* out_size,
+                                                          lu_error* error);
 
 #ifdef __cplusplus
 }

@@ -18,42 +18,32 @@
 
 #include "package_writer_displacement.h"
 #include "package_writer_layout.h"
+#include "package_writer_offset_table.h"
 #include "package_writer_slot.h"
 #include "package_writer_spot.h"
 #include "package_writer_spot_authoring.h"
-
+#include "package_writer_trailer.h"
+#include "package_writer_validation.h"
 namespace libuasset {
-
 namespace {
 
 /** Serialized package file tag size in bytes. */
 constexpr std::uint64_t kPackageFileTagSize = sizeof(std::uint32_t);
-
 /** Extra capacity reserved beyond the end tag when assembling output. */
 constexpr std::size_t kOutputReserveSlack = 1024U;
-
 /** Sentinel marking an absent optional offset. */
 constexpr std::int64_t kAbsentOffset = -1;
-
-/** Fixed header size of one serialized thumbnail payload. */
-constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
-
-std::uint64_t thumbnail_payload_serialized_size(const ThumbnailSection& section) {
-    std::uint64_t total = 0;
-    for (const ThumbnailTableEntry& entry : section.entries) {
-        const std::uint64_t size =
-            kThumbnailPayloadHeaderSize +
-            static_cast<std::uint64_t>(entry.thumbnail.compressed_data.size());
-        if (total > std::numeric_limits<std::uint64_t>::max() - size) {
-            return std::numeric_limits<std::uint64_t>::max();
-        }
-        total += size;
-    }
-    return total;
+/** Ensures every write failure carries a structured offset and atomic flag. */
+ValueResult<WriteResult> finalize_write_error(ValueResult<WriteResult> result) {
+    if (result)
+        return result;
+    Error error = result.error();
+    error.offset = error.has_offset ? error.offset : 0U;
+    error.has_offset = true;
+    error.no_output = true;
+    return std::unexpected(std::move(error));
 }
-
 } // namespace
-
 ValueResult<std::vector<std::uint8_t>> serialize_original_buffer(const Package& package) {
     if (!package.loaded_from_source) {
         return std::unexpected(make_error(ErrorCategory::unsupported_operation,
@@ -110,6 +100,14 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             make_error(ErrorCategory::unsupported_compression,
                        "Cannot serialize package with legacy compression fields set"));
     }
+    const bool output_trailer =
+        package.trailer_override ? package.authored_trailer_present : package.has_trailer;
+    if (package.trailer_override && package.authored_trailer_present &&
+        !summary.versions.ue5_at_least(ue5_version::kPayloadToc)) {
+        return std::unexpected(make_error(
+            ErrorCategory::unsupported_operation,
+            "Authored package trailer requires the PayloadTocOffset summary field", "trailer"));
+    }
     if (!source) {
         summary.data_resource_offset = static_cast<std::int32_t>(kAbsentOffset);
     }
@@ -121,6 +119,8 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     if (!status) {
         return std::unexpected(status.error());
     }
+    std::vector<UsedCustomVersion> used_custom_versions;
+    collect_writer_custom_version_usage(package, blobs, used_custom_versions);
 
     // Determine summary length using current summary fields (offsets do not
     // affect field lengths).
@@ -177,10 +177,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             return std::unexpected(status.error());
         }
     }
-    const std::uint64_t new_header_size = offsets.total_header_size;
+    std::uint64_t new_header_size = offsets.total_header_size;
     bool preserve_tail_positions = false;
     bool can_preserve_tail =
-        source && payloads.size() == package.original_export_offsets.size() &&
+        source && !package.bulk_region_override &&
+        payloads.size() == package.original_export_offsets.size() &&
         new_header_size == static_cast<std::uint64_t>(package.summary.total_header_size);
     if (can_preserve_tail) {
         for (std::size_t index = 0; index < payloads.size(); ++index) {
@@ -202,24 +203,47 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     // Use the first out-of-range export index as an explicit no-plan sentinel.
     const std::size_t no_pinned_shrink = payloads.size();
     const std::size_t pinned_shrink =
-        !can_preserve_tail && using_original_layout && !options.allow_opaque_export_relocation
+        !can_preserve_tail && !package.bulk_region_override && using_original_layout &&
+                !options.allow_opaque_export_relocation
             ? find_pinned_export_shrink(package, payloads).value_or(no_pinned_shrink)
             : no_pinned_shrink;
     const bool use_pinned_shrink = pinned_shrink < no_pinned_shrink;
     preserve_tail_positions = can_preserve_tail || use_pinned_shrink;
     std::optional<SpotResizePlan> spot_plan;
+    std::optional<OffsetTableRebuildPlan> offset_table_plan;
     if (package.offset_table.present && !preserve_tail_positions) {
         const ValueResult<SpotResizePlan> plan =
             plan_spot_resize(package, offsets, using_original_layout);
-        if (!plan) {
-            return std::unexpected(plan.error());
+        if (plan) {
+            spot_plan = *plan;
+        } else {
+            ValueResult<OffsetTableRebuildPlan> rebuild =
+                plan_offset_table_rebuild(package, blobs, using_original_layout, summary_length);
+            if (!rebuild && using_original_layout && offset_table_requires_growth(package, blobs)) {
+                const Status canonical = compute_canonical_layout(blobs, package, *prefix, offsets);
+                if (!canonical) {
+                    return std::unexpected(canonical.error());
+                }
+                if (offsets.total_header_size >
+                    static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max())) {
+                    return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                                      "TotalHeaderSize exceeds int32 maximum"));
+                }
+                using_original_layout = false;
+                new_header_size = offsets.total_header_size;
+                rebuild = plan_offset_table_rebuild(package, blobs, false, summary_length);
+            }
+            if (!rebuild) {
+                return std::unexpected(rebuild.error());
+            }
+            offset_table_plan = *rebuild;
         }
-        spot_plan = *plan;
     }
 
     std::optional<ProvedObjectDisplacement> displacement;
     std::vector<std::uint8_t> pre_bulk_gap;
     std::vector<std::uint8_t> bulk_region;
+    std::uint64_t final_exports_end = 0;
     std::uint64_t new_bulk_start = 0;
     std::uint64_t new_end_tag_offset = 0;
     std::int64_t new_payload_toc_offset = summary.payload_toc_offset;
@@ -236,11 +260,29 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                     make_error(ErrorCategory::internal_error, "Export payload size mismatch"));
             }
         }
+        final_exports_end = new_header_size;
+        for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
+            if (final_exports.entries()[index].serial_offset < 0 ||
+                final_exports.entries()[index].serial_size < 0) {
+                return std::unexpected(
+                    make_error(ErrorCategory::preservation, "Preserved export range is invalid"));
+            }
+            const std::uint64_t end =
+                static_cast<std::uint64_t>(final_exports.entries()[index].serial_offset) +
+                static_cast<std::uint64_t>(final_exports.entries()[index].serial_size);
+            if (end > final_exports_end) {
+                final_exports_end = end;
+            }
+        }
         new_bulk_start = summary.bulk_data_start_offset >= 0
                              ? static_cast<std::uint64_t>(summary.bulk_data_start_offset)
                              : 0;
         new_end_tag_offset = package.end_tag_offset;
-        if (package.has_trailer) {
+        if (package.trailer_override) {
+            new_payload_toc_offset =
+                output_trailer ? static_cast<std::int64_t>(new_end_tag_offset + kPackageFileTagSize)
+                               : kAbsentOffset;
+        } else if (package.has_trailer) {
             new_payload_toc_offset = package.summary.payload_toc_offset;
         } else {
             new_payload_toc_offset = package.summary.payload_toc_offset <= 0
@@ -249,41 +291,56 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         }
     } else {
         std::uint64_t cursor = new_header_size;
+        bool any_export_moved_or_resized = false;
         for (std::size_t index = 0; index < final_exports.entries().size(); ++index) {
-            const std::uint64_t new_offset = cursor;
             const std::uint64_t size = payloads[index].size();
-            const bool overridden = index < package.export_payload_overrides.size() &&
-                                    package.export_payload_overrides[index].has_value();
-            if (source && !overridden && index < package.original_export_offsets.size()) {
-                const std::int64_t old_offset = package.original_export_offsets[index];
-                const std::int64_t old_size = package.original_export_sizes[index];
-                if (old_offset < 0 || static_cast<std::uint64_t>(old_offset) != new_offset) {
-                    if (!options.allow_opaque_export_relocation && !displacement &&
-                        (old_size != 0 || size != 0)) {
-                        ValueResult<ProvedObjectDisplacement> plan = prove_object_displacement(
-                            package, blobs, offsets, using_original_layout, payloads);
-                        if (!plan) {
-                            return std::unexpected(make_error(
-                                ErrorCategory::preservation,
-                                "Relocating unmodified export " + std::to_string(index) +
-                                    " without a complete proof is unsafe: " + plan.error().message,
-                                "package-writer", new_offset));
-                        }
-                        displacement = std::move(*plan);
-                    }
-                }
-            }
             if (cursor > static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) ||
                 size >
                     static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()) - cursor) {
                 return std::unexpected(
                     make_error(ErrorCategory::invalid_argument, "Export offsets exceed int64"));
             }
+            if (source && index < package.original_export_offsets.size() &&
+                (package.original_export_offsets[index] < 0 ||
+                 static_cast<std::uint64_t>(package.original_export_offsets[index]) != cursor ||
+                 package.original_export_sizes[index] < 0 ||
+                 static_cast<std::uint64_t>(package.original_export_sizes[index]) != size)) {
+                any_export_moved_or_resized = true;
+            }
             final_exports.entries()[index].serial_offset = static_cast<std::int64_t>(cursor);
             final_exports.entries()[index].serial_size = static_cast<std::int64_t>(size);
             cursor += size;
         }
         const std::uint64_t exports_end = cursor;
+        final_exports_end = exports_end;
+        const bool stationary_single_export =
+            using_original_layout && payloads.size() == 1U &&
+            package.original_export_offsets.size() == 1U &&
+            package.original_export_offsets.front() == static_cast<std::int64_t>(new_header_size) &&
+            (package.summary.bulk_data_start_offset <= 0 ||
+             static_cast<std::uint64_t>(package.summary.bulk_data_start_offset) ==
+                 package.end_tag_offset) &&
+            !package.bulk_region_override;
+        if (source && !options.allow_opaque_export_relocation && !displacement && !spot_plan &&
+            !stationary_single_export &&
+            (any_export_moved_or_resized || package.bulk_region_override ||
+             payloads.size() != package.original_export_offsets.size() ||
+             exports_end != package.end_tag_offset)) {
+            ValueResult<ProvedObjectDisplacement> plan =
+                prove_object_displacement(package, blobs, offsets, using_original_layout, payloads);
+            if (!plan) {
+                const std::string table_context =
+                    package.offset_table.present ? "with the offset table, " : "";
+                return std::unexpected(
+                    make_error(ErrorCategory::preservation,
+                               "Relocating exports " + table_context +
+                                   "without a complete offset-independence proof is unsafe: " +
+                                   plan.error().message,
+                               package.offset_table.present ? "offset-table" : "package-writer",
+                               new_header_size));
+            }
+            displacement = std::move(*plan);
+        }
         if (source) {
             const std::uint64_t old_header_size =
                 static_cast<std::uint64_t>(package.summary.total_header_size);
@@ -332,8 +389,17 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             bulk_region.assign(
                 package.original_bytes.begin() + static_cast<std::ptrdiff_t>(bulk_begin),
                 package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_end_tag));
-            if (!options.allow_opaque_export_relocation &&
-                (!pre_bulk_gap.empty() || !bulk_region.empty())) {
+            if (package.bulk_region_override) {
+                if (!options.allow_opaque_export_relocation && !pre_bulk_gap.empty()) {
+                    return std::unexpected(make_error(
+                        ErrorCategory::preservation,
+                        "Relocating nonempty opaque bytes between exports and the bulk region is "
+                        "unsafe without decoding their absolute offset references",
+                        "package-writer", old_export_end));
+                }
+                bulk_region = package.staged_bulk_region;
+            } else if (!options.allow_opaque_export_relocation &&
+                       (!pre_bulk_gap.empty() || !bulk_region.empty())) {
                 return std::unexpected(make_error(
                     ErrorCategory::preservation,
                     "Relocating nonempty opaque bytes between exports and the end tag is unsafe "
@@ -344,86 +410,22 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
         }
         new_bulk_start = exports_end + pre_bulk_gap.size();
         new_end_tag_offset = new_bulk_start + bulk_region.size();
-        if (package.has_trailer) {
+        if (output_trailer) {
             new_payload_toc_offset =
                 static_cast<std::int64_t>(new_end_tag_offset + kPackageFileTagSize);
         } else {
-            new_payload_toc_offset =
-                summary.payload_toc_offset <= 0 ? summary.payload_toc_offset : kAbsentOffset;
+            new_payload_toc_offset = package.trailer_override || summary.payload_toc_offset > 0
+                                         ? kAbsentOffset
+                                         : summary.payload_toc_offset;
         }
     }
 
     // Populate summary with final layout values.
-    summary.name_count = static_cast<std::int32_t>(package.names.entries().size());
-    summary.name_offset = static_cast<std::int32_t>(offsets.name_offset);
-    if (blobs.has_soft_paths_field) {
-        summary.soft_object_paths_count =
-            static_cast<std::int32_t>(package.soft_object_paths.entries.size());
-        summary.soft_object_paths_offset = static_cast<std::int32_t>(offsets.soft_path_offset);
-    }
-    if (blobs.has_gatherable_field) {
-        summary.gatherable_text_data_count =
-            static_cast<std::int32_t>(package.gatherable_text.entries.size());
-        summary.gatherable_text_data_offset = static_cast<std::int32_t>(offsets.gatherable_offset);
-    }
-    if (blobs.has_metadata_field) {
-        summary.metadata_offset = static_cast<std::int32_t>(offsets.metadata_offset);
-    } else {
-        summary.metadata_offset = source ? static_cast<std::int32_t>(offsets.metadata_offset) : 0;
-    }
-    summary.import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    summary.import_offset = static_cast<std::int32_t>(offsets.import_offset);
-    summary.export_count = static_cast<std::int32_t>(final_exports.entries().size());
-    summary.export_offset = static_cast<std::int32_t>(offsets.export_offset);
-    if (summary.versions.ue5_at_least(ue5_version::kVerseCells)) {
-        summary.cell_export_count = 0;
-        summary.cell_import_count = 0;
-        summary.cell_export_offset = static_cast<std::int32_t>(offsets.cell_export_offset);
-        summary.cell_import_offset = static_cast<std::int32_t>(offsets.cell_import_offset);
-    }
-    summary.depends_offset = static_cast<std::int32_t>(offsets.depends_offset);
-    if (summary.versions.ue4_at_least(ue4_version::kSoftPackageReferences)) {
-        summary.soft_package_references_count =
-            static_cast<std::int32_t>(package.soft_package_references.references.size());
-        summary.soft_package_references_offset = static_cast<std::int32_t>(offsets.soft_ref_offset);
-    }
-    if (summary.versions.ue4_at_least(ue4_version::kSearchableNames)) {
-        summary.searchable_names_offset = static_cast<std::int32_t>(offsets.searchable_offset);
-    }
-    if (blobs.has_thumbnail && !using_original_layout) {
-        const std::uint64_t payload_bytes = thumbnail_payload_serialized_size(blobs.thumbnails);
-        if (offsets.thumbnail_offset >
-                static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) ||
-            payload_bytes > static_cast<std::uint64_t>(std::numeric_limits<std::int32_t>::max()) -
-                                offsets.thumbnail_offset) {
-            return std::unexpected(make_error(ErrorCategory::invalid_argument,
-                                              "Thumbnail table offset exceeds int32"));
-        }
-        summary.thumbnail_table_offset =
-            static_cast<std::int32_t>(offsets.thumbnail_offset + payload_bytes);
-    } else {
-        summary.thumbnail_table_offset = static_cast<std::int32_t>(offsets.thumbnail_offset);
-    }
-    if (summary.versions.ue5_at_least(ue5_version::kImportTypeHierarchies)) {
-        summary.import_type_hierarchies_count =
-            static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());
-        summary.import_type_hierarchies_offset = static_cast<std::int32_t>(offsets.ith_offset);
-    }
-    summary.asset_registry_data_offset = static_cast<std::int32_t>(offsets.registry_offset);
-    summary.bulk_data_start_offset = static_cast<std::int64_t>(new_bulk_start);
-    if (summary.versions.ue4_at_least(ue4_version::kWorldLevelInfo)) {
-        summary.world_tile_info_data_offset = static_cast<std::int32_t>(offsets.world_tile_offset);
-    }
-    if (summary.versions.ue4_at_least(ue4_version::kPreloadDependencies)) {
-        if (!using_original_layout || summary.preload_dependency_count > 0) {
-            summary.preload_dependency_offset = static_cast<std::int32_t>(offsets.preload_offset);
-        } else {
-            summary.preload_dependency_offset = package.summary.preload_dependency_offset;
-        }
-    }
-    summary.total_header_size = static_cast<std::int32_t>(offsets.total_header_size);
-    if (summary.versions.ue5_at_least(ue5_version::kPayloadToc)) {
-        summary.payload_toc_offset = new_payload_toc_offset;
+    status = apply_final_layout_summary(
+        package, blobs, offsets, final_exports, using_original_layout,
+        static_cast<std::int64_t>(new_bulk_start), new_payload_toc_offset, summary);
+    if (!status) {
+        return std::unexpected(status.error());
     }
 
     // Build final summary blob.
@@ -557,6 +559,15 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     if (blobs.has_preload_blob) {
         write_at(offsets.preload_offset, blobs.preload);
     }
+    if (offset_table_plan) {
+        std::vector<std::uint8_t> offset_table_blob;
+        status = build_offset_table_blob(package, blobs, offsets, final_exports_end, new_bulk_start,
+                                         new_end_tag_offset, offset_table_blob);
+        if (!status) {
+            return std::unexpected(status.error());
+        }
+        write_at(offsets.offset_table_offset, offset_table_blob);
+    }
 
     if (spot_plan) {
         status = finish_spot_resize(package, *spot_plan, final_exports, new_end_tag_offset, header);
@@ -572,7 +583,7 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
     }
 
     if (displacement) {
-        status = verify_object_displacement_header(package, *displacement, final_exports,
+        status = verify_object_displacement_header(package, *displacement, blobs, final_exports,
                                                    new_bulk_start, new_end_tag_offset, header);
         if (!status) {
             return std::unexpected(status.error());
@@ -639,7 +650,20 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
             }
         }
         output.insert(output.end(), end_tag_bytes.begin(), end_tag_bytes.end());
-        if (package.has_trailer) {
+        if (package.trailer_override) {
+            if (output_trailer) {
+                if (new_payload_toc_offset < 0 ||
+                    static_cast<std::uint64_t>(new_payload_toc_offset) != output.size()) {
+                    return std::unexpected(make_error(ErrorCategory::internal_error,
+                                                      "Authored trailer start offset mismatch"));
+                }
+                ValueResult<std::vector<std::uint8_t>> trailer = assemble_authored_trailer(package);
+                if (!trailer) {
+                    return std::unexpected(trailer.error());
+                }
+                output.insert(output.end(), trailer->begin(), trailer->end());
+            }
+        } else if (package.has_trailer) {
             const std::uint64_t old_toc =
                 static_cast<std::uint64_t>(package.summary.payload_toc_offset);
             if (old_toc > package.original_bytes.size() || old_toc != output.size()) {
@@ -675,7 +699,20 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                 make_error(ErrorCategory::internal_error, "End tag offset assembly mismatch"));
         }
         output.insert(output.end(), end_tag_bytes.begin(), end_tag_bytes.end());
-        if (package.has_trailer) {
+        if (package.trailer_override) {
+            if (output_trailer) {
+                if (new_payload_toc_offset < 0 ||
+                    static_cast<std::uint64_t>(new_payload_toc_offset) != output.size()) {
+                    return std::unexpected(make_error(ErrorCategory::internal_error,
+                                                      "Authored trailer start offset mismatch"));
+                }
+                ValueResult<std::vector<std::uint8_t>> trailer = assemble_authored_trailer(package);
+                if (!trailer) {
+                    return std::unexpected(trailer.error());
+                }
+                output.insert(output.end(), trailer->begin(), trailer->end());
+            }
+        } else if (package.has_trailer) {
             const std::uint64_t old_toc =
                 static_cast<std::uint64_t>(package.summary.payload_toc_offset);
             if (old_toc > package.original_bytes.size()) {
@@ -686,6 +723,19 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
                           package.original_bytes.begin() + static_cast<std::ptrdiff_t>(old_toc),
                           package.original_bytes.end());
         }
+    }
+
+    const std::uint64_t validation_bulk_start =
+        new_bulk_start >= new_header_size && new_bulk_start <= new_end_tag_offset
+            ? new_bulk_start
+            : new_end_tag_offset;
+    const FinalWriteGeometry final_geometry{new_end_tag_offset, new_header_size,
+                                            validation_bulk_start, output_trailer,
+                                            new_payload_toc_offset};
+    status = validate_final_write_invariants(package, summary, final_exports, offsets, blobs,
+                                             output, final_geometry, used_custom_versions);
+    if (!status) {
+        return std::unexpected(status.error());
     }
 
     if (summary.has_saved_hash) {
@@ -731,11 +781,11 @@ ValueResult<WriteResult> serialize_with_layout(const Package& package, const Wri
 } // namespace
 
 ValueResult<WriteResult> serialize_package(const Package& package, const WriteOptions& options) {
-    return serialize_with_layout(package, options, false);
+    return finalize_write_error(serialize_with_layout(package, options, false));
 }
 
 ValueResult<WriteResult> serialize_stationary_package(const Package& package) {
-    return serialize_with_layout(package, WriteOptions{}, true);
+    return finalize_write_error(serialize_with_layout(package, WriteOptions{}, true));
 }
 
 } // namespace libuasset

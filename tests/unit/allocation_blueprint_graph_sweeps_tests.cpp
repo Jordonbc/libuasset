@@ -100,7 +100,8 @@ void test_strproperty_allocation_error_propagation(const lu_blueprint_graph* nod
 
 void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_graph* node_graph) {
     sweep_case<GraphInfoOutputs>(
-        "lu_blueprint_graph_get_info", [graph](GraphInfoOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_info",
+        [graph](GraphInfoOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_info(graph, &o.info, e);
         },
         [](const GraphInfoOutputs& o, const SweepResult& r) {
@@ -112,14 +113,16 @@ void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_grap
         [](GraphInfoOutputs&) {});
 
     free_case<StringOutputs>(
-        "lu_blueprint_graph_get_class_path", [graph](StringOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_class_path",
+        [graph](StringOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_class_path(graph, &o.value, e);
         },
         [](const StringOutputs& o, const SweepResult& r) { verify_string(o.value, r); },
         [](StringOutputs& o) { lu_string_release(&o.value); });
 
     free_case<TagOutputs>(
-        "lu_blueprint_graph_get_tag", [graph](TagOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_tag",
+        [graph](TagOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_tag(graph, 0U, &o.info, e);
         },
         [](const TagOutputs& o, const SweepResult& r) {
@@ -131,7 +134,8 @@ void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_grap
         [](TagOutputs& o) { lu_blueprint_tag_info_release(&o.info); });
 
     free_case<BytesOutputs>(
-        "lu_blueprint_graph_get_tag_raw", [graph](BytesOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_tag_raw",
+        [graph](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_tag_raw(graph, 0U, &o.data, &o.size, e);
         },
         [](const BytesOutputs& o, const SweepResult& r) {
@@ -142,13 +146,15 @@ void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_grap
         [](BytesOutputs&) {});
 
     free_case<BytesOutputs>(
-        "lu_blueprint_graph_get_trailing_bytes", [graph](BytesOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_trailing_bytes",
+        [graph](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_trailing_bytes(graph, &o.data, &o.size, e);
         },
         [](const BytesOutputs&, const SweepResult&) {}, [](BytesOutputs&) {});
 
     sweep_case<CountOutputs>(
-        "lu_blueprint_graph_ref_array_count", [graph](CountOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_ref_array_count",
+        [graph](CountOutputs& o, lu_error* e) {
             return lu_blueprint_graph_ref_array_count(graph, LU_BLUEPRINT_FIELD_NODES, &o.count, e);
         },
         [](const CountOutputs& o, const SweepResult& r) {
@@ -159,13 +165,15 @@ void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_grap
         [](CountOutputs&) {});
 
     sweep_case<RefOutputs>(
-        "lu_blueprint_graph_ref_array_get", [graph](RefOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_ref_array_get",
+        [graph](RefOutputs& o, lu_error* e) {
             return lu_blueprint_graph_ref_array_get(graph, LU_BLUEPRINT_FIELD_NODES, 0U, &o.ref, e);
         },
         [](const RefOutputs&, const SweepResult&) {}, [](RefOutputs&) {});
 
     sweep_case<StringOutputs>(
-        "lu_blueprint_graph_get_string", [node_graph](StringOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_string",
+        [node_graph](StringOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_string(node_graph, LU_BLUEPRINT_FIELD_NODE_COMMENT,
                                                  &o.value, e);
         },
@@ -175,7 +183,8 @@ void test_graph_getters(const lu_blueprint_graph* graph, const lu_blueprint_grap
     test_strproperty_allocation_error_propagation(node_graph);
 
     free_case<BytesOutputs>(
-        "lu_blueprint_graph_get_raw_stream", [graph](BytesOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_get_raw_stream",
+        [graph](BytesOutputs& o, lu_error* e) {
             return lu_blueprint_graph_get_raw_stream(graph, &o.data, &o.size, e);
         },
         [](const BytesOutputs& o, const SweepResult& r) {
@@ -211,8 +220,8 @@ int main() {
     lu_error error{};
     lu_blueprint_graph* graph = nullptr;
     lu_blueprint_graph* node_graph = nullptr;
-    CHECK(lu_blueprint_decode_graph(fixture.package.package, fixture.graph_export,
-                                    &fixture.format, &graph, &error) == LU_OK);
+    CHECK(lu_blueprint_decode_graph(fixture.package.package, fixture.graph_export, &fixture.format,
+                                    &graph, &error) == LU_OK);
     CHECK(lu_blueprint_decode_graph(fixture.package.package, fixture.node_export, &fixture.format,
                                     &node_graph, &error) == LU_OK);
     if (graph != nullptr && node_graph != nullptr) {

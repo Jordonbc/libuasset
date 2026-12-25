@@ -3,7 +3,9 @@
 
 #include "libuasset_asset_types.h"
 #include "libuasset_external_schema.h"
+#include "libuasset_property_stream_write.h"
 #include "libuasset_schema.h"
+#include "libuasset_tagged_struct_writer.h"
 #include "libuasset_values.h"
 
 #ifdef __cplusplus
@@ -129,6 +131,89 @@ LU_API lu_status lu_data_table_row_values_get(const lu_data_table_row_values* va
 
 /** Releases decoded row values. NULL is accepted. */
 LU_API void lu_data_table_row_values_release(lu_data_table_row_values* values);
+
+/**
+ * One row to serialize into the UDataTable custom Data section.
+ *
+ * row_name must resolve in the package name table. Exactly one row-value form
+ * is selected:
+ * - When has_encoded_value is zero, fields/field_count supply the RowStruct's
+ *   selected tagged property fields. They are encoded by the shared tagged
+ *   struct writer, which requires UE5 complete-type tags (>= 1012) and emits
+ *   the nested RowStruct stream including its None terminator. NULL fields with
+ *   field_count zero encode an empty row struct stream.
+ * - When has_encoded_value is nonzero, encoded_value/encoded_size supply one
+ *   complete already-serialized RowStruct tagged stream (no root class-control
+ *   byte, including the RowStruct None terminator) in the package byte order.
+ *   The stream is validated as exact tagged framing for the stored package
+ *   versions and copied verbatim without semantic normalization. This form
+ *   supports historical/opaque row values without guessing their schema.
+ */
+typedef struct lu_data_table_row_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_data_table_row_write_desc). */
+    uint32_t struct_size;
+    /** Stored row name FName reference in the package name table. */
+    lu_name_ref row_name;
+    /** Selected RowStruct fields when has_encoded_value is zero. */
+    const lu_tagged_struct_field* fields;
+    /** Number of entries in fields. */
+    size_t field_count;
+    /** Complete pre-encoded RowStruct tagged stream when has_encoded_value is nonzero. */
+    const uint8_t* encoded_value;
+    /** Byte count of encoded_value. */
+    size_t encoded_size;
+    /** Nonzero to use encoded_value instead of fields/field_count. */
+    uint8_t has_encoded_value;
+    /** Reserved padding; zero. */
+    uint8_t reserved[7];
+} lu_data_table_row_write_desc;
+
+/**
+ * Description of one complete UDataTable export payload to encode.
+ *
+ * The documented UDataTable payload is the reflected tagged property stream
+ * (RowStruct, import options and caller fields), followed by the ordinary
+ * lazy-object GUID marker for a non-CDO export, then the custom Data section:
+ * int32 NumRows followed by NumRows x (row FName + RowStruct SerializeItem
+ * stream). The custom Data section has no per-row length prefix outside the
+ * row struct's own tagged serialization. An empty row list still emits the
+ * four-byte NumRows == 0 header.
+ */
+typedef struct lu_data_table_payload_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_data_table_payload_desc). */
+    uint32_t struct_size;
+    /** Reflected top-level tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Contiguous row descriptions; may be NULL only when row_count is zero. */
+    const lu_data_table_row_write_desc* rows;
+    /** Number of rows to serialize. */
+    size_t row_count;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[6];
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+} lu_data_table_payload_desc;
+
+/**
+ * Encodes one complete UDataTable export payload.
+ *
+ * Top-level properties use the standard tagged stream encoding with top-level
+ * UObject class-stream framing. Rows are encoded either from caller-proved schema
+ * fields through the shared modern tagged struct writer (UE5 >= 1012) or from
+ * validated pre-encoded RowStruct streams for historical packages. Names,
+ * row framing, count limits, package version/flag gates and marker fields are
+ * validated atomically. Cooked, filtered or unversioned package states are
+ * refused. On success release out_data with lu_buffer_release; on error both
+ * outputs remain unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_data_table_payload(const lu_package* package,
+                                                      const lu_data_table_payload_desc* desc,
+                                                      uint8_t** out_data, size_t* out_size,
+                                                      lu_error* error);
 
 #ifdef __cplusplus
 }

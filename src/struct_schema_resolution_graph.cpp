@@ -26,8 +26,8 @@ struct GraphEntry {
 };
 
 /** Builds a graph failure result preserving resolved root metadata. */
-SchemaGraphResult graph_failure(const BaseResolution& root,
-                                StructSchemaResolutionStatus status, Error error) {
+SchemaGraphResult graph_failure(const BaseResolution& root, StructSchemaResolutionStatus status,
+                                Error error) {
     SchemaGraphResult result;
     result.ok = false;
     result.root_ok = root.ok;
@@ -86,13 +86,12 @@ SchemaGraphResult resolve_schema_graph(const Package& package, std::int32_t obje
     root_entry.schema = std::move(root.schema);
     std::size_t total_nodes = root_entry.schema.nodes.size();
     if (total_nodes > budgets.max_schema_nodes) {
-        Error error = make_error(ErrorCategory::schema_unresolved,
-                                 "Resolved schema node count exceeds the configured budget",
-                                 section);
+        Error error =
+            make_error(ErrorCategory::schema_unresolved,
+                       "Resolved schema node count exceeds the configured budget", section);
         error.limit = std::to_string(budgets.max_schema_nodes);
         error.path = root_entry.package.path;
-        return graph_failure(root,
-                             StructSchemaResolutionStatus::schema_node_budget_exceeded,
+        return graph_failure(root, StructSchemaResolutionStatus::schema_node_budget_exceeded,
                              std::move(error));
     }
 
@@ -114,12 +113,12 @@ SchemaGraphResult resolve_schema_graph(const Package& package, std::int32_t obje
             }
             const SchemaPackageRef owner_package = entries[entry_index].package;
             if (info.has_object_ref == 0U || info.object_ref == 0) {
-                Error error = make_error(
-                    ErrorCategory::schema_unresolved,
-                    "Nested StructProperty schema node " + std::to_string(node_index) +
-                        " in export " + std::to_string(owner_export) +
-                        " has no UScriptStruct reference",
-                    section);
+                Error error =
+                    make_error(ErrorCategory::schema_unresolved,
+                               "Nested StructProperty schema node " + std::to_string(node_index) +
+                                   " in export " + std::to_string(owner_export) +
+                                   " has no UScriptStruct reference",
+                               section);
                 error.path = owner_package.path;
                 return graph_failure(root, StructSchemaResolutionStatus::null_reference,
                                      std::move(error));
@@ -137,14 +136,15 @@ SchemaGraphResult resolve_schema_graph(const Package& package, std::int32_t obje
                 return graph_failure(root, StructSchemaResolutionStatus::malformed,
                                      std::move(error));
             }
-            const ResolvedReference target_ref =
-                resolve_reference(*node_package.package, node_package, info.object_ref, environment);
+            const ResolvedReference target_ref = resolve_reference(
+                *node_package.package, node_package, info.object_ref, environment);
             if (!target_ref.ok) {
                 BaseResolution target;
                 target.status = target_ref.status;
                 target.error = target_ref.error;
-                return graph_failure(root, target.status,
-                                     nested_target_error(target, node_index, owner_export, section));
+                return graph_failure(
+                    root, target.status,
+                    nested_target_error(target, node_index, owner_export, section));
             }
             const StructSchemaKey target_key{target_ref.package.id, target_ref.export_index};
             const std::map<StructSchemaKey, std::size_t>::const_iterator existing =
@@ -176,8 +176,7 @@ SchemaGraphResult resolve_schema_graph(const Package& package, std::int32_t obje
                         "Nested schema nesting depth exceeds the configured budget", section);
                     error.limit = std::to_string(budgets.max_nesting_depth);
                     error.path = target.package.path;
-                    return graph_failure(root,
-                                         StructSchemaResolutionStatus::nesting_depth_exceeded,
+                    return graph_failure(root, StructSchemaResolutionStatus::nesting_depth_exceeded,
                                          std::move(error));
                 }
                 if (target.schema.nodes.size() > budgets.max_schema_nodes ||

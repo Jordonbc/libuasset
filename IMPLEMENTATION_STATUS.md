@@ -1,6 +1,6 @@
 # libuasset implementation status
 
-Audit: working tree on `d93db0f` · 23 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
+Audit: uncommitted working tree · 25 December 2026 · C++23 / C ABI · Both ABI and package-info versions remain 1.
 
 ## Coverage
 
@@ -10,25 +10,25 @@ shared capabilities once. These figures measure requirements, not effort or code
 | Dimension | Applicable | Yes | Partial | No | Unverified | Complete | N/A | Unsupported |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
 | Deser | 1401 | 1278 | 21 | 98 | 4 | 91.2% | 610 | 53 |
-| Ser | 1021 | 563 | 66 | 387 | 5 | 55.1% | 1011 | 32 |
-| ABI | 1937 | 1588 | 20 | 326 | 3 | 82.0% | 105 | 22 |
-| Tests | 2032 | 1598 | 13 | 413 | 8 | 78.6% | 32 | 0 |
+| Ser | 1021 | 700 | 90 | 226 | 5 | 68.6% | 1011 | 32 |
+| ABI | 1937 | 1648 | 50 | 236 | 3 | 85.1% | 105 | 22 |
+| Tests | 2032 | 1659 | 44 | 321 | 8 | 81.6% | 32 | 0 |
 
 | Area | Reporting category | Rows | Deser Yes/applicable (%) | Ser Yes/applicable (%) | ABI Yes/applicable (%) | Tests Yes/applicable (%) |
 |---|---|---:|---|---|---|---|
-| PKG | Package-level structures | 467 | 301/322 (93.5%) | 233/337 (69.1%) | 356/427 (83.4%) | 377/456 (82.7%) |
-| PROP | Property values | 128 | 105/108 (97.2%) | 28/103 (27.2%) | 115/126 (91.3%) | 118/128 (92.2%) |
-| NSTRUCT | Native structures | 91 | 64/69 (92.8%) | 16/39 (41.0%) | 73/91 (80.2%) | 71/91 (78.0%) |
-| OBJ | Generic object serialization | 82 | 54/59 (91.5%) | 17/37 (45.9%) | 64/82 (78.0%) | 63/82 (76.8%) |
+| PKG | Package-level structures | 467 | 301/322 (93.5%) | 241/337 (71.5%) | 363/427 (85.0%) | 385/456 (84.4%) |
+| PROP | Property values | 128 | 105/108 (97.2%) | 83/103 (80.6%) | 124/126 (98.4%) | 127/128 (99.2%) |
+| NSTRUCT | Native structures | 91 | 64/69 (92.8%) | 21/39 (53.8%) | 78/91 (85.7%) | 76/91 (83.5%) |
+| OBJ | Generic object serialization | 82 | 54/59 (91.5%) | 20/37 (54.1%) | 67/82 (81.7%) | 66/82 (80.5%) |
 | SCHEMA | Reflection and automatic schema resolution | 39 | 31/35 (88.6%) | 0/5 (0.0%) | 31/39 (79.5%) | 31/39 (79.5%) |
-| BP | Blueprint serialization | 116 | 89/96 (92.7%) | 0/21 (0.0%) | 89/115 (77.4%) | 83/116 (71.6%) |
+| BP | Blueprint serialization | 116 | 89/96 (92.7%) | 15/21 (71.4%) | 103/115 (89.6%) | 97/116 (83.6%) |
 | KISMET | Kismet bytecode | 9 | 5/8 (62.5%) | 0/3 (0.0%) | 5/9 (55.6%) | 6/9 (66.7%) |
-| WORLD | World and World Partition | 120 | 67/78 (85.9%) | 15/82 (18.3%) | 86/118 (72.9%) | 81/118 (68.6%) |
-| ASSET | Individual asset families | 184 | 103/142 (72.5%) | 3/47 (6.4%) | 103/180 (57.2%) | 101/181 (55.8%) |
-| BULK | Bulk data and payloads | 30 | 18/21 (85.7%) | 1/12 (8.3%) | 19/28 (67.9%) | 19/29 (65.5%) |
-| VALID | Validation and diagnostics | 390 | 277/297 (93.3%) | 88/104 (84.6%) | 335/348 (96.3%) | 341/388 (87.9%) |
-| PRES | Preservation and reconstruction | 185 | 58/59 (98.3%) | 115/159 (72.3%) | 139/182 (76.4%) | 123/182 (67.6%) |
-| META | Cross-cutting engineering/API/reliability/verification | 223 | 106/107 (99.1%) | 47/72 (65.3%) | 173/192 (90.1%) | 184/213 (86.4%) |
+| WORLD | World and World Partition | 120 | 67/78 (85.9%) | 29/82 (35.4%) | 90/118 (76.3%) | 84/118 (71.2%) |
+| ASSET | Individual asset families | 184 | 103/142 (72.5%) | 14/47 (29.8%) | 114/180 (63.3%) | 112/181 (61.9%) |
+| BULK | Bulk data and payloads | 30 | 18/21 (85.7%) | 4/12 (33.3%) | 22/28 (78.6%) | 22/29 (75.9%) |
+| VALID | Validation and diagnostics | 390 | 277/297 (93.3%) | 92/104 (88.5%) | 337/348 (96.8%) | 344/388 (88.7%) |
+| PRES | Preservation and reconstruction | 185 | 58/59 (98.3%) | 117/159 (73.6%) | 141/182 (77.5%) | 125/182 (68.7%) |
+| META | Cross-cutting engineering/API/reliability/verification | 223 | 106/107 (99.1%) | 64/72 (88.9%) | 173/192 (90.1%) | 184/213 (86.4%) |
 
 ## Scope
 
@@ -79,7 +79,7 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   resolution with save-context filtering, world/level/World Partition
   reflected/runtime/grid/identity validation, per-codec configured limits and
   scale/memory verification are implemented. Synthetic, swap-endian, malformed/boundary,
-  C ABI and allocation-failure tests cover these paths; 463/463 normal (including
+  C ABI and allocation-failure tests cover these paths; 505/505 normal (including
   `unit.data_table_nested_struct_rows` and `unit.world_partition_external_package_validation`),
   7/7 extended.
 - **Scale/memory verification:** `REL-010.002` is Yes; real multi-GiB sparse fixtures
@@ -108,34 +108,34 @@ documentation; includes the 4 Unverified). Use the area table and gap register.
   Clang and Release suites; independent correctness and compliance reviews are cleared; no
   known regressions. Full 100% remains blocked by the specification facts above.
 
-### Serialization goals
-Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by
-design). Current status: 563 Yes (55.1%), 458 remaining = 387 No + 66 Partial + 5
-Unverified; see the gap register for specification blockers and area deficits.
-Serialization is not the focus of this audit; writer paths are limited to read/write
-compatibility, validation and preservation.
-- **Unclassified and verification gaps:** resolve `ENG-WRITE-019.003`; add missing tests
-  for existing writer paths; ensure every remaining Ser row has a blocker classification.
-- **Core writer foundation:** complete foundational encoders in dependency order for the
-  largest 419 no-spec pool: binary/package layout/versioning/tables/references, tagged
-  property stream, scalar/string/text/enum/container/struct/immutable/tagged struct
-  writers, schema/reflection/descriptor emission, write-time validation and atomic failure.
-  Use reader implementations as reference; do not substitute opaque preservation for
-  semantic encode.
-- **Object/asset/Blueprint/world serializers and reconstruction:** complete generic UObject
-  property-set emission/reconstruction, asset-family encoders, Blueprint/Kismet
-  serialization (bytecode regeneration/rewrite only if specified; otherwise preservation
-  boundary), world/WP/level writers; writer workflows for table/section mutation,
-  index/remap engine, offset-table/trailer/bulk regeneration, script-offset/property-size
-  recomputation, relocation safeguards, unknown-data preservation and read/write symmetry.
-  Close REL-016 optional streaming and remaining reliability/gap items as applicable.
-- **Spec-gated serialization:** resolve the 33 spec-only plus 11 mixed Serialization
-  blockers through gap register items (especially 003/004/015/017 and related items);
-  implement affected writers; preserve legacy read-only paths (historical formats are
-  reader compatibility paths, not write targets).
-- **Full serialization verification:** all 1,021 applicable capabilities Yes with tests;
-  cross-platform/determinism/large-package verification; unsupported-by-design excluded;
-  maintain public ABI contracts.
+### Serialization status
+Target: 1,021 applicable Ser capabilities (excluding 1,011 N/A and 32 Unsupported by design).
+Current: 700 Yes (68.6%), 321 remaining = 90 Partial + 226 No + 5 Unverified. The detailed
+capability ledger recovered from version history was reconciled with the authoritative baseline
+(563/1,021; six Ser Yes baseline IDs recovered; five unresolved baseline Partial ID mappings
+documented) and verified against current code and tests. Totals and areas follow that recount.
+
+- **Implemented foundation:** version-aware modern/legacy property tags, type trees, stream
+  construction/edit/termination and packet-size backpatching; scalar, string, name, enum, FText
+  history, reference, soft-path, delegate and FieldPath codecs; recursive Array/Set/Map/Optional
+  encode/edit with override/legacy forms; schema-list/immutable/tagged/native struct writers;
+  DataTable/DataAsset/asset record writers; Blueprint pin/type/graph/link/variable and generic
+  object/native-object payload composition; safe append-only loaded import/export mutation with
+  relocation proof; offset-table/trailer/bulk/metadata/world-tile reconstruction and final write
+  validation; UWorld/World Partition/Level metadata prefixes; C ABI manifests and allocation
+  sweeps. Writers preserve unmodified source bytes in supported paths and reject unsafe opaque relocation.
+- **Verified test evidence:** normal Debug, Release, shared, Clang, extended and sanitizer suites;
+  independent expected-byte vectors for core formats, both byte orders, variable-length growth
+  and shrinkage, malformed/overflow/atomic failure, C11 ABI and allocation-failure sweeps; plus
+  a full C ABI semantic-edit/reopen workflow test. Latest matrix results are recorded below.
+- **Remaining blockers:** 90 Partial + 226 No + 5 Unverified = 321 rows include unresolved clean-room
+  specification facts (`U-001`/`003`/`007`/`008`/`009`/`010`/`U-006` hash/descriptor layouts,
+  legacy pre-FProperties schemas and RF_Load/name-hash/table defaults), deliberate scope
+  exclusions (cooked/compressed/codecs, unversioned, split/container/text, cross-package
+  looking-up/loading, arbitrary opaque index renumbering, application-level diff/merge/VCS) and
+  architectural safe-relocation limits. Item-level blockers and evidence remain in the
+  recovered detailed ledger and the gap register below; opaque preservation or caller-supplied
+  opaque tails are not counted as semantic serialization.
 
 ## Specification gaps
 
@@ -390,6 +390,7 @@ enumerator display data, and post-load migration/preservation behavior.
 
 ## Policy and verification
 
+- **Property conversion and reference write boundary:** `lu_package_convert_property_value` closes writer-side numeric, Byte/Enum, string/name and Base/None FText retyping (`PSCALAR-005.001`, `PSTR-005.002`, `PVAL-014.005/006`); `lu_package_set_lazy_reference_property_value_with_guid_proof` verifies an existing target annotation instead of guessing GUIDs (`PVAL-020.002`, `PVAL-024.002`). `lu_package_clear_soft_path_property_to_null` reuses an existing null table entry; specified static/multicast delegate and FieldPath writers exist, while soft-path insertion/reindex (`OBJREF-003.003`, `OBJREF-009.007`, `OBJREF-011.002`), legacy soft-path/alias emission, unresolved named-format/dynamic-delegate payload schemas (`U-001`) and `RF_Load` bits (`U-009`) stay refused.
 - **Documentation/policy inconsistencies (not missing binary layouts):** DISC-001/DISC-002 cover the
   `DataResourceOffset` `0` versus `-1` sentinel (`WRITE-004.005`, `WRITE-014.009`, `REJECT-007.002`,
   `VALID-003.008`, and related summary/validation rows; policy discrepancy). DISC-003 through DISC-007 are
@@ -407,15 +408,14 @@ enumerator display data, and post-load migration/preservation behavior.
   representative open, decode, mutate, write and query paths. Exhaustive per-export allocation-failure
   injection remains a test-only residual for `REL-008.003`/`REL-008.004`.
 
-Reported Linux synthetic runs: 463/463 normal tests across GCC Debug, Release, shared and Clang
-Debug configurations, plus 7/7 extended; GCC and Clang sanitizer (ASan+UBSan) configurations
-pass with leak detection enabled, including multi-GiB sparse package opens above 2 GiB and 4 GiB
-through the mapped, regular-file-copy and memory-copy paths, plus address-space-capped opens that
-fail with structured internal errors. Manual read-only validation of 74 local editor-authored uncooked
-packages (UE 4.24 / UE 5.4-5.9) passed `validate --verify-hash` and byte-identical round-trip;
-that corpus is not part of automated tests or build configuration. No native Windows or editor
-runtime interoperability inference. Remaining Unverified rows require Windows mapped-file
-execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
+Reported Linux synthetic runs: 505/505 normal tests across GCC Debug, Release, shared, Clang Debug,
+ASan/UBSan and combined sanitizer configurations (including GCC and Clang sanitizer builds), plus
+7/7 extended tests; multi-GiB sparse open/limit tests and allocation-failure sweeps remain covered.
+Manual read-only validation of 74 local editor-authored uncooked packages (UE 4.24 / UE 5.4-5.9)
+passed `validate --verify-hash` (74/74) and `roundtrip --require-identical` with byte-identical
+`cmp` (74/74); that corpus is not part of automated tests or build configuration. No native
+Windows or editor runtime interoperability inference. Remaining Unverified rows require Windows
+mapped-file execution, a true big-endian host, or Unreal Editor runtime lazy-loading evidence.
 
 Use pinned third-party algorithms. Track missing codecs, external schemas and missing tests separately from
 format gaps. Opaque preservation is not semantic support.

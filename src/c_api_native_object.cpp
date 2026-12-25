@@ -1,7 +1,10 @@
 #include "libuasset/libuasset_native_object.h"
 
+#include <cstdlib>
 #include <cstring>
 #include <memory>
+#include <span>
+#include <vector>
 
 #include "c_api_internal.h"
 #include "c_api_schema_registry_internal.h"
@@ -331,6 +334,69 @@ lu_status lu_native_object_get_interface_entry(const lu_native_object* object, u
             return LU_OK;
         },
         GSection, "Unexpected native interface entry read failure");
+}
+
+lu_status lu_native_object_get_script_stream(const lu_native_object* object,
+                                             const uint8_t** out_data, size_t* out_size,
+                                             lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            const lu_status required = require_object(object, error);
+            if (required != LU_OK) {
+                return required;
+            }
+            if (out_data == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Script stream output pointers are required", GSection);
+            }
+            const std::vector<std::uint8_t>& bytes = object->snapshot.script_stream;
+            *out_data = bytes.empty() ? nullptr : bytes.data();
+            *out_size = bytes.size();
+            return LU_OK;
+        },
+        GSection, "Unexpected native script stream read failure");
+}
+
+lu_status lu_package_encode_native_object_payload(const lu_package* package,
+                                                  const lu_native_object* object,
+                                                  const uint8_t* script_stream, size_t script_size,
+                                                  uint8_t** out_data, size_t* out_size,
+                                                  lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || object == nullptr || out_data == nullptr ||
+                out_size == nullptr || (script_stream == nullptr && script_size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, object, script input and outputs are required",
+                                    GSection);
+            }
+            const std::span<const std::uint8_t> script =
+                script_stream == nullptr
+                    ? std::span<const std::uint8_t>()
+                    : std::span<const std::uint8_t>(script_stream, script_size);
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_native_object_payload(
+                    package->package, object->snapshot, script,
+                    object->snapshot.info.has_duplicate_fields != 0U);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            uint8_t* output =
+                static_cast<uint8_t*>(std::malloc(encoded->empty() ? 1U : encoded->size()));
+            if (output == nullptr) {
+                return tagged_error(error, LU_ERROR_INTERNAL,
+                                    "Failed to allocate native object payload", GSection);
+            }
+            if (!encoded->empty()) {
+                std::memcpy(output, encoded->data(), encoded->size());
+            }
+            *out_data = output;
+            *out_size = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected native object payload encode failure");
 }
 
 void lu_native_object_release(lu_native_object* object) {

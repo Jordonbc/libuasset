@@ -126,6 +126,22 @@ LU_API lu_status lu_material_shader_maps_decode(uint8_t swapped, const uint8_t* 
                                                 uint32_t* out_count, uint64_t* out_consumed,
                                                 lu_error* error);
 
+/**
+ * Encodes UMaterial inline shader-map framing and opaque resource blocks.
+ *
+ * Writes int32 NumResourcesToSave, then for each resource an int32 byte length
+ * followed by the caller-supplied opaque shader-map bytes verbatim. Block
+ * contents are never parsed or normalized; count, lengths and buffers must be
+ * self-consistent, every resource length must fit a signed int32, and block
+ * count is bounded by the default container-entry limit. Output is allocated
+ * using the supplied byte order and is unchanged on failure. Release out_data with
+ * lu_buffer_release. error may be NULL.
+ */
+LU_API lu_status lu_material_shader_maps_encode(uint8_t swapped, const uint8_t* const* blocks,
+                                                const size_t* block_sizes, uint32_t block_count,
+                                                uint8_t** out_data, size_t* out_size,
+                                                lu_error* error);
+
 /** Decoded FExpressionInput native prefix fields. */
 typedef struct lu_expression_input_info {
     /** Size of this structure in bytes, set by the library. */
@@ -176,6 +192,63 @@ LU_API lu_status lu_expression_input_decode(uint8_t swapped, const uint8_t* data
                                             uint8_t pins_store_fname, uint8_t material_input,
                                             lu_expression_input_info* out, size_t* out_consumed,
                                             lu_error* error);
+
+/**
+ * Description of one FExpressionInput native prefix to encode.
+ *
+ * The documented prefix is expression reference, OutputIndex, optional
+ * InputName FName when pins_store_fname is set, Mask/MaskR/MaskG/MaskB/MaskA,
+ * and for material inputs a 4-byte UseConstant bool. Per-input-type constant
+ * tails remain specification-blocked and are appended only as caller-owned
+ * opaque bytes (material_input nonzero only); non-material inputs forbid a
+ * tail and UseConstant. No name or package-index normalization is performed.
+ */
+typedef struct lu_expression_input_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_expression_input_write_desc). */
+    uint32_t struct_size;
+    /** Expression object package index. */
+    int32_t expression_ref;
+    /** Output index. */
+    int32_t output_index;
+    /** Stored InputName FName when pins_store_fname is nonzero. */
+    lu_name_ref input_name;
+    /** Mask bitfield. */
+    int32_t mask;
+    /** Red channel mask. */
+    int32_t mask_r;
+    /** Green channel mask. */
+    int32_t mask_g;
+    /** Blue channel mask. */
+    int32_t mask_b;
+    /** Alpha channel mask. */
+    int32_t mask_a;
+    /** Nonzero to serialize input_name under the PinsStoreFName gate. */
+    uint8_t pins_store_fname;
+    /** Nonzero for material inputs (adds UseConstant and permits opaque tail). */
+    uint8_t material_input;
+    /** UseConstant value when material_input is nonzero. */
+    uint8_t use_constant;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Opaque specification-blocked constant tail bytes (material inputs only). */
+    const uint8_t* opaque_tail;
+    /** Byte count of opaque_tail. */
+    size_t opaque_tail_size;
+} lu_expression_input_write_desc;
+
+/**
+ * Encodes the documented FExpressionInput native prefix plus any opaque tail.
+ *
+ * Uses the supplied byte order and strictly validates flag bytes, the absence
+ * of non-material tails/UseConstant, pointer consistency and the opaque tail
+ * size bound. Unsupported constant-tail semantics are never interpreted. On
+ * success allocate out_data with malloc-compatible storage; release with
+ * lu_buffer_release. Outputs remain unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_expression_input_prefix_encode(uint8_t swapped,
+                                                   const lu_expression_input_write_desc* desc,
+                                                   uint8_t** out_data, size_t* out_size,
+                                                   lu_error* error);
 
 /** Decoded UTexture2D header before the cooked/uncooked branch. */
 typedef struct lu_texture2d_prefix_info {
@@ -537,6 +610,25 @@ LU_API lu_status lu_package_decode_material_interface_cached_stream(
 LU_API lu_status lu_package_decode_material_instance_cached_stream(
     const lu_package* package, const uint8_t* data, size_t size, uint8_t has_saved_cached_data_gate,
     lu_material_cached_stream_info* out, size_t* out_consumed, lu_error* error);
+
+/**
+ * Encodes the gated material saved-cached-data bool and optional cached stream.
+ *
+ * Inputs mirror the UMaterialInterface/Function and UMaterialInstance
+ * cached-data native prefix layout. When the gate is clear no bytes are
+ * serialized; the saved flag, stream bytes and size must then be zero/NULL.
+ * When the gate applies a strict 4-byte generic bool is emitted; if true, the
+ * caller-supplied serialized FMaterialCachedExpressionData/
+ * FMaterialInstanceCachedData tagged struct stream must be nonempty, validate
+ * as one exact nested tagged stream for the stored package versions/names and
+ * is copied verbatim. When false no stream bytes may be supplied. Static
+ * permutation resources and BasePropertyOverrides remain outside this record.
+ * Outputs are unchanged on error; release out_data with lu_buffer_release.
+ */
+LU_API lu_status lu_package_encode_material_cached_stream(
+    const lu_package* package, uint8_t has_saved_cached_data_gate, uint8_t saved_cached_data,
+    const uint8_t* cached_struct_stream, size_t cached_struct_stream_size, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 /**
  * Finds a material's named EditorOnlyData subobject export.

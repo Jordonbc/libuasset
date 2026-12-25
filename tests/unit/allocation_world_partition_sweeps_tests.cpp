@@ -10,9 +10,6 @@
 #include "support/world_allocation_fixtures.h"
 #include "support/world_allocation_partition_fixtures.h"
 
-using world_allocation::NoopCleanup;
-using world_allocation::PackageOwner;
-using world_allocation::WpDescriptorFixture;
 using world_allocation::check_zero_alloc;
 using world_allocation::make_cell_streaming_bytes;
 using world_allocation::make_cell_streaming_package;
@@ -32,8 +29,11 @@ using world_allocation::make_wp_native_export_package;
 using world_allocation::make_wp_native_normal_bytes;
 using world_allocation::make_wp_native_pie_bytes;
 using world_allocation::make_wp_native_plain_package;
+using world_allocation::NoopCleanup;
+using world_allocation::PackageOwner;
 using world_allocation::sweep_checked_case;
 using world_allocation::sweep_checked_case_with;
+using world_allocation::WpDescriptorFixture;
 
 namespace {
 
@@ -105,8 +105,8 @@ void test_native_and_reflected_sweeps() {
             sweep_checked_case<ReflectedOutputs>(
                 "lu_package_decode_world_partition_reflected",
                 [&package](ReflectedOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_world_partition_reflected(
-                        package.get(), 0U, &outputs.info, error);
+                    return lu_package_decode_world_partition_reflected(package.get(), 0U,
+                                                                       &outputs.info, error);
                 },
                 NoopCleanup{});
         }
@@ -124,8 +124,8 @@ void test_runtime_decoder_sweeps() {
             sweep_checked_case<RuntimeCellOutputs>(
                 "lu_package_decode_world_partition_runtime_cell",
                 [&package](RuntimeCellOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_world_partition_runtime_cell(
-                        package.get(), 0U, 1U, 83, &outputs.cell, error);
+                    return lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83,
+                                                                          &outputs.cell, error);
                 },
                 [](RuntimeCellOutputs& outputs) { lu_wp_runtime_cell_release(outputs.cell); });
         }
@@ -182,8 +182,8 @@ void test_runtime_decoder_sweeps() {
                     CHECK(outputs.consumed == expected_consumed);
                     CHECK(outputs.package_name.data != nullptr);
                     if (outputs.package_name.data != nullptr) {
-                        CHECK(std::string(outputs.package_name.data,
-                                          outputs.package_name.length) == "CellPkg");
+                        CHECK(std::string(outputs.package_name.data, outputs.package_name.length) ==
+                              "CellPkg");
                     }
                     CHECK(outputs.world_asset.data != nullptr);
                     if (outputs.world_asset.data != nullptr) {
@@ -208,9 +208,9 @@ void test_runtime_decoder_sweeps() {
         sweep_checked_case<CellDataOutputs>(
             "lu_wp_runtime_cell_data_decode",
             [&bytes](CellDataOutputs& outputs, lu_error* error) {
-                return lu_wp_runtime_cell_data_decode(0U, bytes.data(), bytes.size(),
-                                                       &outputs.info, &outputs.debug_name,
-                                                       &outputs.consumed, error);
+                return lu_wp_runtime_cell_data_decode(0U, bytes.data(), bytes.size(), &outputs.info,
+                                                      &outputs.debug_name, &outputs.consumed,
+                                                      error);
             },
             [](CellDataOutputs& outputs) { lu_string_release(&outputs.debug_name); });
     }
@@ -227,8 +227,8 @@ void test_runtime_decoder_sweeps() {
         sweep_checked_case<NamesOutputs>(
             "lu_wp_data_layer_names_decode",
             [&bytes](NamesOutputs& outputs, lu_error* error) {
-                return lu_wp_data_layer_names_decode(0U, bytes.data(), bytes.size(),
-                                                      &outputs.names, &outputs.consumed, error);
+                return lu_wp_data_layer_names_decode(0U, bytes.data(), bytes.size(), &outputs.names,
+                                                     &outputs.consumed, error);
             },
             [](NamesOutputs& outputs) { lu_wp_data_layer_names_release(outputs.names); });
     }
@@ -259,9 +259,9 @@ void test_composition_sweeps() {
         sweep_checked_case<TilesOutputs>(
             "lu_world_composition_tiles_decode",
             [&tiles_bytes](TilesOutputs& outputs, lu_error* error) {
-                return lu_world_composition_tiles_decode(0U, tiles_bytes.data(),
-                                                          tiles_bytes.size(), 3U, &outputs.tiles,
-                                                          &outputs.consumed, error);
+                return lu_world_composition_tiles_decode(0U, tiles_bytes.data(), tiles_bytes.size(),
+                                                         3U, &outputs.tiles, &outputs.consumed,
+                                                         error);
             },
             [](TilesOutputs& outputs) { lu_world_composition_tiles_release(outputs.tiles); });
         lu_world_composition_tiles* tiles = nullptr;
@@ -277,9 +277,7 @@ void test_composition_sweeps() {
                 [tiles](GetTileOutputs& outputs, lu_error* error) {
                     return lu_world_composition_tiles_get_tile(tiles, 0U, &outputs.tile, error);
                 },
-                [](GetTileOutputs& outputs) {
-                    lu_world_composition_tile_release(outputs.tile);
-                });
+                [](GetTileOutputs& outputs) { lu_world_composition_tile_release(outputs.tile); });
             lu_world_composition_tiles_release(tiles);
         }
     }
@@ -293,8 +291,8 @@ void test_composition_sweeps() {
             sweep_checked_case<PackageTilesOutputs>(
                 "lu_package_decode_world_composition_tiles",
                 [&package](PackageTilesOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_world_composition_tiles(package.get(),
-                                                                     &outputs.tiles, error);
+                    return lu_package_decode_world_composition_tiles(package.get(), &outputs.tiles,
+                                                                     error);
                 },
                 [](PackageTilesOutputs& outputs) {
                     lu_world_composition_tiles_release(outputs.tiles);
@@ -314,13 +312,13 @@ void test_registry_and_validation_sweeps() {
             sweep_checked_case<ValidationOutputs>(
                 "lu_package_validate_actor_registry_metadata",
                 [&package](ValidationOutputs& outputs, lu_error* error) {
-                    return lu_package_validate_actor_registry_metadata(
-                        package.get(), 0U, nullptr, &outputs.validation, error);
+                    return lu_package_validate_actor_registry_metadata(package.get(), 0U, nullptr,
+                                                                       &outputs.validation, error);
                 },
                 NoopCleanup{});
             lu_actor_registry_discovery* discovery = nullptr;
-            CHECK(lu_package_discover_actor_registry_metadata(package.get(), &discovery,
-                                                              nullptr) == LU_OK);
+            CHECK(lu_package_discover_actor_registry_metadata(package.get(), &discovery, nullptr) ==
+                  LU_OK);
             if (discovery != nullptr) {
                 struct MatchOutputs {
                     lu_actor_registry_match_info info{};
@@ -375,37 +373,33 @@ void test_descriptor_exact_probes() {
     if (old_descriptor != nullptr) {
         check_zero_alloc("lu_wp_actor_descriptor_get_info", [old_descriptor](lu_error* error) {
             lu_wp_actor_descriptor_info info{};
-            const lu_status status =
-                lu_wp_actor_descriptor_get_info(old_descriptor, &info, error);
+            const lu_status status = lu_wp_actor_descriptor_get_info(old_descriptor, &info, error);
             CHECK(status == LU_OK);
             return status;
         });
-        check_zero_alloc("lu_wp_actor_descriptor_get_reference",
-                         [old_descriptor](lu_error* error) {
-                             uint32_t words[4] = {};
-                             const lu_status status = lu_wp_actor_descriptor_get_reference(
-                                 old_descriptor, 0U, words, error);
-                             CHECK(status == LU_OK);
-                             return status;
-                         });
-        check_zero_alloc("lu_wp_actor_descriptor_get_editor_only_reference",
-                         [old_descriptor](lu_error* error) {
-                             uint32_t words[4] = {};
-                             const lu_status status =
-                                 lu_wp_actor_descriptor_get_editor_only_reference(
-                                     old_descriptor, 0U, words, error);
-                             CHECK(status == LU_OK);
-                             return status;
-                         });
-        check_zero_alloc("lu_wp_actor_descriptor_get_deprecated_layer",
-                         [old_descriptor](lu_error* error) {
-                             lu_name_ref name{};
-                             const lu_status status =
-                                 lu_wp_actor_descriptor_get_deprecated_layer(old_descriptor, 0U,
-                                                                             &name, error);
-                             CHECK(status == LU_OK);
-                             return status;
-                         });
+        check_zero_alloc("lu_wp_actor_descriptor_get_reference", [old_descriptor](lu_error* error) {
+            uint32_t words[4] = {};
+            const lu_status status =
+                lu_wp_actor_descriptor_get_reference(old_descriptor, 0U, words, error);
+            CHECK(status == LU_OK);
+            return status;
+        });
+        check_zero_alloc("lu_wp_actor_descriptor_get_editor_only_reference", [old_descriptor](
+                                                                                 lu_error* error) {
+            uint32_t words[4] = {};
+            const lu_status status =
+                lu_wp_actor_descriptor_get_editor_only_reference(old_descriptor, 0U, words, error);
+            CHECK(status == LU_OK);
+            return status;
+        });
+        check_zero_alloc(
+            "lu_wp_actor_descriptor_get_deprecated_layer", [old_descriptor](lu_error* error) {
+                lu_name_ref name{};
+                const lu_status status =
+                    lu_wp_actor_descriptor_get_deprecated_layer(old_descriptor, 0U, &name, error);
+                CHECK(status == LU_OK);
+                return status;
+            });
         check_zero_alloc("lu_wp_actor_descriptor_get_component_init",
                          [old_descriptor](lu_error* error) {
                              lu_name_ref type_package{};
@@ -425,24 +419,24 @@ void test_descriptor_exact_probes() {
                              lu_string_release(&subpath);
                              return status;
                          });
-        check_zero_alloc("lu_wp_actor_descriptor_get_opaque_tail",
-                         [old_descriptor](lu_error* error) {
-                             const uint8_t* data = nullptr;
-                             size_t size = 0U;
-                             const lu_status status = lu_wp_actor_descriptor_get_opaque_tail(
-                                 old_descriptor, &data, &size, error);
-                             CHECK(status == LU_OK && data != nullptr && size > 0U);
-                             return status;
-                         });
-        check_zero_alloc("lu_wp_actor_descriptor_get_tail_reason",
-                         [old_descriptor](lu_error* error) {
-                             lu_string reason{};
-                             const lu_status status = lu_wp_actor_descriptor_get_tail_reason(
-                                 old_descriptor, &reason, error);
-                             CHECK(status == LU_OK && reason.length > 0U);
-                             lu_string_release(&reason);
-                             return status;
-                         });
+        check_zero_alloc(
+            "lu_wp_actor_descriptor_get_opaque_tail", [old_descriptor](lu_error* error) {
+                const uint8_t* data = nullptr;
+                size_t size = 0U;
+                const lu_status status =
+                    lu_wp_actor_descriptor_get_opaque_tail(old_descriptor, &data, &size, error);
+                CHECK(status == LU_OK && data != nullptr && size > 0U);
+                return status;
+            });
+        check_zero_alloc(
+            "lu_wp_actor_descriptor_get_tail_reason", [old_descriptor](lu_error* error) {
+                lu_string reason{};
+                const lu_status status =
+                    lu_wp_actor_descriptor_get_tail_reason(old_descriptor, &reason, error);
+                CHECK(status == LU_OK && reason.length > 0U);
+                lu_string_release(&reason);
+                return status;
+            });
         lu_wp_actor_descriptor_release(old_descriptor);
     }
     WpDescriptorFixture modern_fixture = make_wp_descriptor_modern_fixture();
@@ -456,22 +450,21 @@ void test_descriptor_exact_probes() {
               modern_fixture.payload.size(), &modern_fixture.versions, &modern_descriptor,
               &consumed, nullptr) == LU_OK);
     if (modern_descriptor != nullptr) {
-        check_zero_alloc("lu_wp_actor_descriptor_get_tag",
-                         [modern_descriptor](lu_error* error) {
-                             lu_name_ref name{};
-                             const lu_status status = lu_wp_actor_descriptor_get_tag(
-                                 modern_descriptor, 0U, &name, error);
-                             CHECK(status == LU_OK);
-                             return status;
-                         });
-        check_zero_alloc("lu_wp_actor_descriptor_get_data_layer",
-                         [modern_descriptor](lu_error* error) {
-                             lu_name_ref name{};
-                             const lu_status status = lu_wp_actor_descriptor_get_data_layer(
-                                 modern_descriptor, 0U, &name, error);
-                             CHECK(status == LU_OK);
-                             return status;
-                         });
+        check_zero_alloc("lu_wp_actor_descriptor_get_tag", [modern_descriptor](lu_error* error) {
+            lu_name_ref name{};
+            const lu_status status =
+                lu_wp_actor_descriptor_get_tag(modern_descriptor, 0U, &name, error);
+            CHECK(status == LU_OK);
+            return status;
+        });
+        check_zero_alloc(
+            "lu_wp_actor_descriptor_get_data_layer", [modern_descriptor](lu_error* error) {
+                lu_name_ref name{};
+                const lu_status status =
+                    lu_wp_actor_descriptor_get_data_layer(modern_descriptor, 0U, &name, error);
+                CHECK(status == LU_OK);
+                return status;
+            });
         lu_wp_actor_descriptor_release(modern_descriptor);
     }
 }
@@ -482,7 +475,7 @@ void test_runtime_exact_probes() {
     if (package != nullptr) {
         lu_wp_runtime_cell* cell = nullptr;
         CHECK(lu_package_decode_world_partition_runtime_cell(package.get(), 0U, 1U, 83, &cell,
-                                                              nullptr) == LU_OK);
+                                                             nullptr) == LU_OK);
         if (cell != nullptr) {
             check_zero_alloc("lu_wp_runtime_cell_get_info", [cell](lu_error* error) {
                 lu_wp_runtime_cell_info info{};
@@ -490,31 +483,27 @@ void test_runtime_exact_probes() {
                 CHECK(status == LU_OK);
                 return status;
             });
-            check_zero_alloc("lu_wp_runtime_cell_get_data_layers_flag",
-                             [cell](lu_error* error) {
-                                 uint8_t flag = 0U;
-                                 const lu_status status =
-                                     lu_wp_runtime_cell_get_data_layers_flag(cell, &flag, error);
-                                 CHECK(status == LU_OK && flag == 1U);
-                                 return status;
-                             });
+            check_zero_alloc("lu_wp_runtime_cell_get_data_layers_flag", [cell](lu_error* error) {
+                uint8_t flag = 0U;
+                const lu_status status =
+                    lu_wp_runtime_cell_get_data_layers_flag(cell, &flag, error);
+                CHECK(status == LU_OK && flag == 1U);
+                return status;
+            });
             check_zero_alloc("lu_wp_runtime_cell_get_data_layer", [cell](lu_error* error) {
                 lu_name_ref name{};
-                const lu_status status =
-                    lu_wp_runtime_cell_get_data_layer(cell, 0U, &name, error);
+                const lu_status status = lu_wp_runtime_cell_get_data_layer(cell, 0U, &name, error);
                 CHECK(status == LU_OK);
                 return status;
             });
-            check_zero_alloc("lu_wp_runtime_cell_get_debug_color_raw",
-                             [cell](lu_error* error) {
-                                 const uint8_t* data = nullptr;
-                                 size_t size = 0U;
-                                 const lu_status status =
-                                     lu_wp_runtime_cell_get_debug_color_raw(cell, &data, &size,
-                                                                            error);
-                                 CHECK(status == LU_OK && data != nullptr && size == 4U);
-                                 return status;
-                             });
+            check_zero_alloc("lu_wp_runtime_cell_get_debug_color_raw", [cell](lu_error* error) {
+                const uint8_t* data = nullptr;
+                size_t size = 0U;
+                const lu_status status =
+                    lu_wp_runtime_cell_get_debug_color_raw(cell, &data, &size, error);
+                CHECK(status == LU_OK && data != nullptr && size == 4U);
+                return status;
+            });
             lu_wp_runtime_cell_release(cell);
         }
     }
@@ -553,9 +542,9 @@ void test_native_exact_probes() {
     const std::vector<uint8_t> normal = make_wp_native_normal_bytes();
     lu_wp_native_state* normal_state = nullptr;
     size_t consumed = 0U;
-    CHECK(lu_package_decode_world_partition_native(
-              package.get(), normal.data(), normal.size(), LU_WP_NATIVE_ARCHIVE_NORMAL, 1U,
-              &normal_state, &consumed, nullptr) == LU_OK);
+    CHECK(lu_package_decode_world_partition_native(package.get(), normal.data(), normal.size(),
+                                                   LU_WP_NATIVE_ARCHIVE_NORMAL, 1U, &normal_state,
+                                                   &consumed, nullptr) == LU_OK);
     if (normal_state != nullptr) {
         check_zero_alloc("lu_wp_native_state_get_info", [normal_state](lu_error* error) {
             lu_wp_native_info info{};
@@ -567,20 +556,19 @@ void test_native_exact_probes() {
     }
     const std::vector<uint8_t> pie = make_wp_native_pie_bytes();
     lu_wp_native_state* pie_state = nullptr;
-    CHECK(lu_package_decode_world_partition_native(
-              package.get(), pie.data(), pie.size(), LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
-              &pie_state, &consumed, nullptr) == LU_OK);
+    CHECK(lu_package_decode_world_partition_native(package.get(), pie.data(), pie.size(),
+                                                   LU_WP_NATIVE_ARCHIVE_PIE_DUPLICATE, 0U,
+                                                   &pie_state, &consumed, nullptr) == LU_OK);
     if (pie_state != nullptr) {
-        check_zero_alloc("lu_wp_native_state_get_generated_package_name",
-                         [pie_state](lu_error* error) {
-                             lu_string name{};
-                             const lu_status status =
-                                 lu_wp_native_state_get_generated_package_name(pie_state, 0U,
-                                                                               &name, error);
-                             CHECK(status == LU_OK && name.data != nullptr);
-                             lu_string_release(&name);
-                             return status;
-                         });
+        check_zero_alloc(
+            "lu_wp_native_state_get_generated_package_name", [pie_state](lu_error* error) {
+                lu_string name{};
+                const lu_status status =
+                    lu_wp_native_state_get_generated_package_name(pie_state, 0U, &name, error);
+                CHECK(status == LU_OK && name.data != nullptr);
+                lu_string_release(&name);
+                return status;
+            });
         lu_wp_native_state_release(pie_state);
     }
 }
@@ -606,8 +594,7 @@ void test_composition_exact_probes() {
         });
         check_zero_alloc("lu_world_composition_tile_get_lod_info", [tile](lu_error* error) {
             lu_world_tile_lod_info info{};
-            const lu_status status =
-                lu_world_composition_tile_get_lod_info(tile, 0U, &info, error);
+            const lu_status status = lu_world_composition_tile_get_lod_info(tile, 0U, &info, error);
             CHECK(status == LU_OK);
             return status;
         });
@@ -627,8 +614,7 @@ void test_composition_exact_probes() {
         });
         check_zero_alloc("lu_world_composition_tile_lod_name", [tile](lu_error* error) {
             lu_name_ref name{};
-            const lu_status status =
-                lu_world_composition_tile_lod_name(tile, 0U, &name, error);
+            const lu_status status = lu_world_composition_tile_lod_name(tile, 0U, &name, error);
             CHECK(status == LU_OK);
             return status;
         });
@@ -662,14 +648,13 @@ void test_mapping_and_registry_exact_probes() {
         CHECK(lu_package_discover_actor_registry_metadata(registry_package.get(), &discovery,
                                                           nullptr) == LU_OK);
         if (discovery != nullptr) {
-            check_zero_alloc("lu_actor_registry_discovery_get_info",
-                             [discovery](lu_error* error) {
-                                 lu_actor_registry_discovery_info info{};
-                                 const lu_status status =
-                                     lu_actor_registry_discovery_get_info(discovery, &info, error);
-                                 CHECK(status == LU_OK);
-                                 return status;
-                             });
+            check_zero_alloc("lu_actor_registry_discovery_get_info", [discovery](lu_error* error) {
+                lu_actor_registry_discovery_info info{};
+                const lu_status status =
+                    lu_actor_registry_discovery_get_info(discovery, &info, error);
+                CHECK(status == LU_OK);
+                return status;
+            });
             lu_actor_registry_discovery_release(discovery);
         }
     }

@@ -32,9 +32,9 @@ struct NoOutputs {
     std::uint8_t reserved = 0U;
 };
 
-PackageOwner make_basic_package(const char* const* names, std::size_t name_count,
-                                std::uint32_t ue5, std::uint32_t* out_class_import,
-                                std::uint32_t* out_class_object, std::uint32_t* out_asset) {
+PackageOwner make_basic_package(const char* const* names, std::size_t name_count, std::uint32_t ue5,
+                                std::uint32_t* out_class_import, std::uint32_t* out_class_object,
+                                std::uint32_t* out_asset) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package) {
         return package;
@@ -66,7 +66,6 @@ PackageOwner make_basic_package(const char* const* names, std::size_t name_count
     }
     return package;
 }
-
 
 struct RawStreamFixture {
     PackageOwner package{nullptr, lu_package_release};
@@ -140,9 +139,18 @@ void put_modern_scalar_tag(std::vector<std::uint8_t>& out, std::uint32_t propert
 }
 
 RawStreamFixture make_bounds_box2d_fixture() {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class",
-                                 "Object", "Asset", "StructProperty", "Box2D",
-                                 "Vector2D", "Min", "Max", "Target"};
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Package",
+                                 "Class",
+                                 "Object",
+                                 "Asset",
+                                 "StructProperty",
+                                 "Box2D",
+                                 "Vector2D",
+                                 "Min",
+                                 "Max",
+                                 "Target"};
     constexpr std::uint64_t GMin[2] = {0x3FF0000000000000ULL, 0x4000000000000000ULL};
     constexpr std::uint64_t GMax[2] = {0x4008000000000000ULL, 0x4010000000000000ULL};
     std::vector<std::uint8_t> nested;
@@ -167,10 +175,10 @@ RawStreamFixture make_bounds_box2d_fixture() {
 }
 
 RawStreamFixture make_bounds_sphere_fixture() {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class",
-                                 "Object", "Asset", "StructProperty", "BoxSphereBounds",
-                                 "Vector", "Origin", "BoxExtent", "SphereRadius",
-                                 "DoubleProperty", "Target"};
+    const char* const names[] = {
+        "None",      "/Script/CoreUObject", "Package",         "Class",  "Object",
+        "Asset",     "StructProperty",      "BoxSphereBounds", "Vector", "Origin",
+        "BoxExtent", "SphereRadius",        "DoubleProperty",  "Target"};
     constexpr std::uint64_t GOrigin[3] = {0x3FF0000000000000ULL, 0x4000000000000000ULL,
                                           0x4008000000000000ULL};
     constexpr std::uint64_t GExtent[3] = {0x4010000000000000ULL, 0x4014000000000000ULL,
@@ -202,10 +210,10 @@ RawStreamFixture make_bounds_sphere_fixture() {
 }
 
 RawStreamFixture make_top_level_fixture() {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                                 "Asset", "StructProperty", "TopLevelAssetPath",
-                                 "PackageName", "AssetName", "NameProperty", "ActualPackage",
-                                 "ActualAsset", "Target"};
+    const char* const names[] = {
+        "None",         "/Script/CoreUObject", "Package",           "Class",       "Object",
+        "Asset",        "StructProperty",      "TopLevelAssetPath", "PackageName", "AssetName",
+        "NameProperty", "ActualPackage",       "ActualAsset",       "Target"};
     std::vector<std::uint8_t> package_ref;
     put_le_name(package_ref, 11U, 7U);
     std::vector<std::uint8_t> asset_ref;
@@ -239,10 +247,10 @@ void put_legacy_tag(std::vector<std::uint8_t>& out, std::uint32_t property_name,
 }
 
 RawStreamFixture make_transform_fixture() {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class",
-                                 "Object", "Asset", "StructProperty", "Transform",
-                                 "Quat", "Vector", "Rotation", "Translation",
-                                 "Scale3D", "WorldTransform"};
+    const char* const names[] = {
+        "None",     "/Script/CoreUObject", "Package",   "Class",         "Object",
+        "Asset",    "StructProperty",      "Transform", "Quat",          "Vector",
+        "Rotation", "Translation",         "Scale3D",   "WorldTransform"};
     constexpr std::uint64_t GRotation[4] = {0x3FF0000000000000ULL, 0x4000000000000000ULL,
                                             0x4008000000000000ULL, 0x4010000000000000ULL};
     constexpr std::uint64_t GTranslation[3] = {0x4014000000000000ULL, 0x4018000000000000ULL,
@@ -279,9 +287,8 @@ struct NativeFixture {
 
 NativeFixture make_native_fixture(const char* struct_name, const std::vector<std::uint8_t>& value,
                                   std::uint32_t ue4_version = 522U) {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class",
-                                 "Object", "Asset", "StructProperty", "Field",
-                                 struct_name};
+    const char* const names[] = {"None",  "/Script/CoreUObject", "Package", "Class",    "Object",
+                                 "Asset", "StructProperty",      "Field",   struct_name};
     NativeFixture fixture;
     fixture.owner.reset(lu_package_create(nullptr));
     if (!fixture.owner) {
@@ -375,8 +382,8 @@ void sweep_frame_time() {
         sweep_package_case<QualifiedOutput>(
             "lu_package_get_qualified_frame_time_property", qualified_fixture.owner.get(),
             [&qualified_fixture](lu_package* p, QualifiedOutput& o, lu_error* e) {
-                return lu_package_get_qualified_frame_time_property(p, &qualified_fixture.range,
-                                                                    0U, &o.value, e);
+                return lu_package_get_qualified_frame_time_property(p, &qualified_fixture.range, 0U,
+                                                                    &o.value, e);
             },
             [](const QualifiedOutput&, const SweepResult&) {}, [](QualifiedOutput&) {});
     }
@@ -398,7 +405,6 @@ void sweep_frame_time() {
             [](const TimecodeOutput&, const SweepResult&) {}, [](TimecodeOutput&) {});
     }
 }
-
 
 void sweep_transform_and_native() {
     RawStreamFixture transform = make_transform_fixture();
@@ -425,8 +431,8 @@ void sweep_transform_and_native() {
         sweep_package_case<NoOutputs>(
             "lu_package_set_tagged_transform_member", transform.package.get(),
             [&transform, &rotation](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_tagged_transform_member(
-                    p, &transform.range, 0U, LU_TRANSFORM_ROTATION, &rotation, e);
+                return lu_package_set_tagged_transform_member(p, &transform.range, 0U,
+                                                              LU_TRANSFORM_ROTATION, &rotation, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -441,21 +447,20 @@ void sweep_transform_and_native() {
             lu_float_struct_value value{};
         };
         lu_float_struct_value decoded{};
-        CHECK(lu_package_get_native_float_struct_property(float_fixture.owner.get(),
-                                                          &float_fixture.range, 0U, &decoded,
-                                                          nullptr) == LU_OK);
+        CHECK(lu_package_get_native_float_struct_property(
+                  float_fixture.owner.get(), &float_fixture.range, 0U, &decoded, nullptr) == LU_OK);
         sweep_package_case<FloatOutput>(
             "lu_package_get_native_float_struct_property", float_fixture.owner.get(),
             [&float_fixture](lu_package* p, FloatOutput& o, lu_error* e) {
-                return lu_package_get_native_float_struct_property(
-                    p, &float_fixture.range, 0U, &o.value, e);
+                return lu_package_get_native_float_struct_property(p, &float_fixture.range, 0U,
+                                                                   &o.value, e);
             },
             [](const FloatOutput&, const SweepResult&) {}, [](FloatOutput&) {});
         sweep_package_case<NoOutputs>(
             "lu_package_set_native_float_struct_property", float_fixture.owner.get(),
             [&float_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_float_struct_property(
-                    p, &float_fixture.range, 0U, &decoded, e);
+                return lu_package_set_native_float_struct_property(p, &float_fixture.range, 0U,
+                                                                   &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -474,15 +479,15 @@ void sweep_transform_and_native() {
         sweep_package_case<GeometryOutput>(
             "lu_package_get_native_geometry_property", geometry_fixture.owner.get(),
             [&geometry_fixture](lu_package* p, GeometryOutput& o, lu_error* e) {
-                return lu_package_get_native_geometry_property(
-                    p, &geometry_fixture.range, 0U, &o.value, e);
+                return lu_package_get_native_geometry_property(p, &geometry_fixture.range, 0U,
+                                                               &o.value, e);
             },
             [](const GeometryOutput&, const SweepResult&) {}, [](GeometryOutput&) {});
         sweep_package_case<NoOutputs>(
             "lu_package_set_native_geometry_property", geometry_fixture.owner.get(),
             [&geometry_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_geometry_property(
-                    p, &geometry_fixture.range, 0U, &decoded, e);
+                return lu_package_set_native_geometry_property(p, &geometry_fixture.range, 0U,
+                                                               &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -497,21 +502,20 @@ void sweep_transform_and_native() {
             lu_core_struct_value value{};
         };
         lu_core_struct_value decoded{};
-        CHECK(lu_package_get_native_core_struct_property(core_fixture.owner.get(),
-                                                         &core_fixture.range, 0U, &decoded,
-                                                         nullptr) == LU_OK);
+        CHECK(lu_package_get_native_core_struct_property(
+                  core_fixture.owner.get(), &core_fixture.range, 0U, &decoded, nullptr) == LU_OK);
         sweep_package_case<CoreOutput>(
             "lu_package_get_native_core_struct_property", core_fixture.owner.get(),
             [&core_fixture](lu_package* p, CoreOutput& o, lu_error* e) {
-                return lu_package_get_native_core_struct_property(
-                    p, &core_fixture.range, 0U, &o.value, e);
+                return lu_package_get_native_core_struct_property(p, &core_fixture.range, 0U,
+                                                                  &o.value, e);
             },
             [](const CoreOutput&, const SweepResult&) {}, [](CoreOutput&) {});
         sweep_package_case<NoOutputs>(
             "lu_package_set_native_core_struct_property", core_fixture.owner.get(),
             [&core_fixture, &decoded](lu_package* p, NoOutputs&, lu_error* e) {
-                return lu_package_set_native_core_struct_property(
-                    p, &core_fixture.range, 0U, &decoded, e);
+                return lu_package_set_native_core_struct_property(p, &core_fixture.range, 0U,
+                                                                  &decoded, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
     }
@@ -564,8 +568,7 @@ void sweep_bounds_and_paths() {
         sweep_package_case<TopOutput>(
             "lu_package_get_top_level_asset_path_property", top.package.get(),
             [&top](lu_package* p, TopOutput& o, lu_error* e) {
-                return lu_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value,
-                                                                    e);
+                return lu_package_get_top_level_asset_path_property(p, &top.range, 0U, &o.value, e);
             },
             [](const TopOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {

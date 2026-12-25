@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "binary_io.h"
 #include "blake3.h"
 #include "compressed_buffer.h"
 #include "package.h"
@@ -478,6 +479,69 @@ std::size_t bulk_record_wire_size(const BulkRecordInfo& record) noexcept {
         size += GDuplicateExtraBytes;
     }
     return size;
+}
+
+std::array<std::uint8_t, 20> editor_bulk_payload_content_id(std::span<const std::uint8_t> payload) {
+    return blake3_20(payload);
+}
+
+ValueResult<std::vector<std::uint8_t>> encode_editor_bulk_data(const EditorBulkDataInfo& info,
+                                                               bool swapped) {
+    const std::uint32_t flags = info.flags & ~(editor_bulk_flags::kTransientMask |
+                                               editor_bulk_flags::kLegacyKeyWasGuidDerived);
+    const bool trailer = has_flag(flags, editor_bulk_flags::kStoredInPackageTrailer);
+    const bool virtualized = has_flag(flags, editor_bulk_flags::kIsVirtualized);
+    const bool cooked = has_flag(flags, editor_bulk_flags::kIsCooked);
+    const bool legacy = has_flag(flags, editor_bulk_flags::kReferencesLegacyFile);
+    const bool legacy_compressed = has_flag(flags, editor_bulk_flags::kLegacyFileIsCompressed);
+    const bool sidecar = has_flag(flags, editor_bulk_flags::kHasPayloadSidecarFile);
+    if (trailer && virtualized) {
+        return std::unexpected(editor_error(
+            ErrorCategory::malformed_structure,
+            "Persisted editor bulk record sets both StoredInPackageTrailer and IsVirtualized",
+            "EditorBulkData.Flags", "StoredInPackageTrailer|IsVirtualized=0"));
+    }
+    if (legacy_compressed && !legacy) {
+        return std::unexpected(editor_error(ErrorCategory::malformed_structure,
+                                            "LegacyFileIsCompressed requires ReferencesLegacyFile",
+                                            "EditorBulkData.Flags",
+                                            "LegacyFileIsCompressed=>ReferencesLegacyFile"));
+    }
+    if (sidecar && (trailer || virtualized || cooked)) {
+        return std::unexpected(
+            editor_error(ErrorCategory::malformed_structure,
+                         "HasPayloadSidecarFile requires the 56-byte legacy-offset record form",
+                         "EditorBulkData.Flags",
+                         "HasPayloadSidecarFile requires no trailer/virtualized/cooked bit"));
+    }
+    if (info.payload_size < 0) {
+        return std::unexpected(editor_error(ErrorCategory::invalid_argument,
+                                            "Editor bulk data PayloadSize must be nonnegative",
+                                            "EditorBulkData.PayloadSize", "minimum=0"));
+    }
+    const bool derived_offset = !trailer && !virtualized && !cooked;
+    if (info.has_offset_in_file != derived_offset) {
+        return std::unexpected(
+            editor_error(ErrorCategory::invalid_argument,
+                         "Editor bulk data OffsetInFile presence disagrees with stored flags",
+                         "EditorBulkData.OffsetInFile", "presence-derived-from-flags"));
+    }
+    if (derived_offset && info.offset_in_file < 0) {
+        return std::unexpected(editor_error(ErrorCategory::invalid_argument,
+                                            "Editor bulk data OffsetInFile must be nonnegative",
+                                            "EditorBulkData.OffsetInFile", "minimum=0"));
+    }
+    BinaryWriter writer(swapped);
+    writer.write_u32(flags);
+    for (std::uint32_t word : info.bulk_data_id_words) {
+        writer.write_u32(word);
+    }
+    writer.write_bytes(info.payload_content_id);
+    writer.write_i64(info.payload_size);
+    if (derived_offset) {
+        writer.write_i64(info.offset_in_file);
+    }
+    return writer.take_bytes();
 }
 
 } // namespace libuasset

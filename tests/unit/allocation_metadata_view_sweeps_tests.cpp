@@ -66,8 +66,7 @@ void sweep_view_case(const char* label, lu_package* package, Operation operation
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs{};
-        const std::array<unsigned char, sizeof(Outputs)> before =
-            snapshot_object_bytes(outputs);
+        const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
         SweepResult result = injected_call(

@@ -122,6 +122,23 @@ LU_API lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size
                                                 lu_error* error);
 
 /**
+ * Encodes one complete uncompressed FCompressedBuffer (method None).
+ *
+ * Writes the 64-byte big-endian header, computes RawHash with BLAKE3 and the
+ * header CRC-32 over bytes [8, 64), and appends exactly raw_size bytes with no
+ * block-size table. compressor, compression_level and block_size_exponent are
+ * stored verbatim; BlockCount is zero. raw may be NULL only when raw_size is
+ * zero. Oodle/LZ4 encoding requires codec block data and is not provided here.
+ * Outputs remain unchanged on failure; out must hold at least 64 + raw_size
+ * bytes.
+ */
+LU_API lu_status lu_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size,
+                                                  uint8_t compressor, uint8_t compression_level,
+                                                  uint8_t block_size_exponent, uint8_t* out,
+                                                  size_t out_capacity, size_t* out_consumed,
+                                                  lu_error* error);
+
+/**
  * Verifies the stored BLAKE3 raw-content hash for an uncompressed buffer.
  *
  * Only method None exposes raw payload bytes without decompression; the raw

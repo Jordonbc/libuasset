@@ -136,8 +136,7 @@ void test_registered_package_mutation_invalidates_cache(bool swapped) {
 
     std::uint32_t external_export = 0U;
     CHECK(add_struct_export(external.get(), external_names, swapped, "SharedStruct", 0,
-                            {FieldSpec{"ValueField", "IntProperty", 0, false}},
-                            &external_export));
+                            {FieldSpec{"ValueField", "IntProperty", 0, false}}, &external_export));
     CHECK(external_export == 0U);
     output = nullptr;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) == LU_OK);
@@ -148,22 +147,20 @@ void test_registered_package_mutation_invalidates_cache(bool swapped) {
     }
     CHECK(owner.context->cache.size() == 1U);
 
-    const Bytes replacement = make_struct_payload(
-        swapped, external.get(), external_names, 0,
-        {FieldSpec{"ParentField", "IntProperty", 0, false}});
+    const Bytes replacement =
+        make_struct_payload(swapped, external.get(), external_names, 0,
+                            {FieldSpec{"ParentField", "IntProperty", 0, false}});
     CHECK(!replacement.empty());
     CHECK(lu_package_set_export_payload(external.get(), external_export, replacement.data(),
-                                        replacement.size(), 0, GScriptNoneLength, &error) ==
-          LU_OK);
+                                        replacement.size(), 0, GScriptNoneLength, &error) == LU_OK);
     output = sentinel;
     CHECK(decode_datatable_row(table.get(), owner.context, false, &output, &error) ==
           LU_ERROR_SCHEMA_UNRESOLVED);
     CHECK(output == sentinel && error.no_output == 1U);
     CHECK(owner.context->cache.size() == 1U);
 
-    const Bytes restored = make_struct_payload(
-        swapped, external.get(), external_names, 0,
-        {FieldSpec{"ValueField", "IntProperty", 0, false}});
+    const Bytes restored = make_struct_payload(swapped, external.get(), external_names, 0,
+                                               {FieldSpec{"ValueField", "IntProperty", 0, false}});
     CHECK(!restored.empty());
     CHECK(lu_package_set_export_payload(external.get(), external_export, restored.data(),
                                         restored.size(), 0, GScriptNoneLength, &error) == LU_OK);
@@ -192,8 +189,8 @@ void test_explicit_package_name_local_export_outer_chain(bool swapped) {
     append_tag_int(row, swapped, ensure_name(table.get(), names, "ValueField"),
                    ensure_name(table.get(), names, "IntProperty"), 42U);
     append_terminator(row, swapped, ensure_name(table.get(), names, "None"));
-    const DataTablePayload payload = make_datatable_payload(swapped, table.get(), names, row_ref,
-                                                             row);
+    const DataTablePayload payload =
+        make_datatable_payload(swapped, table.get(), names, row_ref, row);
     std::uint32_t table_export = 0U;
     CHECK(add_export(table.get(), names, GDataTableClassRef, "TableAsset", payload.bytes,
                      payload.script_end, &table_export));
@@ -244,8 +241,7 @@ void test_cross_package_case_insensitive_path_and_name(bool swapped) {
     CHECK(add_core_imports(external.get(), external_names));
     std::uint32_t external_export = 0U;
     CHECK(add_struct_export(external.get(), external_names, swapped, "SharedStruct", 0,
-                            {FieldSpec{"ValueField", "IntProperty", 0, false}},
-                            &external_export));
+                            {FieldSpec{"ValueField", "IntProperty", 0, false}}, &external_export));
     CHECK(external_export == 0U);
 
     NameMap table_names;
@@ -256,8 +252,7 @@ void test_cross_package_case_insensitive_path_and_name(bool swapped) {
     }
     CHECK(add_datatable_imports(table.get(), table_names));
     std::int32_t row_ref = 0;
-    CHECK(add_imported_object(table.get(), table_names, "/game/external", "sharedstruct",
-                              row_ref));
+    CHECK(add_imported_object(table.get(), table_names, "/game/external", "sharedstruct", row_ref));
     Bytes row;
     append_tag_int(row, swapped, ensure_name(table.get(), table_names, "valuefield"),
                    ensure_name(table.get(), table_names, "IntProperty"), 42U);
@@ -308,8 +303,8 @@ void test_cross_package_duplicate_field_identity_status(bool swapped) {
     }
     CHECK(add_core_imports(child.get(), child_names));
     std::int32_t parent_ref = 0;
-    CHECK(add_imported_object(child.get(), child_names, "/Game/Parent", "ParentStruct",
-                              parent_ref));
+    CHECK(
+        add_imported_object(child.get(), child_names, "/Game/Parent", "ParentStruct", parent_ref));
     std::uint32_t child_export = 0U;
     CHECK(add_struct_export(child.get(), child_names, swapped, "ChildStruct", parent_ref,
                             {FieldSpec{"valuefield", "IntProperty", 0, false}}, &child_export));
@@ -327,8 +322,7 @@ void test_cross_package_duplicate_field_identity_status(bool swapped) {
     const ContextSchemaEnvironment environment(*owner.context);
     const libuasset::StructSchemaResolution resolution = libuasset::resolve_script_struct_schema(
         child->package, static_cast<std::int32_t>(child_export + 1U), &environment);
-    CHECK(resolution.status ==
-          libuasset::StructSchemaResolutionStatus::duplicate_field_identity);
+    CHECK(resolution.status == libuasset::StructSchemaResolutionStatus::duplicate_field_identity);
     CHECK(resolution.error.category == libuasset::ErrorCategory::schema_unresolved);
     CHECK(resolution.schema.nodes.empty());
     CHECK(std::strstr(resolution.error.message.c_str(), "duplicate") != nullptr);

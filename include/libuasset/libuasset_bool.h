@@ -25,6 +25,14 @@ LU_API lu_status lu_archive_bool_decode(uint8_t swapped, const uint8_t* data, si
  * destination size exactly one. No bytes change on error; error may be NULL. */
 LU_API lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error);
 
+/** Encode one strict four-byte generic archive bool (uint32 0 or 1).
+ * Value must be 0 or 1, swapped selects byte order, and the destination size
+ * must be exactly four bytes. This is metadata/framing encoding, not the
+ * zero-byte tagged BoolProperty value or the direct one-byte bool. No output
+ * bytes change on error; error may be NULL. */
+LU_API lu_status lu_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t* out, size_t size,
+                                        lu_error* error);
+
 /** Read a tagged BoolProperty by zero-based ordinal in a caller-verified
  * stream. Its value is stored in the header, not in a value payload.
  * Skipped, native, unknown/experimental or mismatched types are unsupported;

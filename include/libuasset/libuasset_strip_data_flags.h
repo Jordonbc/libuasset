@@ -61,6 +61,23 @@ LU_API lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size,
                                             lu_strip_data_flags* out, size_t* out_consumed,
                                             lu_error* error);
 
+/**
+ * Encodes the exact two-byte FStripDataFlags prefix into caller storage.
+ *
+ * Stores the supplied GlobalStripFlags and ClassStripFlags bytes verbatim,
+ * including unknown global bits and nonzero class flags, without normalization.
+ * out must have exactly two bytes; it is unchanged on error. error may be NULL.
+ *
+ * @param global_strip_flags Stored GlobalStripFlags byte.
+ * @param class_strip_flags Stored ClassStripFlags byte.
+ * @param out Destination buffer of exactly two bytes.
+ * @param size Destination capacity in bytes; must equal two.
+ * @param error Optional structured error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT.
+ */
+LU_API lu_status lu_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
+                                            uint8_t* out, size_t size, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

@@ -1,8 +1,10 @@
 #include <libuasset/libuasset_bulk_editor.h>
 
+#include <array>
 #include <cstring>
 #include <limits>
 #include <span>
+#include <vector>
 
 #include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
@@ -38,6 +40,67 @@ lu_status placement_error(lu_error* error, lu_status status, const char* descrip
 }
 
 } // namespace
+
+lu_status lu_editor_bulk_payload_content_id(const uint8_t* data, size_t size,
+                                            uint8_t out_content_id[20], lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out_content_id == nullptr || (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Content-id input and output pointer are required", GSection);
+            }
+            const std::span<const std::uint8_t> payload =
+                data == nullptr ? std::span<const std::uint8_t>()
+                                : std::span<const std::uint8_t>(data, size);
+            const std::array<std::uint8_t, 20> digest =
+                libuasset::editor_bulk_payload_content_id(payload);
+            std::memcpy(out_content_id, digest.data(), digest.size());
+            return LU_OK;
+        },
+        GSection, "Unexpected editor bulk content-id failure");
+}
+
+lu_status lu_editor_bulk_data_encode(const lu_editor_bulk_data_info* info, uint8_t swapped,
+                                     uint8_t* out, size_t out_capacity, size_t* out_consumed,
+                                     lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (info == nullptr || out == nullptr || out_consumed == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Info, output buffer and consumed pointer are required",
+                                    GSection);
+            }
+            libuasset::EditorBulkDataInfo internal;
+            internal.flags = info->flags;
+            for (std::size_t index = 0U; index < internal.bulk_data_id_words.size(); ++index) {
+                internal.bulk_data_id_words[index] = info->bulk_data_id_words[index];
+            }
+            for (std::size_t index = 0U; index < internal.payload_content_id.size(); ++index) {
+                internal.payload_content_id[index] = info->payload_content_id[index];
+            }
+            internal.payload_size = info->payload_size;
+            internal.has_offset_in_file = info->has_offset_in_file != 0U;
+            internal.offset_in_file = info->offset_in_file;
+            internal.has_unknown_flags = info->has_unknown_flags != 0U;
+            internal.is_transient_flags_present = info->is_transient_flags_present != 0U;
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_editor_bulk_data(internal, swapped != 0U);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (encoded->size() > out_capacity) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer is too small for encoded editor bulk prefix",
+                                    GSection);
+            }
+            std::memcpy(out, encoded->data(), encoded->size());
+            *out_consumed = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected editor bulk data encode failure");
+}
 
 lu_status lu_bulk_record_validate_placement_support(const lu_bulk_record_info* record,
                                                     lu_error* error) {

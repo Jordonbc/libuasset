@@ -36,8 +36,7 @@ Error fstring_operation_error(lu_status status, const lu_error& public_error,
     if (status == LU_OK) {
         return make_error(ErrorCategory::internal_error, fallback_message, GValueSection);
     }
-    Error converted =
-        c_api_detail::hook_error_from_status(status, public_error, GValueSection, 0U);
+    Error converted = c_api_detail::hook_error_from_status(status, public_error, GValueSection, 0U);
     if (converted.message == "External callback failed") {
         converted.message = fallback_message;
     }

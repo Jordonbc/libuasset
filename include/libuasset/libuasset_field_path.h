@@ -70,6 +70,37 @@ LU_API lu_status lu_field_path_get_view(const lu_field_path_value* value, lu_fie
 /** Release a decoded FieldPath value. NULL is accepted. */
 LU_API void lu_field_path_release(lu_field_path_value* value);
 
+/**
+ * Decoded FFieldPath component description for standalone encoding.
+ *
+ * segments holds segment_count existing package FName references in
+ * innermost-first order. owner_package_index is written as the owner field
+ * when the package's stored versions meet the FMB >= 33 or Release >= 30
+ * owner gate; it must be null or an existing package index. A null owner
+ * requires segment_count 0 and encodes an empty path with a null owner per
+ * the save-side normalization rule; nonzero segments without an owner are
+ * rejected rather than discarded. A nonzero owner without the stored gate is
+ * unsupported. Outputs are allocated with malloc-compatible storage; release
+ * out_data with lu_buffer_release. On error both outputs remain unchanged.
+ * error may be NULL.
+ */
+typedef struct lu_field_path_spec {
+    /** Size of this structure in bytes, 0 or sizeof(lu_field_path_spec). */
+    uint32_t struct_size;
+    /** Stored owner package index; 0 when no owner applies. */
+    int32_t owner_package_index;
+    /** Number of path segments, innermost field first. */
+    uint32_t segment_count;
+    /** Contiguous segment FName references; may be NULL when segment_count is 0. */
+    const lu_name_ref* segments;
+} lu_field_path_spec;
+
+/** Encode one FieldPathProperty value using the package versions and names. */
+LU_API lu_status lu_package_encode_field_path_value(const lu_package* package,
+                                                    const lu_field_path_spec* value,
+                                                    uint8_t** out_data, size_t* out_size,
+                                                    lu_error* error);
+
 /** Report whether the stored package versions serialize the FieldPath owner. */
 LU_API lu_status lu_package_field_path_owner_serialized(const lu_package* package,
                                                         uint8_t* out_serialized, lu_error* error);

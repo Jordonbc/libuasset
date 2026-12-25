@@ -130,16 +130,17 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
     const Package& node_package =
         c_api_detail::schema_package_for_node(schema_node_packages, node_index, package);
     const NameRef tag_root = tag_root_type(tag);
-    const std::string expected_root = resolve_text(node_package, from_public(record.info.type_name));
+    const std::string expected_root =
+        resolve_text(node_package, from_public(record.info.type_name));
     const std::string stored_root = resolve_text(package, tag_root);
     if (record.info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD) &&
         expected_root != stored_root) {
         return false;
     }
     if (tag.modern) {
-        return !tag.type_tree.empty() && match_schema_type_node(package, schema,
-                                                               schema_node_packages, node_index,
-                                                               tag.type_tree.front(), 0U);
+        return !tag.type_tree.empty() &&
+               match_schema_type_node(package, schema, schema_node_packages, node_index,
+                                      tag.type_tree.front(), 0U);
     }
     const std::vector<std::uint32_t> children = schema_field_children(schema, node_index);
     if (!tag.modern) {
@@ -148,10 +149,10 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
         }
         if (record.info.property_kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP) &&
             tag.has_legacy_value_type && children.size() >= 2U) {
-            const Package& key_package = c_api_detail::schema_package_for_node(
-                schema_node_packages, children[0], package);
-            const Package& value_package = c_api_detail::schema_package_for_node(
-                schema_node_packages, children[1], package);
+            const Package& key_package =
+                c_api_detail::schema_package_for_node(schema_node_packages, children[0], package);
+            const Package& value_package =
+                c_api_detail::schema_package_for_node(schema_node_packages, children[1], package);
             return resolve_text(key_package,
                                 from_public(schema.nodes[children[0]].info.type_name)) ==
                        resolve_text(package, tag.legacy_inner_type) &&
@@ -160,8 +161,8 @@ bool match_schema_tree(const Package& package, const lu_schema_list& schema,
                        resolve_text(package, tag.legacy_value_type);
         }
         if (tag.has_legacy_inner_type) {
-            const Package& child_package = c_api_detail::schema_package_for_node(
-                schema_node_packages, children[0], package);
+            const Package& child_package =
+                c_api_detail::schema_package_for_node(schema_node_packages, children[0], package);
             return resolve_text(child_package,
                                 from_public(schema.nodes[children[0]].info.type_name)) ==
                    resolve_text(package, tag.legacy_inner_type);

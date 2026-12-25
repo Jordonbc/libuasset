@@ -70,6 +70,37 @@ LU_API lu_status lu_package_set_soft_path_property_inline(lu_package* package,
                                                           const uint8_t* sub_path,
                                                           size_t sub_path_length, lu_error* error);
 
+/**
+ * Clear a modern indexed SoftObjectProperty to an existing null path table
+ * entry without table mutation.
+ *
+ * The property must currently hold a non-null indexed path and the supplied
+ * table index must decode to an existing all-None path with an empty subpath.
+ * This writes only the existing four-byte index value; dependencies, table
+ * entries, tags and all other bytes are unchanged. No table insertion, lookup
+ * or legacy encoding is performed. On failure the package is unchanged.
+ * error may be NULL.
+ */
+LU_API lu_status lu_package_clear_soft_path_property_to_null(lu_package* package,
+                                                             const lu_tagged_stream_range* range,
+                                                             uint32_t ordinal,
+                                                             int32_t null_table_index,
+                                                             lu_error* error);
+
+/** Resolve a modern FSoftObjectPath storage value from an explicit component
+ * description using the package's byte order, versions, name table and
+ * parsed soft path table. When the validated table is nonempty the single
+ * four-byte table index is written; when it is empty the inline modern
+ * package/asset FNames and counted UTF-8 sub-path are written. Requires UE5
+ * 1007+ and FortniteMain 193+ for the inline form. Names must be table-valid
+ * and the null path uses all-None names with an empty subpath. sub_path may be NULL only for zero
+ * length and must be valid UTF-8. Release out_data with lu_buffer_release; on
+ * error both outputs are unchanged. */
+LU_API lu_status lu_package_encode_soft_path_value(const lu_package* package,
+                                                   const lu_soft_path_value* path,
+                                                   uint8_t** out_data, size_t* out_size,
+                                                   lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

@@ -6,6 +6,7 @@
 #include "numeric_types.h"
 #include "package_object_class.h"
 #include "property_container_layout.h"
+#include "property_values.h"
 
 namespace libuasset {
 
@@ -21,22 +22,18 @@ constexpr std::uint32_t GClassDefaultObject = 0x00000010U;
 
 /** Existing leaf framing without native/unknown/active override/external flags. */
 bool supported_tag_header(const TaggedPropertyTag& tag) {
+    // Legacy UE5 >= 1011 tags always carry an unconditional zero-mask extension
+    // byte; when no extension payload is present its tag bytes are fully
+    // reconstructed by the version-selected tag writer. Modern extension flags
+    // and nonzero masks still require raw preservation and are refused here.
+    const bool inert_extension = tag.has_extensions && !tag.modern && tag.extension_mask == 0U;
     return tag.has_value_bytes && !tag.skipped_serialize && !tag.bool_true &&
            !tag.has_unknown_flags && !tag.has_binary_or_native_serialize &&
+           (inert_extension || !tag.has_extensions) &&
            !(tag.has_overridable_information && tag.experimental_overridable_logic) &&
            !(tag.has_external_objects && tag.experimental_external_objects) &&
            (tag.modern ? !tag.type_tree.empty() && tag.type_tree.front().name.number == 0
                        : tag.legacy_type.number == 0);
-}
-
-/** Map/Set are excluded until identity and default ownership are proved. */
-bool supported_unary_schema(const TypeNameNode& type) {
-    const std::string_view name = type.name_text;
-    if (name == "ArrayProperty" || name == "OptionalProperty") {
-        return type.children.size() == 1U && supported_unary_schema(type.children.front());
-    }
-    return type.children.empty() && (name == "StrProperty" || name == "NameProperty" ||
-                                     name == "BoolProperty" || numeric_type(name) != nullptr);
 }
 
 } // namespace
@@ -50,20 +47,6 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
                                           GSection));
     }
     const std::string_view type = tag.root_type_name;
-    if (type == "ArrayProperty" || type == "OptionalProperty") {
-        if (!tag.modern || tag.has_extensions || !supported_unary_schema(tag.type_tree.front())) {
-            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                              "Only bare modern Array/Optional trees are supported",
-                                              GSection));
-        }
-        const ValueResult<ContainerLayout> layout =
-            read_container_layout(tag.type_tree.front(), bytes, source.byte_swapped, &source, true);
-        return layout ? Status{} : Status{std::unexpected(layout.error())};
-    }
-    if (tag.modern && !tag.type_tree.front().children.empty()) {
-        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                          "Unsupported tag type-tree shape", GSection));
-    }
     if (type == "StrProperty") {
         BinaryReader reader(bytes, source.byte_swapped);
         const ValueResult<FString> value = reader.read_fstring(source.limits);
@@ -85,9 +68,35 @@ Status prove_reconstructable_tagged_value(const Package& source, const TaggedPro
     if (type_info != nullptr && type_info->width == bytes.size()) {
         return {};
     }
-    return std::unexpected(make_error(ErrorCategory::unsupported_operation,
-                                      "Tag is not a proved value type with the required width",
-                                      GSection));
+    // The canonical bounded decoder is the single source of truth for every
+    // known leaf, container and typed property schema: it rejects malformed
+    // known values, refuses opaque fallbacks, and requires exact consumption.
+    const ValueResult<DecodedPropertyValue> decoded =
+        decode_tagged_property_value(source, tag, bytes, source.limits);
+    if (!decoded) {
+        return std::unexpected(decoded.error());
+    }
+    if (decoded->nodes.empty()) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Canonical property decode requires a proved value",
+                                          GSection));
+    }
+    for (const Diagnostic& diagnostic : decoded->diagnostics) {
+        if (diagnostic.severity != Severity::info &&
+            diagnostic.category != ErrorCategory::schema_unresolved) {
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "Canonical property decode reported a semantic warning", GSection));
+        }
+    }
+    for (const DecodedValueNode& node : decoded->nodes) {
+        if (node.kind == LU_VALUE_UNKNOWN) {
+            return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                              "Canonical property decode preserved opaque bytes",
+                                              GSection));
+        }
+    }
+    return {};
 }
 
 /** Check every relocated sibling, not just the property being edited. */
@@ -146,7 +155,10 @@ Status prove_offset_independent_uobject(const Package& package, const ExportEntr
                                           "The proved script must end at None", GSection));
     }
     for (const TaggedPropertyTag& tag : parsed->properties) {
-        if (tag.has_extensions) {
+        const bool inert_legacy_extension =
+            tag.has_extensions && !tag.modern && tag.extension_mask == 0U &&
+            !tag.has_overridable_information && !tag.has_external_objects;
+        if (tag.has_extensions && !inert_legacy_extension) {
             return std::unexpected(make_error(ErrorCategory::preservation,
                                               "Displacement does not prove extended tag values",
                                               GSection));

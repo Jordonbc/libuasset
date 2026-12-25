@@ -54,3 +54,19 @@ lu_status lu_strip_data_flags_decode(const uint8_t* data, size_t size, lu_strip_
         },
         GSection);
 }
+
+lu_status lu_strip_data_flags_encode(uint8_t global_strip_flags, uint8_t class_strip_flags,
+                                     uint8_t* out, size_t size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || size != GStripDataFlagsSize) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer must be exactly two bytes", GSection);
+            }
+            out[0] = global_strip_flags;
+            out[1] = class_strip_flags;
+            return LU_OK;
+        },
+        GSection);
+}

@@ -260,7 +260,7 @@ class SchemaParser {
         info.first_child = LU_SCHEMA_NO_INDEX;
         info.next_sibling = LU_SCHEMA_NO_INDEX;
         const std::uint32_t index = static_cast<std::uint32_t>(nodes_.size());
-        nodes_.push_back(SchemaNodeRecord{info, std::string(), {}});
+        nodes_.push_back(SchemaNodeRecord{info, std::string(), FString{}, false, false, {}});
         last_child_.push_back(LU_SCHEMA_NO_INDEX);
         if (parent != LU_SCHEMA_NO_INDEX) {
             if (nodes_[parent].info.child_count == 0U) {
@@ -462,6 +462,7 @@ class SchemaParser {
         nodes_[field_index].info.secondary_object_ref = info.secondary_object_ref;
         nodes_[field_index].info.has_secondary_object_ref = info.has_secondary_object_ref;
         nodes_[field_index].external_extras = std::move(extras);
+        nodes_[field_index].external_field = true;
         return {};
     }
 
@@ -504,7 +505,8 @@ class SchemaParser {
             if (!value) {
                 return std::unexpected(value.error());
             }
-            std::string text = value->to_utf8();
+            FString wire_value = *value;
+            std::string text = wire_value.to_utf8();
             const std::uint64_t pair_end = reader_.position();
             lu_schema_node_info info{};
             info.kind = LU_SCHEMA_METADATA;
@@ -519,6 +521,8 @@ class SchemaParser {
                 return add_status;
             }
             nodes_[metadata_index].metadata_value = std::move(text);
+            nodes_[metadata_index].metadata_wire = std::move(wire_value);
+            nodes_[metadata_index].has_metadata_wire = true;
         }
         return {};
     }

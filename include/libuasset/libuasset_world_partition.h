@@ -2,6 +2,8 @@
 #define LIBUASSET_LIBUASSET_WORLD_PARTITION_H
 
 #include "libuasset.h"
+#include "libuasset_fstring.h"
+#include "libuasset_soft_path_property.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -306,6 +308,23 @@ LU_API lu_status lu_wp_native_state_get_generated_package_name(const lu_wp_nativ
 /** Releases UWorldPartition native state. NULL is accepted. */
 LU_API void lu_wp_native_state_release(lu_wp_native_state* state);
 
+/**
+ * Encodes a UWorldPartition native serializer prefix for the selected branch.
+ *
+ * normal mode (0) emits bCooked and, when cooked and the caller gate is set,
+ * StreamingPolicy reference. PIE-duplicate mode (1) emits
+ * ExternalDataLayerManager, StreamingPolicy, GeneratedLevelStreamingPackageNames
+ * FString array and bIsPIE. info must be a valid lu_wp_native_info with
+ * matching presence/count fields and generated_name_count matching the array.
+ * Package references, counts and strings are validated; only the native prefix
+ * is emitted, tagged properties and package layout stay caller/package-writer
+ * responsibilities. Outputs unchanged on failure.
+ */
+LU_API lu_status lu_package_encode_world_partition_native(
+    const lu_package* package, const lu_wp_native_info* info,
+    uint8_t include_streaming_policy_on_cook_gate, const lu_fstring_value* const* generated_names,
+    size_t generated_name_count, uint8_t** out_data, size_t* out_size, lu_error* error);
+
 /** Export-relative boundary for one decoded UWorldPartition native prefix. */
 typedef struct lu_wp_native_export_info {
     /** Size of this structure in bytes, set by the library. */
@@ -520,6 +539,21 @@ typedef struct lu_actor_metadata lu_actor_metadata;
 LU_API lu_status lu_actor_metadata_parse(const char* base64, lu_actor_metadata** out_metadata,
                                          lu_error* error);
 
+/**
+ * Encodes an ActorMetaData custom-version container plus descriptor payload as
+ * standard Base64 tag text.
+ *
+ * Writes int32 entry count, per-entry 16-byte FGuid key words A..D and int32
+ * version in little-endian order, then descriptor bytes verbatim. Negative
+ * versions, duplicate keys, malformed struct_size or counts above 1024 are
+ * rejected. Unknown keys are preserved. out_base64 receives an owned string
+ * (release with lu_string_release) and is unchanged on failure.
+ */
+LU_API lu_status lu_actor_metadata_encode(const uint8_t* descriptor, size_t descriptor_size,
+                                          const lu_actor_metadata_version* versions,
+                                          uint32_t version_count, lu_string* out_base64,
+                                          lu_error* error);
+
 /** Returns the custom-version entry count, or 0 for NULL. */
 LU_API uint32_t lu_actor_metadata_version_count(const lu_actor_metadata* metadata);
 
@@ -588,6 +622,16 @@ LU_API lu_status lu_actor_metadata_classify_descriptor(const lu_actor_metadata* 
 LU_API lu_status lu_package_decode_world_partition_cell_streaming_data(
     const lu_package* package, const uint8_t* data, size_t size, lu_string* out_package_name,
     lu_string* out_world_asset, size_t* out_consumed, lu_error* error);
+
+/**
+ * Encodes FWorldPartitionRuntimeCellStreamingData (PackageName FString plus
+ * FSoftObjectPath WorldAsset) using package byte order, versions, limits and
+ * name table. Requires the modern UE5 1007+/FortniteMain 193+ soft-path form.
+ * Outputs remain unchanged on failure.
+ */
+LU_API lu_status lu_package_encode_world_partition_cell_streaming_data(
+    const lu_package* package, const lu_fstring_value* package_name,
+    const lu_soft_path_value* world_asset, uint8_t** out_data, size_t* out_size, lu_error* error);
 
 /**
  * Reads ActorMetaDataClass and ActorMetaData registry tags from one object.

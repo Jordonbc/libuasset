@@ -5,8 +5,7 @@ int main(void) {
     lu_error error = {0};
     const lu_status resolve_status =
         lu_package_resolve_class_schema(NULL, 0, NULL, &schema, &error);
-    const lu_status info_status =
-        lu_resolved_class_schema_get_info(NULL, NULL, &error);
+    const lu_status info_status = lu_resolved_class_schema_get_info(NULL, NULL, &error);
     lu_resolved_class_schema_release(schema);
     lu_resolved_class_schema_release(NULL);
 

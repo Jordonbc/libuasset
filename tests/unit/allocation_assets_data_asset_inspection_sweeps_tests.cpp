@@ -98,8 +98,8 @@ void test_data_asset_sweeps() {
     sweep_assets_case<BundleOutputs>(
         "lu_data_asset_get_asset_bundle_data", bundle_before,
         [asset](BundleOutputs& out, lu_error* error) {
-            return lu_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal,
-                                                       &out.info, &out.data, &out.size, error);
+            return lu_data_asset_get_asset_bundle_data(asset, &out.present, &out.ordinal, &out.info,
+                                                       &out.data, &out.size, error);
         },
         [](const BundleOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.present == 1U && out.ordinal == data_fixtures::GBundleOrdinal);
@@ -121,8 +121,8 @@ void test_data_asset_sweeps() {
         [](const StringOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.text.data != nullptr);
             CHECK(out.text.length == std::strlen("/Script/Engine.PrimaryDataAsset"));
-            CHECK(std::memcmp(out.text.data, "/Script/Engine.PrimaryDataAsset",
-                              out.text.length) == 0);
+            CHECK(std::memcmp(out.text.data, "/Script/Engine.PrimaryDataAsset", out.text.length) ==
+                  0);
         },
         [](StringOutputs& out) { lu_string_release(&out.text); }, false);
     sweep_assets_case<StringOutputs>(
@@ -170,8 +170,8 @@ void test_data_asset_sweeps() {
     sweep_assets_case<FindOutputs>(
         "lu_data_asset_find_property", find_before,
         [asset, &long_name](FindOutputs& out, lu_error* error) {
-            return lu_data_asset_find_property(asset, long_name.c_str(), &out.present,
-                                               &out.ordinal, &out.info, error);
+            return lu_data_asset_find_property(asset, long_name.c_str(), &out.present, &out.ordinal,
+                                               &out.info, error);
         },
         [](const FindOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.present == 0U && out.ordinal == 77U);
@@ -269,8 +269,8 @@ void test_data_table_inspection_sweeps() {
     sweep_assets_case<RawOutputs>(
         "lu_data_table_inspection_get_property_raw_value", RawOutputs{},
         [report](RawOutputs& out, lu_error* error) {
-            return lu_data_table_inspection_get_property_raw_value(report, 4U, &out.data,
-                                                                   &out.size, error);
+            return lu_data_table_inspection_get_property_raw_value(report, 4U, &out.data, &out.size,
+                                                                   error);
         },
         [](const RawOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.data != nullptr && out.size == 4U);
@@ -344,7 +344,8 @@ void test_data_table_inspection_sweeps() {
 } // namespace
 
 int main(int argc, char** argv) {
-    const char* output_path = argc > 1 ? argv[1] : "allocation_assets_data_asset_inspection_sweeps.out";
+    const char* output_path =
+        argc > 1 ? argv[1] : "allocation_assets_data_asset_inspection_sweeps.out";
     (void)output_path;
     test_data_asset_sweeps();
     test_data_table_inspection_sweeps();

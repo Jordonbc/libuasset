@@ -138,6 +138,23 @@ lu_status lu_bool_value_encode(uint8_t value, uint8_t* out, size_t size, lu_erro
         kSection);
 }
 
+lu_status lu_archive_bool_encode(uint8_t value, uint8_t swapped, uint8_t* out, size_t size,
+                                 lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || swapped > 1U || size != GBool32Width || value > kTrue) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Expected 0 or 1, a byte order and four output bytes");
+            }
+            BinaryWriter writer(swapped != 0U);
+            writer.write_bool32(value != 0U);
+            std::memcpy(out, writer.bytes().data(), GBool32Width);
+            return LU_OK;
+        },
+        kSection);
+}
+
 lu_status lu_package_get_bool_property(lu_package* package, const lu_tagged_stream_range* range,
                                        uint32_t ordinal, uint8_t* out, lu_error* error) {
     return guard_tagged_operation(

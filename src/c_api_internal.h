@@ -6,12 +6,14 @@
 #include <filesystem>
 #include <initializer_list>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
 #include <utility>
 
 #include "libuasset/libuasset.h"
+#include "libuasset/libuasset_fstring.h"
 #include "package.h"
 #include "package_writer.h"
 
@@ -166,7 +168,8 @@ bool parse_open_options(const lu_open_options* options, OpenOptions& out,
  * @param out Receives parsed internal options.
  * @return True when options are acceptable, false when struct_size is too small.
  */
-bool parse_write_options(const lu_write_options* options, WriteOptions& out);
+bool parse_write_options(const lu_write_options* options, WriteOptions& out,
+                         const char** out_error = nullptr);
 /**
  * Converts a UTF-8 C path into a filesystem path, validating UTF-8 on Windows.
  *
@@ -184,6 +187,37 @@ ValueResult<std::filesystem::path> path_from_utf8(const char* path_utf8);
  *         on allocation failure.
  */
 lu_status make_lu_string(const std::string& text, lu_string* out, lu_error* error);
+/**
+ * Allocates a library-owned byte buffer copy of encoded output.
+ *
+ * Empty input allocates a single byte so the returned pointer is non-null and
+ * consistent across callers. Outputs remain unchanged on failure.
+ *
+ * @param bytes Encoded bytes to copy.
+ * @param out_data Receives malloc-owned output storage.
+ * @param out_size Receives the byte count.
+ * @param message Diagnostic used when allocation fails.
+ * @param section Logical section for allocation diagnostics.
+ * @param error Optional error output.
+ * @return LU_OK or LU_ERROR_INTERNAL on allocation failure.
+ */
+lu_status publish_lu_bytes(std::span<const std::uint8_t> bytes, std::uint8_t** out_data,
+                           std::size_t* out_size, const char* message, const char* section,
+                           lu_error* error);
+/**
+ * Copies one public owned FString into internal raw form.
+ *
+ * A null value maps to a canonical empty string. Invalid forms, invalid unit
+ * counts and missing unit bytes are rejected without modifying out.
+ *
+ * @param value Public FString handle or NULL.
+ * @param out Receives the converted FString on success.
+ * @param section Logical section for conversion diagnostics.
+ * @param error Optional error output.
+ * @return LU_OK or a classified conversion error.
+ */
+lu_status copy_public_fstring(const lu_fstring_value* value, FString& out, const char* section,
+                              lu_error* error);
 /**
  * Allocates multiple lu_string outputs from a list of string/output pairs.
  *

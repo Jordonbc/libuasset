@@ -224,10 +224,9 @@ inline PackageOwner make_registry_metadata_package() {
         return PackageOwner(nullptr, lu_package_release);
     }
     package.set_package_name("/Game/Map");
-    add_registry_object(
-        *package.get(),
-        {{"ActorMetaDataClass", "/Script/Engine.Actor"},
-         {"ActorMetaData", "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw=="}});
+    add_registry_object(*package.get(),
+                        {{"ActorMetaDataClass", "/Script/Engine.Actor"},
+                         {"ActorMetaData", "AQAAAIYYHWCET2Ss3tMWqtbH6g0RAQAAREVTQw=="}});
     return package.release();
 }
 
@@ -321,14 +320,14 @@ inline PackageOwner make_consistency_report_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> wdl_payload = build_payload(tags, tail, &script_end);
-    if (package.add_export(wdl_class, nWdl, wdl_payload, 0,
-                           static_cast<int64_t>(script_end)) == UINT32_MAX) {
+    if (package.add_export(wdl_class, nWdl, wdl_payload, 0, static_cast<int64_t>(script_end)) ==
+        UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
     std::vector<uint8_t> empty_tags;
     std::vector<uint8_t> dli_payload = build_payload(empty_tags, tail, &script_end);
-    if (package.add_export(dli_class, nDli, dli_payload, 0,
-                           static_cast<int64_t>(script_end)) == UINT32_MAX) {
+    if (package.add_export(dli_class, nDli, dli_payload, 0, static_cast<int64_t>(script_end)) ==
+        UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package.release();
@@ -385,9 +384,8 @@ inline PackageOwner make_world_partition_class_package() {
         return PackageOwner(nullptr, lu_package_release);
     }
     std::vector<uint8_t> settings_tags;
-    world_asset_fixture::tag_object(
-        settings_tags, nWorldPartition, nObject,
-        -static_cast<int32_t>(partition_class) - 1);
+    world_asset_fixture::tag_object(settings_tags, nWorldPartition, nObject,
+                                    -static_cast<int32_t>(partition_class) - 1);
     size_t settings_end = 0U;
     const std::vector<uint8_t> settings_payload = build_payload(settings_tags, tail, &settings_end);
     if (package.add_export(settings_class, nSettings, settings_payload, 0,
@@ -462,13 +460,28 @@ inline PackageOwner make_runtime_cell_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package(
-        "/Script/Engine", "WorldPartitionRuntimeCell", payload, script_end,
-        {"bIsAlwaysLoaded", "bIsSpatiallyLoaded", "DataLayers", "bClientOnlyVisible", "bIsHLOD",
-         "bIsCustomHLODPlaceholderCell", "bBlockOnSlowLoading", "ContentBundleID",
-         "CellDebugColor", "CellGuid", "SourceCellGuid", "BoolProperty", "StructProperty",
-         "DataLayerNames", "CoreUObject", "Guid", "NameProperty", "LayerA", "LayerB",
-         "ByteProperty"});
+    return make_class_world_package("/Script/Engine", "WorldPartitionRuntimeCell", payload,
+                                    script_end,
+                                    {"bIsAlwaysLoaded",
+                                     "bIsSpatiallyLoaded",
+                                     "DataLayers",
+                                     "bClientOnlyVisible",
+                                     "bIsHLOD",
+                                     "bIsCustomHLODPlaceholderCell",
+                                     "bBlockOnSlowLoading",
+                                     "ContentBundleID",
+                                     "CellDebugColor",
+                                     "CellGuid",
+                                     "SourceCellGuid",
+                                     "BoolProperty",
+                                     "StructProperty",
+                                     "DataLayerNames",
+                                     "CoreUObject",
+                                     "Guid",
+                                     "NameProperty",
+                                     "LayerA",
+                                     "LayerB",
+                                     "ByteProperty"});
 }
 
 /** Builds a synthetic spatial-hash grid configuration package. */

@@ -23,12 +23,12 @@ namespace {
 constexpr const char* GSection = "class-property-resolution";
 constexpr std::uint32_t GClassDefaultObjectFlag = 0x00000010U;
 constexpr std::size_t GMaxSchemaCompareDepth = 256U;
-constexpr std::uint32_t GResolutionAllFlags =
-    LU_CLASS_PROPERTY_USE_CLASS_REFERENCE | LU_CLASS_PROPERTY_CDO_EXPORT |
-    LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
-constexpr std::uint32_t GOverrideAllFlags =
-    LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE | LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX |
-    LU_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID;
+constexpr std::uint32_t GResolutionAllFlags = LU_CLASS_PROPERTY_USE_CLASS_REFERENCE |
+                                              LU_CLASS_PROPERTY_CDO_EXPORT |
+                                              LU_CLASS_PROPERTY_USE_DEFAULT_SOURCE;
+constexpr std::uint32_t GOverrideAllFlags = LU_CLASS_PROPERTY_FIELD_HAS_DEFAULT_VALUE |
+                                            LU_CLASS_PROPERTY_FIELD_HAS_ARRAY_INDEX |
+                                            LU_CLASS_PROPERTY_FIELD_HAS_PROPERTY_GUID;
 constexpr std::uint32_t GSavePropertyAllFlags =
     LU_PROPERTY_DELTA_SAVE_PROPERTY_TRANSIENT |
     LU_PROPERTY_DELTA_SAVE_PROPERTY_DUPLICATE_TRANSIENT |
@@ -38,13 +38,13 @@ constexpr std::uint32_t GSavePropertyAllFlags =
     LU_PROPERTY_DELTA_SAVE_PROPERTY_SKIP_SERIALIZATION |
     LU_PROPERTY_DELTA_SAVE_PROPERTY_EDITOR_ONLY;
 
+using libuasset::c_api_detail::guard_tagged_operation;
+using libuasset::c_api_detail::set_error;
+using libuasset::c_api_detail::tagged_error;
 using libuasset::class_resolution_detail::ClassResolutionResult;
 using libuasset::class_resolution_detail::resolve_class_schema;
 using libuasset::property_delta_detail::PropertyDeltaInternalOptions;
 using libuasset::property_delta_detail::resolve_property_delta_internal;
-using libuasset::c_api_detail::guard_tagged_operation;
-using libuasset::c_api_detail::set_error;
-using libuasset::c_api_detail::tagged_error;
 
 /** Builds a structured error for this API with no output committed. */
 lu_status request_error(lu_error* error, libuasset::ErrorCategory category, std::string message,
@@ -95,8 +95,8 @@ enum class VersionContextDifference {
 };
 
 /** Returns which stored version context component differs between two packages. */
-VersionContextDifference
-version_context_difference(const libuasset::Package& left, const libuasset::Package& right) {
+VersionContextDifference version_context_difference(const libuasset::Package& left,
+                                                    const libuasset::Package& right) {
     const libuasset::PackageFileVersion& left_file = left.summary.versions;
     const libuasset::PackageFileVersion& right_file = right.summary.versions;
     if (left_file.legacy_file_version != right_file.legacy_file_version ||
@@ -139,13 +139,12 @@ std::string resolved_name_text(const libuasset::Package& package, std::int32_t i
 }
 
 /** Recursively compares two schema nodes by resolved names and layout metadata. */
-bool schema_nodes_compatible(const libuasset::ParsedSchemaList& left,
-                             const std::vector<libuasset::struct_schema_detail::SchemaPackageRef>&
-                                 left_sources,
-                             std::uint32_t left_index, const libuasset::ParsedSchemaList& right,
-                             const std::vector<libuasset::struct_schema_detail::SchemaPackageRef>&
-                                 right_sources,
-                             std::uint32_t right_index, std::size_t depth) {
+bool schema_nodes_compatible(
+    const libuasset::ParsedSchemaList& left,
+    const std::vector<libuasset::struct_schema_detail::SchemaPackageRef>& left_sources,
+    std::uint32_t left_index, const libuasset::ParsedSchemaList& right,
+    const std::vector<libuasset::struct_schema_detail::SchemaPackageRef>& right_sources,
+    std::uint32_t right_index, std::size_t depth) {
     if (depth > GMaxSchemaCompareDepth || left_index >= left.nodes.size() ||
         right_index >= right.nodes.size() || left_index >= left_sources.size() ||
         right_index >= right_sources.size()) {
@@ -165,8 +164,7 @@ bool schema_nodes_compatible(const libuasset::ParsedSchemaList& left,
     const std::string left_type =
         resolved_name_text(*left_package, left_info.type_name.index, left_info.type_name.number);
     const std::string right_type =
-        resolved_name_text(*right_package, right_info.type_name.index,
-                           right_info.type_name.number);
+        resolved_name_text(*right_package, right_info.type_name.index, right_info.type_name.number);
     if (left_info.kind != right_info.kind || left_info.role != right_info.role ||
         left_info.property_kind != right_info.property_kind ||
         left_info.array_dim != right_info.array_dim ||
@@ -348,8 +346,7 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                 }
             }
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const lu_class_property_field_override& override =
-                    request->field_overrides[index];
+                const lu_class_property_field_override& override = request->field_overrides[index];
                 if (override.struct_size != sizeof(override) ||
                     (override.flags & ~GOverrideAllFlags) != 0U || override.reserved0 != 0U ||
                     (override.save_property_flags & ~GSavePropertyAllFlags) != 0U ||
@@ -362,8 +359,7 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
 
             std::int32_t class_reference = request->class_reference;
             if ((request->flags & LU_CLASS_PROPERTY_USE_CLASS_REFERENCE) == 0U) {
-                class_reference =
-                    source.exports.entries()[request->export_index].class_index;
+                class_reference = source.exports.entries()[request->export_index].class_index;
             }
             ClassResolutionResult resolution =
                 resolve_class_schema(source, class_reference, request->context, package);
@@ -389,9 +385,8 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
                     if (failure.message.empty()) {
                         failure.message = "Default source export class schema resolution failed";
                     } else {
-                        failure.message =
-                            "Default source export class schema resolution failed: " +
-                            failure.message;
+                        failure.message = "Default source export class schema resolution failed: " +
+                                          failure.message;
                     }
                     failure.section = GSection;
                     failure.no_output = true;
@@ -426,8 +421,7 @@ lu_status lu_package_resolve_class_properties(const lu_package* package,
             const std::size_t field_count = field_nodes.size();
             std::vector<const lu_class_property_field_override*> overrides(field_count, nullptr);
             for (std::uint32_t index = 0U; index < request->field_override_count; ++index) {
-                const lu_class_property_field_override& override =
-                    request->field_overrides[index];
+                const lu_class_property_field_override& override = request->field_overrides[index];
                 if (override.field_index >= field_count) {
                     return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
                                         "Field override index is out of range", GSection);

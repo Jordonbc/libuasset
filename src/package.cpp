@@ -10,21 +10,21 @@
 #include <string>
 #include <utility>
 
+#include "package_format_constants.h"
 #include "package_input_validation.h"
 #include "package_script_span.h"
 #include "package_util.h"
 #include "package_validation.h"
+#include "package_writer_displacement.h"
 #include "saved_hash.h"
 #include "section_util.h"
 #include "semantic_consistency_validation.h"
+#include "tagged_reconstruction_proof.h"
 
 namespace libuasset {
-
 constexpr std::size_t kMinimumPackageSize = 32;
 constexpr std::uint64_t kPackageEndTagSize = 4;
-
 namespace {
-
 /** Formats an engine version for compatibility-gate diagnostics. */
 std::string describe_engine_version(const EngineVersion& version) {
     std::string text = std::to_string(version.major) + "." + std::to_string(version.minor) + "." +
@@ -34,7 +34,6 @@ std::string describe_engine_version(const EngineVersion& version) {
     }
     return text;
 }
-
 /**
  * Returns the compatible engine version used by the load compatibility gate.
  *
@@ -52,9 +51,7 @@ EngineVersion effective_compatible_engine_version(const PackageSummary& summary)
     }
     return summary.compatible_with_engine_version;
 }
-
 } // namespace
-
 bool Package::get_export_payload(std::uint32_t export_index,
                                  std::span<const std::uint8_t>& out) const noexcept {
     if (static_cast<std::size_t>(export_index) >= exports.entries().size()) {
@@ -112,6 +109,7 @@ Status Package::set_export_payload(std::uint32_t export_index, std::span<const s
     entry.script_serialization_end_offset = script_end;
     entry.serial_size = static_cast<std::int64_t>(bytes.size());
     modified = true;
+    raise_loaded_name_boundary_to_end(*this);
     return {};
 }
 
@@ -135,11 +133,10 @@ Status Package::set_package_flags(std::uint32_t flags) {
 }
 
 Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
-    if (!programmatic) {
-        return std::unexpected(make_error(
-            ErrorCategory::unsupported_operation,
-            "Adding name table entries to a loaded package is not supported without full index "
-            "remapping of opaque export data"));
+    if (!programmatic && !loaded_from_source) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Name table append requires a loaded or programmatic "
+                                          "package"));
     }
     ValueResult<FString> parsed = FString::from_utf8(utf8);
     if (!parsed) {
@@ -151,6 +148,7 @@ Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
         const NameEntry& entry = names.entries()[index];
         if (entry.name.to_utf8() == utf8_text && entry.name.is_wide() == parsed->is_wide()) {
             out_index = static_cast<std::uint32_t>(index);
+            raise_loaded_name_boundary(*this, out_index);
             return {};
         }
     }
@@ -163,34 +161,30 @@ Status Package::add_name(std::string_view utf8, std::uint32_t& out_index) {
     const std::uint32_t index = static_cast<std::uint32_t>(names.entries().size());
     names.entries().push_back(std::move(entry));
     summary.name_count = static_cast<std::int32_t>(names.entries().size());
+    raise_loaded_name_boundary(*this, index);
+    if (loaded_from_source) {
+        modified = true;
+    }
     out_index = index;
     return {};
 }
 
 Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
-    if (!programmatic) {
+    const bool loading = loaded_from_source && !programmatic;
+    if (!programmatic && !loading) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
-            "Adding import entries to a loaded package is not supported without full index "
-            "remapping of opaque export data"));
+            "Adding import entries requires a loaded or programmatic package", "loaded-append"));
     }
-    Status status = names.validate_reference(entry.class_package, limits);
-    if (!status) {
-        return status;
-    }
-    status = names.validate_reference(entry.class_name, limits);
-    if (!status) {
-        return status;
-    }
-    status = names.validate_reference(entry.object_name, limits);
-    if (!status) {
-        return status;
-    }
-    if (entry.has_package_name) {
-        status = names.validate_reference(entry.package_name, limits);
-        if (!status) {
-            return status;
+    if (loading) {
+        const Status layout = validate_loaded_append(*this, 1U, 0U);
+        if (!layout) {
+            return layout;
         }
+    }
+    const Status names_status = validate_import_entry_names(names, entry, limits);
+    if (!names_status) {
+        return names_status;
     }
     if (imports.entries().size() >=
         static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
@@ -199,17 +193,49 @@ Status Package::add_import(const ImportEntry& entry, std::uint32_t& out_index) {
     const std::uint32_t index = static_cast<std::uint32_t>(imports.entries().size());
     imports.entries().push_back(entry);
     summary.import_count = static_cast<std::int32_t>(imports.entries().size());
+    if (loading) {
+        try {
+            BitArray& bits = asset_registry.dependency.import_used_in_game;
+            if (asset_registry.dependency.present &&
+                bits.num_bits == static_cast<std::int32_t>(index)) {
+                const std::uint32_t word = index / kBitArrayWordBits;
+                if (bits.words.size() <= word) {
+                    bits.words.resize(static_cast<std::size_t>(word) + 1U, 0U);
+                }
+                bits.words[word] |= 1U << (index & kBitArrayWordMask);
+                bits.num_bits = summary.import_count;
+            }
+        } catch (...) {
+            imports.entries().pop_back();
+            summary.import_count = static_cast<std::int32_t>(imports.entries().size());
+            throw;
+        }
+        modified = true;
+    }
     out_index = index;
     return {};
 }
 
 Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_t> payload,
-                           std::uint32_t& out_index) {
-    if (!programmatic) {
+                           std::uint32_t& out_index, LoadedExportAppendProof proof) {
+    const bool loading = loaded_from_source && !programmatic;
+    if (!programmatic && !loading) {
         return std::unexpected(make_error(
             ErrorCategory::unsupported_operation,
-            "Adding export entries to a loaded package is not supported without full index "
-            "remapping of opaque export data"));
+            "Adding export entries requires a loaded or programmatic package", "loaded-append"));
+    }
+    if (loading) {
+        if (proof != LoadedExportAppendProof::canonical_offset_independent_uobject) {
+            return std::unexpected(
+                make_error(ErrorCategory::unsupported_operation,
+                           "Loaded export append requires an explicit canonical offset-independent "
+                           "UObject proof contract",
+                           "loaded-append"));
+        }
+        const Status layout = validate_loaded_append(*this, 0U, 1U);
+        if (!layout) {
+            return layout;
+        }
     }
     // Only cooked event-driven loading authors an explicit template index.
     // Reject rather than writing one into an uncooked package or silently
@@ -244,6 +270,16 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
     stored.has_script_offsets = stores_offsets;
     stored.serial_size = static_cast<std::int64_t>(payload.size());
     stored.serial_offset = 0;
+    if (loading) {
+        const Status payload_proof = prove_offset_independent_uobject(*this, stored, payload);
+        if (!payload_proof) {
+            Error error = payload_proof.error();
+            error.category = ErrorCategory::preservation;
+            error.section = "loaded-append";
+            error.no_output = true;
+            return std::unexpected(std::move(error));
+        }
+    }
     exports.entries().push_back(stored);
     if (export_payload_overrides.size() < exports.entries().size()) {
         export_payload_overrides.resize(exports.entries().size());
@@ -254,10 +290,18 @@ Status Package::add_export(const ExportEntry& entry, std::span<const std::uint8_
         depends_map.export_dependencies.resize(exports.entries().size());
     }
     depends_map.present = true;
+    if (loading) {
+        if (loaded_export_append_proofs.size() < exports.entries().size()) {
+            loaded_export_append_proofs.resize(exports.entries().size(),
+                                               LoadedExportAppendProof::none);
+        }
+        loaded_export_append_proofs[index] = proof;
+        modified = true;
+        raise_loaded_name_boundary_to_end(*this);
+    }
     out_index = index;
     return {};
 }
-
 std::uint64_t payload_region_end(std::uint64_t file_size, std::uint64_t end_tag_offset) noexcept {
     if (end_tag_offset != 0U && end_tag_offset < file_size) {
         return end_tag_offset;
@@ -663,6 +707,7 @@ ValueResult<Package> load_package_from_storage(ByteStorage storage, const OpenOp
         suppress_published_semantic_warnings(package);
     }
 
+    package.loaded_name_count = package.names.entries().size();
     package.export_payload_overrides.resize(package.exports.entries().size());
 
     if (effective.verify_saved_hash && package.summary.has_saved_hash) {

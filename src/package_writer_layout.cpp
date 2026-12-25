@@ -9,31 +9,21 @@
 #include <vector>
 
 #include "blake3.h"
+#include "package_format_constants.h"
 #include "package_sections.h"
 #include "package_summary.h"
 #include "package_tables.h"
 #include "versioning.h"
 
 #include "package_writer_layout.h"
+#include "package_writer_offset_table.h"
 
 namespace libuasset {
 
 namespace {
 
-/** Number of bits in one BitArray storage word. */
-constexpr std::uint32_t kBitArrayWordBits = 32U;
-
-/** Bit mask selecting the in-word bit index. */
-constexpr std::uint32_t kBitArrayWordMask = kBitArrayWordBits - 1U;
-
 /** Storage word value with every bit set. */
 constexpr std::uint32_t kBitArrayAllOnes = 0xFFFFFFFFU;
-
-/** Initial generation count assigned to programmatic packages. */
-constexpr std::int32_t kInitialGenerationCount = 1;
-
-/** Sentinel marking an absent optional offset or count. */
-constexpr std::int32_t kAbsentOffset = -1;
 
 /** Fixed header size of one serialized thumbnail payload. */
 constexpr std::uint64_t kThumbnailPayloadHeaderSize = 12U;
@@ -211,21 +201,55 @@ Status build_section_blobs(const Package& package, bool swapped, HeaderBlobs& bl
 
     blobs.has_world_tile = package.world_tile_info.present;
     if (blobs.has_world_tile) {
-        if (!package.loaded_from_source || !package.world_tile_range.present) {
-            return std::unexpected(make_error(
-                ErrorCategory::unsupported_operation,
-                "World tile info serialization is preservation-only; a loaded source range is "
-                "required"));
-        }
-        const SectionRange& range = package.world_tile_range;
-        if (range.offset > package.original_bytes.size() ||
-            range.end > package.original_bytes.size() || range.end < range.offset) {
+        const bool has_loaded_bytes =
+            package.loaded_from_source && package.world_tile_range.present;
+        std::vector<std::uint8_t> serialized;
+        Status write_status =
+            std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                       "World tile info writer is unavailable", "world-tile-info"));
+        if (versions.ue4_at_least(ue4_version::kWorldLevelInfo)) {
+            BinaryWriter writer(swapped);
+            write_status = package.world_tile_info.write(writer, versions, package.limits);
+            if (write_status) {
+                serialized = writer.take_bytes();
+            }
+        } else if (!has_loaded_bytes || package.world_tile_modified) {
             return std::unexpected(
-                make_error(ErrorCategory::preservation, "World tile info source range is invalid"));
+                make_error(ErrorCategory::unsupported_operation,
+                           "World tile info writer requires the UE4 world-level info gate",
+                           "world-tile-info", 0U, "world_tile_info",
+                           "FileVersionUE4>=" + std::to_string(ue4_version::kWorldLevelInfo)));
         }
-        blobs.world_tile.assign(
-            package.original_bytes.begin() + static_cast<std::ptrdiff_t>(range.offset),
-            package.original_bytes.begin() + static_cast<std::ptrdiff_t>(range.end));
+        if (has_loaded_bytes) {
+            const SectionRange& range = package.world_tile_range;
+            if (range.offset > package.original_bytes.size() ||
+                range.end > package.original_bytes.size() || range.end < range.offset) {
+                return std::unexpected(make_error(ErrorCategory::preservation,
+                                                  "World tile info source range is invalid"));
+            }
+            std::vector<std::uint8_t> retained;
+            if (range.size() > package.original_bytes.size() - range.offset) {
+                return std::unexpected(make_error(ErrorCategory::preservation,
+                                                  "World tile info source range is invalid"));
+            }
+            retained.assign(package.original_bytes.begin() +
+                                static_cast<std::ptrdiff_t>(range.offset),
+                            package.original_bytes.begin() +
+                                static_cast<std::ptrdiff_t>(range.offset + range.size()));
+            if (write_status) {
+                const bool changed = package.world_tile_modified || serialized != retained;
+                blobs.world_tile = changed ? std::move(serialized) : std::move(retained);
+            } else if (package.world_tile_modified) {
+                return std::unexpected(write_status.error());
+            } else {
+                blobs.world_tile = std::move(retained);
+            }
+        } else {
+            if (!write_status) {
+                return std::unexpected(write_status.error());
+            }
+            blobs.world_tile = std::move(serialized);
+        }
     }
 
     if (package.summary.preload_dependency_count > 0) {
@@ -249,6 +273,18 @@ Status compute_canonical_layout(const HeaderBlobs& blobs, const Package& package
                                 std::uint64_t header_prefix_size, HeaderOffsets& offsets) {
     const PackageFileVersion& versions = package.summary.versions;
     std::uint64_t cursor = header_prefix_size;
+    offsets.offset_table_offset = 0;
+    offsets.offset_table_size = 0;
+    if (package.offset_table.present) {
+        const ValueResult<OffsetTableRebuildPlan> table =
+            plan_offset_table_rebuild(package, blobs, false, header_prefix_size);
+        if (!table) {
+            return std::unexpected(table.error());
+        }
+        offsets.offset_table_offset = table->table_offset;
+        offsets.offset_table_size = table->table_size;
+        cursor = table->table_offset + table->table_size;
+    }
     offsets.name_offset = cursor;
     cursor += blobs.names.size();
     if (blobs.has_soft_paths_field) {
@@ -340,6 +376,19 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
     if (header_size > package.original_bytes.size() || header_size < summary.summary_end_offset) {
         return std::unexpected(
             make_error(ErrorCategory::preservation, "Original header size is invalid"));
+    }
+    offsets.offset_table_offset = 0;
+    offsets.offset_table_size = 0;
+    if (package.offset_table.present) {
+        if (package.offset_table.offset !=
+                static_cast<std::uint64_t>(summary.legacy_unpacked.offset_table_offset) ||
+            package.offset_table.end_offset < package.offset_table.offset ||
+            package.offset_table.end_offset > header_size) {
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Original offset table range is inconsistent"));
+        }
+        offsets.offset_table_offset = package.offset_table.offset;
+        offsets.offset_table_size = package.offset_table.end_offset - package.offset_table.offset;
     }
     const VersionView view(summary.versions, summary.custom_versions);
 
@@ -468,9 +517,13 @@ Status compute_original_layout(const Package& package, const HeaderBlobs& blobs,
             return std::unexpected(
                 make_error(ErrorCategory::preservation, "Thumbnail table layout changed"));
         }
-        offsets.thumbnail_offset = package.thumbnail_table_range.offset;
-        if (offsets.thumbnail_offset > header_size ||
-            table_size > header_size - offsets.thumbnail_offset) {
+        if (payload_total > package.thumbnail_table_range.offset) {
+            return std::unexpected(make_error(ErrorCategory::preservation,
+                                              "Thumbnail payload region precedes header start"));
+        }
+        offsets.thumbnail_offset = package.thumbnail_table_range.offset - payload_total;
+        if (table_size > header_size - package.thumbnail_table_range.offset ||
+            package.thumbnail_table_range.offset > header_size) {
             return std::unexpected(make_error(ErrorCategory::preservation,
                                               "Thumbnail table extends beyond TotalHeaderSize"));
         }
@@ -593,10 +646,15 @@ Status check_unknown_header_bytes(const Package& package, std::uint64_t old_head
     add_range(package.world_tile_range);
     add_range(package.preload_range);
     if (package.offset_table.present) {
-        return std::unexpected(make_error(
-            ErrorCategory::preservation,
-            "Package has an offset table; relocating header/tail sections is not supported without "
-            "offset-table regeneration"));
+        for (const OffsetTableRange& table_range : package.offset_table.table_ranges) {
+            if (table_range.end > table_range.offset) {
+                intervals.push_back(Interval{table_range.offset, table_range.end});
+            }
+        }
+        if (package.offset_table.end_offset > package.offset_table.offset) {
+            intervals.push_back(
+                Interval{package.offset_table.offset, package.offset_table.end_offset});
+        }
     }
     std::sort(intervals.begin(), intervals.end(), [](const Interval& left, const Interval& right) {
         if (left.start != right.start) {
@@ -711,57 +769,6 @@ Status get_payload_span(const Package& package, std::size_t export_index,
                                               std::to_string(export_index)));
     }
     return {};
-}
-
-bool normalize_programmatic_package(const Package& package, PackageSummary& summary,
-                                    Diagnostics& diagnostics) {
-    const PackageFileVersion& versions = summary.versions;
-    if (summary.compression_flags != 0U || !summary.compressed_chunks.empty()) {
-        return false;
-    }
-    summary.name_count = static_cast<std::int32_t>(package.names.entries().size());
-    summary.import_count = static_cast<std::int32_t>(package.imports.entries().size());
-    summary.export_count = static_cast<std::int32_t>(package.exports.entries().size());
-    summary.soft_object_paths_count =
-        static_cast<std::int32_t>(package.soft_object_paths.entries.size());
-    summary.gatherable_text_data_count =
-        static_cast<std::int32_t>(package.gatherable_text.entries.size());
-    summary.soft_package_references_count =
-        static_cast<std::int32_t>(package.soft_package_references.references.size());
-    summary.import_type_hierarchies_count =
-        static_cast<std::int32_t>(package.import_type_hierarchies.entries.size());
-    summary.generation_count = kInitialGenerationCount;
-    summary.generations = {
-        GenerationInfo{summary.export_count, summary.name_count},
-    };
-    summary.has_saved_hash = versions.ue5 >= ue5_version::kPackageSavedHash;
-    summary.has_legacy_guid = !summary.has_saved_hash;
-    summary.has_persistent_guid = versions.ue4 >= ue4_version::kPackageOwner;
-    summary.has_owner_persistent_guid = versions.ue4 >= ue4_version::kPackageOwner &&
-                                        versions.ue4 < ue4_version::kNonOuterPackageImport;
-    summary.localization_id = FString::empty();
-    summary.package_name = FString::empty();
-    summary.additional_packages_to_cook.clear();
-    summary.chunk_ids.clear();
-    summary.has_legacy_chunk_id = false;
-    summary.legacy_chunk_id = 0;
-    summary.compression_flags = 0;
-    summary.compressed_chunks.clear();
-    summary.data_resource_offset = kAbsentOffset;
-    summary.preload_dependency_count = kAbsentOffset;
-    summary.payload_toc_offset = kAbsentOffset;
-    summary.names_referenced_from_export_data_count =
-        versions.ue5_at_least(ue5_version::kNamesReferencedFromExportData) ? summary.name_count : 0;
-    if (!summary.has_saved_by_engine_version) {
-        summary.has_saved_by_engine_version = true;
-        summary.saved_by_engine_version = EngineVersion{};
-    }
-    if (!summary.has_compatible_with_engine_version) {
-        summary.has_compatible_with_engine_version = true;
-        summary.compatible_with_engine_version = summary.saved_by_engine_version;
-    }
-    (void)diagnostics;
-    return true;
 }
 
 } // namespace libuasset

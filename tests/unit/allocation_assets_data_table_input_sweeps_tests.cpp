@@ -27,8 +27,8 @@ void test_ai_package_decodes() {
         sweep_assets_case<BehaviorOutputs>(
             "lu_package_decode_behavior_tree_fields", BehaviorOutputs{},
             [&behavior_package](BehaviorOutputs& out, lu_error* error) {
-                return lu_package_decode_behavior_tree_fields(behavior_package.get(), 0U,
-                                                              &out.info, error);
+                return lu_package_decode_behavior_tree_fields(behavior_package.get(), 0U, &out.info,
+                                                              error);
             },
             [](const BehaviorOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
@@ -72,8 +72,8 @@ void test_ai_package_decodes() {
         sweep_assets_case<MappingOutputs>(
             "lu_package_decode_input_mapping_context", MappingOutputs{},
             [&mapping_package](MappingOutputs& out, lu_error* error) {
-                return lu_package_decode_input_mapping_context(mapping_package.get(), 0U,
-                                                               &out.info, error);
+                return lu_package_decode_input_mapping_context(mapping_package.get(), 0U, &out.info,
+                                                               error);
             },
             [](const MappingOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.info.struct_size == sizeof(out.info));
@@ -95,8 +95,7 @@ void test_ai_package_decodes() {
         sweep_assets_case<ActionOutputs>(
             "lu_package_decode_input_action", ActionOutputs{},
             [&action_package](ActionOutputs& out, lu_error* error) {
-                return lu_package_decode_input_action(action_package.get(), 0U, &out.action,
-                                                      error);
+                return lu_package_decode_input_action(action_package.get(), 0U, &out.action, error);
             },
             [](const ActionOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.action != nullptr);
@@ -186,18 +185,14 @@ void test_input_action_getters() {
         [action](RefOutputs& out, lu_error* error) {
             return lu_input_action_get_trigger(action, 1U, &out.ref, error);
         },
-        [](const RefOutputs& out, const allocation_test::SweepResult&) {
-            CHECK(out.ref == 0);
-        },
+        [](const RefOutputs& out, const allocation_test::SweepResult&) { CHECK(out.ref == 0); },
         [](RefOutputs&) {}, false);
     sweep_assets_case<RefOutputs>(
         "lu_input_action_get_modifier", ref_before,
         [action](RefOutputs& out, lu_error* error) {
             return lu_input_action_get_modifier(action, 0U, &out.ref, error);
         },
-        [](const RefOutputs& out, const allocation_test::SweepResult&) {
-            CHECK(out.ref == 0);
-        },
+        [](const RefOutputs& out, const allocation_test::SweepResult&) { CHECK(out.ref == 0); },
         [](RefOutputs&) {}, false);
 
     lu_input_action_release(action);
@@ -318,8 +313,8 @@ void test_data_table_rows_and_values() {
         sweep_assets_case<FieldOutputs>(
             "lu_data_table_row_values_get", FieldOutputs{},
             [values](FieldOutputs& out, lu_error* error) {
-                return lu_data_table_row_values_get(values, 0U, &out.schema_node,
-                                                    &out.tag_ordinal, &out.value, error);
+                return lu_data_table_row_values_get(values, 0U, &out.schema_node, &out.tag_ordinal,
+                                                    &out.value, error);
             },
             [](const FieldOutputs& out, const allocation_test::SweepResult&) {
                 CHECK(out.schema_node == ai_table::GSchemaIntNode);

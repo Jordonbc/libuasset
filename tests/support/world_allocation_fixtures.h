@@ -56,8 +56,7 @@ inline void set_modern_versions(lu_package* package) {
 
 /** Builds a single-export package with modern versions and optional Fortnite gate. */
 inline PackageOwner make_class_world_package(const char* package_path, const char* class_name,
-                                             const std::vector<uint8_t>& payload,
-                                             size_t script_end,
+                                             const std::vector<uint8_t>& payload, size_t script_end,
                                              const std::vector<std::string>& extra = {},
                                              bool fortnite = false, uint32_t fmb_version = 0U) {
     PackageOwner package = world_asset_fixture::make_class_package(
@@ -166,14 +165,31 @@ inline PackageOwner make_level_reflected_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package(
-        "/Script/Engine", "Level", payload, script_end,
-        {"LevelScriptActor", "WorldSettings", "WorldDataLayers", "LevelBuildDataId",
-         "LightBuildLevelOffset", "LightmapTotalSize", "ShadowmapTotalSize", "ObjectProperty",
-         "StructProperty", "Guid", "IntVector", "CoreUObject", "FloatProperty", "MapBuildData",
-         "StaticNavigableGeometry", "NavDataChunks", "WorldPartitionRuntimeCell", "ByteProperty",
-         "SoftObjectProperty", "ArrayProperty", "/Game/CellPkg", "CellAsset", "IntProperty"},
-        true, 192U);
+    return make_class_world_package("/Script/Engine", "Level", payload, script_end,
+                                    {"LevelScriptActor",
+                                     "WorldSettings",
+                                     "WorldDataLayers",
+                                     "LevelBuildDataId",
+                                     "LightBuildLevelOffset",
+                                     "LightmapTotalSize",
+                                     "ShadowmapTotalSize",
+                                     "ObjectProperty",
+                                     "StructProperty",
+                                     "Guid",
+                                     "IntVector",
+                                     "CoreUObject",
+                                     "FloatProperty",
+                                     "MapBuildData",
+                                     "StaticNavigableGeometry",
+                                     "NavDataChunks",
+                                     "WorldPartitionRuntimeCell",
+                                     "ByteProperty",
+                                     "SoftObjectProperty",
+                                     "ArrayProperty",
+                                     "/Game/CellPkg",
+                                     "CellAsset",
+                                     "IntProperty"},
+                                    true, 192U);
 }
 
 /** Builds a synthetic non-loading UWorld native package. */
@@ -212,8 +228,8 @@ inline PackageOwner make_world_prefix_package() {
     std::vector<uint8_t> payload;
     put32(payload, 0U);
     payload.push_back(0U);
-    const uint32_t export_index =
-        package.add_export(class_import, object_name, payload, 4, static_cast<int64_t>(payload.size()));
+    const uint32_t export_index = package.add_export(class_import, object_name, payload, 4,
+                                                     static_cast<int64_t>(payload.size()));
     if (export_index == UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
@@ -253,10 +269,9 @@ inline PackageOwner make_actor_fields_package() {
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
     return make_class_world_package("/Script/Engine", "Actor", payload, script_end,
-                                    {"RootComponent", "ParentComponent", "FolderPath",
-                                     "ActorGuid", "ContentBundleGuid", "Tags", "ObjectProperty",
-                                     "NameProperty", "StructProperty", "Guid", "CoreUObject",
-                                     "ArrayProperty"});
+                                    {"RootComponent", "ParentComponent", "FolderPath", "ActorGuid",
+                                     "ContentBundleGuid", "Tags", "ObjectProperty", "NameProperty",
+                                     "StructProperty", "Guid", "CoreUObject", "ArrayProperty"});
 }
 
 /** Builds a synthetic UActorComponent reflected-fields package. */
@@ -271,9 +286,9 @@ inline PackageOwner make_actor_component_fields_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package("/Script/Engine", "ActorComponent", payload, script_end,
-                                    {"CreationMethod", "bIsEditorOnly", "NameProperty",
-                                     "BoolProperty"});
+    return make_class_world_package(
+        "/Script/Engine", "ActorComponent", payload, script_end,
+        {"CreationMethod", "bIsEditorOnly", "NameProperty", "BoolProperty"});
 }
 
 /** Builds a synthetic AActor member-arrays package with two exports. */
@@ -305,9 +320,8 @@ inline PackageOwner make_actor_member_arrays_package() {
     world_asset_fixture::tag_array(tags, nChildren, nArray, nObject, object_array(children));
     world_asset_fixture::tag_array(tags, nInstance, nArray, nObject, object_array(instance));
     world_asset_fixture::tag_array(tags, nBlueprint, nArray, nObject, object_array(blueprint));
-    world_asset_fixture::tag_array(
-        tags, nLayers, nArray, nName,
-        name_array({{nLayerA, 0U}, {nLayerB, 1U}}));
+    world_asset_fixture::tag_array(tags, nLayers, nArray, nName,
+                                   name_array({{nLayerA, 0U}, {nLayerB, 1U}}));
     std::vector<uint8_t> soft;
     put32(soft, 2U);
     put_name(soft, nDlPkg, 0);
@@ -320,8 +334,8 @@ inline PackageOwner make_actor_member_arrays_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    if (package.add_export(class_import, nExport, payload, 0,
-                           static_cast<int64_t>(script_end)) == UINT32_MAX) {
+    if (package.add_export(class_import, nExport, payload, 0, static_cast<int64_t>(script_end)) ==
+        UINT32_MAX) {
         return PackageOwner(nullptr, lu_package_release);
     }
     std::vector<uint8_t> target_tags;
@@ -343,8 +357,7 @@ inline PackageOwner make_component_member_arrays_package() {
     constexpr uint32_t kObject = 7U;
     std::vector<uint8_t> tags;
     std::vector<int32_t> user_data = {1, 0};
-    world_asset_fixture::tag_array(tags, kAssetUserData, kArray, kObject,
-                                   object_array(user_data));
+    world_asset_fixture::tag_array(tags, kAssetUserData, kArray, kObject, object_array(user_data));
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
@@ -378,9 +391,9 @@ inline PackageOwner make_umg_tree_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package("/Script/UMG", "WidgetTree", payload, script_end,
-                                    {"RootWidget", "AllWidgets", "ObjectProperty",
-                                     "ArrayProperty"});
+    return make_class_world_package(
+        "/Script/UMG", "WidgetTree", payload, script_end,
+        {"RootWidget", "AllWidgets", "ObjectProperty", "ArrayProperty"});
 }
 
 /** Builds a synthetic AWorldSettings package. */
@@ -406,11 +419,11 @@ inline PackageOwner make_world_settings_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package(
-        "/Script/Engine", "WorldSettings", payload, script_end,
-        {"WorldPartition", "NavigationSystemConfig", "KillZDamageType", "AISystemClass",
-         "WorldToMeters", "KillZ", "bEnableWorldComposition", "ObjectProperty", "ClassProperty",
-         "FloatProperty", "BoolProperty"});
+    return make_class_world_package("/Script/Engine", "WorldSettings", payload, script_end,
+                                    {"WorldPartition", "NavigationSystemConfig", "KillZDamageType",
+                                     "AISystemClass", "WorldToMeters", "KillZ",
+                                     "bEnableWorldComposition", "ObjectProperty", "ClassProperty",
+                                     "FloatProperty", "BoolProperty"});
 }
 
 /** Builds a synthetic UDataLayerInstance package with resolved name text. */
@@ -426,10 +439,9 @@ inline PackageOwner make_data_layer_instance_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package(
-        "/Script/Engine", "DataLayerInstance", payload, script_end,
-        {"InitialRuntimeState", "NameProperty", "InitialRuntimeStateOverrideCVarName", "ELoaded",
-         "MyCVar"});
+    return make_class_world_package("/Script/Engine", "DataLayerInstance", payload, script_end,
+                                    {"InitialRuntimeState", "NameProperty",
+                                     "InitialRuntimeStateOverrideCVarName", "ELoaded", "MyCVar"});
 }
 
 /** Builds a synthetic AWorldDataLayers package with set-encoded instances. */
@@ -455,11 +467,11 @@ inline PackageOwner make_world_data_layers_package() {
     std::vector<uint8_t> tail;
     size_t script_end = 0U;
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
-    return make_class_world_package(
-        "/Script/Engine", "WorldDataLayers", payload, script_end,
-        {"bUseExternalPackageDataLayerInstances", "bAllowRuntimeDataLayerEditing",
-         "DataLayerInstances", "RootExternalDataLayerInstance", "BoolProperty", "SetProperty",
-         "ObjectProperty"});
+    return make_class_world_package("/Script/Engine", "WorldDataLayers", payload, script_end,
+                                    {"bUseExternalPackageDataLayerInstances",
+                                     "bAllowRuntimeDataLayerEditing", "DataLayerInstances",
+                                     "RootExternalDataLayerInstance", "BoolProperty", "SetProperty",
+                                     "ObjectProperty"});
 }
 
 /** Builds a synthetic ULevelStreaming package with fields and soft paths. */
@@ -489,8 +501,7 @@ inline PackageOwner make_level_streaming_package() {
     put_name(soft, kMap);
     put_name(soft, kMapAsset);
     put_utf8_string(soft, "sub");
-    world_asset_fixture::tag_leaf(tags, kWorldAsset, kSoft, static_cast<uint32_t>(soft.size()),
-                                  0U);
+    world_asset_fixture::tag_leaf(tags, kWorldAsset, kSoft, static_cast<uint32_t>(soft.size()), 0U);
     tags.insert(tags.end(), soft.begin(), soft.end());
     world_asset_fixture::tag_int(tags, kPriority, kInt, 7);
     std::vector<uint8_t> lods;
@@ -508,9 +519,9 @@ inline PackageOwner make_level_streaming_package() {
     return make_class_world_package(
         "/Script/Engine", "LevelStreaming", payload, script_end,
         {"PackageName_DEPRECATED", "PackageNameToLoad", "WorldAsset", "StreamingPriority",
-         "LODPackageNames", "bClientOnlyVisible", "bShouldBeVisibleInEditor",
-         "bShouldBeVisible", "bShouldBeLoaded", "NameProperty", "SoftObjectProperty",
-         "IntProperty", "BoolProperty", "ArrayProperty", "LodA", "LodB", "/Game/Map", "Map"},
+         "LODPackageNames", "bClientOnlyVisible", "bShouldBeVisibleInEditor", "bShouldBeVisible",
+         "bShouldBeLoaded", "NameProperty", "SoftObjectProperty", "IntProperty", "BoolProperty",
+         "ArrayProperty", "LodA", "LodB", "/Game/Map", "Map"},
         true, 192U);
 }
 
@@ -533,10 +544,10 @@ constexpr const char* GCompositionTileLongLayerName = "WorldCompositionLayerPrim
 constexpr const char* GCompositionTileLongParentName = "WorldCompositionParentPackage";
 
 /** Builds synthetic tile wire bytes for one FWorldCompositionTile record. */
-inline std::vector<uint8_t> make_composition_tile_bytes(
-    uint32_t package_name, uint32_t lod_name,
-    const char* layer_name = GCompositionTileDefaultLayerName,
-    const char* parent_name = GCompositionTileDefaultParentName) {
+inline std::vector<uint8_t>
+make_composition_tile_bytes(uint32_t package_name, uint32_t lod_name,
+                            const char* layer_name = GCompositionTileDefaultLayerName,
+                            const char* parent_name = GCompositionTileDefaultParentName) {
     std::vector<uint8_t> out;
     put_name(out, package_name);
     put32(out, static_cast<uint32_t>(GCompositionTilePositionX));
@@ -566,10 +577,10 @@ inline std::vector<uint8_t> make_composition_tile_bytes(
 }
 
 /** Builds synthetic composition tile array bytes (count followed by one record). */
-inline std::vector<uint8_t> make_composition_tiles_bytes(
-    uint32_t package_name, uint32_t lod_name,
-    const char* layer_name = GCompositionTileDefaultLayerName,
-    const char* parent_name = GCompositionTileDefaultParentName) {
+inline std::vector<uint8_t>
+make_composition_tiles_bytes(uint32_t package_name, uint32_t lod_name,
+                             const char* layer_name = GCompositionTileDefaultLayerName,
+                             const char* parent_name = GCompositionTileDefaultParentName) {
     std::vector<uint8_t> out;
     put32(out, 1U);
     const std::vector<uint8_t> record =
@@ -579,9 +590,9 @@ inline std::vector<uint8_t> make_composition_tiles_bytes(
 }
 
 /** Builds a synthetic UWorldComposition package containing one Tiles array entry. */
-inline PackageOwner make_composition_package(
-    const char* layer_name = GCompositionTileDefaultLayerName,
-    const char* parent_name = GCompositionTileDefaultParentName) {
+inline PackageOwner
+make_composition_package(const char* layer_name = GCompositionTileDefaultLayerName,
+                         const char* parent_name = GCompositionTileDefaultParentName) {
     constexpr uint32_t kTiles = 5U;
     constexpr uint32_t kArray = 6U;
     constexpr uint32_t kStruct = 7U;
@@ -608,8 +619,7 @@ inline PackageOwner make_composition_package(
     const std::vector<uint8_t> payload = build_payload(tags, tail, &script_end);
     return make_class_world_package(
         "/Script/Engine", "WorldComposition", payload, script_end,
-        {"Tiles", "ArrayProperty", "StructProperty", "WorldCompositionTile", "TilePkgA",
-         "LodPkg"});
+        {"Tiles", "ArrayProperty", "StructProperty", "WorldCompositionTile", "TilePkgA", "LodPkg"});
 }
 
 /**

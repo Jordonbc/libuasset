@@ -16,8 +16,7 @@ using namespace allocation_test;
 namespace {
 
 void sweep_inspection_open(const std::vector<std::uint8_t>& bytes) {
-    auto attempt_open = [&](long failure_index, bool check_baseline,
-                            long baseline) -> SweepResult {
+    auto attempt_open = [&](long failure_index, bool check_baseline, long baseline) -> SweepResult {
         lu_package_inspection* inspection = nullptr;
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));

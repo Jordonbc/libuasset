@@ -39,6 +39,10 @@ struct BlueprintFormat {
  * Decoded inline FEdGraphTerminalType payload.
  */
 struct DecodedBlueprintTerminalType {
+    /** Stored TerminalCategory FName reference. */
+    NameRef category_ref;
+    /** Stored TerminalSubCategory FName reference. */
+    NameRef sub_category_ref;
     /** Resolved TerminalCategory text as stored. */
     std::string category;
     /** Resolved TerminalCategory text after load-time version fixups. */
@@ -61,6 +65,10 @@ struct DecodedBlueprintTerminalType {
  * Decoded FEdGraphPinType record.
  */
 struct DecodedBlueprintPinType {
+    /** Stored PinCategory FName reference (modern FName form only). */
+    NameRef pin_category_ref;
+    /** Stored PinSubCategory FName reference (modern FName form only). */
+    NameRef pin_sub_category_ref;
     /** Resolved PinCategory text as stored. */
     std::string pin_category;
     /** Resolved PinCategory text after load-time version fixups. */

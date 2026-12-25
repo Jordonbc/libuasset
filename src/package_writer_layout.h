@@ -109,6 +109,10 @@ struct HeaderOffsets {
     std::uint64_t world_tile_offset = 0;
     /** Offset of the preload dependency blob. */
     std::uint64_t preload_offset = 0;
+    /** Offset of the rebuilt primary offset table. */
+    std::uint64_t offset_table_offset = 0;
+    /** Serialized byte size of the rebuilt primary offset table. */
+    std::uint64_t offset_table_size = 0;
     /** Total computed header size in bytes. */
     std::uint64_t total_header_size = 0;
 };
@@ -169,6 +173,28 @@ Status check_unknown_tail_gaps(const Package& package, std::uint64_t old_header_
  */
 Status get_payload_span(const Package& package, std::size_t export_index,
                         std::span<const std::uint8_t>& out);
+/**
+ * Applies final header layout coordinates, counts and gated offsets to a
+ * summary copy before it is serialized.
+ *
+ * Shared by the writer and relocation verification so both derive identical
+ * summary fields from the same final layout and export table.
+ *
+ * @param package Source package providing section inventories and versions.
+ * @param blobs Header section blobs providing presence and serialized sizes.
+ * @param offsets Final computed header section offsets and header size.
+ * @param final_exports Final export entries carrying payload offsets/sizes.
+ * @param using_original_layout True when original header placement is preserved.
+ * @param bulk_data_start_offset Final BulkDataStartOffset value.
+ * @param payload_toc_offset Final PayloadTocOffset value when the field exists.
+ * @param summary Summary copy updated in place.
+ * @return Empty Status on success, or an invalid_argument error when a derived
+ *         offset exceeds its field range.
+ */
+Status apply_final_layout_summary(const Package& package, const HeaderBlobs& blobs,
+                                  const HeaderOffsets& offsets, const ExportTable& final_exports,
+                                  bool using_original_layout, std::int64_t bulk_data_start_offset,
+                                  std::int64_t payload_toc_offset, PackageSummary& summary);
 /**
  * Normalizes summary counts, generation info, and version-gated flags for a
  * programmatic package before serialization.

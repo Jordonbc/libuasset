@@ -76,8 +76,8 @@ void sweep_property_value_text_getters(const lu_property_value* value) {
     sweep_package_case<OneString>(
         "lu_property_value_get_sub_path", value,
         [](const void* context, OneString& o, lu_error* e) {
-            return lu_property_value_get_sub_path(
-                static_cast<const lu_property_value*>(context), 0U, &o.value, e);
+            return lu_property_value_get_sub_path(static_cast<const lu_property_value*>(context),
+                                                  0U, &o.value, e);
         },
         [](const OneString& o, const SweepResult& r) { verify_string(o.value, r); }, cleanup_one);
 
@@ -99,8 +99,8 @@ void sweep_property_value_diagnostics(const lu_property_value* value) {
     sweep_package_case<DiagnosticOutputs>(
         "lu_property_value_get_diagnostic", value,
         [](const void* context, DiagnosticOutputs& o, lu_error* e) {
-            return lu_property_value_get_diagnostic(
-                static_cast<const lu_property_value*>(context), 0U, &o.severity, &o.message, e);
+            return lu_property_value_get_diagnostic(static_cast<const lu_property_value*>(context),
+                                                    0U, &o.severity, &o.message, e);
         },
         [](const DiagnosticOutputs& o, const SweepResult& r) { verify_string(o.message, r); },
         [](DiagnosticOutputs& o) { lu_string_release(&o.message); });

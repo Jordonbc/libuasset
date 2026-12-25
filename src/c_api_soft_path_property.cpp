@@ -1,8 +1,11 @@
 #include "libuasset/libuasset_soft_path_property.h"
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
 #include <span>
 
+#include "c_api_internal.h"
 #include "c_api_tagged_internal.h"
 #include "tagged_stock_struct.h"
 
@@ -285,6 +288,85 @@ lu_status lu_package_set_soft_path_property_index(lu_package* package,
         GSection, "Unexpected indexed soft path edit failure");
 }
 
+lu_status lu_package_encode_soft_path_value(const lu_package* package,
+                                            const lu_soft_path_value* path, uint8_t** out_data,
+                                            size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || path == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, soft path and outputs are required", GSection);
+            }
+            const Package& source = package->package;
+            const VersionView versions(source.summary.versions, source.summary.custom_versions);
+            if (!versions.ue5_at_least(ue5_version::kSoftObjectPathRemoveAssetPathFNames) ||
+                !versions.soft_object_path_utf8_subpaths() ||
+                !versions.soft_object_path_trailing_nuls_maintained()) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_VERSION,
+                                    "Soft path encoding requires UE5 1007+ and FortniteMain 193+",
+                                    GSection);
+            }
+            const std::int32_t declared = source.summary.soft_object_paths_count;
+            const std::vector<SoftObjectPath>& entries = source.soft_object_paths.entries;
+            if (declared < 0 || static_cast<size_t>(declared) != entries.size()) {
+                return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
+                                    "Soft object path table does not match its declared count",
+                                    GSection);
+            }
+            BinaryWriter writer(source.byte_swapped);
+            if (path->table_index >= 0) {
+                if (declared == 0 || path->table_index >= declared) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Soft path index is outside the package table", GSection);
+                }
+                writer.write_i32(path->table_index);
+            } else if (path->table_index == GInline) {
+                if (declared != 0) {
+                    return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                        "Inline soft path requires an empty package table",
+                                        GSection);
+                }
+                if (path->package_name.number < 0 || path->asset_name.number < 0 ||
+                    path->sub_path.length > source.limits.max_string_characters ||
+                    (path->sub_path.length != 0U && path->sub_path.data == nullptr)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Invalid soft path names or subpath input", GSection);
+                }
+                const NameRef package_name{path->package_name.index, path->package_name.number};
+                const NameRef asset_name{path->asset_name.index, path->asset_name.number};
+                if (!source.names.validate_reference(package_name, source.limits) ||
+                    !source.names.validate_reference(asset_name, source.limits)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Soft path name lies outside the package name table",
+                                        GSection);
+                }
+                SoftObjectPath resolved{};
+                resolved.variant = SoftObjectPath::Variant::modern_direct;
+                resolved.package_name = package_name;
+                resolved.asset_name = asset_name;
+                if (path->sub_path.length != 0U) {
+                    resolved.sub_path.bytes.assign(path->sub_path.data, path->sub_path.length);
+                }
+                if (!utf8_to_utf16(resolved.sub_path.bytes)) {
+                    return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                        "Soft path subpath is not valid UTF-8", GSection);
+                }
+                const Status wrote = write_soft_object_path(writer, resolved, versions);
+                if (!wrote)
+                    return report_framing(error, wrote.error());
+            } else {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid soft path table index", GSection);
+            }
+            const std::vector<uint8_t> bytes = writer.take_bytes();
+            return publish_lu_bytes(bytes, out_data, out_size, "Soft path output allocation failed",
+                                    GSection, error);
+        },
+        GSection, "Unexpected soft path encode failure");
+}
+
 lu_status lu_package_set_soft_path_property_inline(lu_package* package,
                                                    const lu_tagged_stream_range* range,
                                                    uint32_t ordinal, lu_name_ref asset_name,
@@ -334,4 +416,46 @@ lu_status lu_package_set_soft_path_property_inline(lu_package* package,
             return replace_soft_path(p, *range, *field, encoded, error);
         },
         GSection, "Unexpected inline soft path edit failure");
+}
+
+lu_status lu_package_clear_soft_path_property_to_null(lu_package* package,
+                                                      const lu_tagged_stream_range* range,
+                                                      uint32_t ordinal, int32_t null_table_index,
+                                                      lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !range || null_table_index < 0)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Invalid package, range or null table index", GSection);
+            Package& p = package->package;
+            const ValueResult<WritableSoftPath> field = writable_path(p, *range, ordinal);
+            if (!field)
+                return report_framing(error, field.error());
+            ScopedPath previous;
+            lu_status status = decode_value(p, field->value(), &previous.value, error);
+            if (status != LU_OK)
+                return status;
+            if (previous.value.table_index == GInline || !named_target(p, previous.value))
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Expected a non-null indexed soft path", GSection);
+            if (null_table_index >= p.summary.soft_object_paths_count)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Null soft path index is outside the package table", GSection);
+            BinaryWriter encoded(p.byte_swapped);
+            encoded.write_i32(null_table_index);
+            ScopedPath next;
+            status = decode_value(p, encoded.bytes(), &next.value, error);
+            if (status != LU_OK)
+                return status;
+            const bool null_path =
+                p.names.is_none({next.value.package_name.index, next.value.package_name.number}) &&
+                p.names.is_none({next.value.asset_name.index, next.value.asset_name.number}) &&
+                next.value.sub_path.length == 0U;
+            if (!null_path)
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Replacement index does not name a null soft path", GSection);
+            return replace_soft_path(p, *range, *field, encoded, error);
+        },
+        GSection, "Unexpected null soft path clear failure");
 }

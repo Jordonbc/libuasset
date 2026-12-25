@@ -8,9 +8,13 @@
 
 #include "c_api_error_guard.h"
 #include "c_api_internal.h"
+#include "c_api_wire_words.h"
 #include "versioning.h"
 
 namespace {
+
+using libuasset::c_api_detail::read_wire_word;
+using libuasset::c_api_detail::write_wire_word;
 
 /** Public API section name for float struct diagnostics. */
 constexpr const char* GSection = "float-struct";
@@ -50,8 +54,6 @@ const TypeLayout* type_layout(uint32_t kind) noexcept {
 
 static_assert(sizeof(uint32_t) == LU_FLOAT_STRUCT_BINARY32);
 static_assert(sizeof(uint64_t) == LU_FLOAT_STRUCT_BINARY64);
-static_assert(std::endian::native == std::endian::little ||
-              std::endian::native == std::endian::big);
 
 /** Established exact component count and width for a caller-known value. */
 struct Layout {
@@ -96,25 +98,6 @@ lu_status layout_for(const lu_float_struct_format* format, Layout& out, lu_error
     return LU_OK;
 }
 
-/** Transfer a whole word between wire and host byte order, with no arithmetic
- * on a float value even when a lane stores a signaling NaN. */
-template <typename Word> Word swap_wire_word(Word word, bool swapped) noexcept {
-    return swapped != (std::endian::native == std::endian::big) ? std::byteswap(word) : word;
-}
-
-/** Copy an unaligned packed word into its unsigned host representation. */
-template <typename Word> Word read_word(const uint8_t* data, bool swapped) noexcept {
-    Word word;
-    std::memcpy(&word, data, sizeof(word));
-    return swap_wire_word(word, swapped);
-}
-
-/** Write a packed word in the requested byte order. */
-template <typename Word> void write_word(uint8_t* out, Word word, bool swapped) noexcept {
-    const Word ordered = swap_wire_word(word, swapped);
-    std::memcpy(out, &ordered, sizeof(ordered));
-}
-
 } // namespace
 
 lu_status lu_float_struct_wire_size(const lu_float_struct_format* format, size_t* out_size,
@@ -152,9 +135,11 @@ lu_status lu_float_struct_decode(const lu_float_struct_format* format, const uin
             value.component_width = static_cast<uint32_t>(layout.width);
             for (size_t lane = 0; lane < layout.lanes; ++lane) {
                 const uint8_t* word = data + lane * layout.width;
-                value.component_bits[lane] = layout.width == LU_FLOAT_STRUCT_BINARY64
-                                                 ? read_word<uint64_t>(word, format->swapped != 0)
-                                                 : read_word<uint32_t>(word, format->swapped != 0);
+                value.component_bits[lane] =
+                    layout.width == LU_FLOAT_STRUCT_BINARY64
+                        ? read_wire_word<uint64_t>(word, format->swapped != 0)
+                        : static_cast<uint64_t>(
+                              read_wire_word<uint32_t>(word, format->swapped != 0));
             }
             *out = value;
             return LU_OK;
@@ -183,12 +168,12 @@ lu_status lu_float_struct_encode(const lu_float_struct_format* format,
                 uint8_t* word = buffer.data() + lane * layout.width;
                 const uint64_t bits = value->component_bits[lane];
                 if (layout.width == LU_FLOAT_STRUCT_BINARY64) {
-                    write_word(word, bits, format->swapped != 0);
+                    write_wire_word(word, bits, format->swapped != 0);
                 } else {
                     if (bits > std::numeric_limits<uint32_t>::max())
                         return float_struct_error(error, LU_ERROR_INVALID_ARGUMENT,
                                                   "Binary32 component has nonzero high bits");
-                    write_word(word, static_cast<uint32_t>(bits), format->swapped != 0);
+                    write_wire_word(word, static_cast<uint32_t>(bits), format->swapped != 0);
                 }
             }
             std::memcpy(out, buffer.data(), size);

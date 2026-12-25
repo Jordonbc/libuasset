@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "binary_io.h"
 #include "package.h"
 #include "versioning.h"
 
@@ -596,6 +597,144 @@ decode_bulk_compressed_framing(std::span<const std::uint8_t> data, bool swapped)
     result.opaque_tail_offset = static_cast<std::uint64_t>(cursor.position());
     result.opaque_tail_size = static_cast<std::uint64_t>(data.size() - cursor.position());
     return result;
+}
+
+Status normalize_uncooked_bulk_flags(std::uint32_t stored_flags, BulkPlacement placement,
+                                     std::uint32_t& out_flags) {
+    if (placement != BulkPlacement::inline_payload && placement != BulkPlacement::end_of_package) {
+        return std::unexpected(
+            bulk_error(ErrorCategory::unsupported_operation,
+                       "Uncooked bulk record emission requires inline or end-of-package placement",
+                       "BulkRecord.Placement", "inline|end-of-package"));
+    }
+    if ((stored_flags & bulk_flags::kRuntimeOnlyMask) != 0U) {
+        return std::unexpected(
+            bulk_error(ErrorCategory::malformed_structure,
+                       "Bulk record Flags contain runtime-only bits that must not be persisted",
+                       "BulkRecord.Flags", "runtime-only=0"));
+    }
+    constexpr std::uint32_t GWriterCleared =
+        bulk_flags::kPayloadAtEndOfFile | bulk_flags::kSerializeCompressedZLIB |
+        bulk_flags::kForceSingleElementSerialization | bulk_flags::kPayloadInSeparateFile |
+        bulk_flags::kNoOffsetFixUp | bulk_flags::kWorkspaceDomainPayload |
+        bulk_flags::kForceInlinePayload | bulk_flags::kForceNotInlinePayload;
+    std::uint32_t flags = stored_flags & ~GWriterCleared;
+    if (placement == BulkPlacement::inline_payload) {
+        flags |= bulk_flags::kForceInlinePayload;
+    } else {
+        flags |= bulk_flags::kPayloadAtEndOfFile;
+    }
+    out_flags = flags;
+    return {};
+}
+
+ValueResult<std::vector<std::uint8_t>>
+encode_uncooked_bulk_record(const BulkRecordInfo& record, BulkPlacement placement,
+                            std::span<const std::uint8_t> payload, bool swapped) {
+    std::uint32_t normalized = 0U;
+    const Status flags_status = normalize_uncooked_bulk_flags(record.flags, placement, normalized);
+    if (!flags_status) {
+        return std::unexpected(flags_status.error());
+    }
+    if (placement == BulkPlacement::end_of_package) {
+        if (!payload.empty()) {
+            return std::unexpected(
+                bulk_error(ErrorCategory::invalid_argument,
+                           "End-of-package record-only emission accepts no inline payload bytes",
+                           "BulkRecord.Payload", "payload-size=0"));
+        }
+    } else if (payload.size() != static_cast<std::size_t>(record.size_on_disk)) {
+        return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
+                                          "Inline payload length disagrees with SizeOnDisk",
+                                          "BulkRecord.SizeOnDisk", "SizeOnDisk==payload-size"));
+    }
+    BulkRecordInfo copy = record;
+    copy.flags = normalized;
+    copy.is_compressed = false;
+    copy.placement = placement;
+    if ((normalized &
+         (bulk_flags::kMemoryMappedPayload | bulk_flags::kDuplicateNonOptionalPayload)) != 0U) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::unsupported_operation,
+            "Uncooked bulk record emission refuses cooked memory-mapped or duplicate forms",
+            "BulkRecord.Flags", "MemoryMappedPayload=0|DuplicateNonOptionalPayload=0"));
+    }
+    ValueResult<std::vector<std::uint8_t>> encoded = encode_bulk_record(copy, swapped);
+    if (!encoded) {
+        return encoded;
+    }
+    if (placement == BulkPlacement::inline_payload && !payload.empty()) {
+        encoded->insert(encoded->end(), payload.begin(), payload.end());
+    }
+    return encoded;
+}
+
+ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& record,
+                                                          bool swapped) {
+    std::uint32_t flags = record.flags;
+    if ((flags & bulk_flags::kRuntimeOnlyMask) != 0U) {
+        return std::unexpected(
+            bulk_error(ErrorCategory::malformed_structure,
+                       "Bulk record Flags contain runtime-only bits that must not be persisted",
+                       "BulkRecord.Flags", "runtime-only=0"));
+    }
+    if ((flags & bulk_flags::kSerializeCompressedZLIB) != 0U || record.is_compressed) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::unsupported_compression,
+            "Compressed bulk payload encoding is unresolved; only raw metadata may be emitted",
+            "BulkRecord.Flags", "SerializeCompressedZLIB=0"));
+    }
+    if (record.element_count < 0 || record.size_on_disk < 0 || record.offset < 0) {
+        return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
+                                          "Bulk record count, size and offset must be nonnegative",
+                                          "BulkRecord.Fields", "minimum=0"));
+    }
+    if (record.element_count > std::numeric_limits<std::int32_t>::max() ||
+        record.size_on_disk > std::numeric_limits<std::int32_t>::max()) {
+        flags |= bulk_flags::kSize64Bit;
+    }
+    const bool size64 = (flags & bulk_flags::kSize64Bit) != 0U;
+    const bool has_bad_version = (flags & bulk_flags::kBadDataVersion) != 0U;
+    if (has_bad_version != record.has_bad_data_version) {
+        return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
+                                          "BadDataVersion flag and field presence disagree",
+                                          "BulkRecord.Flags", "BadDataVersion-consistent"));
+    }
+    const bool has_duplicate = (flags & bulk_flags::kDuplicateNonOptionalPayload) != 0U;
+    if (has_duplicate != record.has_duplicate) {
+        return std::unexpected(bulk_error(
+            ErrorCategory::invalid_argument, "Duplicate flag and extension presence disagree",
+            "BulkRecord.Flags", "DuplicateNonOptionalPayload-consistent"));
+    }
+    if (has_duplicate && (record.duplicate_size_on_disk < 0 || record.duplicate_offset < 0)) {
+        return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
+                                          "Duplicate payload sizes/offsets must be nonnegative",
+                                          "BulkRecord.Duplicate", "minimum=0"));
+    }
+    if (!has_bad_version && record.bad_data_version != 0U) {
+        return std::unexpected(bulk_error(ErrorCategory::invalid_argument,
+                                          "BadDataVersion dummy is nonzero without its flag",
+                                          "BulkRecord.BadDataVersion", "consistent"));
+    }
+    BinaryWriter writer(swapped);
+    writer.write_u32(flags);
+    if (size64) {
+        writer.write_i64(record.element_count);
+        writer.write_i64(record.size_on_disk);
+    } else {
+        writer.write_i32(static_cast<std::int32_t>(record.element_count));
+        writer.write_i32(static_cast<std::int32_t>(record.size_on_disk));
+    }
+    writer.write_i64(record.offset);
+    if (has_bad_version) {
+        writer.write_u16(record.bad_data_version);
+    }
+    if (has_duplicate) {
+        writer.write_u32(record.duplicate_flags);
+        writer.write_i32(record.duplicate_size_on_disk);
+        writer.write_i64(record.duplicate_offset);
+    }
+    return writer.take_bytes();
 }
 
 } // namespace libuasset

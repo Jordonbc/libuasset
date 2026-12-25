@@ -3,6 +3,7 @@
 
 #include <libuasset/libuasset.h>
 #include <libuasset/libuasset_asset_types.h>
+#include <libuasset/libuasset_property_stream_write.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -233,6 +234,104 @@ LU_API lu_status lu_package_inspect_audio_export(const lu_package* package, uint
                                                  uint8_t has_legacy_compression_name,
                                                  uint8_t has_sound_cue_strip_and_graph,
                                                  lu_audio_export_inspection* out, lu_error* error);
+
+/**
+ * Description of one uncooked USoundWave export payload to encode.
+ *
+ * Flags preserve the stored bits and may not set the CookedFlag bit. The
+ * optional legacy compression FName is emitted only when the caller gate is
+ * set. The cue-point/editor-payload region is specification-blocked and is
+ * copied verbatim as opaque payload bytes; the trailing CompressedDataGuid is
+ * always emitted after it. Streamed/cooked platform data is refused.
+ */
+typedef struct lu_sound_wave_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_sound_wave_export_write_desc). */
+    uint32_t struct_size;
+    /** Reflected top-level tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Stored USoundWave Flags word; CookedFlag must be clear. */
+    uint32_t flags;
+    /** Nonzero when the old legacy compression FName gate applies. */
+    uint8_t has_legacy_compression_name;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved;
+    /** Legacy compression FName when the gate is set. */
+    lu_name_ref legacy_compression_name;
+    /** Trailing CompressedDataGuid words A..D in logical order. */
+    uint32_t compressed_data_guid_words[4];
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+    /** Opaque cue-point/payload bytes; may be NULL when size is zero. */
+    const uint8_t* opaque_payload;
+    /** Byte count of opaque_payload. */
+    size_t opaque_payload_size;
+} lu_sound_wave_export_write_desc;
+
+/**
+ * Encodes one documented uncooked USoundWave export payload.
+ *
+ * Emits reflected tagged properties, the lazy marker and the documented
+ * USoundWave native order: Flags, optional legacy compression FName, opaque
+ * cue/payload bytes and CompressedDataGuid. Nonzero CookedFlag or cooked
+ * streamed-data scope is refused; unknown high flag bits are preserved
+ * verbatim. Outputs remain unchanged on failure. Release out_data with
+ * lu_buffer_release. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_sound_wave_export_payload(
+    const lu_package* package, const lu_sound_wave_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
+
+/**
+ * Description of one USoundCue export payload to encode.
+ *
+ * Under the caller-selected UE4 strip/graph gate the derived native prefix is
+ * FStripDataFlags followed by the SoundCueGraph object reference; otherwise no
+ * structured prefix is emitted. Any remaining bytes after the prefix are
+ * opaque and preserved verbatim; FirstNode/cue graph tagged properties travel
+ * in the reflected stream.
+ */
+typedef struct lu_sound_cue_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_sound_cue_export_write_desc). */
+    uint32_t struct_size;
+    /** Reflected top-level tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Stored GlobalStripFlags byte, preserved verbatim. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte, preserved verbatim. */
+    uint8_t class_strip_flags;
+    /** Nonzero when the old UE4 strip/SoundCueGraph gate applies. */
+    uint8_t has_strip_and_graph_gate;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Editor-only SoundCueGraph package index when the gate applies. */
+    int32_t sound_cue_graph_ref;
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+    /** Opaque trailing native bytes; may be NULL when size is zero. */
+    const uint8_t* opaque_tail;
+    /** Byte count of opaque_tail. */
+    size_t opaque_tail_size;
+} lu_sound_cue_export_write_desc;
+
+/**
+ * Encodes one USoundCue export payload with documented optional prefix.
+ *
+ * Rejects fields supplied while their strip/graph gate is clear, invalid flag
+ * bytes, forbidden package states and malformed framing. Opaque trailing bytes
+ * are copied unchanged. Outputs remain unchanged on failure; release out_data
+ * with lu_buffer_release. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_sound_cue_export_payload(
+    const lu_package* package, const lu_sound_cue_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 #ifdef __cplusplus
 }

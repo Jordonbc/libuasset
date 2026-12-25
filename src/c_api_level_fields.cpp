@@ -33,8 +33,7 @@ struct lu_level_streaming_fields {
 
 namespace {
 
-using PropertyValueOwner =
-    std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+using PropertyValueOwner = std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
 
 /** Owns a decoded property value for the duration of one field read. */
 PropertyValueOwner own_property_value(lu_property_value* value) noexcept {
@@ -131,10 +130,8 @@ lu_status lu_package_decode_data_layer_instance(const lu_package* package, uint3
                     cvar_text = resolved_name_text(source, name);
                 }
             }
-            const lu_status strings_status =
-                libuasset::c_api_detail::make_lu_strings(
-                    {{&state_text, out_state_name_text}, {&cvar_text, out_override_cvar_text}},
-                    error);
+            const lu_status strings_status = libuasset::c_api_detail::make_lu_strings(
+                {{&state_text, out_state_name_text}, {&cvar_text, out_override_cvar_text}}, error);
             if (strings_status != LU_OK) {
                 return strings_status;
             }
@@ -477,7 +474,8 @@ lu_status lu_package_decode_level_streaming(const lu_package* package, uint32_t 
                 lu_value_node_info info;
                 libuasset::Status node_status = node_info(value.get(), 0U, info);
                 bool decoded_bool = false;
-                node_status = node_status ? node_bool(value.get(), info, decoded_bool) : node_status;
+                node_status =
+                    node_status ? node_bool(value.get(), info, decoded_bool) : node_status;
                 if (!node_status) {
                     return set_error(error, node_status.error());
                 }

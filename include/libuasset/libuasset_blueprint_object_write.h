@@ -1,0 +1,161 @@
+#ifndef LIBUASSET_LIBUASSET_BLUEPRINT_OBJECT_WRITE_H
+#define LIBUASSET_LIBUASSET_BLUEPRINT_OBJECT_WRITE_H
+
+#include "libuasset_blueprint_objects.h"
+#include "libuasset_blueprint_write.h"
+#include "libuasset_native_object.h"
+#include "libuasset_object_payload_write.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/**
+ * Encodes a Blueprint-family native object payload by combining the native
+ * object encoder with reflected property stream emission.
+ *
+ * When reflected_stream is non-NULL, it must be a class stream (class_stream
+ * = 1); entries and optional caller rules are encoded through
+ * lu_package_encode_reflected_property_stream and passed as the replacement
+ * script stream. When reflected_stream is NULL, the native snapshot's stored
+ * script stream is re-emitted unchanged (rules must be NULL/zero). The
+ * snapshot's decoded schema list, script bytecode framing/bytes, native
+ * UStruct/UClass/UFunction fields and opaque trailing bytes are re-emitted by
+ * lu_package_encode_native_object_payload. Exact UClass snapshots reject a
+ * replacement script stream. No sparse-class-data layout is interpreted.
+ * Outputs remain unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_blueprint_encode_native_object_payload(
+    const lu_package* package, const lu_native_object* native_object,
+    const lu_property_stream_desc* reflected_stream, const lu_reflected_property_rule* rules,
+    size_t rule_count, uint8_t** out_data, size_t* out_size, lu_error* error);
+
+/**
+ * Decodes a Blueprint/Kismet bytecode instruction stream.
+ *
+ * Always fails with LU_ERROR_UNSUPPORTED_OPERATION because U-010 leaves the
+ * opcode enumeration, operand layouts, reference encoding and version gates
+ * unspecified. Callers must preserve the opaque bytecode bytes obtained from
+ * lu_kismet_decode_bytecode or lu_native_object_get_bytecode.
+ */
+LU_API lu_status lu_blueprint_decode_kismet_opcodes(const uint8_t* bytecode, size_t bytecode_size,
+                                                    lu_error* error);
+
+/**
+ * Regenerates compiler-equivalent Blueprint bytecode for an export.
+ *
+ * Always fails with LU_ERROR_UNSUPPORTED_OPERATION after validating the
+ * package export index: U-010 leaves expression semantics, opcode selection
+ * and invalidation rules unspecified, so no bytecode is fabricated.
+ */
+LU_API lu_status lu_blueprint_regenerate_kismet_bytecode(const lu_package* package,
+                                                         uint32_t export_index, lu_error* error);
+
+/**
+ * Semantically decodes BlueprintGeneratedClass sparse class data.
+ *
+ * Always fails with LU_ERROR_UNSUPPORTED_OPERATION after validating the
+ * package export index: U-008 leaves the sparse-class-data schema-specific
+ * field/record layout and version gates unspecified. Existing raw boundary
+ * bytes remain available via lu_blueprint_object_get_sparse_class_data_bytes.
+ */
+LU_API lu_status lu_blueprint_decode_bgc_sparse_class_data(const lu_package* package,
+                                                           uint32_t export_index, lu_error* error);
+
+/**
+ * Semantically encodes BlueprintGeneratedClass sparse class data.
+ *
+ * Always fails with LU_ERROR_UNSUPPORTED_OPERATION after validating the
+ * package export index for the same U-008 unresolved layout. CDO tagged bodies
+ * can be composed without sparse data through
+ * lu_blueprint_encode_graph_payload(include_marker=0) or
+ * lu_package_encode_object_payload; BGC trailing opaque bytes are preserved
+ * by lu_blueprint_encode_native_object_payload.
+ */
+LU_API lu_status lu_blueprint_encode_bgc_sparse_class_data(const lu_package* package,
+                                                           uint32_t export_index, lu_error* error);
+
+/** One FBPVariableDescription MetaDataArray entry. */
+typedef struct lu_blueprint_variable_metadata_desc {
+    /** Metadata key FName reference in the target package name table. */
+    lu_name_ref key;
+    /** UTF-8 metadata value text. */
+    const char* value;
+    /** Byte length of value. */
+    size_t value_size;
+} lu_blueprint_variable_metadata_desc;
+
+/**
+ * Canonical FBPVariableDescription descriptor for modern (UE5 >= 1012)
+ * nested tagged struct streams. Field order follows Specifications/19 §3.3;
+ * the decoder matches by identity regardless of order. Category is a complete
+ * native FText record; VarType uses the pin-type descriptor encoder.
+ * ReplicationCondition is either one numeric byte or an EnumProperty FName
+ * value whose complete type tree is EnumProperty(enum type path, ByteProperty)
+ * when replication_condition_is_enum is nonzero; the enum type path is a
+ * separate caller-supplied FName and is never derived from the value name.
+ * Metadata is an
+ * ArrayProperty of nested {Key NameProperty, Value StrProperty} streams.
+ * Legacy pre-1012 tag emission requires struct GUID metadata not clean-room
+ * specified and is refused with UNSUPPORTED_OPERATION.
+ */
+typedef struct lu_blueprint_variable_desc {
+    /** Size of this structure; must equal sizeof(lu_blueprint_variable_desc). */
+    uint32_t struct_size;
+    /** VarName FName reference. */
+    lu_name_ref var_name;
+    /** VarGuid FGuid in little-endian bytes per word. */
+    uint8_t var_guid[16];
+    /** VarType FEdGraphPinType descriptor. */
+    lu_blueprint_pin_type_desc var_type;
+    /** UTF-8 FriendlyName text. */
+    const char* friendly_name;
+    /** Byte length of friendly_name. */
+    size_t friendly_name_size;
+    /** Complete native FText record bytes for Category. */
+    const uint8_t* category_ftext;
+    /** Byte length of category_ftext. */
+    size_t category_ftext_size;
+    /** PropertyFlags value. */
+    uint64_t property_flags;
+    /** RepNotifyFunc FName reference. */
+    lu_name_ref rep_notify_func;
+    /** ReplicationCondition numeric byte when not enum form. */
+    uint8_t replication_condition;
+    /** Nonzero to encode ReplicationCondition as an EnumProperty FName. */
+    uint8_t replication_condition_is_enum;
+    /** Reserved padding; must be zero. */
+    uint8_t reserved[2];
+    /** ReplicationCondition enum value FName when replication_condition_is_enum != 0. */
+    lu_name_ref replication_condition_enum;
+    /** Enum type-path FName child for the EnumProperty type tree; required when
+     * replication_condition_is_enum != 0 and must resolve to a non-None name. */
+    lu_name_ref replication_condition_enum_type_path;
+    /** MetaDataArray entries. */
+    const lu_blueprint_variable_metadata_desc* metadata;
+    /** Number of metadata entries. */
+    size_t metadata_count;
+    /** UTF-8 DefaultValue text. */
+    const char* default_value;
+    /** Byte length of default_value. */
+    size_t default_value_size;
+} lu_blueprint_variable_desc;
+
+/**
+ * Encodes one FBPVariableDescription nested tagged stream (no root class
+ * control and with terminating None). Uses the target package's stored modern
+ * tag generations and byte order; format supplies the pin-type edition gates
+ * and swapped mode, which must match the package byte order. All FName and
+ * object references are validated against the package tables; required type
+ * names must exist in the package name table. Outputs remain unchanged on
+ * failure. error may be NULL.
+ */
+LU_API lu_status lu_blueprint_encode_variable_description(
+    const lu_package* package, const lu_blueprint_format* format,
+    const lu_blueprint_variable_desc* description, uint8_t** out_data, size_t* out_size,
+    lu_error* error);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

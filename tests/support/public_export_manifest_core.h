@@ -17,8 +17,9 @@ inline constexpr auto GSweptExports = std::array{
                          "copies layout names and field entries under allocation failure"},
     ExportClassification{"lu_custom_version_register",
                          "copies custom version descriptors under allocation failure"},
-    ExportClassification{"lu_encode_container_value",
-                         "encodes container bytes through growing buffers under allocation failure"},
+    ExportClassification{
+        "lu_encode_container_value",
+        "encodes container bytes through growing buffers under allocation failure"},
     ExportClassification{"lu_engine_version_decode",
                          "decodes engine version and branch text under allocation failure"},
     ExportClassification{"lu_engine_version_is_compatible",
@@ -37,8 +38,7 @@ inline constexpr auto GSweptExports = std::array{
                          "allocates FString value and units under allocation failure"},
     ExportClassification{"lu_fstring_decode",
                          "decodes FString value and units under allocation failure"},
-    ExportClassification{"lu_fstring_encode",
-                         "encodes FString bytes under allocation failure"},
+    ExportClassification{"lu_fstring_encode", "encodes FString bytes under allocation failure"},
     ExportClassification{"lu_fstring_validate_wire",
                          "parses FString wire units under allocation failure"},
     ExportClassification{"lu_kismet_decode_bytecode",
@@ -148,8 +148,7 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "fills caller storage from scalar inputs without allocating"},
     ExportClassification{"lu_level_instance_id_equals",
                          "compares scalar fields without allocating"},
-    ExportClassification{"lu_level_instance_id_hash",
-                         "hashes caller buffers without allocating"},
+    ExportClassification{"lu_level_instance_id_hash", "hashes caller buffers without allocating"},
     ExportClassification{"lu_level_instance_id_hash_policy",
                          "hashes caller buffers without allocating"},
     ExportClassification{"lu_library_get_capabilities",
@@ -181,6 +180,8 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "copies a cached schema node record without allocating"},
     ExportClassification{"lu_native_object_get_schema_node_extra",
                          "copies a cached schema extra record without allocating"},
+    ExportClassification{"lu_native_object_get_script_stream",
+                         "borrows the decoded script property stream span without allocating"},
     ExportClassification{"lu_native_object_get_trailing_bytes",
                          "returns a borrowed byte span without allocating"},
     ExportClassification{"lu_numeric_array_decode",
@@ -245,10 +246,8 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "returns a borrowed byte span without allocating"},
     ExportClassification{"lu_object_payload_get_script_bytes",
                          "returns a borrowed byte span without allocating"},
-    ExportClassification{"lu_open_options_init",
-                         "initializes caller options without allocating"},
-    ExportClassification{"lu_parse_limits_init",
-                         "initializes caller limits without allocating"},
+    ExportClassification{"lu_open_options_init", "initializes caller options without allocating"},
+    ExportClassification{"lu_parse_limits_init", "initializes caller limits without allocating"},
     ExportClassification{"lu_project_name", "returns a static string literal"},
     ExportClassification{"lu_property_delta_result_get_field",
                          "copies a cached delta field record without allocating"},
@@ -266,24 +265,27 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "validates a caller descriptor tree without allocating"},
     ExportClassification{"lu_resolved_class_schema_get_field",
                          "copies a cached field descriptor without allocating"},
-    ExportClassification{"lu_resolved_class_schema_get_field_source_package_path",
-                         "copies stored package path through the C string helper; no C++ allocation "
-                         "point"},
+    ExportClassification{
+        "lu_resolved_class_schema_get_field_source_package_path",
+        "copies stored package path through the C string helper; no C++ allocation "
+        "point"},
     ExportClassification{"lu_resolved_class_schema_get_info",
                          "copies cached schema summary fields without allocating"},
     ExportClassification{"lu_resolved_class_schema_get_nested_struct_field",
                          "copies a cached nested field descriptor without allocating"},
     ExportClassification{"lu_resolved_class_schema_get_nested_struct_info",
                          "copies cached nested summary fields without allocating"},
-    ExportClassification{"lu_resolved_class_schema_get_nested_struct_package_path",
-                         "copies stored package path through the C string helper; no C++ allocation "
-                         "point"},
+    ExportClassification{
+        "lu_resolved_class_schema_get_nested_struct_package_path",
+        "copies stored package path through the C string helper; no C++ allocation "
+        "point"},
     ExportClassification{"lu_resolved_class_schema_get_object_path",
                          "copies stored object path through the C string helper; no C++ allocation "
                          "point"},
-    ExportClassification{"lu_resolved_class_schema_get_package_path",
-                         "copies stored package path through the C string helper; no C++ allocation "
-                         "point"},
+    ExportClassification{
+        "lu_resolved_class_schema_get_package_path",
+        "copies stored package path through the C string helper; no C++ allocation "
+        "point"},
     ExportClassification{"lu_resolved_class_schema_get_schema_node",
                          "copies a cached schema node record without allocating"},
     ExportClassification{"lu_resolved_class_schema_get_schema_node_source",
@@ -312,6 +314,9 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
                          "copies a cached string container node record without allocating"},
     ExportClassification{"lu_string_container_get_fstring_wire",
                          "returns a borrowed wire span without allocating"},
+    ExportClassification{
+        "lu_strip_data_flags_encode",
+        "writes two caller-provided flag bytes into caller storage without allocating"},
     ExportClassification{"lu_strip_data_flags_decode",
                          "reads scalar flag bytes into caller storage without allocating"},
     ExportClassification{"lu_struct_property_report_get_info",
@@ -342,8 +347,7 @@ inline constexpr auto GExactAllocationFreeExports = std::array{
     ExportClassification{"lu_validation_report_saved_hash_info",
                          "copies cached saved hash fields without allocating"},
     ExportClassification{"lu_version_string", "returns a static string literal"},
-    ExportClassification{"lu_write_options_init",
-                         "initializes caller options without allocating"},
+    ExportClassification{"lu_write_options_init", "initializes caller options without allocating"},
 };
 
 } // namespace public_export_manifest::core_family

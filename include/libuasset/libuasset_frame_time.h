@@ -86,6 +86,16 @@ LU_API lu_status lu_package_get_frame_time_property(lu_package* package,
                                                     uint32_t ordinal, lu_frame_time_value* out,
                                                     lu_error* error);
 
+/** Replace one or more existing FrameTime members in place. present selects a
+ * nonempty subset of the stored present members; omitted or skipped members
+ * cannot be inserted. No tag, length or unrelated bytes change. On failure the
+ * package is unchanged. error may be NULL. */
+LU_API lu_status lu_package_set_frame_time_property(lu_package* package,
+                                                    const lu_tagged_stream_range* outer,
+                                                    uint32_t ordinal,
+                                                    const lu_frame_time_value* value,
+                                                    lu_error* error);
+
 /** Read one exact stock CoreUObject FrameRate property by zero-based ordinal
  * (excluding the terminator) from an already verified tagged stream. Modern
  * complete-type and legacy StructProperty tag streams are accepted. Only the
@@ -95,6 +105,15 @@ LU_API lu_status lu_package_get_frame_time_property(lu_package* package,
 LU_API lu_status lu_package_get_frame_rate_property(lu_package* package,
                                                     const lu_tagged_stream_range* outer,
                                                     uint32_t ordinal, lu_frame_rate_value* out,
+                                                    lu_error* error);
+
+/** Replace one or more existing FrameRate members in place. present selects a
+ * nonempty subset of stored present members; no tag/length changes. On failure
+ * the package is unchanged. error may be NULL. */
+LU_API lu_status lu_package_set_frame_rate_property(lu_package* package,
+                                                    const lu_tagged_stream_range* outer,
+                                                    uint32_t ordinal,
+                                                    const lu_frame_rate_value* value,
                                                     lu_error* error);
 
 /** Read one exact stock CoreUObject QualifiedFrameTime property by zero-based
@@ -110,6 +129,14 @@ LU_API lu_status lu_package_get_qualified_frame_time_property(lu_package* packag
                                                               lu_qualified_frame_time_value* out,
                                                               lu_error* error);
 
+/** Replace one or more existing QualifiedFrameTime members in place. present
+ * selects a nonempty subset of stored Time/Rate members; nested member present
+ * masks select replacements within each selected child. No tag/length changes.
+ * On failure the package is unchanged. error may be NULL. */
+LU_API lu_status lu_package_set_qualified_frame_time_property(
+    lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
+    const lu_qualified_frame_time_value* value, lu_error* error);
+
 /** Read one exact stock CoreUObject Timecode property by zero-based ordinal
  * from a verified tagged stream. Modern and legacy tagged streams are accepted.
  * Only IntProperty Hours, Minutes, Seconds, Frames and tagged BoolProperty
@@ -120,6 +147,16 @@ LU_API lu_status lu_package_get_qualified_frame_time_property(lu_package* packag
 LU_API lu_status lu_package_get_timecode_property(lu_package* package,
                                                   const lu_tagged_stream_range* outer,
                                                   uint32_t ordinal, lu_timecode_value* out,
+                                                  lu_error* error);
+
+/** Replace one or more existing Timecode members in place, including the
+ * inline bDropFrame boolean. present selects a nonempty subset of stored
+ * present members; omitted or skipped members cannot be inserted. No tag,
+ * length or unrelated bytes change. On failure the package is unchanged.
+ * error may be NULL. */
+LU_API lu_status lu_package_set_timecode_property(lu_package* package,
+                                                  const lu_tagged_stream_range* outer,
+                                                  uint32_t ordinal, const lu_timecode_value* value,
                                                   lu_error* error);
 
 #ifdef __cplusplus

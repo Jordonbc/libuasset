@@ -121,6 +121,63 @@ LU_API lu_status lu_package_get_ftext_property_value(
     lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
     const lu_ftext_decode_gates* gates, lu_property_value** out_value, lu_error* error);
 
+/**
+ * Decoded FNumberFormattingOptions record.
+ *
+ * The AlwaysSign field is present only when the stored
+ * FEditorObjectVersion is at least AddedAlwaysSignNumberFormattingOption.
+ * The specification does not enumerate that numeric gate (U-009), so the
+ * caller supplies whether the field is serialized; the library never
+ * guesses it from unrelated versions.
+ */
+typedef struct lu_number_formatting_options {
+    /** Size of this structure in bytes, set by the library. */
+    uint32_t struct_size;
+    /** Stored AlwaysSign value when always_sign_serialized is nonzero. */
+    uint8_t always_sign;
+    /** Stored UseGrouping value. */
+    uint8_t use_grouping;
+    /** Stored rounding mode 0..6. */
+    uint8_t rounding_mode;
+    /** Nonzero when the AlwaysSign field was serialized. */
+    uint8_t always_sign_serialized;
+    /** Stored MinimumIntegralDigits. */
+    int32_t minimum_integral_digits;
+    /** Stored MaximumIntegralDigits. */
+    int32_t maximum_integral_digits;
+    /** Stored MinimumFractionalDigits. */
+    int32_t minimum_fractional_digits;
+    /** Stored MaximumFractionalDigits. */
+    int32_t maximum_fractional_digits;
+} lu_number_formatting_options;
+
+/**
+ * Encode one FNumberFormattingOptions record into a caller buffer.
+ *
+ * Uses the package byte order and options->always_sign_serialized as the
+ * AlwaysSign presence flag. always_sign and use_grouping must be 0 or 1,
+ * rounding_mode in 0..6, and size must exactly match the encoded record
+ * (21 bytes, or 25 bytes when AlwaysSign is serialized). out_data is
+ * unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_ftext_encode_number_formatting_options(
+    const lu_package* package, const lu_number_formatting_options* options, uint8_t* out_data,
+    size_t size, lu_error* error);
+
+/**
+ * Validate and re-emit one standalone top-level FText record.
+ *
+ * The record is decoded with the supplied gates (auto gates require caller
+ * selection where unresolved) using the package byte order, then its exact
+ * consumed wire bytes are copied into a newly allocated buffer. Copying the
+ * validated original bytes preserves the stored representation (flags,
+ * history form and string encodings) without normalization. Release out_data
+ * with lu_buffer_release; outputs remain unchanged on error. error may be NULL.
+ */
+LU_API lu_status lu_ftext_encode_record(const lu_package* package, const uint8_t* data, size_t size,
+                                        const lu_ftext_decode_gates* gates, uint8_t** out_data,
+                                        size_t* out_size, size_t* consumed, lu_error* error);
+
 /** Decode one standalone FFormatArgumentValue into a snapshot. */
 LU_API lu_status lu_package_decode_ftext_argument_value(const lu_package* package,
                                                         const uint8_t* data, size_t size,
@@ -177,6 +234,130 @@ enum lu_ftext_history_type {
     LU_FTEXT_HISTORY_TEXT_GENERATOR = 12
 };
 
+/** History payload selector for structured FText encoding. */
+enum lu_ftext_encode_history {
+    /** Do not serialize a history; requires empty or culture-invariant text. */
+    LU_FTEXT_ENCODE_HISTORY_NONE = -1,
+    LU_FTEXT_ENCODE_HISTORY_BASE = 0,
+    LU_FTEXT_ENCODE_HISTORY_NAMED_FORMAT = 1,
+    LU_FTEXT_ENCODE_HISTORY_ORDERED_FORMAT = 2,
+    LU_FTEXT_ENCODE_HISTORY_ARGUMENT_FORMAT = 3,
+    LU_FTEXT_ENCODE_HISTORY_AS_NUMBER = 4,
+    LU_FTEXT_ENCODE_HISTORY_AS_PERCENT = 5,
+    LU_FTEXT_ENCODE_HISTORY_AS_CURRENCY = 6,
+    LU_FTEXT_ENCODE_HISTORY_AS_DATE = 7,
+    LU_FTEXT_ENCODE_HISTORY_AS_TIME = 8,
+    LU_FTEXT_ENCODE_HISTORY_AS_DATE_TIME = 9,
+    LU_FTEXT_ENCODE_HISTORY_TRANSFORM = 10,
+    LU_FTEXT_ENCODE_HISTORY_STRING_TABLE_ENTRY = 11,
+    LU_FTEXT_ENCODE_HISTORY_TEXT_GENERATOR = 12
+};
+
+/** Opaque structured FText description for standalone encoding. */
+typedef struct lu_ftext_encode_desc lu_ftext_encode_desc;
+
+/** Create an owned FText encoding description with default None history. */
+LU_API lu_status lu_ftext_encode_desc_create(uint32_t flags, lu_ftext_encode_desc** out,
+                                             lu_error* error);
+
+/** Release a description. NULL is accepted. */
+LU_API void lu_ftext_encode_desc_release(lu_ftext_encode_desc* desc);
+
+/** Set the history type and clear history payload fields. */
+LU_API lu_status lu_ftext_encode_desc_set_history(lu_ftext_encode_desc* desc, int32_t history,
+                                                  lu_error* error);
+
+/** Set the culture-invariant marker and optional FString for None history. */
+LU_API lu_status lu_ftext_encode_desc_set_none_invariant(lu_ftext_encode_desc* desc,
+                                                         uint8_t has_string,
+                                                         const lu_fstring_value* string,
+                                                         lu_error* error);
+
+/** Set Base history namespace/key/source strings; dev_notes may be NULL. */
+LU_API lu_status lu_ftext_encode_desc_set_base(lu_ftext_encode_desc* desc,
+                                               const lu_fstring_value* name_space,
+                                               const lu_fstring_value* key,
+                                               const lu_fstring_value* source,
+                                               const lu_fstring_value* dev_notes, lu_error* error);
+
+/** Set the nested FormatText FText bytes for Named/Ordered/ArgumentFormat. */
+LU_API lu_status lu_ftext_encode_desc_set_format_text(lu_ftext_encode_desc* desc,
+                                                      const uint8_t* format_wire,
+                                                      size_t format_size, lu_error* error);
+
+/** Set OrderedFormat argument value wire records. */
+LU_API lu_status lu_ftext_encode_desc_set_ordered_arguments(lu_ftext_encode_desc* desc,
+                                                            const uint8_t* const* values,
+                                                            const size_t* sizes, uint32_t count,
+                                                            lu_error* error);
+
+/** Set ArgumentFormat argument data wire records. */
+LU_API lu_status lu_ftext_encode_desc_set_argument_data(lu_ftext_encode_desc* desc,
+                                                        const uint8_t* const* values,
+                                                        const size_t* sizes, uint32_t count,
+                                                        lu_error* error);
+
+/** Set NamedFormat pair wire records. Nonzero counts require caller key wire
+ * bytes whose string class is verified through the supplied
+ * lu_ftext_decode_gates.named_format_hook at encode time. */
+LU_API lu_status lu_ftext_encode_desc_set_named_format(
+    lu_ftext_encode_desc* desc, const uint8_t* const* key_wires, const size_t* key_sizes,
+    const uint8_t* const* value_wires, const size_t* value_sizes, uint32_t count, lu_error* error);
+
+/** Set AsCurrency CurrencyCode (present only with currency gate). */
+LU_API lu_status lu_ftext_encode_desc_set_currency_code(lu_ftext_encode_desc* desc,
+                                                        const lu_fstring_value* currency,
+                                                        lu_error* error);
+
+/** Set the AsDate/AsTime/AsDateTime SourceDateTime int64 tick value. */
+LU_API lu_status lu_ftext_encode_desc_set_date_time(lu_ftext_encode_desc* desc, int64_t ticks,
+                                                    uint8_t date_style, uint8_t time_style,
+                                                    const lu_fstring_value* custom_pattern,
+                                                    const lu_fstring_value* time_zone,
+                                                    const lu_fstring_value* culture_name,
+                                                    lu_error* error);
+
+/** Set numeric history source value and options. Value wire is FFormatArgumentValue. */
+LU_API lu_status lu_ftext_encode_desc_set_number_common(lu_ftext_encode_desc* desc,
+                                                        const uint8_t* source_value,
+                                                        size_t source_size, uint8_t has_options,
+                                                        const lu_number_formatting_options* options,
+                                                        const lu_fstring_value* culture_name,
+                                                        lu_error* error);
+
+/** Set Transform history nested source FText wire and transform type 0/1. */
+LU_API lu_status lu_ftext_encode_desc_set_transform(lu_ftext_encode_desc* desc,
+                                                    const uint8_t* source_wire, size_t source_size,
+                                                    uint8_t transform_type, lu_error* error);
+
+/** Set StringTableEntry history table FName and key string. */
+LU_API lu_status lu_ftext_encode_desc_set_string_table(lu_ftext_encode_desc* desc,
+                                                       lu_name_ref table_id,
+                                                       const lu_fstring_value* key,
+                                                       lu_error* error);
+
+/** Set TextGenerator history generator id and optional contents bytes. */
+LU_API lu_status lu_ftext_encode_desc_set_text_generator(lu_ftext_encode_desc* desc,
+                                                         lu_name_ref generator_id,
+                                                         const uint8_t* contents,
+                                                         size_t contents_size, lu_error* error);
+
+/**
+ * Encode one complete FText record from a structured description.
+ *
+ * Uses the package byte order, versions and name table. Version gates for
+ * unresolved ordinals (argument name class, argument data widths, AlwaysSign,
+ * CurrencyCode, delegate payload versions) must be supplied through gates and
+ * fail closed with LU_ERROR_SCHEMA_UNRESOLVED in auto mode. Save-only flag bits
+ * are masked on persistent save; unknown flag bits are rejected. The output
+ * is allocated with malloc-compatible storage; release with lu_buffer_release.
+ * On any error both outputs remain unchanged.
+ */
+LU_API lu_status lu_package_encode_ftext(const lu_package* package,
+                                         const lu_ftext_encode_desc* desc,
+                                         const lu_ftext_decode_gates* gates, uint8_t** out_data,
+                                         size_t* out_size, lu_error* error);
+
 /**
  * Apply documented persistent-save flag masking to stored FText flags.
  *
@@ -187,36 +368,6 @@ enum lu_ftext_history_type {
  */
 LU_API lu_status lu_ftext_mask_save_only_flags(uint32_t stored_flags, uint32_t* out_masked,
                                                lu_error* error);
-
-/**
- * Decoded FNumberFormattingOptions record.
- *
- * The AlwaysSign field is present only when the stored
- * FEditorObjectVersion is at least AddedAlwaysSignNumberFormattingOption.
- * The specification does not enumerate that numeric gate (U-009), so the
- * caller supplies whether the field is serialized; the library never
- * guesses it from unrelated versions.
- */
-typedef struct lu_number_formatting_options {
-    /** Size of this structure in bytes, set by the library. */
-    uint32_t struct_size;
-    /** Stored AlwaysSign value when always_sign_serialized is nonzero. */
-    uint8_t always_sign;
-    /** Stored UseGrouping value. */
-    uint8_t use_grouping;
-    /** Stored rounding mode 0..6. */
-    uint8_t rounding_mode;
-    /** Nonzero when the AlwaysSign field was serialized. */
-    uint8_t always_sign_serialized;
-    /** Stored MinimumIntegralDigits. */
-    int32_t minimum_integral_digits;
-    /** Stored MaximumIntegralDigits. */
-    int32_t maximum_integral_digits;
-    /** Stored MinimumFractionalDigits. */
-    int32_t minimum_fractional_digits;
-    /** Stored MaximumFractionalDigits. */
-    int32_t maximum_fractional_digits;
-} lu_number_formatting_options;
 
 /**
  * Decode one FNumberFormattingOptions record from a bounded buffer.

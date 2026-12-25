@@ -2,6 +2,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <utility>
@@ -65,6 +67,54 @@ lu_status lu_package_decode_schema_list(const lu_package* package, const uint8_t
             return LU_OK;
         },
         GSection);
+}
+
+lu_status lu_package_encode_schema_list(const lu_package* package, const lu_schema_list* list,
+                                        uint8_t editor_metadata, uint8_t** out_data,
+                                        size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || list == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, schema list and output pointers are required",
+                                    GSection);
+            }
+            if (editor_metadata == 0U) {
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Schema encoding requires editor metadata presence", GSection);
+            }
+            if (editor_metadata != 1U) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Editor metadata flag must be 0 or 1", GSection);
+            }
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_schema_list(package->package, list->nodes, true);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (encoded->empty()) {
+                uint8_t* output = static_cast<uint8_t*>(std::malloc(1U));
+                if (output == nullptr) {
+                    return tagged_error(error, LU_ERROR_INTERNAL,
+                                        "Failed to allocate schema list bytes", GSection);
+                }
+                *out_data = output;
+                *out_size = 0U;
+                return LU_OK;
+            }
+            uint8_t* output = static_cast<uint8_t*>(std::malloc(encoded->size()));
+            if (output == nullptr) {
+                return tagged_error(error, LU_ERROR_INTERNAL,
+                                    "Failed to allocate schema list bytes", GSection);
+            }
+            std::memcpy(output, encoded->data(), encoded->size());
+            *out_data = output;
+            *out_size = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected schema list encoding failure");
 }
 
 uint32_t lu_schema_list_node_count(const lu_schema_list* list) {

@@ -96,8 +96,8 @@ bool has_descriptor_gate_streams(const lu_world_partition_versions& versions) no
 lu_status resolve_name_text(const lu_package* package, lu_name_ref name, std::string& out,
                             lu_error* error) {
     OwnedLuString resolved;
-    const lu_status status = lu_package_resolve_name(const_cast<lu_package*>(package), name,
-                                                     resolved.out(), error);
+    const lu_status status =
+        lu_package_resolve_name(const_cast<lu_package*>(package), name, resolved.out(), error);
     if (status != LU_OK) {
         return status;
     }
@@ -121,8 +121,7 @@ bool class_ref_is_or_derives(const lu_package* package, const lu_object_graph* g
             return false;
         }
         visited.push_back(current);
-        const ValueResult<std::string> path =
-            resolve_object_path(package->package, current, {});
+        const ValueResult<std::string> path = resolve_object_path(package->package, current, {});
         if (path && package_ascii_name_equal(*path, base_path)) {
             return true;
         }
@@ -135,8 +134,7 @@ bool class_ref_is_or_derives(const lu_package* package, const lu_object_graph* g
 
 bool export_class_is_or_derives(const lu_package* package, const lu_object_graph* graph,
                                 std::uint32_t export_index, const char* base_path) {
-    if (package == nullptr ||
-        export_index >= package->package.exports.entries().size()) {
+    if (package == nullptr || export_index >= package->package.exports.entries().size()) {
         return false;
     }
     const ExportEntry& entry = package->package.exports.entries()[export_index];
@@ -145,8 +143,8 @@ bool export_class_is_or_derives(const lu_package* package, const lu_object_graph
 
 lu_status scan_package_actor_descriptors(const lu_package* package,
                                          const lu_world_partition_versions* versions,
-                                         bool collect_data_layer_names,
-                                         ActorDescriptorScan& out, lu_error* error) {
+                                         bool collect_data_layer_names, ActorDescriptorScan& out,
+                                         lu_error* error) {
     out.match_count = 0U;
     out.skipped_count = 0U;
     out.decoded.clear();
@@ -163,9 +161,9 @@ lu_status scan_package_actor_descriptors(const lu_package* package,
         lu_actor_metadata* raw_metadata = nullptr;
         lu_error match_error;
         std::memset(&match_error, 0, sizeof(match_error));
-        status = lu_actor_registry_discovery_get_match(discovery.get(), match_index,
-                                                       &record.match_info, nullptr,
-                                                       &raw_metadata, &match_error, error);
+        status =
+            lu_actor_registry_discovery_get_match(discovery.get(), match_index, &record.match_info,
+                                                  nullptr, &raw_metadata, &match_error, error);
         if (status != LU_OK) {
             return status;
         }
@@ -225,8 +223,8 @@ lu_status scan_package_actor_descriptors(const lu_package* package,
             record.data_layers.reserve(record.info.data_layer_count);
             for (std::uint32_t index = 0U; index < record.info.data_layer_count; ++index) {
                 lu_name_ref name{};
-                status = lu_wp_actor_descriptor_get_data_layer(descriptor.get(), index, &name,
-                                                               error);
+                status =
+                    lu_wp_actor_descriptor_get_data_layer(descriptor.get(), index, &name, error);
                 if (status != LU_OK) {
                     return status;
                 }

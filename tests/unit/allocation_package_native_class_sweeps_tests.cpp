@@ -1,6 +1,6 @@
+#include <libuasset/libuasset_cdo_properties.h>
 #include <libuasset/libuasset_class_resolution.h>
 #include <libuasset/libuasset_class_schema.h>
-#include <libuasset/libuasset_cdo_properties.h>
 #include <libuasset/libuasset_custom_versions.h>
 #include <libuasset/libuasset_export_prefix.h>
 #include <libuasset/libuasset_native_object.h>
@@ -26,12 +26,12 @@ namespace {
 using Bytes = std::vector<std::uint8_t>;
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using NativeOwner = std::unique_ptr<lu_native_object, decltype(&lu_native_object_release)>;
-using DeltaOwner = std::unique_ptr<lu_property_delta_result,
-                                   decltype(&lu_property_delta_result_release)>;
-using ClassSchemaOwner = std::unique_ptr<lu_resolved_class_schema,
-                                         decltype(&lu_resolved_class_schema_release)>;
-using RegistryOwner = std::unique_ptr<lu_class_schema_registry,
-                                      decltype(&lu_class_schema_registry_release)>;
+using DeltaOwner =
+    std::unique_ptr<lu_property_delta_result, decltype(&lu_property_delta_result_release)>;
+using ClassSchemaOwner =
+    std::unique_ptr<lu_resolved_class_schema, decltype(&lu_resolved_class_schema_release)>;
+using RegistryOwner =
+    std::unique_ptr<lu_class_schema_registry, decltype(&lu_class_schema_registry_release)>;
 
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::uint32_t GModernUe5 = 1018U;
@@ -89,17 +89,15 @@ void sweep_class_layout() {
     if (!registry) {
         return;
     }
-    const lu_class_layout_field fields[2] = {
-        {"A", LU_CLASS_FIELD_UINT32, 1U, nullptr},
-        {"B", LU_CLASS_FIELD_UINT32, 1U, nullptr}};
+    const lu_class_layout_field fields[2] = {{"A", LU_CLASS_FIELD_UINT32, 1U, nullptr},
+                                             {"B", LU_CLASS_FIELD_UINT32, 1U, nullptr}};
     CHECK(lu_class_schema_registry_register_layout(registry.get(), "two-fields", fields, 2U,
                                                    nullptr) == LU_OK);
     lu_class_layout_registration registration{};
     registration.struct_size = static_cast<std::uint32_t>(sizeof(registration));
     registration.class_path = "/Script/MyGame.MyClass";
     registration.layout_name = "two-fields";
-    CHECK(lu_class_schema_registry_register_class(registry.get(), &registration, nullptr) ==
-          LU_OK);
+    CHECK(lu_class_schema_registry_register_class(registry.get(), &registration, nullptr) == LU_OK);
     struct DecodeOutput {
         lu_class_object_decode* decode = nullptr;
     };
@@ -112,7 +110,7 @@ void sweep_class_layout() {
         "lu_package_decode_class_layout", &context,
         [](DecodeContext* value, DecodeOutput& output, lu_error* error) {
             return lu_package_decode_class_layout(value->package, value->registry, 0U,
-                                                 &output.decode, error);
+                                                  &output.decode, error);
         },
         [](const DecodeOutput& output, const SweepResult& result) {
             if (result.status == LU_OK) {
@@ -358,9 +356,12 @@ CdoFixture make_cdo_fixture(bool cdo) {
     if (!fixture.package) {
         return fixture;
     }
-    const char* const names[] = {"None",    "/Script/CoreUObject", "Package", "Class",
-                                 "Object",  "IntProperty",         "Asset",   "Present",
-                                 "Default", "Skipped",             "Missing"};
+    const char* const names[] = {"None",    "/Script/CoreUObject",
+                                 "Package", "Class",
+                                 "Object",  "IntProperty",
+                                 "Asset",   "Present",
+                                 "Default", "Skipped",
+                                 "Missing"};
     fixture.package->package.summary.versions.ue4 = GUe4Version;
     fixture.package->package.summary.versions.ue5 = static_cast<std::int32_t>(GModernUe5);
     fixture.package->package.summary.byte_swapped = false;
@@ -407,8 +408,8 @@ CdoFixture make_cdo_fixture(bool cdo) {
     CHECK(lu_package_add_export(fixture.package.get(), &entry, payload.data(), payload.size(),
                                 &export_index, nullptr) == LU_OK);
     for (std::uint32_t index = 0U; index < 4U; ++index) {
-        fixture.fields[index].struct_size = static_cast<std::uint32_t>(
-            sizeof(lu_property_delta_field));
+        fixture.fields[index].struct_size =
+            static_cast<std::uint32_t>(sizeof(lu_property_delta_field));
     }
     fixture.fields[0].flags = LU_PROPERTY_DELTA_HAS_NAME | LU_PROPERTY_DELTA_HAS_ROOT_TYPE;
     fixture.fields[0].name.index = 7;
@@ -541,8 +542,8 @@ void sweep_class_resolution() {
         class_res_fixture::make_tagged_stream(false, package.get(), names, tags, false);
     std::uint32_t object_index = 0U;
     CHECK(class_res_fixture::add_export_with_flags(
-        package.get(), names, static_cast<std::int32_t>(class_index + 1U), "Object",
-        stream.payload, stream.script_end, 0U, &object_index));
+        package.get(), names, static_cast<std::int32_t>(class_index + 1U), "Object", stream.payload,
+        stream.script_end, 0U, &object_index));
     lu_class_property_resolution_request request{};
     request.struct_size = static_cast<std::uint32_t>(sizeof(request));
     request.export_index = object_index;

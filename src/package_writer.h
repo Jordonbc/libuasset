@@ -56,8 +56,11 @@ Status validate_programmatic_package(const Package& package);
  * computes a canonical layout; unmodified opaque export relocation and
  * relocation of opaque pre-bulk/bulk tail regions are rejected unless
  * options.allow_opaque_export_relocation is true (at caller risk). Programmatic
- * packages are always validated before bytes are produced. When
- * options.verify_after_write is true the result is re-parsed and validated.
+ * packages are always validated before bytes are produced. Arbitrary opaque
+ * export payload bytes are preserved as opaque data bounded by their declared
+ * SerialOffset/SerialSize and script spans; no schema/content decoding is
+ * performed for them. When options.verify_after_write is true the result is
+ * re-parsed and validated.
  *
  * @param package Package to serialize.
  * @param options Serialization and verification options.

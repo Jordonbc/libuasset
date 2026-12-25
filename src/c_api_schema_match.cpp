@@ -16,6 +16,7 @@
 #include "package_tables.h"
 #include "package_util.h"
 #include "parse_limits.h"
+#include "schema_array_match.h"
 #include "schema_match_struct_map.h"
 
 /** Owned schema property match report handle. */
@@ -57,28 +58,8 @@ using libuasset::schema_match_detail::resolve_name_text;
 using libuasset::schema_match_detail::StoredStructIdentity;
 using libuasset::schema_match_detail::StructMapIndex;
 
-NameRef from_public(lu_name_ref reference) noexcept {
-    NameRef result;
-    result.index = reference.index;
-    result.number = reference.number;
-    return result;
-}
-
-lu_name_ref to_public(const NameRef& reference) noexcept {
-    lu_name_ref result{};
-    result.index = reference.index;
-    result.number = reference.number;
-    return result;
-}
-
-/** Returns a structured out-of-range ArrayIndex failure with no output committed. */
-lu_status array_index_error(lu_error* error, const TaggedPropertyTag& tag, std::int32_t array_dim) {
-    return libuasset::c_api_detail::set_error(
-        error, libuasset::make_error(libuasset::ErrorCategory::malformed_property,
-                                     "Property ArrayIndex is outside the resolved schema ArrayDim",
-                                     GSection, tag.tag_offset, "property.array_index",
-                                     "schema.array_dim[" + std::to_string(array_dim) + "]"));
-}
+using libuasset::schema_match_from_public;
+using libuasset::schema_match_to_public;
 
 /** Returns direct child schema field node indices for one field node. */
 std::vector<std::uint32_t> schema_children(const lu_schema_list& schema, std::uint32_t node_index) {
@@ -280,7 +261,7 @@ bool compare_modern_type_node(const Package& payload_package,
         schema_package_for_node(schema_packages, node_index, default_schema_package);
     const SchemaNodeRecord& record = schema.nodes[node_index];
     const std::string expected =
-        resolve_name_text(schema_package, from_public(record.info.type_name));
+        resolve_name_text(schema_package, schema_match_from_public(record.info.type_name));
     const std::string stored = tag_node.name_text.empty()
                                    ? resolve_name_text(payload_package, tag_node.name)
                                    : tag_node.name_text;
@@ -445,7 +426,7 @@ bool legacy_type_tree_matches(const Package& payload_package,
             schema_package_for_node(schema_packages, children[0], default_schema_package);
         return object_paths_equal(
             resolve_name_text(child_schema_package,
-                              from_public(schema.nodes[children[0]].info.type_name)),
+                              schema_match_from_public(schema.nodes[children[0]].info.type_name)),
             resolve_name_text(payload_package, tag.legacy_inner_type));
     }
     if (kind == static_cast<std::uint32_t>(LU_SCHEMA_PROPERTY_MAP)) {
@@ -460,12 +441,12 @@ bool legacy_type_tree_matches(const Package& payload_package,
         const Package& value_package =
             schema_package_for_node(schema_packages, children[1], default_schema_package);
         return object_paths_equal(
-                   resolve_name_text(key_package,
-                                     from_public(schema.nodes[children[0]].info.type_name)),
+                   resolve_name_text(key_package, schema_match_from_public(
+                                                      schema.nodes[children[0]].info.type_name)),
                    resolve_name_text(payload_package, tag.legacy_inner_type)) &&
                object_paths_equal(
-                   resolve_name_text(value_package,
-                                     from_public(schema.nodes[children[1]].info.type_name)),
+                   resolve_name_text(value_package, schema_match_from_public(
+                                                        schema.nodes[children[1]].info.type_name)),
                    resolve_name_text(payload_package, tag.legacy_value_type));
     }
     if (!children.empty()) {
@@ -501,7 +482,9 @@ std::uint32_t match_flags(const Package& payload_package,
                           const Package& default_schema_package, const lu_schema_list& schema,
                           std::uint32_t node_index, const TaggedPropertyTag& tag,
                           const StoredStructIdentity& stored_struct,
-                          const StructMapIndex& struct_map, bool& out_name_match) {
+                          const StructMapIndex& struct_map, bool& out_name_match,
+                          bool& out_array_index_out_of_range) {
+    out_array_index_out_of_range = false;
     const Package& schema_package =
         schema_package_for_node(schema_packages, node_index, default_schema_package);
     const SchemaNodeRecord& record = schema.nodes[node_index];
@@ -512,7 +495,7 @@ std::uint32_t match_flags(const Package& payload_package,
     }
     std::uint32_t flags = LU_SCHEMA_MATCH_NAME;
     const std::string schema_type =
-        resolve_name_text(schema_package, from_public(record.info.type_name));
+        resolve_name_text(schema_package, schema_match_from_public(record.info.type_name));
     const std::string tag_type = resolve_name_text(payload_package, root_type_ref(tag));
     if (!schema_type.empty() && object_paths_equal(schema_type, tag_type)) {
         flags |= LU_SCHEMA_MATCH_TYPE;
@@ -522,10 +505,10 @@ std::uint32_t match_flags(const Package& payload_package,
             flags |= LU_SCHEMA_MATCH_TYPE_TREE | mapping_flags;
         }
     }
-    const std::int32_t index = tag.has_array_index ? tag.array_index : 0;
-    if (record.info.array_dim > 0 && index >= 0 && index < record.info.array_dim) {
-        flags |= LU_SCHEMA_MATCH_ARRAY_INDEX;
-    }
+    const libuasset::SchemaArrayIndexMatch array_index = libuasset::match_schema_array_index(
+        record.info.array_dim, tag.has_array_index, tag.array_index);
+    flags |= array_index.flags;
+    out_array_index_out_of_range = array_index.out_of_range;
     return flags;
 }
 
@@ -582,8 +565,8 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 info.struct_size = static_cast<std::uint32_t>(sizeof(info));
                 info.tag_ordinal = ordinal++;
                 info.schema_node_index = GNoNode;
-                info.tag_name = to_public(tag.name);
-                info.tag_root_type = to_public(root_type_ref(tag));
+                info.tag_name = schema_match_to_public(tag.name);
+                info.tag_root_type = schema_match_to_public(root_type_ref(tag));
                 info.array_index = tag.has_array_index ? tag.array_index : 0;
                 info.has_array_index = tag.has_array_index ? 1U : 0U;
                 if (tag.has_array_index && tag.array_index < 0) {
@@ -600,11 +583,12 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 }
                 if (stored_struct.present) {
                     info.has_struct_identity = 1U;
-                    info.tag_struct_name = to_public(stored_struct.name);
+                    info.tag_struct_name = schema_match_to_public(stored_struct.name);
                 }
                 if (stored_struct.has_modern_guid) {
                     info.has_struct_guid_name = 1U;
-                    info.tag_struct_guid_name = to_public(stored_struct.modern_guid_name);
+                    info.tag_struct_guid_name =
+                        schema_match_to_public(stored_struct.modern_guid_name);
                 }
                 if (stored_struct.has_legacy_guid) {
                     info.has_legacy_struct_guid = 1U;
@@ -618,11 +602,16 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                 for (std::size_t slot = 0U; slot < top_level.size(); ++slot) {
                     const std::uint32_t node_index = top_level[slot];
                     bool name_match = false;
-                    const std::uint32_t flags =
-                        match_flags(source, schema_packages, source, *schema, node_index, tag,
-                                    stored_struct, struct_map_index, name_match);
+                    bool array_index_out_of_range = false;
+                    const std::uint32_t flags = match_flags(
+                        source, schema_packages, source, *schema, node_index, tag, stored_struct,
+                        struct_map_index, name_match, array_index_out_of_range);
                     if (!name_match) {
                         continue;
+                    }
+                    if (array_index_out_of_range) {
+                        return libuasset::schema_array_index_error(
+                            error, tag, schema->nodes[node_index].info.array_dim);
                     }
                     std::size_t score = 0U;
                     if ((flags & LU_SCHEMA_MATCH_NAME) != 0U) {
@@ -649,7 +638,8 @@ lu_status match_schema_properties_impl(const lu_package* package, const lu_schem
                     if (resolved.info.array_dim > 0) {
                         const std::int32_t index = tag.has_array_index ? tag.array_index : 0;
                         if (index < 0 || index >= resolved.info.array_dim) {
-                            return array_index_error(error, tag, resolved.info.array_dim);
+                            return libuasset::schema_array_index_error(error, tag,
+                                                                       resolved.info.array_dim);
                         }
                     }
                     info.schema_node_index = best_node;

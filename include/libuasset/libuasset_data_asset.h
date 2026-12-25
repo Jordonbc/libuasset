@@ -4,6 +4,7 @@
 #include <libuasset/libuasset.h>
 #include <libuasset/libuasset_asset_types.h>
 #include <libuasset/libuasset_object_properties.h>
+#include <libuasset/libuasset_property_stream_write.h>
 #include <libuasset/libuasset_tagged.h>
 #include <libuasset/libuasset_values.h>
 
@@ -168,6 +169,49 @@ LU_API lu_status lu_data_asset_get_asset_bundle_data(const lu_data_asset* asset,
                                                      lu_tagged_property_info* out_info,
                                                      const uint8_t** out_data, size_t* out_size,
                                                      lu_error* error);
+
+/**
+ * Description of one UDataAsset/UPrimaryDataAsset export payload to encode.
+ *
+ * The documented composition has no custom native payload: the reflected
+ * tagged property stream is the complete asset body, followed by the ordinary
+ * lazy-object GUID marker unless the export is a class default object.
+ * stream may be NULL for an empty tagged stream; its class_stream field is
+ * always forced to the top-level UObject script framing used by the stored
+ * package versions. AssetBundleData is an ordinary tagged property and is
+ * carried in stream entries without separate native framing.
+ */
+typedef struct lu_data_asset_payload_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_data_asset_payload_desc). */
+    uint32_t struct_size;
+    /** Reflected tagged property stream description; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+} lu_data_asset_payload_desc;
+
+/**
+ * Encodes one UDataAsset/UPrimaryDataAsset export payload.
+ *
+ * Writes the caller-supplied reflected tagged property stream using stored
+ * package versions and byte order, then the lazy-object GUID marker for a
+ * non-CDO export. No native prefix or class-specific trailing bytes are
+ * invented: DataAsset/UPrimaryDataAsset have no documented native payload.
+ * Cooked, filtered, unversioned or unsupported package states are refused;
+ * invalid flags, zero GUID words with has_lazy_guid set, and conflicting lazy
+ * fields fail closed. On success release out_data with lu_buffer_release;
+ * on error both outputs remain unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_data_asset_payload(const lu_package* package,
+                                                      const lu_data_asset_payload_desc* desc,
+                                                      uint8_t** out_data, size_t* out_size,
+                                                      lu_error* error);
 
 #ifdef __cplusplus
 }

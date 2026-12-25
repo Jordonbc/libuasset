@@ -523,6 +523,181 @@ void test_top_level_path_modern(bool swapped) {
           value.asset_name.number == static_cast<std::int32_t>(GNameSuffix));
 }
 
+bool export_unchanged(const Fixture& fixture) {
+    const std::uint8_t* bytes = nullptr;
+    std::size_t size = 0U;
+    return lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) ==
+               LU_OK &&
+           bytes != nullptr && size == fixture.payload.size() &&
+           std::memcmp(bytes, fixture.payload.data(), size) == 0;
+}
+
+std::vector<std::uint8_t> export_bytes(const Fixture& fixture) {
+    const std::uint8_t* bytes = nullptr;
+    std::size_t size = 0U;
+    if (lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size, nullptr) != LU_OK ||
+        bytes == nullptr)
+        return {};
+    return std::vector<std::uint8_t>(bytes, bytes + size);
+}
+
+void test_box2d_setter(const StreamOptions& options) {
+    const bool wide = options.ue5 >= 1004U;
+    const std::size_t width = wide ? 8U : 4U;
+    const std::uint64_t min_source[2] = {0x3ff0000000000000ULL, 0x4000000000000000ULL};
+    const std::uint64_t max_source[2] = {0x4008000000000000ULL, 0x4010000000000000ULL};
+    const std::uint64_t min32[2] = {0x3f800000ULL, 0x40000000ULL};
+    const std::uint64_t max32[2] = {0x40400000ULL, 0x40800000ULL};
+    const std::uint64_t* min_values = wide ? min_source : min32;
+    const std::uint64_t* max_values = wide ? max_source : max32;
+    std::vector<std::uint8_t> nested;
+    append_struct_member(nested, options, N_MIN, N_VECTOR2D,
+                         vector_bytes(min_values, 2U, width, options.swapped), false);
+    append_struct_member(nested, options, N_MAX, N_VECTOR2D,
+                         vector_bytes(max_values, 2U, width, options.swapped), false);
+    append_scalar_member(nested, options, N_FUTURE, N_INT_PROPERTY,
+                         vector_bytes(max_values, 1U, 4U, options.swapped));
+    put_name(nested, N_NONE, 0U, options.swapped);
+    std::vector<std::uint8_t> stream;
+    append_outer_struct(stream, options, N_BOX2D, nested);
+    Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
+    CHECK(fixture.owner != nullptr);
+    if (fixture.owner == nullptr)
+        return;
+    lu_tagged_box2d_value value{};
+    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == LU_OK);
+    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == LU_OK);
+    CHECK(export_unchanged(fixture));
+
+    lu_tagged_box2d_value changed = value;
+    changed.present = LU_TAGGED_BOX2D_MIN;
+    changed.min.component_bits[0] = 0x3ff8000000000000ULL;
+    changed.min.component_bits[1] = 0x4004000000000000ULL;
+    if (!wide) {
+        changed.min.component_bits[0] = 0x3fc00000ULL;
+        changed.min.component_bits[1] = 0x40100000ULL;
+    }
+    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &changed,
+                                               nullptr) == LU_OK);
+    lu_tagged_box2d_value read{};
+    CHECK(lu_package_get_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &read,
+                                               nullptr) == LU_OK);
+    CHECK(read.min.component_bits[0] == changed.min.component_bits[0] &&
+          read.min.component_bits[1] == changed.min.component_bits[1]);
+    CHECK(read.max.component_bits[0] == value.max.component_bits[0] &&
+          read.max.component_bits[1] == value.max.component_bits[1]);
+    const std::vector<std::uint8_t> after_change = export_bytes(fixture);
+    CHECK(after_change.size() == fixture.payload.size() && !after_change.empty() &&
+          after_change.back() == fixture.payload.back());
+
+    lu_tagged_box2d_value bad = changed;
+    bad.kind = LU_TAGGED_BOX2F;
+    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
+                                               nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(export_bytes(fixture) == after_change);
+    bad = changed;
+    bad.present = 0x80U;
+    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &bad,
+                                               nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(export_bytes(fixture) == after_change);
+}
+
+void test_bounds_setter(const StreamOptions& options) {
+    const bool wide = options.modern && options.ue5 >= 1004U;
+    const std::size_t width = wide ? 8U : 4U;
+    const std::uint64_t origin[3] = {0x3ff0000000000000ULL, 0x4000000000000000ULL,
+                                     0x4008000000000000ULL};
+    const std::uint64_t extent[3] = {0x4010000000000000ULL, 0x4014000000000000ULL,
+                                     0x4018000000000000ULL};
+    const std::uint64_t origin32[3] = {0x3f800000ULL, 0x40000000ULL, 0x40400000ULL};
+    const std::uint64_t extent32[3] = {0x40800000ULL, 0x40a00000ULL, 0x40c00000ULL};
+    const std::uint64_t* o = wide ? origin : origin32;
+    const std::uint64_t* e = wide ? extent : extent32;
+    std::vector<std::uint8_t> radius_bytes;
+    if (wide)
+        put_u64_value(radius_bytes, 0x4010000000000000ULL, options.swapped);
+    else
+        put_word_value(radius_bytes, 0x40800000U, options.swapped);
+    std::vector<std::uint8_t> nested;
+    append_struct_member(nested, options, N_ORIGIN, wide ? N_VECTOR : N_VECTOR3F,
+                         vector_bytes(o, 3U, width, options.swapped), false);
+    append_struct_member(nested, options, N_BOX_EXTENT, wide ? N_VECTOR : N_VECTOR3F,
+                         vector_bytes(e, 3U, width, options.swapped), false);
+    append_scalar_member(nested, options, N_SPHERE_RADIUS,
+                         wide ? N_DOUBLE_PROPERTY : N_FLOAT_PROPERTY, radius_bytes);
+    put_name(nested, N_NONE, 0U, options.swapped);
+    std::vector<std::uint8_t> stream;
+    append_outer_struct(stream, options, wide ? N_BOUNDS : N_BOUNDS3F, nested);
+    Fixture fixture = make_fixture(std::move(stream), options.swapped, options.ue5);
+    CHECK(fixture.owner != nullptr);
+    if (fixture.owner == nullptr)
+        return;
+    lu_tagged_box_sphere_bounds_value value{};
+    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == LU_OK);
+    CHECK(lu_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &value, nullptr) == LU_OK);
+    CHECK(export_unchanged(fixture));
+
+    lu_tagged_box_sphere_bounds_value changed = value;
+    changed.present = LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+    changed.origin.component_bits[0] = wide ? 0x3ff8000000000000ULL : 0x3fc00000ULL;
+    changed.sphere_radius.bits = wide ? 0x4000000000000000ULL : 0x40000000ULL;
+    CHECK(lu_package_set_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &changed, nullptr) == LU_OK);
+    lu_tagged_box_sphere_bounds_value read{};
+    CHECK(lu_package_get_tagged_box_sphere_bounds_property(fixture.owner.get(), &fixture.range, 0U,
+                                                           &read, nullptr) == LU_OK);
+    CHECK(read.origin.component_bits[0] == changed.origin.component_bits[0] &&
+          read.sphere_radius.bits == changed.sphere_radius.bits);
+    CHECK(read.box_extent.component_bits[0] == value.box_extent.component_bits[0]);
+    const std::vector<std::uint8_t> after_change = export_bytes(fixture);
+    CHECK(after_change.size() == fixture.payload.size() && !after_change.empty() &&
+          after_change.back() == fixture.payload.back());
+
+    lu_tagged_box_sphere_bounds_value bad = changed;
+    bad.sphere_radius.width = wide ? 4U : 8U;
+    CHECK(lu_package_set_tagged_box_sphere_bounds_property(
+              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(export_bytes(fixture) == after_change);
+    bad = changed;
+    bad.kind = wide ? LU_TAGGED_BOX_SPHERE_BOUNDS3F : LU_TAGGED_BOX_SPHERE_BOUNDS;
+    CHECK(lu_package_set_tagged_box_sphere_bounds_property(
+              fixture.owner.get(), &fixture.range, 0U, &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(export_bytes(fixture) == after_change);
+}
+
+void test_skipped_setter_refusals() {
+    StreamOptions options;
+    options.modern = true;
+    options.swapped = false;
+    options.ue5 = GModernUe5;
+    const std::uint64_t min_words[2] = {0x3ff0000000000000ULL, 0x4000000000000000ULL};
+    std::vector<std::uint8_t> nested;
+    append_struct_member(nested, options, N_MIN, N_VECTOR2D, vector_bytes(min_words, 2U, 8U, false),
+                         false);
+    append_struct_member(nested, options, N_MAX, N_VECTOR2D, {}, true);
+    put_name(nested, N_NONE, 0U, false);
+    std::vector<std::uint8_t> stream;
+    append_outer_struct(stream, options, N_BOX2D, nested);
+    Fixture fixture = make_fixture(std::move(stream), false, GModernUe5);
+    CHECK(fixture.owner != nullptr);
+    if (fixture.owner == nullptr)
+        return;
+    lu_tagged_box2d_value value{};
+    value.kind = LU_TAGGED_BOX2D;
+    value.present = LU_TAGGED_BOX2D_MAX;
+    value.max.kind = LU_FLOAT_STRUCT_VECTOR2D;
+    value.max.component_width = 8U;
+    value.max.component_bits[0] = min_words[0];
+    value.max.component_bits[1] = min_words[1];
+    CHECK(lu_package_set_tagged_box2d_property(fixture.owner.get(), &fixture.range, 0U, &value,
+                                               nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+    CHECK(export_unchanged(fixture));
+}
+
 } // namespace
 
 int main() {
@@ -538,6 +713,10 @@ int main() {
         test_box_sphere_bounds_variant(true, modern);
         test_bounds_rejections(modern);
         test_skipped_member(is_swapped);
+        test_box2d_setter(modern);
+        test_bounds_setter(modern);
+        if (!is_swapped)
+            test_skipped_setter_refusals();
 
         StreamOptions legacy;
         legacy.modern = false;
@@ -548,6 +727,8 @@ int main() {
         test_box_sphere_bounds_variant(false, legacy);
         test_box_sphere_bounds_variant(true, legacy);
         test_bounds_rejections(legacy);
+        test_box2d_setter(legacy);
+        test_bounds_setter(legacy);
 
         StreamOptions pre_lwc = legacy;
         pre_lwc.ue5 = GPreLwcUe5;

@@ -135,8 +135,7 @@ void sweep_basic_properties() {
     std::size_t script_end = 0U;
     const std::vector<std::uint8_t> payload = build_payload(tags, {}, &script_end);
     PackageOwner package =
-        make_class_package("/Script/Engine", "Actor", payload,
-                           static_cast<int64_t>(script_end),
+        make_class_package("/Script/Engine", "Actor", payload, static_cast<int64_t>(script_end),
                            {"BoolProperty", "ByteProperty", "NameProperty", "IntProperty",
                             "FieldBool", "FieldByte", "FieldName", "FieldInt"});
     CHECK(package != nullptr);
@@ -279,8 +278,8 @@ void sweep_ftext_decode() {
     sweep_package_case<FTextOutputs>(
         "lu_package_decode_ftext_argument_value", package,
         [&argument_value, argument_size, &gates](lu_package* p, FTextOutputs& o, lu_error* e) {
-            return lu_package_decode_ftext_argument_value(
-                p, argument_value, argument_size, &gates, &o.decoded, &o.consumed, e);
+            return lu_package_decode_ftext_argument_value(p, argument_value, argument_size, &gates,
+                                                          &o.decoded, &o.consumed, e);
         },
         [](const FTextOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -303,8 +302,7 @@ void sweep_ftext_decode() {
     explicit_gates.argument_data_has_variant_type = LU_FTEXT_GATE_ABSENT;
     sweep_package_case<FTextOutputs>(
         "lu_package_decode_ftext_argument_data", package,
-        [&argument_data, data_size, &explicit_gates](lu_package* p, FTextOutputs& o,
-                                                     lu_error* e) {
+        [&argument_data, data_size, &explicit_gates](lu_package* p, FTextOutputs& o, lu_error* e) {
             return lu_package_decode_ftext_argument_data(
                 p, argument_data, data_size, &explicit_gates, &o.decoded, &o.consumed, e);
         },

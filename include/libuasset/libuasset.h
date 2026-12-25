@@ -690,40 +690,60 @@ LU_API lu_status lu_package_set_export_payload(lu_package* package, uint32_t exp
  */
 LU_API lu_status lu_package_set_package_flags(lu_package* package, uint32_t flags, lu_error* error);
 
-/* Programmatic package creation helpers. */
+/* Programmatic package creation and safe append helpers. */
 /**
- * Adds a UTF-8 name to a programmatic package, deduplicating equal names.
+ * Adds or reuses a UTF-8 name. Equal names return the existing table index.
  *
- * @param package Non-NULL programmatic package handle.
+ * Programmatic packages intern names normally. Loaded packages only append
+ * new entries at the end of the name table: every existing name keeps its
+ * index, slot and bytes so opaque references stay valid. When an appended or
+ * reused name index is at or above NamesReferencedFromExportDataCount, that
+ * boundary is raised to NameCount as a compatible export-data upper bound;
+ * otherwise a reused name leaves the package unchanged. Removing, renaming
+ * or reindexing existing names remains refused.
+ *
+ * @param package Non-NULL programmatic or loaded source package handle.
  * @param utf8_name Non-NULL valid UTF-8 name.
- * @param out_name_index Non-NULL output receiving the table index.
+ * @param out_name_index Non-NULL output receiving the existing or appended index.
  * @param error Optional error output.
- * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid UTF-8/full table, or
- *         LU_ERROR_UNSUPPORTED_OPERATION for a loaded package.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid UTF-8/full table.
  */
 LU_API lu_status lu_package_add_name(lu_package* package, const char* utf8_name,
                                      uint32_t* out_name_index, lu_error* error);
 /**
- * Appends an import entry to a programmatic package.
+ * Appends an import entry to a programmatic or loaded package.
  *
- * @param package Non-NULL programmatic package handle.
+ * Loaded packages accept append-only imports when the existing layout satisfies
+ * the writer's safe relocation proof: existing rows and indices are unchanged,
+ * the new row is appended at the end, names must exist and outer/class/super
+ * references must resolve. Offset-table, trailer, opaque-tail, bulk and unknown
+ * layout cases are refused before mutation.
+ *
+ * @param package Non-NULL package handle.
  * @param info Non-NULL import description.
  * @param out_import_index Non-NULL output receiving the new index.
  * @param error Optional error output.
- * @return LU_OK or an error describing invalid references/package kind.
+ * @return LU_OK or an error describing invalid references/layout/package kind.
  */
 LU_API lu_status lu_package_add_import(lu_package* package, const lu_import_info* info,
                                        uint32_t* out_import_index, lu_error* error);
 /**
- * Appends an export entry and its initial payload to a programmatic package.
+ * Appends an export entry and payload to a programmatic or loaded package.
  *
- * @param package Non-NULL programmatic package handle.
+ * Loaded packages require the canonical offset-independent UObject payload
+ * proof contract; arbitrary opaque bytes are refused. Existing export rows and
+ * indices stay stable and the new export is appended at the end. Offset-table,
+ * trailer, opaque-tail, bulk and unknown layout cases are refused before
+ * mutation. The package write path then performs full relocation proof and
+ * validates final counts, offsets, script spans and SavedHash.
+ *
+ * @param package Non-NULL package handle.
  * @param info Non-NULL export description.
  * @param payload Payload bytes; may be NULL only when payload_size is 0.
  * @param payload_size Number of payload bytes.
  * @param out_export_index Non-NULL output receiving the new index.
  * @param error Optional error output.
- * @return LU_OK or an error describing invalid references/ranges/package kind.
+ * @return LU_OK or an error describing invalid references/proof/layout.
  */
 LU_API lu_status lu_package_add_export(lu_package* package, const lu_export_info* info,
                                        const uint8_t* payload, size_t payload_size,

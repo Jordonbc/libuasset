@@ -24,8 +24,7 @@ namespace {
 
 constexpr const char* kLongEnumEntryName = "AllocationFailureEnumEntryNameLong";
 constexpr const char* kLongFieldTypeName = "AllocationFailureExternalFieldTypeName";
-constexpr const char* kLongSoftPackagePath =
-    "/Game/AllocationFailureSoftDependencyPackagePathLong";
+constexpr const char* kLongSoftPackagePath = "/Game/AllocationFailureSoftDependencyPackagePathLong";
 
 using class_res_fixture::FieldSpec;
 using class_res_fixture::NameMap;
@@ -85,25 +84,25 @@ void sweep_enum_resolution() {
 }
 
 void sweep_schema_registry_fields() {
-    sweep_core_pointer("lu_schema_registry_create",
-                       [](lu_error* error) { return lu_schema_registry_create(error); },
-                       [](lu_schema_registry* registry) { lu_schema_registry_release(registry); });
+    sweep_core_pointer(
+        "lu_schema_registry_create",
+        [](lu_error* error) { return lu_schema_registry_create(error); },
+        [](lu_schema_registry* registry) { lu_schema_registry_release(registry); });
     lu_schema_field_registration registration{};
     registration.struct_size = static_cast<std::uint32_t>(sizeof(registration));
     registration.extra_count = 0U;
     registration.field_type_name = kLongFieldTypeName;
     registration.extras = nullptr;
     sweep_core_resource_status<lu_schema_registry*>(
-        "lu_schema_registry_register_field",
-        []() { return lu_schema_registry_create(nullptr); },
+        "lu_schema_registry_register_field", []() { return lu_schema_registry_create(nullptr); },
         [](lu_schema_registry* registry) { lu_schema_registry_release(registry); },
         [&registration](lu_schema_registry* registry, lu_error* error) {
             return lu_schema_registry_register_field(registry, &registration, error);
         });
 }
 
-void build_function_payload(blueprint_fixture_buf* payload, uint32_t script_size,
-                            const char* code, size_t code_size, std::int64_t* script_end) {
+void build_function_payload(blueprint_fixture_buf* payload, uint32_t script_size, const char* code,
+                            size_t code_size, std::int64_t* script_end) {
     blueprint_fixture_put_u8(payload, 0U);
     blueprint_fixture_put_terminator(payload);
     *script_end = static_cast<std::int64_t>(payload->size);
@@ -133,8 +132,8 @@ void sweep_kismet_bytecode() {
     std::int64_t script_end = 0;
     build_function_payload(&payload, 5U, "ABC", 3U, &script_end);
     CHECK(blueprint_fixture_add_export(&fixture, function_ref,
-                                       blueprint_fixture_tag_name(&fixture, "FuncA"),
-                                       payload.data, payload.size, script_end, 0U) == 0);
+                                       blueprint_fixture_tag_name(&fixture, "FuncA"), payload.data,
+                                       payload.size, script_end, 0U) == 0);
     struct KismetOutputs {
         lu_kismet_bytecode* bytecode = nullptr;
     };
@@ -170,14 +169,12 @@ void sweep_resolved_class_schema_getters() {
     long_field.struct_reference = static_cast<std::int32_t>(struct_index + 1U);
     long_field.has_struct_reference = true;
     std::uint32_t class_index = 0U;
-    CHECK(class_res_fixture::add_class_export(
-        package.get(), names, "AllocationFailureOwnerClass", 0, {long_field, struct_field},
-        class_index));
+    CHECK(class_res_fixture::add_class_export(package.get(), names, "AllocationFailureOwnerClass",
+                                              0, {long_field, struct_field}, class_index));
     SchemaOwner owner;
     lu_error error{};
     const lu_status resolve_status = lu_package_resolve_class_schema(
-        package.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &owner.schema,
-        &error);
+        package.get(), static_cast<std::int32_t>(class_index + 1U), nullptr, &owner.schema, &error);
     if (resolve_status != LU_OK) {
         std::fprintf(stderr, "resolve failed: %d %s %s\n", static_cast<int>(resolve_status),
                      error.section, error.message);

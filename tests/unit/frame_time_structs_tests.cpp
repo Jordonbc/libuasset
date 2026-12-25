@@ -136,11 +136,174 @@ bool test_skipped_fields_both_endian() {
     return true;
 }
 
+bool test_setters_both_endian() {
+    const bool modes[2] = {true, false};
+    const bool endians[2] = {false, true};
+    for (const bool modern : modes) {
+        for (const bool swapped : endians) {
+            const std::uint32_t ue5 = modern ? kModernUe5Version : kLegacyUe5Version;
+            {
+                std::vector<std::uint8_t> stream;
+                append_frame_time_property(stream, modern, swapped, FrameTimeOptions{});
+                put_name(stream, N_NONE, swapped);
+                Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
+                CHECK(fixture.owner != nullptr);
+                lu_frame_time_value original{};
+                CHECK(lu_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &original, nullptr) == LU_OK);
+                CHECK(lu_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &original, nullptr) == LU_OK);
+                CHECK(export_unchanged(fixture));
+                lu_frame_time_value changed = original;
+                changed.frame_number = 123;
+                changed.sub_frame_bits = 0x40000000U;
+                CHECK(lu_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &changed, nullptr) == LU_OK);
+                lu_frame_time_value read{};
+                CHECK(lu_package_get_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &read, nullptr) == LU_OK);
+                CHECK(read.frame_number == 123 && read.sub_frame_bits == 0x40000000U);
+                const std::uint8_t* bytes = nullptr;
+                std::size_t size = 0U;
+                CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
+                                                    nullptr) == LU_OK);
+                CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
+                lu_frame_time_value bad = changed;
+                bad.present = 0x80U;
+                const std::uint8_t* before = bytes;
+                CHECK(lu_package_set_frame_time_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &bad, nullptr) ==
+                      LU_ERROR_UNSUPPORTED_OPERATION);
+                const std::uint8_t* after = nullptr;
+                std::size_t after_size = 0U;
+                CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &after, &after_size,
+                                                    nullptr) == LU_OK);
+                CHECK(after == before && after_size == size);
+            }
+            {
+                std::vector<std::uint8_t> stream;
+                append_frame_rate_property(stream, modern, swapped, FrameRateOptions{});
+                put_name(stream, N_NONE, swapped);
+                Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
+                CHECK(fixture.owner != nullptr);
+                lu_frame_rate_value changed{};
+                changed.present = LU_FRAME_RATE_NUMERATOR | LU_FRAME_RATE_DENOMINATOR;
+                changed.numerator = 24U;
+                changed.denominator = 2U;
+                CHECK(lu_package_set_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &changed, nullptr) == LU_OK);
+                lu_frame_rate_value read{};
+                CHECK(lu_package_get_frame_rate_property(fixture.owner.get(), &fixture.range, 0U,
+                                                         &read, nullptr) == LU_OK);
+                CHECK(read.numerator == 24U && read.denominator == 2U);
+                const std::uint8_t* bytes = nullptr;
+                std::size_t size = 0U;
+                CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
+                                                    nullptr) == LU_OK);
+                CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
+                FrameRateOptions missing;
+                missing.include_den = false;
+                std::vector<std::uint8_t> partial;
+                append_frame_rate_property(partial, modern, swapped, missing);
+                put_name(partial, N_NONE, swapped);
+                Fixture partial_fixture = make_fixture(std::move(partial), swapped, ue5);
+                CHECK(partial_fixture.owner != nullptr);
+                CHECK(lu_package_set_frame_rate_property(
+                          partial_fixture.owner.get(), &partial_fixture.range, 0U, &changed,
+                          nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                CHECK(export_unchanged(partial_fixture));
+            }
+            {
+                std::vector<std::uint8_t> stream;
+                append_timecode_property(stream, modern, swapped, default_timecode_options());
+                put_name(stream, N_NONE, swapped);
+                Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
+                CHECK(fixture.owner != nullptr);
+                lu_timecode_value changed{};
+                changed.present = LU_TIMECODE_HOURS | LU_TIMECODE_MINUTES | LU_TIMECODE_SECONDS |
+                                  LU_TIMECODE_FRAMES | LU_TIMECODE_DROP_FRAME;
+                changed.hours = 4;
+                changed.minutes = 5;
+                changed.seconds = 6;
+                changed.frames = 30;
+                changed.drop_frame = 0U;
+                CHECK(lu_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &changed, nullptr) == LU_OK);
+                lu_timecode_value read{};
+                CHECK(lu_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &read, nullptr) == LU_OK);
+                CHECK(read.hours == 4 && read.minutes == 5 && read.seconds == 6 &&
+                      read.frames == 30 && read.drop_frame == 0U);
+                const std::uint8_t* bytes = nullptr;
+                std::size_t size = 0U;
+                CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
+                                                    nullptr) == LU_OK);
+                CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
+                lu_timecode_value bad = changed;
+                bad.drop_frame = 2U;
+                CHECK(lu_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                bad = changed;
+                bad.present |= 0x80U;
+                CHECK(lu_package_set_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &bad, nullptr) == LU_ERROR_INVALID_ARGUMENT);
+                lu_timecode_value same_before{};
+                CHECK(lu_package_get_timecode_property(fixture.owner.get(), &fixture.range, 0U,
+                                                       &same_before, nullptr) == LU_OK);
+                CHECK(same_before.hours == 4 && same_before.drop_frame == 0U);
+            }
+            {
+                std::vector<std::uint8_t> stream;
+                append_qualified_property(stream, modern, swapped, QualifiedOptions{});
+                put_name(stream, N_NONE, swapped);
+                Fixture fixture = make_fixture(std::move(stream), swapped, ue5);
+                CHECK(fixture.owner != nullptr);
+                lu_qualified_frame_time_value changed{};
+                changed.present = LU_QUALIFIED_FRAME_TIME_TIME | LU_QUALIFIED_FRAME_TIME_RATE;
+                changed.time.present = LU_FRAME_TIME_FRAME_NUMBER | LU_FRAME_TIME_SUB_FRAME;
+                changed.time.frame_number = -7;
+                changed.time.sub_frame_bits = 0x40400000U;
+                changed.rate.present = LU_FRAME_RATE_NUMERATOR | LU_FRAME_RATE_DENOMINATOR;
+                changed.rate.numerator = 50U;
+                changed.rate.denominator = 2U;
+                CHECK(lu_package_set_qualified_frame_time_property(
+                          fixture.owner.get(), &fixture.range, 0U, &changed, nullptr) == LU_OK);
+                lu_qualified_frame_time_value read{};
+                CHECK(lu_package_get_qualified_frame_time_property(
+                          fixture.owner.get(), &fixture.range, 0U, &read, nullptr) == LU_OK);
+                CHECK(read.time.frame_number == -7 && read.time.sub_frame_bits == 0x40400000U &&
+                      read.rate.numerator == 50U && read.rate.denominator == 2U);
+                const std::uint8_t* bytes = nullptr;
+                std::size_t size = 0U;
+                CHECK(lu_package_get_export_payload(fixture.owner.get(), 0U, &bytes, &size,
+                                                    nullptr) == LU_OK);
+                CHECK(size == fixture.payload.size() && bytes[size - 1U] == 0xE5U);
+
+                QualifiedOptions missing;
+                missing.include_rate = false;
+                std::vector<std::uint8_t> partial;
+                append_qualified_property(partial, modern, swapped, missing);
+                put_name(partial, N_NONE, swapped);
+                Fixture partial_fixture = make_fixture(std::move(partial), swapped, ue5);
+                CHECK(partial_fixture.owner != nullptr);
+                CHECK(lu_package_set_qualified_frame_time_property(
+                          partial_fixture.owner.get(), &partial_fixture.range, 0U, &changed,
+                          nullptr) == LU_ERROR_UNSUPPORTED_OPERATION);
+                CHECK(export_unchanged(partial_fixture));
+            }
+        }
+    }
+    return true;
+}
+
 int main() {
     if (!test_base_values_both_endian()) {
         return 1;
     }
     if (!test_skipped_fields_both_endian()) {
+        return 1;
+    }
+    if (!test_setters_both_endian()) {
         return 1;
     }
     return 0;

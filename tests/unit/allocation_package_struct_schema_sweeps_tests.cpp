@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "support/allocation_core_support.h"
+#include "support/class_import_fixture.h"
 #include "unit/world_asset_fixture.h"
 
 using namespace allocation_test;
@@ -124,9 +125,8 @@ PackageOwner make_package(const char* const* names, std::size_t name_count, std:
     return package;
 }
 
-void append_modern_struct_tag(Bytes& out, std::uint32_t property_name,
-                              std::uint32_t struct_name, std::uint32_t package_name,
-                              const Bytes& value) {
+void append_modern_struct_tag(Bytes& out, std::uint32_t property_name, std::uint32_t struct_name,
+                              std::uint32_t package_name, const Bytes& value) {
     put_name(out, property_name);
     put_name(out, GStructPropertyNameIndex);
     put_u32(out, 1U);
@@ -146,14 +146,10 @@ struct StructStreamFixture {
 };
 
 StructStreamFixture make_struct_stream_fixture() {
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Asset",
-                                 "StructProperty", "ClassProperty",
-                                 "IntProperty",    "Field",
-                                 "OldStruct",      "NewStruct",
-                                 "Vector3f",       "Vector",
-                                 "MyGame"};
+    const char* const names[] = {
+        "None",      "/Script/CoreUObject", "Package",       "Class",       "Object",
+        "Asset",     "StructProperty",      "ClassProperty", "IntProperty", "Field",
+        "OldStruct", "NewStruct",           "Vector3f",      "Vector",      "MyGame"};
     Bytes value;
     put_u32(value, GIntValueA);
     put_u32(value, GIntValueB);
@@ -181,9 +177,9 @@ void sweep_struct_analysis_and_classification() {
     sweep_package_case<ReportOutput>(
         "lu_package_analyze_struct_property", &fixture,
         [](StructStreamFixture* context, ReportOutput& output, lu_error* error) {
-            return lu_package_analyze_struct_property(
-                context->package.get(), &context->range, 0U, "/Script/MyGame.NewStruct", nullptr,
-                0U, 0U, &output.report, error);
+            return lu_package_analyze_struct_property(context->package.get(), &context->range, 0U,
+                                                      "/Script/MyGame.NewStruct", nullptr, 0U, 0U,
+                                                      &output.report, error);
         },
         [](const ReportOutput& output, const SweepResult& result) {
             if (result.status == LU_OK) {
@@ -200,16 +196,13 @@ void sweep_struct_analysis_and_classification() {
     sweep_package_case<SerializationOutput>(
         "lu_package_classify_struct_property", &fixture,
         [](StructStreamFixture* context, SerializationOutput& output, lu_error* error) {
-            return lu_package_classify_struct_property(context->package.get(), &context->range,
-                                                       0U, 0U, &output.info, error);
+            return lu_package_classify_struct_property(context->package.get(), &context->range, 0U,
+                                                       0U, &output.info, error);
         },
         [](const SerializationOutput&, const SweepResult&) {}, [](SerializationOutput&) {});
 
-    const char* const stock_names[] = {"None",           "/Script/CoreUObject",
-                                       "Package",        "Class",
-                                       "Object",         "Asset",
-                                       "StructProperty", "Target",
-                                       "Box2D"};
+    const char* const stock_names[] = {"None",  "/Script/CoreUObject", "Package", "Class", "Object",
+                                       "Asset", "StructProperty",      "Target",  "Box2D"};
     Bytes nested;
     put_name(nested, GNoneNameIndex);
     Bytes stock_stream;
@@ -255,12 +248,9 @@ void sweep_struct_analysis_and_classification() {
 }
 
 StructStreamFixture make_immutable_fixture() {
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Asset",
-                                 "Field",          "StructProperty",
-                                 "MyStruct",       "IntProperty",
-                                 "A",              "B"};
+    const char* const names[] = {
+        "None",  "/Script/CoreUObject", "Package",  "Class",       "Object", "Asset",
+        "Field", "StructProperty",      "MyStruct", "IntProperty", "A",      "B"};
     Bytes tags;
     put_name(tags, GImmutableFieldTagNameIndex);
     put_name(tags, GImmutableTypeNameIndex);
@@ -306,9 +296,12 @@ void sweep_immutable_decoders() {
     if (!fixture.package) {
         return;
     }
-    const lu_value_type_desc int_type{
-        static_cast<std::uint32_t>(sizeof(lu_value_type_desc)), "IntProperty", 0U, nullptr, 0U,
-        {0U, 0U, 0U}};
+    const lu_value_type_desc int_type{static_cast<std::uint32_t>(sizeof(lu_value_type_desc)),
+                                      "IntProperty",
+                                      0U,
+                                      nullptr,
+                                      0U,
+                                      {0U, 0U, 0U}};
     const lu_struct_field_desc fields[2] = {
         {static_cast<std::uint32_t>(sizeof(lu_struct_field_desc)), 1U, "A", &int_type, nullptr, 0U,
          0U},
@@ -326,9 +319,8 @@ void sweep_immutable_decoders() {
     sweep_package_case<ValueOutput>(
         "lu_package_decode_immutable_struct_value", &direct,
         [](DirectContext* context, ValueOutput& output, lu_error* error) {
-            return lu_package_decode_immutable_struct_value(context->package, &context->range, 0U,
-                                                            context->fields, 2U, &output.value,
-                                                            error);
+            return lu_package_decode_immutable_struct_value(
+                context->package, &context->range, 0U, context->fields, 2U, &output.value, error);
         },
         [](const ValueOutput& output, const SweepResult& result) {
             if (result.status == LU_OK) {
@@ -340,7 +332,7 @@ void sweep_immutable_decoders() {
         [](ValueOutput& output) { lu_property_value_release(output.value); });
 
     const std::uint32_t schema_fields[2] = {GImmutableFieldNameIndex,
-                                           GImmutableSecondFieldNameIndex};
+                                            GImmutableSecondFieldNameIndex};
     Bytes schema_wire = make_schema_wire(2U, GImmutableIntNameIndex, schema_fields);
     lu_schema_list* schema = nullptr;
     std::size_t consumed = 0U;
@@ -374,22 +366,15 @@ void sweep_immutable_decoders() {
         lu_schema_list_release(schema);
     }
 
-    const char* const native_names[] = {"None",
-                                        "/Script/CoreUObject",
-                                        "Package",
-                                        "Class",
-                                        "Object",
-                                        "Asset",
-                                        "ScriptStruct",
-                                        "FieldA",
-                                        "IntProperty",
-                                        "FieldTag",
-                                        "StructProperty",
-                                        "MyStruct",
+    const char* const native_names[] = {"None",           "/Script/CoreUObject",
+                                        "Package",        "Class",
+                                        "Object",         "Asset",
+                                        "ScriptStruct",   "FieldA",
+                                        "IntProperty",    "FieldTag",
+                                        "StructProperty", "MyStruct",
                                         "InnerClass"};
     const std::uint32_t native_schema_fields[1] = {GNativeFieldAIndex};
-    Bytes native_schema_wire =
-        make_schema_wire(1U, GNativeIntIndex, native_schema_fields);
+    Bytes native_schema_wire = make_schema_wire(1U, GNativeIntIndex, native_schema_fields);
 
     Bytes native_payload;
     native_payload.push_back(0U);
@@ -454,8 +439,7 @@ void sweep_immutable_decoders() {
     instance_entry.object_name.index = static_cast<std::int32_t>(GAssetNameIndex);
     instance_entry.first_export_dependency = -1;
     instance_entry.script_serialization_start_offset = 0;
-    instance_entry.script_serialization_end_offset =
-        static_cast<std::int64_t>(value_script_end);
+    instance_entry.script_serialization_end_offset = static_cast<std::int64_t>(value_script_end);
     CHECK(lu_package_add_export(native_package.get(), &instance_entry, instance_payload.data(),
                                 instance_payload.size(), &export_index, nullptr) == LU_OK);
     CHECK(export_index == 1U);
@@ -494,10 +478,9 @@ void sweep_immutable_decoders() {
 }
 
 void sweep_schema_matching_and_writer() {
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Asset",
-                                 "Field",          "IntProperty"};
+    const char* const names[] = {
+        "None",  "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+        "Field", "IntProperty"};
     Bytes stream;
     put_name(stream, 6U);
     put_name(stream, 7U);
@@ -506,9 +489,8 @@ void sweep_schema_matching_and_writer() {
     stream.push_back(0U);
     put_u32(stream, GIntValueA);
     put_name(stream, GNoneNameIndex);
-    PackageOwner package =
-        make_package(names, sizeof(names) / sizeof(names[0]), GModernUe5, stream,
-                     static_cast<std::int64_t>(stream.size()));
+    PackageOwner package = make_package(names, sizeof(names) / sizeof(names[0]), GModernUe5, stream,
+                                        static_cast<std::int64_t>(stream.size()));
     CHECK(package != nullptr);
     if (!package) {
         return;
@@ -537,8 +519,8 @@ void sweep_schema_matching_and_writer() {
     sweep_package_case<MatchOutput>(
         "lu_package_match_schema_properties", &context,
         [](MatchContext* value, MatchOutput& output, lu_error* error_out) {
-            return lu_package_match_schema_properties(value->package, value->schema,
-                                                      &value->range, &output.report, error_out);
+            return lu_package_match_schema_properties(value->package, value->schema, &value->range,
+                                                      &output.report, error_out);
         },
         [](const MatchOutput& output, const SweepResult& result) {
             if (result.status == LU_OK) {
@@ -551,9 +533,9 @@ void sweep_schema_matching_and_writer() {
     sweep_package_case<MatchOutput>(
         "lu_package_match_schema_properties_with_struct_map", &context,
         [](MatchContext* value, MatchOutput& output, lu_error* error_out) {
-            return lu_package_match_schema_properties_with_struct_map(
-                value->package, value->schema, &value->range, nullptr, 0U, &output.report,
-                error_out);
+            return lu_package_match_schema_properties_with_struct_map(value->package, value->schema,
+                                                                      &value->range, nullptr, 0U,
+                                                                      &output.report, error_out);
         },
         [](const MatchOutput& output, const SweepResult& result) {
             if (result.status == LU_OK) {
@@ -563,6 +545,67 @@ void sweep_schema_matching_and_writer() {
             }
         },
         [](MatchOutput& output) { lu_schema_match_report_release(output.report); });
+
+    // Out-of-range modern ArrayIndex must reach the invalid-argument path without
+    // allocating in the diagnostic helper; allocation failures above must not abort.
+    Bytes invalid_stream;
+    invalid_stream.push_back(0U);
+    put_name(invalid_stream, 6U);
+    put_name(invalid_stream, 7U);
+    put_u32(invalid_stream, 0U);
+    put_u32(invalid_stream, 4U);
+    invalid_stream.push_back(1U); // HasArrayIndex
+    put_u32(invalid_stream, 2U);  // Outside ArrayDim 1.
+    put_u32(invalid_stream, GIntValueA);
+    put_name(invalid_stream, GNoneNameIndex);
+    int32_t class_index = 0;
+    lu_error import_error{};
+    const bool import_ok =
+        lu_test_add_object_class_import(package.get(), &class_index, &import_error) == LU_OK;
+    CHECK(import_ok);
+    lu_export_info invalid_entry{};
+    invalid_entry.class_index = class_index;
+    invalid_entry.object_name.index = 5U;
+    invalid_entry.first_export_dependency = -1;
+    invalid_entry.script_serialization_start_offset = 0;
+    invalid_entry.script_serialization_end_offset =
+        static_cast<std::int64_t>(invalid_stream.size());
+    std::uint32_t invalid_export = 0U;
+    lu_error export_error{};
+    const bool export_ok =
+        lu_package_add_export(package.get(), &invalid_entry, invalid_stream.data(),
+                              invalid_stream.size(), &invalid_export, &export_error) == LU_OK;
+    CHECK(export_ok);
+    if (import_ok && export_ok) {
+        lu_tagged_stream_range invalid_range{};
+        invalid_range.offset = 0U;
+        invalid_range.length = static_cast<std::uint64_t>(invalid_stream.size());
+        invalid_range.export_index = invalid_export;
+        invalid_range.class_stream = 1U;
+        sweep_allocation_failures(
+            "lu_package_match_schema_properties out-of-range ArrayIndex", [&](long failure_index) {
+                return injected_call(failure_index, [&]() {
+                    lu_error error{};
+                    std::memset(&error, 0x5A, sizeof(error));
+                    lu_schema_match_report* report = nullptr;
+                    const lu_status status = lu_package_match_schema_properties(
+                        package.get(), schema, &invalid_range, &report, &error);
+                    if (status == LU_ERROR_MALFORMED_PROPERTY) {
+                        CHECK(report == nullptr);
+                        CHECK(error.has_offset == 1U);
+                        CHECK(std::strstr(error.limit, "schema.array_dim[1]") != nullptr);
+                        CHECK(std::strcmp(error.category, "malformed-property") == 0);
+                        CHECK(std::strcmp(error.path, "property.array_index") == 0);
+                        CHECK(std::strcmp(error.section, "schema-match") == 0);
+                        CHECK(error.no_output == 1U);
+                    } else if (status != LU_OK) {
+                        check_structured_internal(error);
+                    }
+                    lu_schema_match_report_release(report);
+                    return LU_OK;
+                });
+            });
+    }
     lu_schema_list_release(schema);
 
     const char* const writer_names[] = {"None", "A", "B", "IntProperty"};
@@ -600,9 +643,9 @@ void sweep_schema_matching_and_writer() {
         sweep_package_case<EncodeOutput>(
             "lu_package_encode_tagged_struct_value", &encode_context,
             [](EncodeContext* value, EncodeOutput& output, lu_error* error_out) {
-                return lu_package_encode_tagged_struct_value(
-                    value->package, {0, 0}, value->fields, 2U, &output.data, &output.size,
-                    error_out);
+                return lu_package_encode_tagged_struct_value(value->package, {0, 0}, value->fields,
+                                                             2U, &output.data, &output.size,
+                                                             error_out);
             },
             [](const EncodeOutput& output, const SweepResult& result) {
                 if (result.status == LU_OK) {

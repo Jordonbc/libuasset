@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "bulk_data.h"
 #include "error.h"
@@ -62,6 +63,23 @@ struct EditorBulkValidation {
     std::uint64_t stored_payload_offset = 0U;
     std::uint64_t stored_payload_size = 0U;
 };
+
+/**
+ * Encodes one FEditorBulkData persistent fixed prefix and optional offset.
+ *
+ * Transient persistence flags are cleared; conflicting flag combinations,
+ * negative payload size or offset, and inconsistent OffsetInFile presence are
+ * refused. No trailing compressed-buffer or raw payload bytes are emitted.
+ *
+ * @param info Metadata fields to serialize.
+ * @param swapped True for byte-swapped multi-byte fields.
+ * @return Encoded prefix bytes or a structured validation error.
+ */
+ValueResult<std::vector<std::uint8_t>> encode_editor_bulk_data(const EditorBulkDataInfo& info,
+                                                               bool swapped);
+
+/** Computes the FIoHash-style 20-byte BLAKE3 content identifier. */
+std::array<std::uint8_t, 20> editor_bulk_payload_content_id(std::span<const std::uint8_t> payload);
 
 /**
  * Decodes a prefix and classifies its placement branch.

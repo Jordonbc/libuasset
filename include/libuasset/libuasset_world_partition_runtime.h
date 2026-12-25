@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_WORLD_PARTITION_RUNTIME_H
 
 #include "libuasset.h"
+#include "libuasset_fstring.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +30,18 @@ typedef struct lu_wp_cell_data_info {
 LU_API lu_status lu_wp_runtime_cell_data_decode(uint8_t swapped, const uint8_t* data, size_t size,
                                                 lu_wp_cell_data_info* out,
                                                 lu_string* out_debug_name, size_t* out_consumed,
+                                                lu_error* error);
+
+/**
+ * Encodes the UWorldPartitionRuntimeCellData DebugName FString prefix.
+ *
+ * Only the native prefix is emitted; tagged properties (bounds, GridName,
+ * priority, hierarchical level) follow at opaque_tail_offset and remain the
+ * caller's responsibility. ANSI/UTF-16 and legacy empty FString forms are
+ * preserved. Outputs remain unchanged on failure.
+ */
+LU_API lu_status lu_wp_runtime_cell_data_encode(uint8_t swapped, const lu_fstring_value* debug_name,
+                                                uint8_t** out_data, size_t* out_size,
                                                 lu_error* error);
 
 /** Opaque decoded FDataLayerInstanceNames record. */
@@ -133,6 +146,70 @@ LU_API lu_status lu_package_decode_wp_runtime_cell_object_mapping(
     const lu_package* package, const uint8_t* data, size_t size, lu_wp_cell_mapping_info* out_info,
     size_t* out_consumed, const uint8_t** out_opaque_data, size_t* out_opaque_size,
     lu_error* error);
+
+/**
+ * Caller-owned field values for FWorldPartitionRuntimeCellObjectMapping.
+ *
+ * All FName references index the package name table. Transform arrays contain
+ * rotation[4], translation[3], scale[3] in FQuat/XYZ order; values are doubles
+ * and converted to float when the package is pre-LWC. Opaque_override_bytes
+ * are appended verbatim after PropertyOverrides count, which must be set by
+ * the caller to the number of entries represented by those bytes.
+ */
+typedef struct lu_wp_cell_mapping_encode_input {
+    /** Size of this structure in bytes, or zero. */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** Package FName. */
+    lu_name_ref package;
+    /** Path FName. */
+    lu_name_ref path;
+    /** BaseClass top-level path package/asset FNames. */
+    lu_name_ref base_class_package_name;
+    lu_name_ref base_class_name;
+    /** NativeClass top-level path package/asset FNames. */
+    lu_name_ref native_class_package_name;
+    lu_name_ref native_class_name;
+    /** ContainerID words A..D. */
+    uint32_t container_id_words[4];
+    /** ContainerTransform rotation/translation/scale. */
+    double container_rotation[4];
+    double container_translation[3];
+    double container_scale[3];
+    /** EditorOnlyParentTransform rotation/translation/scale. */
+    double editor_parent_rotation[4];
+    double editor_parent_translation[3];
+    double editor_parent_scale[3];
+    /** ContainerPackage and WorldPackage FNames. */
+    lu_name_ref container_package;
+    lu_name_ref world_package;
+    /** ActorInstanceGuid words A..D. */
+    uint32_t actor_instance_guid_words[4];
+    /** LoadedPath FName. */
+    lu_name_ref loaded_path;
+    /** bIsEditorOnly. */
+    uint8_t is_editor_only;
+    /** Reserved padding; zero. */
+    uint8_t reserved2[3];
+    /** PropertyOverrides entry count; element framing is opaque. */
+    uint32_t property_override_count;
+    /** Exact stored PropertyOverrides/trailing bytes. */
+    const uint8_t* opaque_override_bytes;
+    size_t opaque_override_size;
+} lu_wp_cell_mapping_encode_input;
+
+/**
+ * Encodes FWorldPartitionRuntimeCellObjectMapping through PropertyOverrides.
+ *
+ * Uses package byte order, name validation and the LWC transform width gate.
+ * PropertyOverrides element layout is unspecified and therefore never
+ * synthesized; opaque_override_bytes are copied verbatim after the declared
+ * count. Outputs remain unchanged on failure.
+ */
+LU_API lu_status lu_package_encode_wp_runtime_cell_object_mapping(
+    const lu_package* package, const lu_wp_cell_mapping_encode_input* input, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 /** Decoded persisted UPROPERTY fields of one World Partition runtime cell. */
 typedef struct lu_wp_runtime_cell_info {

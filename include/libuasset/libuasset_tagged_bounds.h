@@ -94,6 +94,33 @@ LU_API lu_status lu_package_get_tagged_box_sphere_bounds_property(
     lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
     lu_tagged_box_sphere_bounds_value* out, lu_error* error);
 
+/**
+ * Replace one or more existing decoded Box2D/Box2f members in place.
+ *
+ * value->kind must match the stored stock property; value->present selects the
+ * members to replace and must be a nonempty subset of the stored present
+ * members. Omitted or skipped stored members cannot be inserted. Member kind
+ * and component width must match the stored native layout. No tag, length,
+ * sibling or export offset changes; unrelated bytes are preserved. On failure
+ * the package is unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_set_tagged_box2d_property(lu_package* package,
+                                                      const lu_tagged_stream_range* outer,
+                                                      uint32_t ordinal,
+                                                      const lu_tagged_box2d_value* value,
+                                                      lu_error* error);
+
+/**
+ * Replace one or more existing decoded BoxSphereBounds/BoxSphereBounds3f
+ * members in place. kind must match; present selects a nonempty subset of the
+ * stored present members. SphereRadius width and component bits must match the
+ * stored FloatProperty/DoubleProperty schema width. No tag, length, sibling or
+ * export offset changes. On failure the package is unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_set_tagged_box_sphere_bounds_property(
+    lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
+    const lu_tagged_box_sphere_bounds_value* value, lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

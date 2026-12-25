@@ -174,6 +174,79 @@ LU_API lu_status lu_delegate_list_get(const lu_delegate_list_value* list, uint32
 /** Release a decoded multicast list and all entry payload texts. NULL accepted. */
 LU_API void lu_delegate_list_release(lu_delegate_list_value* list);
 
+/**
+ * Caller description of one FScriptDelegate value to serialize.
+ *
+ * package_index is a stored package index (0 = unbound). function_name is an
+ * existing package FName reference; has_function_name must agree with whether
+ * the name is None. payload_present selects payload bytes supplied by the
+ * caller's own dynamic-delegate schema; payload bytes have no length prefix.
+ * The stored FortniteMain delegate-payload version selects v<262 framing,
+ * the v262 four-byte marker, or the v263+ function-name suffix convention.
+ * No name-table entries are created.
+ */
+typedef struct lu_script_delegate_spec {
+    /** Size of this structure in bytes, 0 or sizeof(lu_script_delegate_spec). */
+    uint32_t struct_size;
+    /** Stored package index; 0 means unbound. */
+    int32_t package_index;
+    /** Stored function FName reference. */
+    lu_name_ref function_name;
+    /** Nonzero when function_name carries a stored function name. */
+    uint8_t has_function_name;
+    /** Nonzero when caller-supplied payload bytes follow the delegate fields. */
+    uint8_t payload_present;
+    /** Reserved padding; zero. */
+    uint8_t reserved[2];
+    /** Caller-owned payload bytes; required when payload_size is nonzero. */
+    const uint8_t* payload;
+    /** Payload byte count; may be zero when a payload marker/suffix is present. */
+    size_t payload_size;
+} lu_script_delegate_spec;
+
+/** Ordered multicast delegate invocation list to serialize. */
+typedef struct lu_multicast_delegate_spec {
+    /** Size of this structure in bytes, 0 or sizeof(lu_multicast_delegate_spec). */
+    uint32_t struct_size;
+    /** Contiguous invocation descriptions; may be NULL when entry_count is 0. */
+    const lu_script_delegate_spec* entries;
+    /** Number of input invocation descriptions before save-side compaction. */
+    uint32_t entry_count;
+    /** Reserved padding; zero. */
+    uint8_t reserved[4];
+} lu_multicast_delegate_spec;
+
+/**
+ * Encode one FScriptDelegate wire record.
+ *
+ * Uses the package's stored byte order and FortniteMain delegate version.
+ * Payload bytes are accepted only where the version provides a payload
+ * marker/suffix and the caller owns their schema; v263+ requires an existing
+ * function FName whose string already ends in the literal payload suffix.
+ * Outputs are allocated with malloc-compatible storage; release out_data with
+ * lu_buffer_release. On error both outputs remain unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_script_delegate(const lu_package* package,
+                                                   const lu_script_delegate_spec* value,
+                                                   uint8_t** out_data, size_t* out_size,
+                                                   lu_error* error);
+
+/**
+ * Encode one inline or sparse multicast delegate value.
+ *
+ * The shared wire layout is a nonnegative int32 invocation count followed by
+ * FScriptDelegate records. Save-side compaction removes compactable entries
+ * (null target object or None function name) while preserving the order of
+ * surviving entries, per specification 12.3 section 2.2. Entry count is bound
+ * by the package container limit and int32 range. Outputs are allocated with
+ * malloc-compatible storage; release out_data with lu_buffer_release. On error
+ * both outputs remain unchanged. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_multicast_delegate(const lu_package* package,
+                                                      const lu_multicast_delegate_spec* value,
+                                                      uint8_t** out_data, size_t* out_size,
+                                                      lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

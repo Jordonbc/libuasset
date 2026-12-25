@@ -28,9 +28,9 @@ struct NoOutputs {
     std::uint8_t reserved = 0U;
 };
 
-PackageOwner make_basic_package(const char* const* names, std::size_t name_count,
-                                std::uint32_t ue5, std::uint32_t* out_class_import,
-                                std::uint32_t* out_class_object, std::uint32_t* out_asset) {
+PackageOwner make_basic_package(const char* const* names, std::size_t name_count, std::uint32_t ue5,
+                                std::uint32_t* out_class_import, std::uint32_t* out_class_object,
+                                std::uint32_t* out_asset) {
     PackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package) {
         return package;
@@ -64,10 +64,13 @@ PackageOwner make_basic_package(const char* const* names, std::size_t name_count
 }
 
 PackageOwner make_enum_package(lu_tagged_stream_range& range) {
-    const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
-        "Mode", "ByteProperty", "EnumProperty", "EStatus", "IntProperty",
-        "EStatus::First", "EStatus::Second"};
+    const char* const names[] = {"None",           "/Script/CoreUObject",
+                                 "Package",        "Class",
+                                 "Object",         "Asset",
+                                 "Mode",           "ByteProperty",
+                                 "EnumProperty",   "EStatus",
+                                 "IntProperty",    "EStatus::First",
+                                 "EStatus::Second"};
     PackageOwner package = make_basic_package(names, sizeof(names) / sizeof(names[0]), GModernUe5,
                                               nullptr, nullptr, nullptr);
     if (!package) {
@@ -107,8 +110,9 @@ PackageOwner make_enum_package(lu_tagged_stream_range& range) {
 }
 
 PackageOwner make_enum_conversion_package(lu_tagged_stream_range& range) {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                                 "Asset", "Value", "IntProperty"};
+    const char* const names[] = {
+        "None",  "/Script/CoreUObject", "Package", "Class", "Object", "Asset",
+        "Value", "IntProperty"};
     PackageOwner package = make_basic_package(names, sizeof(names) / sizeof(names[0]), GModernUe5,
                                               nullptr, nullptr, nullptr);
     if (!package) {
@@ -143,11 +147,16 @@ PackageOwner make_enum_conversion_package(lu_tagged_stream_range& range) {
 }
 
 PackageOwner make_object_ref_package(lu_tagged_stream_range& range) {
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Holder",
-                                 "Target",         "Ref",
-                                 "ObjectProperty", "WeakObjectProperty",
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Package",
+                                 "Class",
+                                 "Object",
+                                 "Holder",
+                                 "Target",
+                                 "Ref",
+                                 "ObjectProperty",
+                                 "WeakObjectProperty",
                                  "LazyObjectProperty"};
     PackageOwner package = make_basic_package(names, sizeof(names) / sizeof(names[0]), 1018U,
                                               nullptr, nullptr, nullptr);
@@ -190,8 +199,9 @@ PackageOwner make_object_ref_package(lu_tagged_stream_range& range) {
 }
 
 PackageOwner make_numeric_array_package(lu_tagged_stream_range& range) {
-    const char* const names[] = {"None", "/Script/CoreUObject", "Package", "Class", "Object",
-                                 "Asset", "Values", "ArrayProperty", "IntProperty"};
+    const char* const names[] = {
+        "None",   "/Script/CoreUObject", "Package",    "Class", "Object", "Asset",
+        "Values", "ArrayProperty",       "IntProperty"};
     PackageOwner package = make_basic_package(names, sizeof(names) / sizeof(names[0]), GModernUe5,
                                               nullptr, nullptr, nullptr);
     if (!package) {
@@ -230,7 +240,6 @@ PackageOwner make_numeric_array_package(lu_tagged_stream_range& range) {
     return package;
 }
 
-
 void sweep_enum_and_reference_properties() {
     lu_tagged_stream_range enum_range{};
     PackageOwner enum_package = make_enum_package(enum_range);
@@ -262,8 +271,8 @@ void sweep_enum_and_reference_properties() {
         sweep_package_case<ResolvedOutput>(
             "lu_package_get_enum_property_resolved", enum_package.get(),
             [enum_range, &schema](lu_package* p, ResolvedOutput& o, lu_error* e) {
-                return lu_package_get_enum_property_resolved(p, &enum_range, 0U, &schema,
-                                                              &o.raw, &o.resolved, e);
+                return lu_package_get_enum_property_resolved(p, &enum_range, 0U, &schema, &o.raw,
+                                                             &o.resolved, e);
             },
             [](const ResolvedOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {
@@ -333,7 +342,7 @@ void sweep_enum_and_reference_properties() {
             "lu_package_set_object_ref_property", ref_package.get(),
             [ref_range](lu_package* p, NoOutputs&, lu_error* e) {
                 return lu_package_set_object_ref_property(p, &ref_range, 0U,
-                                                           LU_OBJECT_REF_PROPERTY_HARD, -2, e);
+                                                          LU_OBJECT_REF_PROPERTY_HARD, -2, e);
             },
             [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
         struct ReferenceOutput {
@@ -388,7 +397,6 @@ void sweep_numeric_arrays() {
         },
         [](const NoOutputs&, const SweepResult&) {}, [](NoOutputs&) {});
 }
-
 
 } // namespace
 

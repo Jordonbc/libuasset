@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -12,6 +13,7 @@
 #include "c_api_tagged_internal.h"
 #include "modern_container_field_wire.h"
 #include "numeric_types.h"
+#include "package_tables.h"
 #include "parse_limits.h"
 
 using namespace libuasset;
@@ -91,6 +93,11 @@ char ascii_lower(char c) noexcept {
 
 using FieldIdentity = std::tuple<std::string, int32_t, int32_t>;
 
+bool is_object_family(std::string_view name) noexcept {
+    return name == "ObjectProperty" || name == "ClassProperty" || name == "WeakObjectProperty" ||
+           name == "LazyObjectProperty" || name == "InterfaceProperty";
+}
+
 /** Validates caller data before each append. A single temporary byte buffer
  * holds the entire tree, so recursively nested payloads are not copied at
  * each level; each tag's known Size slot is patched in place. */
@@ -114,20 +121,9 @@ class Encoder {
         if (count != 0 && input == nullptr)
             return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing tagged struct field records");
 
-        used_fields += count;
         std::set<FieldIdentity> seen;
         for (size_t i = 0; i < count; ++i) {
-            const lu_tagged_struct_field& field = input[i];
-            if (!metadata_name(package, field.name) || field.array_index < 0)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid field FName or array index");
-            ValueResult<std::string> text = package.names.resolve_utf8({field.name.index, 0});
-            if (!text || text->empty())
-                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Field name must not be empty");
-            std::ranges::transform(*text, text->begin(), ascii_lower);
-            if (!seen.emplace(std::move(*text), field.name.number, field.array_index).second)
-                return fail(error, LU_ERROR_INVALID_ARGUMENT,
-                            "Duplicate field and array occurrence");
-            const lu_status status = one(field, depth);
+            const lu_status status = emit(input[i], depth, seen);
             if (status != LU_OK)
                 return status;
         }
@@ -142,6 +138,59 @@ class Encoder {
     }
 
   private:
+    /** Validates and emits either one field or a fixed-size static array. */
+    lu_status emit(const lu_tagged_struct_field& field, size_t depth,
+                   std::set<FieldIdentity>& seen) {
+        if (field.kind != LU_TAGGED_STRUCT_FIELD_STATIC_ARRAY)
+            return emit_one(field, depth, seen);
+        const lu_tagged_struct_static_array* array = field.value.static_array;
+        if (array == nullptr || array->elements == nullptr || array->element_count == 0 ||
+            array->first_array_index < 0)
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid static array descriptor");
+        if (array->element_count > max_fields - used_fields)
+            return set_error(error, bounded_limit_error(ErrorCategory::invalid_argument,
+                                                        "Tagged struct exceeds field limit",
+                                                        GSection, "struct.fields", max_fields));
+        for (size_t i = 0; i < array->element_count; ++i) {
+            lu_tagged_struct_field element = array->elements[i];
+            if (element.kind == LU_TAGGED_STRUCT_FIELD_STATIC_ARRAY)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Nested static array descriptors are not allowed");
+            if (element.array_index != 0 || element.property_guid_words != nullptr ||
+                element.name.index != field.name.index ||
+                element.name.number != field.name.number ||
+                element.type_name.index != field.type_name.index ||
+                element.type_name.number != field.type_name.number ||
+                element.kind != array->elements[0].kind)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Static array elements must share identity, kind and metadata");
+            element.array_index = array->first_array_index + static_cast<int32_t>(i);
+            const lu_status status = emit_one(element, depth, seen);
+            if (status != LU_OK)
+                return status;
+        }
+        return LU_OK;
+    }
+
+    /** Validates and emits one field record. */
+    lu_status emit_one(const lu_tagged_struct_field& field, size_t depth,
+                       std::set<FieldIdentity>& seen) {
+        if (used_fields >= max_fields)
+            return set_error(error, bounded_limit_error(ErrorCategory::invalid_argument,
+                                                        "Tagged struct exceeds field limit",
+                                                        GSection, "struct.fields", max_fields));
+        ++used_fields;
+        if (!metadata_name(package, field.name) || field.array_index < 0)
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid field FName or array index");
+        ValueResult<std::string> text = package.names.resolve_utf8({field.name.index, 0});
+        if (!text || text->empty())
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Field name must not be empty");
+        std::ranges::transform(*text, text->begin(), ascii_lower);
+        if (!seen.emplace(std::move(*text), field.name.number, field.array_index).second)
+            return fail(error, LU_ERROR_INVALID_ARGUMENT, "Duplicate field and array occurrence");
+        return one(field, depth);
+    }
+
     bool within_budget(size_t additional) const noexcept {
         return writer.size() <= GMaxBytes && additional <= GMaxBytes - writer.size();
     }
@@ -192,6 +241,8 @@ class Encoder {
         const lu_tagged_struct_children* nested = nullptr;
         size_t type_nodes = 1;
         ModernContainerFieldWire container;
+        std::vector<uint8_t> variable_bytes;
+        const lu_tagged_struct_enum* enum_descriptor = nullptr;
         uint8_t flags = 0;
         const size_t extra = (field.array_index != 0 ? sizeof(int32_t) : 0U) +
                              (field.property_guid_words ? 4U * sizeof(uint32_t) : 0U);
@@ -250,6 +301,150 @@ class Encoder {
             type_nodes = container.type.size();
             break;
         }
+        case LU_TAGGED_STRUCT_FIELD_BYTE:
+            if (!matches(package, field.type_name, "ByteProperty"))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Plain ByteProperty field requires ByteProperty type");
+            variable_bytes.push_back(field.value.boolean);
+            value_bytes = 1U;
+            break;
+        case LU_TAGGED_STRUCT_FIELD_ENUM_NAME: {
+            const lu_tagged_struct_enum* descriptor = field.value.enum_value;
+            enum_descriptor = descriptor;
+            if (descriptor == nullptr || !existing_name(package, descriptor->entry_value) ||
+                !metadata_name(package, descriptor->enum_path))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Enum field requires value, enum path and type");
+            const ValueResult<std::string> type_text =
+                package.names.resolve_utf8({field.type_name.index, field.type_name.number});
+            if (!type_text)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Enum type FName is unresolved");
+            bool enum_path_named = false;
+            if (*type_text == "EnumProperty") {
+                const ValueResult<std::string> underlying = package.names.resolve_utf8(
+                    {descriptor->underlying_type.index, descriptor->underlying_type.number});
+                enum_path_named =
+                    underlying &&
+                    (*underlying == "IntProperty" || *underlying == "Int8Property" ||
+                     *underlying == "Int16Property" || *underlying == "Int64Property" ||
+                     *underlying == "UInt16Property" || *underlying == "UInt32Property" ||
+                     *underlying == "UInt64Property" || *underlying == "ByteProperty");
+                if (enum_path_named)
+                    type_nodes = 3;
+            } else if (*type_text == "ByteProperty") {
+                type_nodes = 2;
+                enum_path_named = true;
+            }
+            if (!enum_path_named)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Enum field requires EnumProperty or ByteProperty type and path");
+            BinaryWriter name_writer(package.byte_swapped);
+            name_writer.write_name_ref(internal_name(descriptor->entry_value));
+            variable_bytes.assign(name_writer.view().begin(), name_writer.view().end());
+            value_bytes = GNameBytes;
+            break;
+        }
+        case LU_TAGGED_STRUCT_FIELD_OBJECT_REF: {
+            const ValueResult<std::string> type_text =
+                package.names.resolve_utf8({field.type_name.index, field.type_name.number});
+            if (!type_text || !is_object_family(*type_text) || field.value.bytes == nullptr ||
+                field.value.bytes->size != 4U || field.value.bytes->data == nullptr)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Object reference field requires a four-byte package index");
+            BinaryReader reader(
+                std::span<const uint8_t>(field.value.bytes->data, field.value.bytes->size),
+                package.byte_swapped);
+            int32_t reference = 0;
+            if (!reader.read_i32(reference) ||
+                !classify_package_index(reference, static_cast<int32_t>(package.export_count()),
+                                        static_cast<int32_t>(package.import_count()))
+                     .valid)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Object reference package index is out of range");
+            variable_bytes.assign(field.value.bytes->data,
+                                  field.value.bytes->data + field.value.bytes->size);
+            value_bytes = 4;
+            break;
+        }
+        case LU_TAGGED_STRUCT_FIELD_STRING: {
+            if (!matches(package, field.type_name, "StrProperty") || field.value.bytes == nullptr)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "String field requires a descriptor");
+            const lu_tagged_struct_bytes& bytes = *field.value.bytes;
+            if ((bytes.data == nullptr && bytes.size != 0U) || bytes.wide > 1U)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid string field descriptor");
+            if (bytes.wide != 0U &&
+                (bytes.size % sizeof(char16_t) != 0U ||
+                 bytes.size / sizeof(char16_t) > package.limits.max_string_characters))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid wide string bounds");
+            if (bytes.wide == 0U && bytes.size > package.limits.max_string_characters)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "String exceeds character limit");
+            FString value;
+            value.encoding = bytes.wide != 0U ? FString::Encoding::utf16 : FString::Encoding::ansi;
+            value.encoded_as_zero_length = bytes.size == 0U;
+            if (bytes.wide != 0U) {
+                value.utf16.resize(bytes.size / sizeof(char16_t));
+                for (size_t i = 0; i < value.utf16.size(); ++i) {
+                    const uint16_t word = static_cast<uint16_t>(
+                        bytes.data[2U * i] | static_cast<uint16_t>(bytes.data[2U * i + 1U]) << 8U);
+                    const uint16_t ordered = package.byte_swapped ? std::byteswap(word) : word;
+                    value.utf16[i] = static_cast<char16_t>(ordered);
+                }
+            } else {
+                value.ansi.assign(reinterpret_cast<const char*>(bytes.data), bytes.size);
+            }
+            BinaryWriter text_writer(package.byte_swapped);
+            if (!text_writer.write_fstring(value))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "String field encoding failed");
+            variable_bytes.assign(text_writer.view().begin(), text_writer.view().end());
+            value_bytes = variable_bytes.size();
+            break;
+        }
+        case LU_TAGGED_STRUCT_FIELD_COMPACT_STRING: {
+            const bool utf8 = matches(package, field.type_name, "Utf8StrProperty");
+            const bool ansi = matches(package, field.type_name, "AnsiStrProperty");
+            if ((!utf8 && !ansi) || field.value.bytes == nullptr)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Compact string field requires Utf8StrProperty or AnsiStrProperty");
+            const lu_tagged_struct_bytes& bytes = *field.value.bytes;
+            if ((bytes.data == nullptr && bytes.size != 0U) ||
+                bytes.size > package.limits.max_string_characters)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Invalid compact string bounds");
+            BinaryWriter text_writer(package.byte_swapped);
+            if (!text_writer.write_compact_bytes(
+                    std::string_view(reinterpret_cast<const char*>(bytes.data), bytes.size)))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Compact string encoding failed");
+            variable_bytes.assign(text_writer.view().begin(), text_writer.view().end());
+            value_bytes = variable_bytes.size();
+            break;
+        }
+        case LU_TAGGED_STRUCT_FIELD_SOFT_PATH:
+        case LU_TAGGED_STRUCT_FIELD_TEXT:
+        case LU_TAGGED_STRUCT_FIELD_DELEGATE:
+        case LU_TAGGED_STRUCT_FIELD_FIELD_PATH: {
+            const char* required =
+                field.kind == LU_TAGGED_STRUCT_FIELD_SOFT_PATH  ? "SoftObjectProperty"
+                : field.kind == LU_TAGGED_STRUCT_FIELD_TEXT     ? "TextProperty"
+                : field.kind == LU_TAGGED_STRUCT_FIELD_DELEGATE ? nullptr
+                                                                : "FieldPathProperty";
+            const ValueResult<std::string> type_text =
+                package.names.resolve_utf8({field.type_name.index, field.type_name.number});
+            const bool type_matches =
+                required != nullptr
+                    ? (type_text && *type_text == required) ||
+                          (field.kind == LU_TAGGED_STRUCT_FIELD_SOFT_PATH && type_text &&
+                           *type_text == "SoftClassProperty")
+                    : (type_text && (*type_text == "DelegateProperty" ||
+                                     *type_text == "MulticastInlineDelegateProperty" ||
+                                     *type_text == "MulticastSparseDelegateProperty"));
+            if (!type_matches || field.value.bytes == nullptr ||
+                (field.value.bytes->data == nullptr && field.value.bytes->size != 0U))
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Composite field kind does not match its type FName");
+            variable_bytes.assign(field.value.bytes->data,
+                                  field.value.bytes->data + field.value.bytes->size);
+            value_bytes = variable_bytes.size();
+            break;
+        }
         default:
             return fail(error, LU_ERROR_UNSUPPORTED_OPERATION, "Unsupported tagged field encoding");
         }
@@ -278,6 +473,15 @@ class Encoder {
                 writer.write_name_ref(type.name);
                 writer.write_i32(type.inner_count);
             }
+        } else if (enum_descriptor != nullptr) {
+            const bool is_enum = matches(package, field.type_name, "EnumProperty");
+            type_node(field.type_name, is_enum ? 2 : 1);
+            writer.write_name_ref(internal_name(enum_descriptor->enum_path));
+            writer.write_i32(0);
+            if (is_enum) {
+                writer.write_name_ref(internal_name(enum_descriptor->underlying_type));
+                writer.write_i32(0);
+            }
         } else {
             type_node(field.type_name, 0);
         }
@@ -303,6 +507,8 @@ class Encoder {
                 return set_error(error, sized.error());
         } else if (field.kind == LU_TAGGED_STRUCT_FIELD_NAME) {
             writer.write_name_ref(internal_name(field.value.name_value));
+        } else if (!variable_bytes.empty()) {
+            writer.write_bytes(variable_bytes);
         } else if (!container.type.empty()) {
             writer.write_bytes(container.value());
         } else if (value_bytes != 0) {

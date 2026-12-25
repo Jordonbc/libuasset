@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "package.h"
+#include "package_format_constants.h"
 #include "package_section_validation.h"
 #include "section_parse_util.h"
 #include "section_util.h"
@@ -19,18 +20,10 @@ namespace {
 
 /** Maximum number of tables allowed in an offset table overflow chain. */
 constexpr std::size_t kMaxOffsetTableChain = 64U;
-/** Mask used to verify 4-byte alignment of offset table offsets. */
-constexpr std::uint64_t kOffsetTableAlignmentMask = 3U;
-/** Serialized size of a FourCC field. */
-constexpr std::uint64_t kFourCCSize = 4U;
 /** Serialized size of the trailing package file tag. */
 constexpr std::uint64_t kPackageEndTagSize = 4U;
-/** Supported offset table format version. */
-constexpr std::uint8_t kOffsetTableVersion = 1U;
-/** Fixed serialized size of the documented offset table header fields. */
-constexpr std::uint64_t kOffsetTableFixedHeaderSize = 16U;
 /** Minimum serialized size of one offset table entry. */
-constexpr std::uint8_t kOffsetTableMinEntrySize = 16U;
+constexpr std::uint8_t kOffsetTableMinEntrySize = kOffsetTableEntrySize;
 /** Number of header-sized slots preceding offset table rows. */
 constexpr std::uint64_t kOffsetTableHeaderSlots = 1U;
 
@@ -100,7 +93,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
         }
         std::span<const std::uint8_t> fourcc;
         const ValueResult<std::span<const std::uint8_t>> fourcc_result =
-            table_reader.read_span(kFourCCSize);
+            table_reader.read_span(kOffsetTableFourCcBytes);
         if (!fourcc_result) {
             return std::unexpected(fourcc_result.error());
         }
@@ -197,7 +190,7 @@ Status OffsetTable::read(BinaryReader& reader, std::uint64_t table_offset,
             const std::uint64_t wire_offset = current + table_reader.position();
             std::span<const std::uint8_t> row_fourcc;
             const ValueResult<std::span<const std::uint8_t>> row_fourcc_result =
-                table_reader.read_span(kFourCCSize);
+                table_reader.read_span(kOffsetTableFourCcBytes);
             if (!row_fourcc_result) {
                 return std::unexpected(row_fourcc_result.error());
             }

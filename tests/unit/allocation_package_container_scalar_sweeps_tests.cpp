@@ -27,8 +27,8 @@ namespace {
 using Bytes = std::vector<std::uint8_t>;
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using FStringOwner = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
-using ScalarOwner = std::unique_ptr<lu_scalar_property_snapshot,
-                                    decltype(&lu_scalar_property_snapshot_release)>;
+using ScalarOwner =
+    std::unique_ptr<lu_scalar_property_snapshot, decltype(&lu_scalar_property_snapshot_release)>;
 
 constexpr std::int32_t GUe4Version = 522;
 constexpr std::uint32_t GLegacyUe5 = 1011U;
@@ -118,19 +118,26 @@ struct ContainerFixture {
     lu_tagged_stream_range range{};
 };
 
-const char* const GContainerNames[] = {"None",           "/Script/CoreUObject",
-                                       "Package",        "Class",
-                                       "Object",         "Asset",
-                                       "Data",           "ArrayProperty",
-                                       "SetProperty",    "MapProperty",
-                                       "OptionalProperty", "IntProperty",
-                                       "FloatProperty",  "UnknownProperty",
-                                       "BoolProperty",   "NameProperty",
+const char* const GContainerNames[] = {"None",
+                                       "/Script/CoreUObject",
+                                       "Package",
+                                       "Class",
+                                       "Object",
+                                       "Asset",
+                                       "Data",
+                                       "ArrayProperty",
+                                       "SetProperty",
+                                       "MapProperty",
+                                       "OptionalProperty",
+                                       "IntProperty",
+                                       "FloatProperty",
+                                       "UnknownProperty",
+                                       "BoolProperty",
+                                       "NameProperty",
                                        "StrProperty"};
 
-ContainerFixture make_modern_container_fixture(std::uint32_t root_type,
-                                              std::uint32_t child_type, const Bytes& value,
-                                              std::uint8_t flags = 0U) {
+ContainerFixture make_modern_container_fixture(std::uint32_t root_type, std::uint32_t child_type,
+                                               const Bytes& value, std::uint8_t flags = 0U) {
     ContainerFixture fixture;
     fixture.payload.push_back(GPrefixByte);
     put_name(fixture.payload, GDataFieldNameIndex);
@@ -147,9 +154,9 @@ ContainerFixture make_modern_container_fixture(std::uint32_t root_type,
     fixture.range.export_index = 0U;
     fixture.range.class_stream = 0U;
     fixture.payload.push_back(GTrailingByte);
-    fixture.package = make_standard_package(
-        GContainerNames, sizeof(GContainerNames) / sizeof(GContainerNames[0]), fixture.payload, 0,
-        GModernUe5);
+    fixture.package =
+        make_standard_package(GContainerNames, sizeof(GContainerNames) / sizeof(GContainerNames[0]),
+                              fixture.payload, 0, GModernUe5);
     return fixture;
 }
 
@@ -185,13 +192,20 @@ struct LegacyContainerFixture {
 };
 
 LegacyContainerFixture make_legacy_container_fixture() {
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Asset",
-                                 "Count",          "IntProperty",
-                                 "ByteProperty",   "ArrayProperty",
-                                 "SetProperty",    "MapProperty",
-                                 "OptionalProperty", "EValue",
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Package",
+                                 "Class",
+                                 "Object",
+                                 "Asset",
+                                 "Count",
+                                 "IntProperty",
+                                 "ByteProperty",
+                                 "ArrayProperty",
+                                 "SetProperty",
+                                 "MapProperty",
+                                 "OptionalProperty",
+                                 "EValue",
                                  "EnumType"};
     LegacyContainerFixture fixture;
     put_name(fixture.stream, GLegacyCountNameIndex);
@@ -208,9 +222,9 @@ LegacyContainerFixture make_legacy_container_fixture() {
     fixture.range.length = static_cast<std::uint64_t>(fixture.stream.size());
     fixture.range.export_index = 0U;
     fixture.range.class_stream = 0U;
-    fixture.package = make_standard_package(
-        names, sizeof(names) / sizeof(names[0]), fixture.stream,
-        static_cast<std::int64_t>(fixture.stream.size()), GLegacyUe5);
+    fixture.package =
+        make_standard_package(names, sizeof(names) / sizeof(names[0]), fixture.stream,
+                              static_cast<std::int64_t>(fixture.stream.size()), GLegacyUe5);
     return fixture;
 }
 
@@ -265,9 +279,8 @@ void sweep_container_schema_decode() {
 }
 
 void sweep_numeric_container() {
-    ContainerFixture read_fixture =
-        make_modern_container_fixture(GArrayTypeNameIndex, GIntTypeNameIndex,
-                                      make_numeric_array_value());
+    ContainerFixture read_fixture = make_modern_container_fixture(
+        GArrayTypeNameIndex, GIntTypeNameIndex, make_numeric_array_value());
     CHECK(read_fixture.package != nullptr);
     if (!read_fixture.package) {
         return;
@@ -313,7 +326,7 @@ void sweep_numeric_container() {
             const lu_numeric_value* replacement;
         };
         ReplacementContext replace_context{read_fixture.package.get(), read_fixture.range,
-                                          &replacement};
+                                           &replacement};
         struct NoOutput {
             std::uint8_t reserved = 0U;
         };
@@ -321,16 +334,15 @@ void sweep_numeric_container() {
             "lu_package_set_numeric_container_leaf", &replace_context,
             [](ReplacementContext* value, NoOutput&, lu_error* error_out) {
                 return lu_package_set_numeric_container_leaf(value->package, &value->range, 0U, 1U,
-                                                            value->replacement, error_out);
+                                                             value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
     }
 }
 
 void sweep_fixed_container() {
-    ContainerFixture read_fixture =
-        make_modern_container_fixture(GArrayTypeNameIndex, GBoolTypeNameIndex,
-                                      make_fixed_bool_value());
+    ContainerFixture read_fixture = make_modern_container_fixture(
+        GArrayTypeNameIndex, GBoolTypeNameIndex, make_fixed_bool_value());
     CHECK(read_fixture.package != nullptr);
     if (!read_fixture.package) {
         return;
@@ -382,7 +394,7 @@ void sweep_fixed_container() {
             "lu_package_set_fixed_container_leaf", &replace_context,
             [](ReplacementContext* value, NoOutput&, lu_error* error_out) {
                 return lu_package_set_fixed_container_leaf(value->package, &value->range, 0U, 1U,
-                                                          value->replacement, error_out);
+                                                           value->replacement, error_out);
             },
             [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
     }
@@ -448,9 +460,8 @@ void sweep_string_container() {
         }
     }
 
-    ContainerFixture bool_fixture =
-        make_modern_container_fixture(GArrayTypeNameIndex, GBoolTypeNameIndex,
-                                      make_fixed_bool_value());
+    ContainerFixture bool_fixture = make_modern_container_fixture(
+        GArrayTypeNameIndex, GBoolTypeNameIndex, make_fixed_bool_value());
     CHECK(bool_fixture.package != nullptr);
     if (!bool_fixture.package) {
         return;

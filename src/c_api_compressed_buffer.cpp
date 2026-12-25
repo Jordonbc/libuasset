@@ -1,7 +1,9 @@
 #include "libuasset/libuasset_compressed_buffer.h"
 
 #include <array>
+#include <cstring>
 #include <span>
+#include <vector>
 
 #include "blake3.h"
 #include "c_api_internal.h"
@@ -178,6 +180,39 @@ lu_status lu_compressed_buffer_get_block(const uint8_t* data, size_t size, uint3
             return LU_OK;
         },
         GSection, "Unexpected compressed buffer block lookup failure");
+}
+
+lu_status lu_compressed_buffer_encode_none(const uint8_t* raw, size_t raw_size, uint8_t compressor,
+                                           uint8_t compression_level, uint8_t block_size_exponent,
+                                           uint8_t* out, size_t out_capacity, size_t* out_consumed,
+                                           lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if ((raw == nullptr && raw_size != 0U) || out == nullptr || out_consumed == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Raw input, output buffer and consumed pointer are required",
+                                    GSection);
+            }
+            const std::span<const std::uint8_t> payload =
+                raw == nullptr ? std::span<const std::uint8_t>()
+                               : std::span<const std::uint8_t>(raw, raw_size);
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_compressed_buffer_none(payload, compressor, compression_level,
+                                                         block_size_exponent);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (encoded->size() > out_capacity) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer is too small for encoded compressed buffer",
+                                    GSection);
+            }
+            std::memcpy(out, encoded->data(), encoded->size());
+            *out_consumed = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected compressed buffer encode failure");
 }
 
 lu_status lu_compressed_buffer_verify_raw_hash(const uint8_t* data, size_t size,

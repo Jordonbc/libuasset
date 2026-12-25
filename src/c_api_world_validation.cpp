@@ -196,6 +196,9 @@ lu_status lu_package_validate_world_composition_consistency(const lu_package* pa
                 result.enable_world_composition != 0U && result.has_composition_export == 0U) {
                 result.issue_flags |= GIssueEnabledWithoutComposition;
             }
+            // Current decoder only accepts documented 2D/3D and hide/parent gates
+            // (U-006); any unsupported historical flag combination already fails
+            // the tile decode above with an explicit unsupported-operation error.
             const std::string full_package_name = source.summary.package_name.to_utf8();
             const std::string short_name = package_short_name(full_package_name);
             std::set<std::string> seen_package_names;
@@ -377,8 +380,20 @@ lu_status lu_package_validate_level_instance_guids(const lu_package* package,
                 }
                 if (is_level_instance) {
                     const std::uint64_t boundary = frame.native_tail_offset;
-                    if (boundary > export_payload.size() ||
-                        export_payload.size() - boundary != GGuidBytes) {
+                    if (boundary > export_payload.size()) {
+                        ++report->summary.unverified_level_instance_export_count;
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY,
+                            export_index, nullptr, nullptr);
+                    } else if (export_payload.size() - boundary == 0U) {
+                        // The native LevelInstanceActorGuid is required by 20.2 §1;
+                        // an otherwise valid frame with no trailing bytes lacks it.
+                        add_level_finding(
+                            *report,
+                            LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID,
+                            export_index, nullptr, nullptr);
+                    } else if (export_payload.size() - boundary != GGuidBytes) {
                         ++report->summary.unverified_level_instance_export_count;
                         add_level_finding(
                             *report,

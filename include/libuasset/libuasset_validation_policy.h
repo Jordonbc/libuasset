@@ -78,8 +78,13 @@ typedef struct lu_write_options {
     uint8_t verify_after_write;
     /** Nonzero also verifies the stored SavedHash during self-validation. */
     uint8_t verify_saved_hash;
+    /**
+     * Nonzero explicitly opts in to relocating opaque unmodified exports and
+     * opaque bulk/tail bytes at caller risk. Default zero refuses them.
+     */
+    uint8_t allow_opaque_export_relocation;
     /** Reserved padding; must be zero. */
-    uint8_t reserved[6];
+    uint8_t reserved[5];
 } lu_write_options;
 
 #ifdef __cplusplus

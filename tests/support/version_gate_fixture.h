@@ -49,8 +49,7 @@ inline void put_u64(std::vector<std::uint8_t>& out, std::uint64_t value, bool sw
     std::array<std::uint8_t, kBytesPerWideWord> bytes{};
     for (std::uint32_t index = 0U; index < kBytesPerWideWord; ++index) {
         const std::uint32_t shift_index = swapped ? kBytesPerWideWord - 1U - index : index;
-        bytes[index] =
-            static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFULL);
+        bytes[index] = static_cast<std::uint8_t>((value >> (kBitsPerByte * shift_index)) & 0xFFULL);
     }
     out.insert(out.end(), bytes.begin(), bytes.end());
 }

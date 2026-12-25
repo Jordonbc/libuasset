@@ -5,8 +5,8 @@
 #include <libuasset/libuasset_external_schema.h>
 #include <libuasset/libuasset_property_lookup.h>
 #include <libuasset/libuasset_schema.h>
-#include <libuasset/libuasset_values.h>
 #include <libuasset/libuasset_schema_registry.h>
+#include <libuasset/libuasset_values.h>
 
 #include <cstdint>
 #include <cstdio>
@@ -87,15 +87,8 @@ void append_double(CoreBytes& out, double value) {
 }
 
 CorePackageOwner make_class_schema_package() {
-    const char* const names[] = {"None",
-                                 "/Script/CoreUObject",
-                                 "Package",
-                                 "Class",
-                                 "Object",
-                                 "Asset",
-                                 "/Script/TestModule",
-                                 "TestAsset",
-                                 "TagName"};
+    const char* const names[] = {"None",  "/Script/CoreUObject", "Package",   "Class",  "Object",
+                                 "Asset", "/Script/TestModule",  "TestAsset", "TagName"};
     constexpr std::size_t kNameCount = sizeof(names) / sizeof(names[0]);
     CorePackageOwner package(lu_package_create(nullptr), lu_package_release);
     if (!package) {
@@ -212,11 +205,10 @@ lu_class_schema_registry* make_long_layout_registry() {
 }
 
 void sweep_class_schema_registry() {
-    sweep_core_pointer("lu_class_schema_registry_create",
-                       [](lu_error* error) { return lu_class_schema_registry_create(error); },
-                       [](lu_class_schema_registry* registry) {
-                           lu_class_schema_registry_release(registry);
-                       });
+    sweep_core_pointer(
+        "lu_class_schema_registry_create",
+        [](lu_error* error) { return lu_class_schema_registry_create(error); },
+        [](lu_class_schema_registry* registry) { lu_class_schema_registry_release(registry); });
     lu_class_layout_field fields[1]{};
     fields[0].name = kLongFieldName;
     fields[0].kind = LU_CLASS_FIELD_UINT32;
@@ -321,9 +313,7 @@ void sweep_external_schema_context() {
             }
             return context;
         },
-        [](lu_external_schema_context* context) {
-            lu_external_schema_context_release(context);
-        });
+        [](lu_external_schema_context* context) { lu_external_schema_context_release(context); });
 }
 
 void test_external_context() {
@@ -352,9 +342,7 @@ void test_external_context() {
             }
             return context;
         },
-        [](lu_external_schema_context* context) {
-            lu_external_schema_context_release(context);
-        },
+        [](lu_external_schema_context* context) { lu_external_schema_context_release(context); },
         [&package, long_path](lu_external_schema_context* context, lu_error* e) {
             return lu_external_schema_context_add_package(context, long_path, package.get(), e);
         });
@@ -367,11 +355,10 @@ void test_external_context() {
     }
     CHECK(lu_external_schema_context_add_package(context, long_path, package.get(), &error) ==
           LU_OK);
-    check_zero_allocations_releasing("lu_external_schema_context_remove_package",
-                                     [&]() -> lu_status {
-                                         return lu_external_schema_context_remove_package(
-                                             context, long_path, nullptr);
-                                     });
+    check_zero_allocations_releasing(
+        "lu_external_schema_context_remove_package", [&]() -> lu_status {
+            return lu_external_schema_context_remove_package(context, long_path, nullptr);
+        });
     CHECK(lu_external_schema_context_add_package(context, long_path, package.get(), &error) ==
           LU_OK);
     check_zero_allocations_releasing("lu_external_schema_context_clear", [&]() -> lu_status {
@@ -438,7 +425,7 @@ void sweep_enum_exports() {
             "lu_property_lookup_result_decode_value", ValueOutputs{},
             [&](ValueOutputs& o, lu_error* e) {
                 return lu_property_lookup_result_decode_value(package.get(), owner_lookup.result,
-                                                               0U, &o.value, e);
+                                                              0U, &o.value, e);
             },
             [](ValueOutputs& o) { lu_property_value_release(o.value); });
     }

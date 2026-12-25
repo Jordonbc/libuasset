@@ -88,8 +88,11 @@ struct ExportAppendCheckpoint {
     std::size_t export_count = 0U;
     std::size_t override_count = 0U;
     std::size_t depends_count = 0U;
+    std::size_t proof_count = 0U;
     std::int32_t summary_export_count = 0;
+    std::int32_t export_data_name_boundary = 0;
     bool depends_present = false;
+    bool modified = false;
 };
 
 ExportAppendCheckpoint capture_export_append(const libuasset::Package& package) {
@@ -97,8 +100,11 @@ ExportAppendCheckpoint capture_export_append(const libuasset::Package& package) 
     checkpoint.export_count = package.exports.entries().size();
     checkpoint.override_count = package.export_payload_overrides.size();
     checkpoint.depends_count = package.depends_map.export_dependencies.size();
+    checkpoint.proof_count = package.loaded_export_append_proofs.size();
     checkpoint.summary_export_count = package.summary.export_count;
+    checkpoint.export_data_name_boundary = package.summary.names_referenced_from_export_data_count;
     checkpoint.depends_present = package.depends_map.present;
+    checkpoint.modified = package.modified;
     return checkpoint;
 }
 
@@ -113,8 +119,13 @@ void rollback_export_append(libuasset::Package& package,
     while (package.depends_map.export_dependencies.size() > checkpoint.depends_count) {
         package.depends_map.export_dependencies.pop_back();
     }
+    while (package.loaded_export_append_proofs.size() > checkpoint.proof_count) {
+        package.loaded_export_append_proofs.pop_back();
+    }
     package.summary.export_count = checkpoint.summary_export_count;
+    package.summary.names_referenced_from_export_data_count = checkpoint.export_data_name_boundary;
     package.depends_map.present = checkpoint.depends_present;
+    package.modified = checkpoint.modified;
 }
 
 /**
@@ -431,12 +442,17 @@ lu_status lu_package_add_export(lu_package* package, const lu_export_info* info,
             const ExportAppendCheckpoint checkpoint = capture_export_append(package->package);
             libuasset::Status status;
             try {
-                status = package->package.add_export(entry, bytes, index);
+                const libuasset::LoadedExportAppendProof proof =
+                    package->package.programmatic
+                        ? libuasset::LoadedExportAppendProof::none
+                        : libuasset::LoadedExportAppendProof::canonical_offset_independent_uobject;
+                status = package->package.add_export(entry, bytes, index, proof);
             } catch (...) {
                 rollback_export_append(package->package, checkpoint);
                 throw;
             }
             if (!status) {
+                rollback_export_append(package->package, checkpoint);
                 set_error(error, status.error());
                 return status_from_category(status.error().category);
             }
@@ -455,10 +471,11 @@ lu_status lu_package_write_memory(lu_package* package, const lu_write_options* o
                                          "Package and output pointers must be non-NULL");
             }
             libuasset::WriteOptions write_options;
-            if (!parse_write_options(options, write_options)) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "lu_write_options.struct_size is too small");
+            const char* option_error = nullptr;
+            if (!parse_write_options(options, write_options, &option_error)) {
+                return make_error_status(
+                    error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    option_error != nullptr ? option_error : "Invalid lu_write_options");
             }
             libuasset::ValueResult<libuasset::WriteResult> result =
                 libuasset::serialize_package(package->package, write_options);
@@ -497,10 +514,11 @@ lu_status lu_package_write_file(lu_package* package, const char* path_utf8,
                 return status_from_category(target_path.error().category);
             }
             libuasset::WriteOptions write_options;
-            if (!parse_write_options(options, write_options)) {
-                return make_error_status(error, LU_ERROR_INVALID_ARGUMENT,
-                                         ErrorCategory::invalid_argument,
-                                         "lu_write_options.struct_size is too small");
+            const char* option_error = nullptr;
+            if (!parse_write_options(options, write_options, &option_error)) {
+                return make_error_status(
+                    error, LU_ERROR_INVALID_ARGUMENT, ErrorCategory::invalid_argument,
+                    option_error != nullptr ? option_error : "Invalid lu_write_options");
             }
             libuasset::ValueResult<libuasset::WriteResult> result =
                 libuasset::serialize_package(package->package, write_options);

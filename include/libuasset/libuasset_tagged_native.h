@@ -3,6 +3,7 @@
 
 #include "libuasset_core_struct.h"
 #include "libuasset_native_geometry.h"
+#include "libuasset_native_shapes.h"
 #include "libuasset_tagged.h"
 
 #ifdef __cplusplus
@@ -56,6 +57,26 @@ LU_API lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                          uint32_t ordinal,
                                                          const lu_native_geometry_value* value,
                                                          lu_error* error);
+
+/** Same exact-range read contract for stock Plane/Plane4f, TwoVectors,
+ * Sphere/Sphere3f and Ray/Ray3f tags in modern complete-type streams or legacy
+ * StructProperty tag streams with zero legacy StructGuid. LWC width gates follow
+ * the package versions; float-suffixed variants stay binary32. error may be
+ * NULL. */
+LU_API lu_status lu_package_get_native_shape_property(lu_package* package,
+                                                      const lu_tagged_stream_range* range,
+                                                      uint32_t ordinal, lu_native_shape_value* out,
+                                                      lu_error* error);
+
+/** Replace exactly one existing native shape value at the same size. Kind and
+ * component width must match the stored tag generation and version width;
+ * adjacent bytes, tags and export offsets are unchanged. On failure no
+ * mutation occurs. error may be NULL. */
+LU_API lu_status lu_package_set_native_shape_property(lu_package* package,
+                                                      const lu_tagged_stream_range* range,
+                                                      uint32_t ordinal,
+                                                      const lu_native_shape_value* value,
+                                                      lu_error* error);
 
 /** Same exact-range read contract for stock Guid, Color, DateTime, Timespan,
  * FrameNumber, IntPoint, IntVector and IntVector4 tags in modern complete-type

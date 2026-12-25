@@ -43,6 +43,74 @@ typedef struct lu_struct_field_desc {
 } lu_struct_field_desc;
 
 /**
+ * One direct field value for untagged binary (STRUCT_Immutable) encoding.
+ *
+ * Values are listed in property-link order, matching the expanded schema
+ * fields (static array dimensions repeat the next value per element, and
+ * nested immutable structs consume their direct values in property-link order).
+ * data is borrowed for the duration of the encode call only and must be
+ * non-NULL when size is nonzero.
+ *
+ * Byte-order convention: data holds raw package-order bytes, exactly as they
+ * appear inside a serialized package property value, and the encoder copies
+ * them verbatim. No host-order interpretation is applied. Numeric leaves are
+ * multi-byte integers/floats in the package byte order, and NameProperty is an
+ * eight-byte (int32 index, int32 number) FName in the package byte order.
+ * BoolProperty is a single 0/1 byte; string leaves are text bytes independent
+ * of byte order.
+ */
+typedef struct lu_struct_field_value {
+    /** Size of this structure in bytes, or zero. */
+    uint32_t struct_size;
+    /** Reserved padding; zero. */
+    uint32_t reserved;
+    /** Direct value bytes. */
+    const uint8_t* data;
+    /** Byte length of data. */
+    size_t size;
+} lu_struct_field_value;
+
+/**
+ * Encode an untagged binary (STRUCT_Immutable) StructProperty value region
+ * from caller-supplied schema fields and ordered direct field values.
+ *
+ * The output is the exact concatenation of direct field encodings in
+ * property-link order with static array dimensions expanded; no tags, field
+ * names or terminator are written. Byte order follows the package, and each
+ * lu_struct_field_value carries raw package-order bytes copied verbatim.
+ * Supported direct leaf encoders are bare BoolProperty (one 0/1 byte),
+ * NameProperty (eight-byte FName in package byte order, index checked against
+ * the package name table), StrProperty (UTF-8/ANSI FString), Utf8/AnsiStrProperty
+ * (compact strings), numeric leaves whose descriptor matches the type tree,
+ * and recursively nested immutable StructProperty fields supplied via
+ * nested_fields. Other types (native structs, containers, Text, references)
+ * return SCHEMA_UNRESOLVED without guessing. Value counts must match the
+ * expanded schema count; expansion is computed bottom-up and rejected against
+ * the node budget before any value is emitted, so deeply nested array_dim
+ * values fail immediately; string and depth limits are enforced.
+ *
+ * On success out_data/out_size receive an allocated byte buffer and length
+ * (release with lu_buffer_release). On failure both outputs are unchanged.
+ * error may be NULL.
+ */
+LU_API lu_status lu_package_encode_immutable_struct_value(const lu_package* package,
+                                                          const lu_struct_field_desc* fields,
+                                                          uint32_t field_count,
+                                                          const lu_struct_field_value* values,
+                                                          uint32_t value_count, uint8_t** out_data,
+                                                          size_t* out_size, lu_error* error);
+
+/**
+ * Encode an untagged binary (STRUCT_Immutable) value region from a decoded
+ * schema-list property tree, using the same value ordering and encoder rules
+ * as lu_package_encode_immutable_struct_value.
+ */
+LU_API lu_status lu_package_encode_immutable_struct_value_from_schema(
+    const lu_package* package, const lu_schema_list* schema, uint32_t struct_node_index,
+    const lu_struct_field_value* values, uint32_t value_count, uint8_t** out_data, size_t* out_size,
+    lu_error* error);
+
+/**
  * Decode an untagged binary (STRUCT_Immutable) StructProperty value using a
  * caller-supplied field schema in property-link order.
  *

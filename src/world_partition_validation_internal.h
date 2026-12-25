@@ -100,7 +100,7 @@ bool export_class_is_or_derives(const lu_package* package, const lu_object_graph
  */
 lu_status scan_package_actor_descriptors(const lu_package* package,
                                          const lu_world_partition_versions* versions,
-                                         bool collect_data_layer_names,
-                                         ActorDescriptorScan& out, lu_error* error);
+                                         bool collect_data_layer_names, ActorDescriptorScan& out,
+                                         lu_error* error);
 
 } // namespace libuasset::c_api_detail

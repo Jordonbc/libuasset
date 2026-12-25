@@ -51,6 +51,26 @@ constexpr NativeType GGeometryTypes[] = {{"Matrix", LU_NATIVE_MATRIX},
                                          {"Matrix44f", LU_NATIVE_MATRIX44F},
                                          {"Box", LU_NATIVE_BOX},
                                          {"Box3f", LU_NATIVE_BOX3F}};
+constexpr NativeType GShapeTypes[] = {{"Plane", LU_NATIVE_SHAPE_PLANE},
+                                      {"Plane4d", LU_NATIVE_SHAPE_PLANE},
+                                      {"Plane4f", LU_NATIVE_SHAPE_PLANE4F},
+                                      {"FPlane", LU_NATIVE_SHAPE_PLANE},
+                                      {"FPlane4d", LU_NATIVE_SHAPE_PLANE},
+                                      {"FPlane4f", LU_NATIVE_SHAPE_PLANE4F},
+                                      {"TwoVectors", LU_NATIVE_SHAPE_TWO_VECTORS},
+                                      {"FTwoVectors", LU_NATIVE_SHAPE_TWO_VECTORS},
+                                      {"Sphere", LU_NATIVE_SHAPE_SPHERE},
+                                      {"Sphere3d", LU_NATIVE_SHAPE_SPHERE},
+                                      {"Sphere3f", LU_NATIVE_SHAPE_SPHERE3F},
+                                      {"FSphere", LU_NATIVE_SHAPE_SPHERE},
+                                      {"FSphere3d", LU_NATIVE_SHAPE_SPHERE},
+                                      {"FSphere3f", LU_NATIVE_SHAPE_SPHERE3F},
+                                      {"Ray", LU_NATIVE_SHAPE_RAY},
+                                      {"Ray3d", LU_NATIVE_SHAPE_RAY},
+                                      {"Ray3f", LU_NATIVE_SHAPE_RAY3F},
+                                      {"FRay", LU_NATIVE_SHAPE_RAY},
+                                      {"FRay3d", LU_NATIVE_SHAPE_RAY},
+                                      {"FRay3f", LU_NATIVE_SHAPE_RAY3F}};
 constexpr NativeType GCoreTypes[] = {{"Guid", LU_CORE_GUID},
                                      {"Color", LU_CORE_COLOR},
                                      {"DateTime", LU_CORE_DATETIME},
@@ -260,6 +280,22 @@ lu_status lu_package_set_native_geometry_property(lu_package* package,
                                                   lu_error* error) {
     return write_property(package, range, ordinal, value, error, GGeometryTypes, false,
                           lu_native_geometry_wire_size, lu_native_geometry_encode);
+}
+
+lu_status lu_package_get_native_shape_property(lu_package* package,
+                                               const lu_tagged_stream_range* range,
+                                               uint32_t ordinal, lu_native_shape_value* out,
+                                               lu_error* error) {
+    return read_property(package, range, ordinal, out, error, GShapeTypes, true,
+                         lu_native_shape_decode);
+}
+
+lu_status lu_package_set_native_shape_property(lu_package* package,
+                                               const lu_tagged_stream_range* range,
+                                               uint32_t ordinal, const lu_native_shape_value* value,
+                                               lu_error* error) {
+    return write_property(package, range, ordinal, value, error, GShapeTypes, true,
+                          lu_native_shape_wire_size, lu_native_shape_encode);
 }
 
 lu_status lu_package_get_native_core_struct_property(lu_package* package,

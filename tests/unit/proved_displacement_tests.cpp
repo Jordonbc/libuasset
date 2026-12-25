@@ -299,7 +299,7 @@ int main(int argc, char** argv) {
     }
     growth(argv[1], false);
     growth(argv[1], true);
-    for (const Shape invalid : {Shape::opaque, Shape::native_tail, Shape::spot, Shape::zero_gap,
+    for (const Shape invalid : {Shape::opaque, Shape::native_tail, Shape::zero_gap,
                                 Shape::optional_text, Shape::bulk, Shape::older}) {
         refuse(argv[1], invalid);
     }

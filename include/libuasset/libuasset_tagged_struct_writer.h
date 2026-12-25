@@ -13,7 +13,27 @@ typedef enum lu_tagged_struct_field_kind {
     LU_TAGGED_STRUCT_FIELD_BOOL = 2,
     LU_TAGGED_STRUCT_FIELD_NAME = 3,
     LU_TAGGED_STRUCT_FIELD_STRUCT = 4,
-    LU_TAGGED_STRUCT_FIELD_CONTAINER = 5
+    LU_TAGGED_STRUCT_FIELD_CONTAINER = 5,
+    /** Plain ByteProperty uint8 value stored in value.boolean (0..255). */
+    LU_TAGGED_STRUCT_FIELD_BYTE = 6,
+    /** EnumProperty or enum-backed ByteProperty FName value. */
+    LU_TAGGED_STRUCT_FIELD_ENUM_NAME = 7,
+    /** Object/Class/Weak/Lazy/Interface package-index reference value. */
+    LU_TAGGED_STRUCT_FIELD_OBJECT_REF = 8,
+    /** Already serialized SoftObject/SoftClass value bytes. */
+    LU_TAGGED_STRUCT_FIELD_SOFT_PATH = 9,
+    /** StrProperty FString. */
+    LU_TAGGED_STRUCT_FIELD_STRING = 10,
+    /** Utf8StrProperty or AnsiStrProperty compact string. */
+    LU_TAGGED_STRUCT_FIELD_COMPACT_STRING = 11,
+    /** Already serialized TextProperty value bytes. */
+    LU_TAGGED_STRUCT_FIELD_TEXT = 12,
+    /** DelegateProperty or multicast delegate value bytes. */
+    LU_TAGGED_STRUCT_FIELD_DELEGATE = 13,
+    /** FieldPathProperty value bytes. */
+    LU_TAGGED_STRUCT_FIELD_FIELD_PATH = 14,
+    /** Fixed-size same-type array elements emitted as array_index occurrences. */
+    LU_TAGGED_STRUCT_FIELD_STATIC_ARRAY = 15
 } lu_tagged_struct_field_kind;
 
 typedef struct lu_tagged_struct_field lu_tagged_struct_field;
@@ -45,6 +65,37 @@ typedef struct lu_tagged_struct_children {
     size_t field_count;
 } lu_tagged_struct_children;
 
+/** Caller-supplied value bytes for one variable-length or composite field.
+ * data must be non-NULL when size is nonzero and is borrowed for the encode
+ * call only. */
+typedef struct lu_tagged_struct_bytes {
+    const uint8_t* data;
+    size_t size;
+    /** Nonzero selects UTF-16 FString encoding for LU_TAGGED_STRUCT_FIELD_STRING;
+     * zero selects ANSI/UTF-8 payload bytes. Ignored for other kinds. */
+    uint8_t wide;
+    uint8_t reserved[7];
+} lu_tagged_struct_bytes;
+
+/** EnumProperty or enum-backed ByteProperty descriptor. enum_path is the
+ * serialized enum type-path FName child; underlying_type is required for
+ * EnumProperty and must name an integral property type (for example
+ * IntProperty or ByteProperty). */
+typedef struct lu_tagged_struct_enum {
+    lu_name_ref entry_value;
+    lu_name_ref enum_path;
+    lu_name_ref underlying_type;
+} lu_tagged_struct_enum;
+
+/** One fixed-size property array occurrence. All elements share name,
+ * type_name, kind and property metadata; each element is itself an ordinary
+ * field record whose kind must not be STATIC_ARRAY. */
+typedef struct lu_tagged_struct_static_array {
+    const lu_tagged_struct_field* elements;
+    size_t element_count;
+    int32_t first_array_index;
+} lu_tagged_struct_static_array;
+
 /** One deliberately emitted field. name and type_name belong to the supplied
  * package, and type_name must match kind and the selected numeric kind.
  * array_index=0 is emitted without HasArrayIndex. If property_guid_words is
@@ -64,6 +115,12 @@ struct lu_tagged_struct_field {
         lu_tagged_struct_children children;
         /** Non-NULL typed descriptor for a CONTAINER field. */
         const lu_tagged_struct_container* container;
+        /** Non-NULL variable-length field descriptor for byte/string/text/etc. */
+        const lu_tagged_struct_bytes* bytes;
+        /** Non-NULL fixed-size array descriptor for STATIC_ARRAY. */
+        const lu_tagged_struct_static_array* static_array;
+        /** Non-NULL enum descriptor for ENUM_NAME. */
+        const lu_tagged_struct_enum* enum_value;
     } value;
 };
 

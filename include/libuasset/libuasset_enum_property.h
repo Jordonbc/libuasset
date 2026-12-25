@@ -196,6 +196,30 @@ LU_API lu_status lu_package_get_numeric_enum_property_converted(
     const lu_enum_schema* schema, lu_numeric_enum_raw_value* out_raw,
     lu_enum_numeric_conversion_result* out_result, lu_error* error);
 
+/** Decode exactly one plain ByteProperty value byte. Enum-backed ByteProperty
+ * values are eight-byte FName references and use the enum value codec.
+ * Out remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out,
+                                      lu_error* error);
+
+/** Encode exactly one plain ByteProperty value byte. The destination must be
+ * exactly one byte and remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_byte_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error);
+
+/** Decode one stored enum entry value: the exact eight-byte FName reference
+ * used by strong EnumProperty and enum-backed ByteProperty values. Name index
+ * must refer to an existing package name-table entry and the signed suffix is
+ * preserved. Entry membership is not resolved. Out remains unchanged on
+ * failure; error may be NULL. */
+LU_API lu_status lu_enum_value_decode(lu_package* package, const uint8_t* data, size_t size,
+                                      lu_name_ref* out, lu_error* error);
+
+/** Encode one stored enum entry value using the package's byte order and
+ * existing name table. Size must be exactly eight bytes; the name table is
+ * never mutated. Output remains unchanged on failure; error may be NULL. */
+LU_API lu_status lu_enum_value_encode(lu_package* package, lu_name_ref value, uint8_t* out,
+                                      size_t size, lu_error* error);
+
 /** Read a plain one-byte ByteProperty, as distinguished by the stored type
  * tree or legacy EnumName. A one-byte size alone is not sufficient. Out
  * remains unchanged on failure. */

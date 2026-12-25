@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "binary_io.h"
@@ -21,6 +22,50 @@ namespace libuasset {
  * @return Empty Status when valid, or malformed_structure Error.
  */
 Status validate_object_graph(Package& package);
+/**
+ * Validates append-only loaded import/export mutations against a candidate
+ * summary and object graph without mutating or publishing output.
+ *
+ * The existing entry order and bytes are preserved; the appended entries are
+ * checked for valid names, index bounds, acyclic outer chains and dependency
+ * count consistency. Unsafe loaded layouts (offset tables, trailers, opaque
+ * tails or relocated sections) are rejected with structured diagnostics.
+ *
+ * @param package Loaded package being mutated.
+ * @param added_imports Number of imports to append (0 or 1).
+ * @param added_exports Number of exports to append (0 or 1).
+ * @return Empty Status when the append is structurally safe, or a structured error.
+ */
+Status validate_loaded_append(const Package& package, std::size_t added_imports,
+                              std::size_t added_exports);
+/**
+ * Validates every FName reference carried by one import entry.
+ *
+ * @param names Name table to validate against.
+ * @param entry Import entry whose class/object/package names are checked.
+ * @param limits Parsing limits.
+ * @return Empty Status or the first name-table error.
+ */
+Status validate_import_entry_names(const NameTable& names, const ImportEntry& entry,
+                                   const ParseLimits& limits);
+/**
+ * Raises the loaded export-data name boundary to NameCount when an appended
+ * or reused name index falls at or above the current boundary.
+ *
+ * Leaves programmatic packages unchanged and marks a loaded package modified
+ * only when the boundary must move.
+ *
+ * @param package Package whose summary boundary is updated.
+ * @param name_index Name index being referenced by export data.
+ */
+void raise_loaded_name_boundary(Package& package, std::uint32_t name_index);
+/**
+ * Raises the loaded export-data name boundary to NameCount for edits whose
+ * replacement export payload bytes may reference arbitrary name indices.
+ *
+ * @param package Package whose summary boundary is updated.
+ */
+void raise_loaded_name_boundary_to_end(Package& package);
 /**
  * Validates export dependency counts and preload dependency references.
  *

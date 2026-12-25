@@ -33,8 +33,7 @@ using CoreBytes = std::vector<std::uint8_t>;
 using CorePackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 
 /** Verifies one operation succeeds without issuing any tracked allocation attempt. */
-template <typename Operation>
-void check_zero_allocations(const char* label, Operation operation) {
+template <typename Operation> void check_zero_allocations(const char* label, Operation operation) {
     const long baseline = live_allocations();
     SweepResult result = injected_call(0, operation);
     if (result.escaped_exception) {
@@ -67,18 +66,15 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         Outputs outputs = initial;
-        const std::array<unsigned char, sizeof(Outputs)> before =
-            snapshot_object_bytes(outputs);
+        const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return operation(outputs, &error);
-        });
+        SweepResult result =
+            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
         } else if (!result.escaped_exception) {
-            check(object_bytes_equal(outputs, before), "outputs unchanged on failure",
-                  __LINE__);
+            check(object_bytes_equal(outputs, before), "outputs unchanged on failure", __LINE__);
             check_structured_internal(error);
         }
         cleanup(outputs);
@@ -92,15 +88,13 @@ void sweep_core_operation(const char* label, const Outputs& initial, Operation o
 }
 
 /** Sweeps one status-only operation whose side effects are checked by the caller. */
-template <typename Operation>
-void sweep_core_status(const char* label, Operation operation) {
+template <typename Operation> void sweep_core_status(const char* label, Operation operation) {
     const long baseline = live_allocations();
     sweep_allocation_failures(label, [&](long failure_index) {
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return operation(&error);
-        });
+        SweepResult result =
+            injected_call(failure_index, [&]() -> lu_status { return operation(&error); });
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
         } else if (!result.escaped_exception) {
@@ -152,9 +146,8 @@ void sweep_core_resource_status(const char* label, Create create, Release releas
         }
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return operation(resource, &error);
-        });
+        SweepResult result = injected_call(
+            failure_index, [&]() -> lu_status { return operation(resource, &error); });
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
         } else if (!result.escaped_exception) {
@@ -178,9 +171,8 @@ void sweep_core_status_retaining(const char* label, Operation operation) {
         const long baseline = live_allocations();
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return operation(&error);
-        });
+        SweepResult result =
+            injected_call(failure_index, [&]() -> lu_status { return operation(&error); });
         if (result.status == LU_OK) {
             check(error.code == LU_OK, "error.code == LU_OK", __LINE__);
             check(live_allocations() >= baseline, "live_allocations() >= baseline", __LINE__);

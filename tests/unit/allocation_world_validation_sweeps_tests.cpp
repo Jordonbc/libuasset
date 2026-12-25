@@ -13,10 +13,9 @@
 #include "support/world_allocation_fixtures.h"
 #include "support/world_allocation_partition_fixtures.h"
 
-using allocation_test::SweepResult;
 using allocation_test::sweep_package_case;
+using allocation_test::SweepResult;
 
-using world_allocation::PackageOwner;
 using world_allocation::check_zero_alloc;
 using world_allocation::make_actor_member_arrays_package;
 using world_allocation::make_consistency_report_package;
@@ -25,6 +24,7 @@ using world_allocation::make_ofpa_external_package;
 using world_allocation::make_ownership_report_package;
 using world_allocation::make_world_composition_consistency_package;
 using world_allocation::missing_package_probe;
+using world_allocation::PackageOwner;
 using world_allocation::set_fstring;
 
 namespace {
@@ -59,24 +59,20 @@ void test_level_instance_report_exact_probes() {
         return;
     }
     CHECK(lu_level_instance_validation_report_finding_count(report) > 0U);
-    check_zero_alloc("lu_level_instance_validation_report_get_summary",
-                     [report](lu_error* error) {
-                         lu_level_instance_validation_summary summary{};
-                         const lu_status status =
-                             lu_level_instance_validation_report_get_summary(report, &summary,
-                                                                              error);
-                         CHECK(status == LU_OK);
-                         return status;
-                     });
-    check_zero_alloc("lu_level_instance_validation_report_get_finding",
-                     [report](lu_error* error) {
-                         lu_level_instance_guid_finding_info finding{};
-                         const lu_status status =
-                             lu_level_instance_validation_report_get_finding(report, 0U, &finding,
-                                                                             error);
-                         CHECK(status == LU_OK);
-                         return status;
-                     });
+    check_zero_alloc("lu_level_instance_validation_report_get_summary", [report](lu_error* error) {
+        lu_level_instance_validation_summary summary{};
+        const lu_status status =
+            lu_level_instance_validation_report_get_summary(report, &summary, error);
+        CHECK(status == LU_OK);
+        return status;
+    });
+    check_zero_alloc("lu_level_instance_validation_report_get_finding", [report](lu_error* error) {
+        lu_level_instance_guid_finding_info finding{};
+        const lu_status status =
+            lu_level_instance_validation_report_get_finding(report, 0U, &finding, error);
+        CHECK(status == LU_OK);
+        return status;
+    });
     lu_level_instance_validation_report_release(report);
 }
 
@@ -126,26 +122,23 @@ void test_consistency_report_exact_probes() {
         return;
     }
     CHECK(lu_world_data_layers_consistency_report_entry_count(report) > 0U);
-    check_zero_alloc("lu_world_data_layers_consistency_report_get_info",
-                     [report](lu_error* error) {
-                         lu_world_data_layers_consistency_info info{};
-                         const lu_status status =
-                             lu_world_data_layers_consistency_report_get_info(report, &info,
-                                                                              error);
-                         CHECK(status == LU_OK);
-                         return status;
-                     });
-    check_zero_alloc("lu_world_data_layers_consistency_report_get_entry",
-                     [report](lu_error* error) {
-                         lu_data_layer_membership_entry_info info{};
-                         lu_string text{};
-                         const lu_status status =
-                             lu_world_data_layers_consistency_report_get_entry(report, 0U, &info,
-                                                                               &text, error);
-                         CHECK(status == LU_OK && text.data != nullptr);
-                         lu_string_release(&text);
-                         return status;
-                     });
+    check_zero_alloc("lu_world_data_layers_consistency_report_get_info", [report](lu_error* error) {
+        lu_world_data_layers_consistency_info info{};
+        const lu_status status =
+            lu_world_data_layers_consistency_report_get_info(report, &info, error);
+        CHECK(status == LU_OK);
+        return status;
+    });
+    check_zero_alloc(
+        "lu_world_data_layers_consistency_report_get_entry", [report](lu_error* error) {
+            lu_data_layer_membership_entry_info info{};
+            lu_string text{};
+            const lu_status status =
+                lu_world_data_layers_consistency_report_get_entry(report, 0U, &info, &text, error);
+            CHECK(status == LU_OK && text.data != nullptr);
+            lu_string_release(&text);
+            return status;
+        });
     lu_world_data_layers_consistency_report_release(report);
 }
 
@@ -221,8 +214,7 @@ void test_data_layer_membership_consistency_allocation_sweep() {
     sweep_package_case<ConsistencyOutputs>(
         "lu_package_validate_data_layer_membership_consistency", package.get(),
         [](const lu_package* p, ConsistencyOutputs& o, lu_error* e) {
-            return lu_package_validate_data_layer_membership_consistency(p, nullptr, &o.report,
-                                                                         e);
+            return lu_package_validate_data_layer_membership_consistency(p, nullptr, &o.report, e);
         },
         [](const ConsistencyOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -299,8 +291,8 @@ void test_ofpa_external_packages_allocation_sweep() {
     sweep_package_case<ExternalPackageOutputs>(
         "lu_package_validate_ofpa_external_packages", package.get(),
         [](const lu_package* p, ExternalPackageOutputs& o, lu_error* e) {
-            return lu_package_validate_ofpa_external_packages(
-                p, nullptr, missing_package_probe, nullptr, &o.report, e);
+            return lu_package_validate_ofpa_external_packages(p, nullptr, missing_package_probe,
+                                                              nullptr, &o.report, e);
         },
         [](const ExternalPackageOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {

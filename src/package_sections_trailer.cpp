@@ -7,6 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "compressed_buffer.h"
+#include "package_format_constants.h"
 #include "section_parse_util.h"
 #include "section_util.h"
 
@@ -14,48 +16,18 @@ namespace libuasset {
 
 namespace {
 
-/** Size of the trailer footer: two uint64 tags and one uint32 package tag. */
-constexpr std::uint64_t kTrailerFooterSize = 20U;
-/** Fixed trailer header size through the NumPayloads field. */
-constexpr std::uint64_t kTrailerHeaderSize = 28U;
 /** Minimum total trailer size: fixed header plus footer. */
 constexpr std::uint64_t kTrailerMinSize = kTrailerHeaderSize + kTrailerFooterSize;
-/** Magic value at the start of the package trailer footer. */
-constexpr std::uint64_t kTrailerFooterMagic = 0x29BFCA045138DE76ULL;
-/** Magic value at the start of the package trailer header. */
-constexpr std::uint64_t kTrailerHeaderMagic = 0xD1C43B2E80A5F697ULL;
-/** Trailer layout version identifying the unverified legacy layout. */
-constexpr std::int32_t kTrailerVersionZero = 0;
-/** Supported trailer layout versions. */
-constexpr std::int32_t kTrailerVersionOne = 1;
-constexpr std::int32_t kTrailerVersionTwo = 2;
 /** Footer field offsets relative to the start of the trailer footer. */
 constexpr std::uint64_t kTrailerFooterPackageTagOffset = 16U;
 constexpr std::uint64_t kTrailerFooterTrailerLengthOffset = 8U;
 /** Trailer header field offsets relative to the start of the trailer. */
 constexpr std::uint64_t kTrailerHeaderLengthOffset = 12U;
 constexpr std::uint64_t kTrailerNumPayloadsOffset = 24U;
-/** Serialized size of one trailer lookup entry for version 1 and version 2. */
-constexpr std::uint64_t kTrailerEntrySizeV1 = 45U;
-constexpr std::uint64_t kTrailerEntrySizeV2 = 49U;
-/** Serialized size of the trailer payload identifier. */
-constexpr std::uint64_t kTrailerIdentifierSize = 20U;
-/** Access mode value for a referenced payload stored in an external file. */
-constexpr std::uint8_t kTrailerAccessModeReferenced = 1U;
-/** Access mode value for a virtualized payload. */
-constexpr std::uint8_t kTrailerAccessModeVirtualized = 2U;
 /** Highest valid trailer payload access mode value. */
-constexpr std::uint8_t kTrailerAccessModeMax = 2U;
-/** Known EPayloadFilterReason bits from Specifications/16-Package-Trailers.md. */
-constexpr std::uint16_t kTrailerKnownFilterFlagsMask = 0x001FU;
+constexpr std::uint8_t kTrailerAccessModeMax = kTrailerAccessModeVirtualized;
 /** Sentinel offset used for virtualized trailer entries. */
 constexpr std::int64_t kTrailerVirtualizedOffsetSentinel = -1;
-/** Fixed header size of a serialized FCompressedBuffer. */
-constexpr std::uint64_t kCompressedBufferHeaderSize = 64U;
-/** Big-endian magic value at the start of an FCompressedBuffer header. */
-constexpr std::uint32_t kCompressedBufferMagic = 0xB7756362U;
-/** Offset of the magic field in an FCompressedBuffer header. */
-constexpr std::size_t kCompressedBufferMagicOffset = 0U;
 /** Offset of TotalCompressedSize in an FCompressedBuffer header. */
 constexpr std::size_t kCompressedBufferTotalCompressedOffset = 24U;
 /** Shift defining the maximum plausible FCompressedBuffer payload size (2^48). */
@@ -77,7 +49,7 @@ bool local_payload_fits(const TrailerLookupEntry& entry, std::uint64_t region_si
 std::span<const std::uint8_t>
 PackageTrailerInfo::local_payload_view(std::span<const std::uint8_t> original,
                                        const TrailerLookupEntry& entry) const noexcept {
-    if (!present || !entry.is_local() || entry.compressed_size < kCompressedBufferHeaderSize ||
+    if (!present || !entry.is_local() || entry.compressed_size < kCompressedBufferHeaderBytes ||
         !local_payload_fits(entry, payloads_data_length) || offset > original.size() ||
         header_length > original.size() - offset) {
         return {};
@@ -287,7 +259,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                                "Package trailer local payload range exceeds PayloadsDataLength",
                                "trailer-entry", trailer_offset));
             }
-            if (entry.compressed_size < kCompressedBufferHeaderSize) {
+            if (entry.compressed_size < kCompressedBufferHeaderBytes) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,
                     "Package trailer local CompressedSize is below the FCompressedBuffer header",
@@ -310,17 +282,17 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
                 trailer_offset + header_length_u64 + local_start;
             BinaryReader buffer_reader;
             const Status buffer_status =
-                make_reader_at(reader, payload_file_offset, kCompressedBufferHeaderSize,
+                make_reader_at(reader, payload_file_offset, kCompressedBufferHeaderBytes,
                                "compressed-buffer", buffer_reader);
             if (!buffer_status) {
                 return buffer_status;
             }
             const ValueResult<std::span<const std::uint8_t>> header_bytes =
-                buffer_reader.read_span(kCompressedBufferHeaderSize);
+                buffer_reader.read_span(kCompressedBufferHeaderBytes);
             if (!header_bytes) {
                 return std::unexpected(header_bytes.error());
             }
-            const std::uint32_t magic = read_big_u32(*header_bytes, kCompressedBufferMagicOffset);
+            const std::uint32_t magic = read_big_u32(*header_bytes, 0U);
             if (magic != kCompressedBufferMagic) {
                 return std::unexpected(
                     make_error(ErrorCategory::malformed_structure,
@@ -330,7 +302,7 @@ Status PackageTrailerInfo::read(BinaryReader& reader, std::uint64_t trailer_offs
             const std::uint64_t total_compressed =
                 read_big_u64(*header_bytes, kCompressedBufferTotalCompressedOffset);
             if (total_compressed != entry.compressed_size ||
-                total_compressed < kCompressedBufferHeaderSize ||
+                total_compressed < kCompressedBufferHeaderBytes ||
                 total_compressed > kCompressedBufferMaxSize) {
                 return std::unexpected(make_error(
                     ErrorCategory::malformed_structure,

@@ -64,7 +64,8 @@ void test_validation_sweeps(lu_package* package, const lu_blueprint_format& form
         return;
     }
     free_case<SummaryOutputs>(
-        "lu_blueprint_graph_validation_get_summary", [report](SummaryOutputs& o, lu_error* e) {
+        "lu_blueprint_graph_validation_get_summary",
+        [report](SummaryOutputs& o, lu_error* e) {
             return lu_blueprint_graph_validation_get_summary(report, &o.summary, e);
         },
         [](const SummaryOutputs& o, const SweepResult& r) {
@@ -96,7 +97,8 @@ void test_validation_sweeps(lu_package* package, const lu_blueprint_format& form
 void test_animation_sweeps(lu_package* package, const lu_blueprint_format& format,
                            const lu_blueprint_object* anim_object, std::uint32_t anim_export) {
     free_case<AnimationInfoOutputs>(
-        "lu_animation_blueprint_get_info", [anim_object](AnimationInfoOutputs& o, lu_error* e) {
+        "lu_animation_blueprint_get_info",
+        [anim_object](AnimationInfoOutputs& o, lu_error* e) {
             return lu_animation_blueprint_get_info(anim_object, &o.info, e);
         },
         [](const AnimationInfoOutputs& o, const SweepResult& r) {

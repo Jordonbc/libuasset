@@ -336,9 +336,8 @@ lu_status scan_actor_descriptors(ExternalReferenceCollector& collector,
     if (status != LU_OK)
         return status;
     for (const ActorDescriptorRecord& record : scan.decoded) {
-        status =
-            record_descriptor_references(collector, record.info, record.match_info.object_index,
-                                         error);
+        status = record_descriptor_references(collector, record.info,
+                                              record.match_info.object_index, error);
         if (status != LU_OK)
             return status;
     }
@@ -486,9 +485,9 @@ lu_status lu_package_validate_ofpa_package_metadata(const lu_package* package,
             lu_actor_metadata* metadata = nullptr;
             std::uint8_t metadata_found = 0U;
             std::uint32_t metadata_object_index = 0U;
-            status = lu_package_find_actor_registry_metadata(
-                package, &metadata_found, &metadata_object_index, class_path.out(), &metadata,
-                error);
+            status = lu_package_find_actor_registry_metadata(package, &metadata_found,
+                                                             &metadata_object_index,
+                                                             class_path.out(), &metadata, error);
             if (status != LU_OK) {
                 lu_actor_metadata_release(metadata);
                 return status;

@@ -13,8 +13,8 @@
 #include <libuasset/libuasset_native_geometry.h>
 #include <libuasset/libuasset_numeric.h>
 #include <libuasset/libuasset_property_types.h>
-#include <libuasset/libuasset_strip_data_flags.h>
 #include <libuasset/libuasset_string_validation.h>
+#include <libuasset/libuasset_strip_data_flags.h>
 #include <libuasset/libuasset_value_convert.h>
 
 #include <array>
@@ -24,8 +24,8 @@
 #include <string>
 #include <vector>
 
-#include "support/allocation_failure_support.h"
 #include "support/allocation_core_support.h"
+#include "support/allocation_failure_support.h"
 
 using namespace allocation_test;
 
@@ -252,8 +252,7 @@ void check_scalar_exports_allocation_free() {
         return lu_lwc_promote_float_struct(&lwc_format, &lwc_input, &lwc_output, nullptr);
     });
 
-    const lu_native_geometry_format geometry_format{LU_NATIVE_MATRIX44F, kUe4Current, kUe5None,
-                                                    0U};
+    const lu_native_geometry_format geometry_format{LU_NATIVE_MATRIX44F, kUe4Current, kUe5None, 0U};
     std::array<std::uint8_t, 64U> geometry_wire{};
     lu_native_geometry_value geometry_value{};
     std::size_t geometry_size = 0U;
@@ -330,7 +329,11 @@ void check_scalar_exports_allocation_free() {
         return lu_property_type_classify_name("IntProperty", &type_name_info, nullptr);
     });
     const lu_value_type_desc descriptor{static_cast<std::uint32_t>(sizeof(lu_value_type_desc)),
-                                        "IntProperty", 0U, nullptr, 0U, {0U, 0U, 0U}};
+                                        "IntProperty",
+                                        0U,
+                                        nullptr,
+                                        0U,
+                                        {0U, 0U, 0U}};
     lu_property_type_descriptor_info descriptor_info{};
     check_zero_allocations("lu_property_type_validate_descriptor", [&]() -> lu_status {
         return lu_property_type_validate_descriptor(&descriptor, &descriptor_info, nullptr);

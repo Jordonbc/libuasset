@@ -98,6 +98,69 @@ LU_API lu_status lu_package_decode_lazy_guid_annotation(const lu_package* packag
                                                         lu_lazy_guid_annotation* out,
                                                         lu_error* error);
 
+/**
+ * Encode one plain four-byte package-index reference value.
+ *
+ * The value layout is shared by ObjectProperty, ClassProperty,
+ * InterfaceProperty, WeakObjectProperty and LazyObjectProperty across both tag
+ * generations. The package selects byte order and validates the package index
+ * against its export and import tables; 0 is the null reference. The written
+ * bytes are exactly four bytes and are unchanged on failure. A tag setter that
+ * replaces an existing reference must match its stored tag kind.
+ */
+LU_API lu_status lu_package_encode_reference_value(const lu_package* package, int32_t package_index,
+                                                   uint8_t* out, size_t size, lu_error* error);
+
+/**
+ * Encode one optional lazy-object GUID annotation.
+ *
+ * Writes the four-byte generic bool presence marker followed, when present, by
+ * a non-zero 16-byte FGuid in native A, B, C, D word order using the package
+ * byte order. has_guid must be 0 or 1; an all-zero GUID is rejected when
+ * present. The required destination size is 4 (absent) or 20 (present) and no
+ * output bytes change on error. Error diagnostics fail closed because the
+ * specification does not define when a lazy reference carries an annotation.
+ */
+LU_API lu_status lu_package_encode_lazy_guid_annotation(const lu_package* package, uint8_t has_guid,
+                                                        const uint32_t guid_words[4], uint8_t* out,
+                                                        size_t size, lu_error* error);
+
+/**
+ * Replace one stored four-byte reference value of an existing supported
+ * reference property, preserving its stored tag kind and generation.
+ *
+ * expected_property_kind must match the stored tag (Object, Class, Interface,
+ * Weak or Lazy). The supplied package index must be null or already present in
+ * the same package's tables; the caller owns class/interface compatibility.
+ * Lazy references may only be cleared to null or kept unchanged; lazy GUID
+ * annotation bytes and all other export bytes are preserved. Modern and
+ * legacy plain tags with an exact four-byte value and no opaque/override
+ * framing are accepted. On failure the export is unchanged; no tag, annotation
+ * or table mutation occurs.
+ */
+LU_API lu_status lu_package_set_reference_property_value(lu_package* package,
+                                                         const lu_tagged_stream_range* range,
+                                                         uint32_t ordinal,
+                                                         uint32_t expected_property_kind,
+                                                         int32_t package_index, lu_error* error);
+
+/**
+ * Retarget one stored LazyObjectProperty reference using caller-validated
+ * target-object GUID annotation proof.
+ *
+ * For a nonzero package_index, the target must be an existing local export
+ * whose authoritative script boundary is immediately followed by a present
+ * nonzero lazy GUID annotation equal to target_guid_words. The caller owns
+ * class compatibility, GUID uniqueness and dependency declaration updates;
+ * the target annotation is verified but never written or modified. For a null
+ * package_index the caller supplies zero GUID words and only clears the lazy
+ * property value. Other rules match lu_package_set_reference_property_value.
+ * On failure the export is unchanged and no annotation or table mutation occurs.
+ */
+LU_API lu_status lu_package_set_lazy_reference_property_value_with_guid_proof(
+    lu_package* package, const lu_tagged_stream_range* range, uint32_t ordinal,
+    int32_t package_index, const uint32_t target_guid_words[4], lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

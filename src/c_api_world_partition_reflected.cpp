@@ -66,16 +66,16 @@ struct ReflectedFieldSpec {
 };
 
 constexpr ReflectedFieldSpec GReflectedFields[] = {
-    {GRuntimeHashField, "Duplicate RuntimeHash property", ReflectedFieldKind::runtime_hash,
-     nullptr, &lu_world_partition_reflected_info::has_runtime_hash},
+    {GRuntimeHashField, "Duplicate RuntimeHash property", ReflectedFieldKind::runtime_hash, nullptr,
+     &lu_world_partition_reflected_info::has_runtime_hash},
     {GEnableStreamingField, "Duplicate bEnableStreaming property", ReflectedFieldKind::boolean,
      &lu_world_partition_reflected_info::enable_streaming,
      &lu_world_partition_reflected_info::has_enable_streaming},
     {GDataLayersLogicOperatorField, "Duplicate DataLayersLogicOperator property",
      ReflectedFieldKind::logic_operator, nullptr,
      &lu_world_partition_reflected_info::has_data_layers_logic_operator},
-    {GHasStandaloneHlodField, "Duplicate bHasStandaloneHLOD property",
-     ReflectedFieldKind::boolean, &lu_world_partition_reflected_info::has_standalone_hlod,
+    {GHasStandaloneHlodField, "Duplicate bHasStandaloneHLOD property", ReflectedFieldKind::boolean,
+     &lu_world_partition_reflected_info::has_standalone_hlod,
      &lu_world_partition_reflected_info::has_has_standalone_hlod},
     {GExternalizeHlodAssetsField, "Duplicate bExternalizeHLODAssets property",
      ReflectedFieldKind::boolean, &lu_world_partition_reflected_info::externalize_hlod_assets,
@@ -251,8 +251,7 @@ lu_status decode_logic_operator(const lu_package* package, const lu_tagged_strea
         return LU_OK;
     }
     libuasset::NameRef name;
-    if ((root.kind == LU_VALUE_ENUM || root.kind == LU_VALUE_NAME) &&
-        node_name_ref(root, name)) {
+    if ((root.kind == LU_VALUE_ENUM || root.kind == LU_VALUE_NAME) && node_name_ref(root, name)) {
         out.has_data_layers_logic_operator = 1U;
         out.has_data_layers_logic_operator_name = 1U;
         out.data_layers_logic_operator_name.index = name.index;
@@ -328,8 +327,8 @@ lu_status lu_package_decode_world_partition_reflected(const lu_package* package,
                 const std::size_t field_index =
                     static_cast<std::size_t>(spec - &GReflectedFields[0]);
                 if (seen_fields[field_index]) {
-                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY,
-                                        spec->duplicate_error, GWpReflectedSection);
+                    return tagged_error(error, LU_ERROR_MALFORMED_PROPERTY, spec->duplicate_error,
+                                        GWpReflectedSection);
                 }
                 seen_fields[field_index] = true;
                 if (property.array_index != 0) {
@@ -364,8 +363,8 @@ lu_status lu_package_decode_world_partition_reflected(const lu_package* package,
                     }
                     break;
                 case ReflectedFieldKind::logic_operator:
-                    status =
-                        decode_logic_operator(package, frame.stream, ordinal, result, skipped, error);
+                    status = decode_logic_operator(package, frame.stream, ordinal, result, skipped,
+                                                   error);
                     if (status != LU_OK) {
                         return status;
                     }

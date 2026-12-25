@@ -77,13 +77,34 @@ std::string normalize_pin_category(const std::string& stored, const BlueprintFor
     return stored;
 }
 
+/** Decodes one validated FName reference and resolves its text. */
+ValueResult<std::string> decode_fname_reference(BinaryReader& reader, const Package& package,
+                                                const char* field, NameRef& out_ref) {
+    const ValueResult<NameRef> reference =
+        blueprint_wire::decode_validated_name_ref(reader, package, field);
+    if (!reference) {
+        return std::unexpected(reference.error());
+    }
+    out_ref = *reference;
+    const ValueResult<std::string> resolved = package.names.resolve_utf8(*reference);
+    if (!resolved) {
+        Error converted = resolved.error();
+        converted.category = ErrorCategory::malformed_property;
+        converted.section = blueprint_wire::GBlueprintSection;
+        converted.message = std::string(field) + ": " + converted.message;
+        return std::unexpected(converted);
+    }
+    return *resolved;
+}
+
 /**
  * Decodes one inline FEdGraphTerminalType payload.
  */
 ValueResult<DecodedBlueprintTerminalType>
 decode_terminal_type(BinaryReader& reader, const Package& package, const BlueprintFormat& format) {
     DecodedBlueprintTerminalType result;
-    ValueResult<std::string> category = decode_name_text(reader, package, true, "TerminalCategory");
+    ValueResult<std::string> category =
+        decode_fname_reference(reader, package, "TerminalCategory", result.category_ref);
     if (!category) {
         return std::unexpected(category.error());
     }
@@ -91,7 +112,7 @@ decode_terminal_type(BinaryReader& reader, const Package& package, const Bluepri
     result.category_normalized = normalize_pin_category(result.category, format);
 
     ValueResult<std::string> sub_category =
-        decode_name_text(reader, package, true, "TerminalSubCategory");
+        decode_fname_reference(reader, package, "TerminalSubCategory", result.sub_category_ref);
     if (!sub_category) {
         return std::unexpected(sub_category.error());
     }
@@ -260,7 +281,9 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
     const bool use_fname = format.framework_object_version >= kPinsStoreFNameFrameworkVersion;
     result.pin_category_is_fname = use_fname;
 
-    ValueResult<std::string> category = decode_name_text(reader, package, use_fname, "PinCategory");
+    ValueResult<std::string> category =
+        use_fname ? decode_fname_reference(reader, package, "PinCategory", result.pin_category_ref)
+                  : decode_name_text(reader, package, false, "PinCategory");
     if (!category) {
         return std::unexpected(category.error());
     }
@@ -268,7 +291,9 @@ ValueResult<DecodedBlueprintPinType> decode_blueprint_pin_type(const Package& pa
     result.pin_category_normalized = normalize_pin_category(result.pin_category, format);
 
     ValueResult<std::string> sub_category =
-        decode_name_text(reader, package, use_fname, "PinSubCategory");
+        use_fname
+            ? decode_fname_reference(reader, package, "PinSubCategory", result.pin_sub_category_ref)
+            : decode_name_text(reader, package, false, "PinSubCategory");
     if (!sub_category) {
         return std::unexpected(sub_category.error());
     }

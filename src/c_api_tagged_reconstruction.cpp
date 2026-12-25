@@ -13,6 +13,7 @@
 #include "known_tagged_struct_value.h"
 #include "package_writer.h"
 #include "tagged_reconstruction_proof.h"
+#include "tagged_stream_writer.h"
 
 using namespace libuasset;
 using namespace libuasset::c_api_detail;
@@ -59,7 +60,8 @@ class ExportResizeTransaction {
     ExportResizeTransaction(Package& source, std::size_t index) noexcept
         : package_(source), index_(index), original_entry_(source.exports.entries()[index]),
           original_override_count_(source.export_payload_overrides.size()),
-          original_modified_(source.modified) {
+          original_modified_(source.modified),
+          original_name_boundary_(source.summary.names_referenced_from_export_data_count) {
         if (index_ < original_override_count_) {
             original_override_present_ = package_.export_payload_overrides[index_].has_value();
             if (original_override_present_) {
@@ -77,6 +79,7 @@ class ExportResizeTransaction {
         }
         package_.exports.entries()[index_] = original_entry_;
         package_.modified = original_modified_;
+        package_.summary.names_referenced_from_export_data_count = original_name_boundary_;
         if (index_ < original_override_count_) {
             if (original_override_present_) {
                 package_.export_payload_overrides[index_].emplace(std::move(original_override_));
@@ -99,6 +102,7 @@ class ExportResizeTransaction {
     ExportEntry original_entry_;
     std::size_t original_override_count_;
     bool original_modified_;
+    std::int32_t original_name_boundary_;
     std::vector<std::uint8_t> original_override_;
     /** True when the captured package override slot held a value. */
     bool original_override_present_ = false;
@@ -309,6 +313,70 @@ lu_status libuasset::c_api_detail::resize_fstring_wire(lu_package& package,
         return set_error(error, supported.error());
     }
     return reconstruct(source, export_index, ordinal, *frame, wire, error);
+}
+
+lu_status libuasset::c_api_detail::edit_tagged_stream_entry(
+    lu_package& package, std::uint32_t export_index, std::uint32_t ordinal,
+    TaggedStreamEditOperation operation, const PropertyTagDescriptor* descriptor,
+    std::span<const std::uint8_t> value, lu_error* error) {
+    if ((operation == TaggedStreamEditOperation::replace ||
+         operation == TaggedStreamEditOperation::insert) &&
+        descriptor == nullptr) {
+        return report(error, LU_ERROR_INVALID_ARGUMENT, "Stream edit requires a tag descriptor");
+    }
+    std::optional<Frame> frame;
+    const lu_status opened = open_frame(package, export_index, frame, error);
+    if (opened != LU_OK) {
+        return opened;
+    }
+    Package& source = package.package;
+    const ExportEntry original_entry = source.exports.entries()[export_index];
+    const std::span<const std::uint8_t> old_payload = frame->parsed.payload;
+    const Status old_proof = prove_offset_independent_uobject(source, original_entry, old_payload);
+    if (!old_proof) {
+        return set_error(error, old_proof.error());
+    }
+    TaggedPropertyStream& stream = frame->parsed.stream;
+    const std::span<const std::uint8_t> script = frame->script();
+    stream.raw.assign(script.begin(), script.end());
+    PropertyTagEncodingContext context{&source, nullptr};
+    ValueResult<std::vector<std::uint8_t>> edited =
+        std::unexpected(make_error(ErrorCategory::internal_error, "Unset stream edit"));
+    switch (operation) {
+    case TaggedStreamEditOperation::replace:
+        edited = replace_tagged_property_entry(stream, ordinal, *descriptor, value, context);
+        break;
+    case TaggedStreamEditOperation::insert:
+        edited = insert_tagged_property_entry(stream, ordinal, *descriptor, value, context);
+        break;
+    case TaggedStreamEditOperation::remove:
+        edited = remove_tagged_property_entry(stream, ordinal);
+        break;
+    default:
+        return report(error, LU_ERROR_INVALID_ARGUMENT, "Unknown stream edit operation");
+    }
+    if (!edited) {
+        return set_error(error, edited.error());
+    }
+    const std::uint64_t script_end = edited->size();
+    const std::span<const std::uint8_t> annotation = old_payload.subspan(frame->script_size);
+    constexpr std::uint64_t maximum =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (annotation.size() > edited->max_size() - edited->size() || script_end > maximum ||
+        annotation.size() > maximum - script_end) {
+        return report(error, LU_ERROR_INVALID_ARGUMENT, "Resized export is too large");
+    }
+    edited->insert(edited->end(), annotation.begin(), annotation.end());
+    ExportEntry proposed_entry = original_entry;
+    proposed_entry.script_serialization_start_offset = 0;
+    proposed_entry.script_serialization_end_offset = static_cast<std::int64_t>(script_end);
+    const Status new_proof = prove_offset_independent_uobject(source, proposed_entry, *edited);
+    if (!new_proof) {
+        return set_error(error, new_proof.error());
+    }
+    return commit_tagged_payload(source, export_index, *edited,
+                                 static_cast<std::size_t>(script_end), TaggedEditLayout::ordinary,
+                                 error);
 }
 
 lu_status lu_package_prepare_tagged_value_edit(lu_package* package, std::uint32_t export_index,

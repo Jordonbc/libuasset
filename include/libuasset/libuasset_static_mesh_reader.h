@@ -2,6 +2,7 @@
 #define LIBUASSET_LIBUASSET_STATIC_MESH_READER_H
 
 #include "libuasset.h"
+#include "libuasset_property_stream_write.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -176,6 +177,60 @@ LU_API lu_status lu_package_inspect_static_mesh_export(const lu_package* package
                                                        uint8_t has_nav_collision_ref,
                                                        lu_static_mesh_export_inspection* out,
                                                        lu_error* error);
+
+/**
+ * Description of one uncooked UStaticMesh export payload to encode.
+ *
+ * The reflected tagged stream and lazy marker use the standard object framing;
+ * the derived native prefix contains exact FStripDataFlags, bCooked=false,
+ * BodySetup reference, optional gated NavCollision reference and LightingGuid.
+ * Sockets, source-model/section-info/static-material layout and render-data
+ * bytes are specification-blocked; callers supply that entire remainder as
+ * opaque bytes preserved verbatim. Cooked render data cannot be emitted.
+ */
+typedef struct lu_static_mesh_export_write_desc {
+    /** Size of this structure in bytes; set to sizeof(lu_static_mesh_export_write_desc). */
+    uint32_t struct_size;
+    /** Reflected top-level tagged property stream; NULL means an empty stream. */
+    const lu_property_stream_desc* stream;
+    /** Stored BodySetup package index. */
+    int32_t body_setup_ref;
+    /** Stored NavCollision package index when has_nav_collision_ref is nonzero. */
+    int32_t nav_collision_ref;
+    /** LightingGuid words A..D in logical order. */
+    uint32_t lighting_guid_words[4];
+    /** Stored GlobalStripFlags byte, preserved verbatim. */
+    uint8_t global_strip_flags;
+    /** Stored ClassStripFlags byte, preserved verbatim. */
+    uint8_t class_strip_flags;
+    /** Nonzero when the older NavCollision gate applies. */
+    uint8_t has_nav_collision_ref;
+    /** Nonzero when the export is a class default object (no lazy marker). */
+    uint8_t is_class_default_object;
+    /** Nonzero when the lazy-object marker carries a nonzero GUID. */
+    uint8_t has_lazy_guid;
+    /** Reserved padding; zero. */
+    uint8_t reserved[3];
+    /** Lazy GUID words in native host order; all zero when has_lazy_guid is zero. */
+    uint32_t lazy_guid_words[4];
+    /** Opaque trailing native bytes after LightingGuid; may be NULL when size is 0. */
+    const uint8_t* opaque_tail;
+    /** Byte count of opaque_tail. */
+    size_t opaque_tail_size;
+} lu_static_mesh_export_write_desc;
+
+/**
+ * Encodes the documented uncooked UStaticMesh export payload prefix shape.
+ *
+ * Emits reflected properties, lazy marker and the fully specified native
+ * prefix through LightingGuid, followed by caller-owned opaque bytes. Cooked
+ * branch indicators are not accepted. Invalid flags, missing opaque bytes,
+ * forbidden package states and malformed framing fail with outputs unchanged.
+ * Release out_data with lu_buffer_release. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_static_mesh_export_payload(
+    const lu_package* package, const lu_static_mesh_export_write_desc* desc, uint8_t** out_data,
+    size_t* out_size, lu_error* error);
 
 #ifdef __cplusplus
 }

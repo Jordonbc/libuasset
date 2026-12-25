@@ -123,8 +123,8 @@ lu_status lu_ofpa_classify_package_path(const char* package_path, uint32_t* out_
             }
             const std::string prefix(path.substr(0U, slash));
             const std::string base_filename(base);
-            const lu_status strings_status =
-                make_lu_strings({{&prefix, out_prefix}, {&base_filename, out_base_filename}}, error);
+            const lu_status strings_status = make_lu_strings(
+                {{&prefix, out_prefix}, {&base_filename, out_base_filename}}, error);
             if (strings_status != LU_OK) {
                 return strings_status;
             }

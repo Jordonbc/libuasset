@@ -45,7 +45,8 @@ std::unique_ptr<lu_fstring_value> own(const FString& value) {
     if (!value.encoded_as_zero_length) {
         if (value.is_wide()) {
             result->form = LU_FSTRING_UTF16;
-            result->utf16.assign(value.utf16.begin(), value.utf16.end());
+            if (!value.utf16.empty())
+                result->utf16.assign(value.utf16.begin(), value.utf16.end());
         } else {
             result->form = LU_FSTRING_ANSI;
             result->ansi.resize(value.ansi.size());
@@ -61,7 +62,8 @@ ValueResult<std::vector<uint8_t>> encode(const lu_fstring_value& value, bool swa
     input.encoded_as_zero_length = value.form == LU_FSTRING_EMPTY;
     if (value.form == LU_FSTRING_UTF16) {
         input.encoding = FString::Encoding::utf16;
-        input.utf16.assign(value.utf16.begin(), value.utf16.end());
+        if (!value.utf16.empty())
+            input.utf16.assign(value.utf16.begin(), value.utf16.end());
     } else if (!value.ansi.empty()) {
         input.ansi.assign(reinterpret_cast<const char*>(value.ansi.data()), value.ansi.size());
     }
@@ -189,6 +191,61 @@ lu_status lu_fstring_get_view(const lu_fstring_value* value, lu_fstring_view* ou
             return LU_OK;
         },
         kSection);
+}
+
+lu_status lu_fstring_encode_view(const lu_fstring_view* view, uint8_t swapped, uint8_t** out_data,
+                                 size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (view == nullptr || swapped > 1U || out_data == nullptr || out_size == nullptr ||
+                view->form > LU_FSTRING_UTF16) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Invalid FString view, byte order or output");
+            }
+            if (view->form != LU_FSTRING_EMPTY && view->units != 0U &&
+                (view->form == LU_FSTRING_ANSI ? view->ansi == nullptr : view->utf16 == nullptr)) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing FString unit data");
+            }
+            if (view->form == LU_FSTRING_EMPTY && view->units != 0U) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "Canonical EMPTY FString must have zero units");
+            }
+            const std::size_t limit = ParseLimits{}.max_string_characters;
+            if (view->units > limit) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "FString units exceed the supported string limit");
+            }
+            FString input;
+            if (view->form == LU_FSTRING_EMPTY) {
+                input = FString::empty();
+            } else {
+                input.encoded_as_zero_length = false;
+                if (view->form == LU_FSTRING_UTF16) {
+                    input.encoding = FString::Encoding::utf16;
+                    if (view->units != 0U) {
+                        input.utf16.assign(view->utf16, view->utf16 + view->units);
+                    }
+                } else if (view->units != 0U) {
+                    input.ansi.assign(reinterpret_cast<const char*>(view->ansi), view->units);
+                }
+            }
+            BinaryWriter writer(swapped != 0U);
+            const Status status = writer.write_fstring(input);
+            if (!status) {
+                return set_error(error, status.error());
+            }
+            std::vector<uint8_t> bytes = writer.take_bytes();
+            std::uint8_t* data = static_cast<std::uint8_t*>(std::malloc(bytes.size()));
+            if (data == nullptr) {
+                return report(error, LU_ERROR_INTERNAL, "FString output allocation failed");
+            }
+            std::memcpy(data, bytes.data(), bytes.size());
+            *out_data = data;
+            *out_size = bytes.size();
+            return LU_OK;
+        },
+        kSection, "Unexpected FString view encode failure");
 }
 
 lu_status lu_fstring_encode(const lu_fstring_value* value, uint8_t swapped, uint8_t** out_data,

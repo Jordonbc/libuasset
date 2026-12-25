@@ -13,8 +13,11 @@ static unsigned Failures;
     } while (0)
 
 static void raw_tests(void) {
-    enum { kHeaderBytes = 4, kMaxElementWidth = 8,
-           kMaxWireBytes = kHeaderBytes + 2 * kMaxElementWidth };
+    enum {
+        kHeaderBytes = 4,
+        kMaxElementWidth = 8,
+        kMaxWireBytes = kHeaderBytes + 2 * kMaxElementWidth
+    };
     const uint8_t widths[] = {1, 2, 4, 8, 2, 4, 8, 4, 8};
     /* Includes a float NaN payload, double NaN payload, and signed zero. */
     const uint8_t scalar[2][8] = {{0x45, 0x23, 0xc1, 0x7f, 0, 0, 0xf8, 0x7f},

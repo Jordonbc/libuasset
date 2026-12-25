@@ -311,6 +311,85 @@ LU_API lu_status lu_package_resolve_bulk_payload_offset(const lu_package* packag
                                                         const lu_bulk_record_info* record,
                                                         uint64_t* out_file_offset, lu_error* error);
 
+/**
+ * Replaces the package's end-of-package bulk data region bytes on the next write.
+ *
+ * The supplied bytes must already be fully reconstructed raw/method-None bulk
+ * payload data; callers are responsible for updating owning export bulk
+ * records with lu_bulk_record_encode and for not supplying unresolved
+ * compressed/cooked codecs. The writer relocates the region after the final
+ * export payloads, updates BulkDataStartOffset, offset-table bulk rows and
+ * SavedHash, and still requires every moved export to satisfy the normal
+ * offset-independence proof. An empty replacement emits no bulk bytes. On any
+ * failure the package is unchanged and no output exists.
+ *
+ * @param package Non-NULL package handle.
+ * @param data Replacement bulk bytes; may be NULL only when size is zero.
+ * @param size Replacement byte count.
+ * @param error Optional structured error output.
+ * @return LU_OK or LU_ERROR_INVALID_ARGUMENT for invalid arguments.
+ */
+LU_API lu_status lu_package_replace_bulk_region(lu_package* package, const uint8_t* data,
+                                                size_t size, lu_error* error);
+
+/**
+ * Normalizes stored flags for ordinary uncooked record emission.
+ *
+ * Clears the documented writer-cleared flags (PayloadAtEndOfFile,
+ * SerializeCompressedZLIB, ForceSingleElementSerialization,
+ * PayloadInSeparateFile, NoOffsetFixUp, WorkspaceDomainPayload) and explicit
+ * placement trigger bits, then sets ForceInlinePayload for inline placement or
+ * PayloadAtEndOfFile for end-of-package placement. Unknown bits are preserved;
+ * runtime-only bits are rejected as malformed. placement must be
+ * LU_BULK_PLACEMENT_INLINE or LU_BULK_PLACEMENT_END_OF_PACKAGE.
+ * out_flags is unchanged on failure.
+ */
+LU_API lu_status lu_bulk_record_normalize_uncooked_flags(uint32_t stored_flags, uint32_t placement,
+                                                         uint32_t* out_flags, lu_error* error);
+
+/**
+ * Encodes one ordinary uncooked FBulkData record with placement normalization.
+ *
+ * Inline placement appends raw payload bytes immediately after the record
+ * (zero-size payload emits no bytes), requires payload_size == SizeOnDisk and
+ * uses the caller-supplied current writer position through record->offset.
+ * End-of-package placement emits only the record and requires payload NULL and
+ * payload_size zero; package-level placement remains the package writer's
+ * responsibility. Writer-cleared flags are normalized; inline placement sets
+ * ForceInlinePayload and end-of-package sets PayloadAtEndOfFile. Cooked
+ * memory-mapped, duplicate, compressed and runtime-only forms are refused.
+ * Output bytes are written only on success; outputs are unchanged on failure.
+ */
+LU_API lu_status lu_bulk_record_encode_uncooked(const lu_bulk_record_info* record, uint8_t swapped,
+                                                uint32_t placement, const uint8_t* payload,
+                                                size_t payload_size, uint8_t* out,
+                                                size_t out_capacity, size_t* out_consumed,
+                                                lu_error* error);
+
+/**
+ * Encodes one FBulkData/FBulkMetaResource metadata record.
+ *
+ * Writes 32-bit or Size64Bit base fields, optional BadDataVersion dummy and
+ * duplicate extension fields in package byte order. Size64Bit is set
+ * automatically when ElementCount or SizeOnDisk exceeds int32 range.
+ * Compressed payloads, runtime-only persisted flags, negative count/size/offset
+ * or inconsistent extension fields are rejected. Zero size/count records are
+ * permitted. Output bytes are written only on success; on failure
+ * out/out_consumed are unchanged.
+ *
+ * @param record Non-NULL decoded or caller-populated metadata.
+ * @param swapped Nonzero for byte-swapped multi-byte fields.
+ * @param out Required destination buffer.
+ * @param out_capacity Destination byte capacity (at least 46).
+ * @param out_consumed Required destination receiving encoded length.
+ * @param error Optional structured error output.
+ * @return LU_OK, LU_ERROR_INVALID_ARGUMENT for invalid args/buffer/capacity,
+ *         LU_ERROR_UNSUPPORTED_COMPRESSION, or LU_ERROR_MALFORMED_STRUCTURE.
+ */
+LU_API lu_status lu_bulk_record_encode(const lu_bulk_record_info* record, uint8_t swapped,
+                                       uint8_t* out, size_t out_capacity, size_t* out_consumed,
+                                       lu_error* error);
+
 #ifdef __cplusplus
 }
 #endif

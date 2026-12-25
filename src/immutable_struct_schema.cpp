@@ -11,10 +11,6 @@ namespace libuasset::immutable_struct {
 namespace {
 
 constexpr const char* GSchemaSection = "struct-schema";
-constexpr std::uint32_t GMaxSchemaFields = 4096U;
-constexpr std::uint32_t GMaxFieldArrayDim = 4096U;
-constexpr std::size_t GMaxSchemaDepth = 32U;
-constexpr std::uint64_t GValueNodeBudget = 65536U;
 
 /** One schema-node provider backed by either public schema representation. */
 struct SchemaSource {

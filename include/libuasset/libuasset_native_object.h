@@ -270,6 +270,34 @@ LU_API lu_status lu_native_object_get_interface_entry(const lu_native_object* ob
                                                       lu_native_object_interface_entry* out_entry,
                                                       lu_error* error);
 
+/**
+ * Borrows the decoded script-property stream bytes for a non-exact-UClass
+ * object until the snapshot is released. Exact UClass/empty streams return
+ * NULL and zero. Output pointers are unchanged on error.
+ */
+LU_API lu_status lu_native_object_get_script_stream(const lu_native_object* object,
+                                                    const uint8_t** out_data, size_t* out_size,
+                                                    lu_error* error);
+
+/**
+ * Encodes one supported UField/UStruct/UClass/UFunction export payload.
+ *
+ * Re-emits script properties (caller-supplied bytes, or the snapshot's decoded
+ * stream when script_stream/script_size are NULL/0), lazy GUID marker, schema
+ * property list, script bytecode, kind-specific native fields and opaque
+ * trailing bytes in documented order with package byte order. Non-exact
+ * objects validate the script stream as a complete class tagged stream ending
+ * at None. Exact UClass exports carry no script stream. Pre-UE5/pre-FProperties
+ * layouts, unsupported classes and malformed references/counts are rejected.
+ * On success out_data/out_size receive an allocated payload (release with
+ * lu_buffer_release); outputs are unchanged on failure. error may be NULL.
+ */
+LU_API lu_status lu_package_encode_native_object_payload(const lu_package* package,
+                                                         const lu_native_object* object,
+                                                         const uint8_t* script_stream,
+                                                         size_t script_size, uint8_t** out_data,
+                                                         size_t* out_size, lu_error* error);
+
 /** Releases a native object snapshot. NULL is accepted. */
 LU_API void lu_native_object_release(lu_native_object* object);
 

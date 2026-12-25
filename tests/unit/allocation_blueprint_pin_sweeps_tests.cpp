@@ -98,7 +98,8 @@ int main() {
         [](PinTypeOutputs& o) { lu_blueprint_pin_type_release(&o.type); });
 
     free_case<PinRefOutputs>(
-        "lu_blueprint_decode_pin_ref", [package, &fixture](PinRefOutputs& o, lu_error* e) {
+        "lu_blueprint_decode_pin_ref",
+        [package, &fixture](PinRefOutputs& o, lu_error* e) {
             return lu_blueprint_decode_pin_ref(package, fixture.pin_ref_bytes.data(),
                                                fixture.pin_ref_bytes.size(), &fixture.format,
                                                &o.ref, &o.consumed, e);
@@ -114,9 +115,9 @@ int main() {
     sweep_case<RefListOutputs>(
         "lu_blueprint_decode_pin_ref_array",
         [package, &fixture](RefListOutputs& o, lu_error* e) {
-            return lu_blueprint_decode_pin_ref_array(
-                package, fixture.pin_ref_array_bytes.data(), fixture.pin_ref_array_bytes.size(),
-                &fixture.format, &o.list, &o.consumed, e);
+            return lu_blueprint_decode_pin_ref_array(package, fixture.pin_ref_array_bytes.data(),
+                                                     fixture.pin_ref_array_bytes.size(),
+                                                     &fixture.format, &o.list, &o.consumed, e);
         },
         [&fixture](const RefListOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -135,7 +136,8 @@ int main() {
     CHECK(ref_list != nullptr);
     if (ref_list != nullptr) {
         free_case<RefEntryOutputs>(
-            "lu_blueprint_pin_ref_list_get", [ref_list](RefEntryOutputs& o, lu_error* e) {
+            "lu_blueprint_pin_ref_list_get",
+            [ref_list](RefEntryOutputs& o, lu_error* e) {
                 return lu_blueprint_pin_ref_list_get(ref_list, 0U, &o.ref, e);
             },
             [](const RefEntryOutputs& o, const SweepResult& r) {
@@ -147,7 +149,8 @@ int main() {
     }
 
     sweep_case<PinOutputs>(
-        "lu_blueprint_decode_pin", [package, &fixture](PinOutputs& o, lu_error* e) {
+        "lu_blueprint_decode_pin",
+        [package, &fixture](PinOutputs& o, lu_error* e) {
             return lu_blueprint_decode_pin(package, fixture.pin_body_bytes.data(),
                                            fixture.pin_body_bytes.size(), &fixture.format, &o.pin,
                                            &o.consumed, e);
@@ -161,10 +164,11 @@ int main() {
         [](PinOutputs& o) { lu_blueprint_pin_release(&o.pin); });
 
     sweep_case<PinListOutputs>(
-        "lu_blueprint_decode_pin_array", [package, &fixture](PinListOutputs& o, lu_error* e) {
-            return lu_blueprint_decode_pin_array(
-                package, fixture.pin_array_bytes.data(), fixture.pin_array_bytes.size(),
-                &fixture.format, &o.list, &o.consumed, e);
+        "lu_blueprint_decode_pin_array",
+        [package, &fixture](PinListOutputs& o, lu_error* e) {
+            return lu_blueprint_decode_pin_array(package, fixture.pin_array_bytes.data(),
+                                                 fixture.pin_array_bytes.size(), &fixture.format,
+                                                 &o.list, &o.consumed, e);
         },
         [&fixture](const PinListOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -182,7 +186,8 @@ int main() {
     CHECK(pin_list != nullptr);
     if (pin_list != nullptr) {
         free_case<PinPointerOutputs>(
-            "lu_blueprint_pin_list_get", [pin_list](PinPointerOutputs& o, lu_error* e) {
+            "lu_blueprint_pin_list_get",
+            [pin_list](PinPointerOutputs& o, lu_error* e) {
                 (void)e;
                 o.pin = lu_blueprint_pin_list_get(pin_list, 0U);
                 return LU_OK;
@@ -208,9 +213,9 @@ int main() {
     sweep_case<NodePinsExplicitOutputs>(
         "lu_blueprint_decode_node_pins_explicit",
         [package, &fixture](NodePinsExplicitOutputs& o, lu_error* e) {
-            return lu_blueprint_decode_node_pins_explicit(
-                package, fixture.node_export, fixture.node_pins_offset, &fixture.format, &o.list,
-                &o.consumed, e);
+            return lu_blueprint_decode_node_pins_explicit(package, fixture.node_export,
+                                                          fixture.node_pins_offset, &fixture.format,
+                                                          &o.list, &o.consumed, e);
         },
         [](const NodePinsExplicitOutputs& o, const SweepResult& r) {
             if (r.status == LU_OK) {

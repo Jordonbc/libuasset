@@ -219,8 +219,8 @@ lu_status decode_level_reflected_impl(const lu_package* package, uint32_t export
                         if (lu_property_value_get_reference_path(raw, 0U, path.out(), nullptr) ==
                                 LU_OK &&
                             path.value().data != nullptr) {
-                            extras->world_partition_runtime_cell_path.assign(
-                                path.value().data, path.value().length);
+                            extras->world_partition_runtime_cell_path.assign(path.value().data,
+                                                                             path.value().length);
                         }
                     }
                     result.has_world_partition_runtime_cell = 1U;

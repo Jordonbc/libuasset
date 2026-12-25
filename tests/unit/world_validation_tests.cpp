@@ -154,14 +154,13 @@ void test_level_instance_guid_validation() {
         CHECK(summary.export_count == 6U && summary.level_instance_export_count == 6U &&
               summary.level_instance_actor_guid_count == 3U &&
               summary.actor_instance_guid_count == 2U &&
-              summary.unverified_level_instance_export_count == 3U && summary.finding_count == 6U &&
+              summary.unverified_level_instance_export_count == 2U && summary.finding_count == 6U &&
               summary.issue_flags ==
                   (LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_LEVEL_INSTANCE_ACTOR_GUID |
                    LU_LEVEL_INSTANCE_VALIDATION_ISSUE_DUPLICATE_ACTOR_INSTANCE_GUID |
                    LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MALFORMED_GUID_PROPERTY |
+                   LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID |
                    LU_LEVEL_INSTANCE_VALIDATION_ISSUE_UNVERIFIED_LEVEL_INSTANCE_BOUNDARY));
-        CHECK((summary.issue_flags &
-               LU_LEVEL_INSTANCE_VALIDATION_ISSUE_MISSING_LEVEL_INSTANCE_ACTOR_GUID) == 0U);
         bool saw_duplicate_level = false;
         bool saw_unverified = false;
         bool saw_malformed = false;

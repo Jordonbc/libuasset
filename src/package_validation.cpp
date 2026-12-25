@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <set>
 #include <string>
@@ -18,8 +19,99 @@
 #include "property_values.h"
 #include "section_util.h"
 #include "semantic_consistency_validation.h"
+#include "versioning.h"
 
 namespace libuasset {
+
+Status validate_import_entry_names(const NameTable& names, const ImportEntry& entry,
+                                   const ParseLimits& limits) {
+    const NameRef* refs[] = {&entry.class_package, &entry.class_name, &entry.object_name};
+    for (const NameRef* ref : refs) {
+        const Status status = names.validate_reference(*ref, limits);
+        if (!status) {
+            return status;
+        }
+    }
+    return entry.has_package_name ? names.validate_reference(entry.package_name, limits) : Status{};
+}
+
+void raise_loaded_name_boundary(Package& package, std::uint32_t name_index) {
+    if (!package.loaded_from_source || package.summary.names_referenced_from_export_data_count >
+                                           static_cast<std::int32_t>(name_index)) {
+        return;
+    }
+    package.summary.names_referenced_from_export_data_count = package.summary.name_count;
+    package.modified = true;
+}
+
+void raise_loaded_name_boundary_to_end(Package& package) {
+    raise_loaded_name_boundary(package, static_cast<std::uint32_t>(package.summary.name_count));
+}
+
+Status validate_loaded_append(const Package& package, std::size_t added_imports,
+                              std::size_t added_exports) {
+    if (!package.loaded_from_source || package.programmatic) {
+        return std::unexpected(make_error(ErrorCategory::unsupported_operation,
+                                          "Loaded append requires a package loaded from source"));
+    }
+    if (package.summary.versions.legacy_file_version != -9 ||
+        package.summary.versions.ue4 != ue4_version::kCorrectLicenseeFlag ||
+        package.summary.versions.ue5 != ue5_version::kImportTypeHierarchies ||
+        package.summary.versions.licensee != 0 || package.summary.package_flags != 0 ||
+        package.original_export_offsets.size() != package.exports.entries().size() ||
+        package.original_export_sizes.size() != package.exports.entries().size() ||
+        package.export_payload_overrides.size() > package.exports.entries().size() ||
+        package.summary.data_resource_offset < -1 || package.summary.data_resource_offset > 0 ||
+        package.summary.legacy_unpacked.offset_table_offset != 0 || package.has_trailer ||
+        package.summary.payload_toc_offset > 0 || package.bulk_region_override ||
+        package.trailer_override || package.world_tile_modified ||
+        (package.asset_registry.dependency.present &&
+         package.registry_dep_range.offset != package.registry_main_range.end) ||
+        (package.asset_registry.dependency.present &&
+         (package.asset_registry.dependency.import_used_in_game.num_bits !=
+              package.summary.import_count ||
+          package.asset_registry.dependency.soft_package_used_in_game.num_bits !=
+              package.summary.soft_package_references_count))) {
+        return std::unexpected(make_error(
+            ErrorCategory::preservation,
+            "Loaded table append requires a stock canonical layout with no offset table, "
+            "trailer, opaque tail, or relocated opaque section",
+            "loaded-append"));
+    }
+    const std::int64_t old_bulk = package.summary.bulk_data_start_offset;
+    const std::uint64_t end = package.end_tag_offset;
+    if (old_bulk > 0 && static_cast<std::uint64_t>(old_bulk) != end) {
+        return std::unexpected(
+            make_error(ErrorCategory::preservation,
+                       "Loaded table append refuses opaque bulk data or trailing bytes",
+                       "loaded-append", end));
+    }
+    if (package.original_bytes.size() - end != sizeof(std::uint32_t)) {
+        return std::unexpected(make_error(ErrorCategory::preservation,
+                                          "Loaded table append refuses extra bytes after the "
+                                          "package end tag",
+                                          "loaded-append", end));
+    }
+    Package candidate = package;
+    if (candidate.imports.entries().size() + added_imports >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max()) ||
+        candidate.exports.entries().size() + added_exports >
+            static_cast<std::size_t>(std::numeric_limits<std::int32_t>::max())) {
+        return std::unexpected(make_error(ErrorCategory::invalid_argument,
+                                          "Import/export table is full", "loaded-append"));
+    }
+    candidate.summary.import_count =
+        static_cast<std::int32_t>(candidate.imports.entries().size() + added_imports);
+    candidate.summary.export_count =
+        static_cast<std::int32_t>(candidate.exports.entries().size() + added_exports);
+    if (candidate.depends_map.present &&
+        candidate.depends_map.export_dependencies.size() != candidate.exports.entries().size()) {
+        return std::unexpected(make_error(ErrorCategory::malformed_structure,
+                                          "Depends map count does not match ExportCount",
+                                          "depends-map"));
+    }
+    return validate_object_graph(candidate);
+}
 
 namespace {
 

@@ -203,7 +203,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_level_native_actors_decode),
     reinterpret_cast<PublicFunction>(&lu_level_reflected_extras_get_nav_data_chunks_raw),
     reinterpret_cast<PublicFunction>(&lu_level_reflected_extras_get_static_navigable_geometry),
-    reinterpret_cast<PublicFunction>(&lu_level_reflected_extras_get_world_partition_runtime_cell_path),
+    reinterpret_cast<PublicFunction>(
+        &lu_level_reflected_extras_get_world_partition_runtime_cell_path),
     reinterpret_cast<PublicFunction>(&lu_level_reflected_extras_release),
     reinterpret_cast<PublicFunction>(&lu_level_streaming_get_info),
     reinterpret_cast<PublicFunction>(&lu_level_streaming_get_lod_name),

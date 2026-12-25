@@ -57,8 +57,7 @@ bool add_tagged_export(lu_package* package, NameMap& names, bool swapped,
                        const Bytes& tags, bool cdo, std::uint32_t& out_index) {
     const TaggedStream stream = make_tagged_stream(swapped, package, names, tags, cdo);
     return add_export_with_flags(package, names, class_reference, object_name, stream.payload,
-                                 stream.script_end,
-                                 cdo ? GClassDefaultObjectFlag : 0U, &out_index);
+                                 stream.script_end, cdo ? GClassDefaultObjectFlag : 0U, &out_index);
 }
 
 void append_tag(Bytes& tags, bool swapped, lu_package* package, NameMap& names,
@@ -106,11 +105,11 @@ void test_default_source_schema_mismatch(bool swapped) {
         return;
     }
     std::uint32_t target_class = 0U;
-    CHECK(add_class_export(target.get(), target_names, "SharedClass", 0,
-                           {FieldSpec{"TargetField"}}, target_class));
+    CHECK(add_class_export(target.get(), target_names, "SharedClass", 0, {FieldSpec{"TargetField"}},
+                           target_class));
     std::uint32_t source_class = 0U;
-    CHECK(add_class_export(source.get(), source_names, "SharedClass", 0,
-                           {FieldSpec{"SourceField"}}, source_class));
+    CHECK(add_class_export(source.get(), source_names, "SharedClass", 0, {FieldSpec{"SourceField"}},
+                           source_class));
     std::uint32_t target_object = 0U;
     CHECK(add_tagged_export(target.get(), target_names, swapped,
                             static_cast<std::int32_t>(target_class + 1U), "Object", Bytes{}, false,
@@ -119,13 +118,13 @@ void test_default_source_schema_mismatch(bool swapped) {
     append_tag(source_tags, swapped, source.get(), source_names, "SourceField", 123);
     std::uint32_t source_cdo = 0U;
     CHECK(add_tagged_export(source.get(), source_names, swapped,
-                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO",
-                            source_tags, true, source_cdo));
+                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO", source_tags,
+                            true, source_cdo));
 
     lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
     lu_error error{};
-    CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo,
-                                 &sentinel, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo, &sentinel,
+                                 &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
     CHECK(std::strstr(error.message, "does not match") != nullptr);
@@ -145,15 +144,15 @@ void test_default_source_hierarchy_mismatch(bool swapped) {
                            {FieldSpec{"TargetBaseField"}}, target_parent));
     std::uint32_t target_class = 0U;
     CHECK(add_class_export(target.get(), target_names, "SharedClass",
-                           static_cast<std::int32_t>(target_parent + 1U),
-                           {FieldSpec{"ChildField"}}, target_class));
+                           static_cast<std::int32_t>(target_parent + 1U), {FieldSpec{"ChildField"}},
+                           target_class));
     std::uint32_t source_parent = 0U;
     CHECK(add_class_export(source.get(), source_names, "SourceParent", 0,
                            {FieldSpec{"SourceBaseField"}}, source_parent));
     std::uint32_t source_class = 0U;
     CHECK(add_class_export(source.get(), source_names, "SharedClass",
-                           static_cast<std::int32_t>(source_parent + 1U),
-                           {FieldSpec{"ChildField"}}, source_class));
+                           static_cast<std::int32_t>(source_parent + 1U), {FieldSpec{"ChildField"}},
+                           source_class));
     std::uint32_t target_object = 0U;
     CHECK(add_tagged_export(target.get(), target_names, swapped,
                             static_cast<std::int32_t>(target_class + 1U), "Object", Bytes{}, false,
@@ -163,13 +162,13 @@ void test_default_source_hierarchy_mismatch(bool swapped) {
     append_tag(source_tags, swapped, source.get(), source_names, "ChildField", 22);
     std::uint32_t source_cdo = 0U;
     CHECK(add_tagged_export(source.get(), source_names, swapped,
-                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO",
-                            source_tags, true, source_cdo));
+                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO", source_tags,
+                            true, source_cdo));
 
     lu_property_delta_result* sentinel = reinterpret_cast<lu_property_delta_result*>(1);
     lu_error error{};
-    CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo,
-                                 &sentinel, &error) == LU_ERROR_INVALID_ARGUMENT);
+    CHECK(resolve_default_source(target.get(), target_object, source.get(), source_cdo, &sentinel,
+                                 &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(sentinel == reinterpret_cast<lu_property_delta_result*>(1));
     CHECK(error.code == LU_ERROR_INVALID_ARGUMENT && error.no_output == 1U);
 }
@@ -184,11 +183,11 @@ void test_default_source_case_variant_identity(bool swapped) {
         return;
     }
     std::uint32_t target_class = 0U;
-    CHECK(add_class_export(target.get(), target_names, "SharedClass", 0,
-                           {FieldSpec{"SourceField"}}, target_class));
+    CHECK(add_class_export(target.get(), target_names, "SharedClass", 0, {FieldSpec{"SourceField"}},
+                           target_class));
     std::uint32_t source_class = 0U;
-    CHECK(add_class_export(source.get(), source_names, "sharedclass", 0,
-                           {FieldSpec{"sourcefield"}}, source_class));
+    CHECK(add_class_export(source.get(), source_names, "sharedclass", 0, {FieldSpec{"sourcefield"}},
+                           source_class));
     std::uint32_t target_object = 0U;
     CHECK(add_tagged_export(target.get(), target_names, swapped,
                             static_cast<std::int32_t>(target_class + 1U), "Object", Bytes{}, false,
@@ -197,8 +196,8 @@ void test_default_source_case_variant_identity(bool swapped) {
     append_tag(source_tags, swapped, source.get(), source_names, "sourcefield", 123);
     std::uint32_t source_cdo = 0U;
     CHECK(add_tagged_export(source.get(), source_names, swapped,
-                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO",
-                            source_tags, true, source_cdo));
+                            static_cast<std::int32_t>(source_class + 1U), "DefaultCDO", source_tags,
+                            true, source_cdo));
 
     DeltaOwner result;
     lu_error error{};
@@ -246,8 +245,8 @@ void test_struct_resolver_rejects_class_root(bool swapped) {
         return;
     }
     std::uint32_t class_index = 0U;
-    CHECK(add_class_export(package.get(), names, "ClassRoot", 0, {FieldSpec{"Field"}},
-                           class_index));
+    CHECK(
+        add_class_export(package.get(), names, "ClassRoot", 0, {FieldSpec{"Field"}}, class_index));
     const libuasset::StructSchemaResolution resolution =
         libuasset::resolve_local_script_struct_schema(package->package,
                                                       static_cast<std::int32_t>(class_index + 1U));

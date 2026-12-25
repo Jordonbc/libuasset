@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "error.h"
 
@@ -86,5 +87,19 @@ struct CompressedBufferBlock {
 ValueResult<CompressedBufferBlock>
 decode_compressed_buffer_block(std::span<const std::uint8_t> bytes, std::uint32_t index,
                                std::size_t& out_consumed);
+
+/**
+ * Encodes one uncompressed Complete FCompressedBuffer with method None.
+ *
+ * Writes the fixed 64-byte big-endian header, computes RawHash with BLAKE3 and
+ * the header CRC-32, and appends exactly TotalRawSize raw bytes. No codec or
+ * block table is involved. RawSize is limited to 2^47 bytes so the total
+ * compressed size remains within the format bound. Compressor, compression
+ * level and block-size exponent bytes are written verbatim for the None
+ * method; BlockCount is zero and there is no method metadata table.
+ */
+ValueResult<std::vector<std::uint8_t>>
+encode_compressed_buffer_none(std::span<const std::uint8_t> raw, std::uint8_t compressor,
+                              std::uint8_t compression_level, std::uint8_t block_size_exponent);
 
 } // namespace libuasset

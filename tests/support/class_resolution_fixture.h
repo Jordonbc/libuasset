@@ -155,9 +155,9 @@ inline Bytes make_class_or_struct_payload(bool swapped, lu_package* package, Nam
         out.push_back(0U);
         external_schema_fixture::put_name(out, none_name, swapped);
     }
-    external_schema_fixture::put_i32(out, 0, swapped);            // Lazy GUID marker false.
+    external_schema_fixture::put_i32(out, 0, swapped);               // Lazy GUID marker false.
     external_schema_fixture::put_i32(out, super_reference, swapped); // SuperStruct.
-    external_schema_fixture::put_i32(out, 0, swapped);            // Children count.
+    external_schema_fixture::put_i32(out, 0, swapped);               // Children count.
     external_schema_fixture::put_i32(out, static_cast<std::int32_t>(fields.size()), swapped);
     for (const FieldSpec& field : fields) {
         if (!append_schema_field(out, swapped, package, names, field)) {
@@ -170,16 +170,16 @@ inline Bytes make_class_or_struct_payload(bool swapped, lu_package* package, Nam
         external_schema_fixture::put_u32(out, GStructFlagsWord, swapped);
         return out;
     }
-    external_schema_fixture::put_i32(out, 0, swapped); // FuncMap count.
-    external_schema_fixture::put_u32(out, 0U, swapped); // ClassFlags.
-    external_schema_fixture::put_i32(out, 0, swapped); // ClassWithin.
+    external_schema_fixture::put_i32(out, 0, swapped);          // FuncMap count.
+    external_schema_fixture::put_u32(out, 0U, swapped);         // ClassFlags.
+    external_schema_fixture::put_i32(out, 0, swapped);          // ClassWithin.
     external_schema_fixture::put_name(out, none_name, swapped); // ClassConfigName.
-    external_schema_fixture::put_i32(out, 0, swapped); // Interfaces count.
-    external_schema_fixture::put_i32(out, 0, swapped); // ClassGeneratedBy.
-    external_schema_fixture::put_u32(out, 0U, swapped); // bDeprecatedForceScriptOrder.
+    external_schema_fixture::put_i32(out, 0, swapped);          // Interfaces count.
+    external_schema_fixture::put_i32(out, 0, swapped);          // ClassGeneratedBy.
+    external_schema_fixture::put_u32(out, 0U, swapped);         // bDeprecatedForceScriptOrder.
     external_schema_fixture::put_name(out, none_name, swapped); // Dummy FName.
-    external_schema_fixture::put_u32(out, 0U, swapped); // bCooked.
-    external_schema_fixture::put_i32(out, 0, swapped); // ClassDefaultObject.
+    external_schema_fixture::put_u32(out, 0U, swapped);         // bCooked.
+    external_schema_fixture::put_i32(out, 0, swapped);          // ClassDefaultObject.
     return out;
 }
 
@@ -206,20 +206,17 @@ inline bool add_export_with_flags(lu_package* package, NameMap& names, std::int3
 }
 
 /** Adds a synthetic UClass or UScriptStruct export and returns its index. */
-inline bool add_class_export(lu_package* package, NameMap& names,
-                             const std::string& object_name, std::int32_t super_reference,
-                             const std::vector<FieldSpec>& fields, std::uint32_t& out_index,
-                             bool is_class = true) {
-    const Bytes payload =
-        make_class_or_struct_payload(package->package.byte_swapped, package, names, super_reference,
-                                     fields, is_class);
+inline bool add_class_export(lu_package* package, NameMap& names, const std::string& object_name,
+                             std::int32_t super_reference, const std::vector<FieldSpec>& fields,
+                             std::uint32_t& out_index, bool is_class = true) {
+    const Bytes payload = make_class_or_struct_payload(package->package.byte_swapped, package,
+                                                       names, super_reference, fields, is_class);
     if (payload.empty()) {
         return false;
     }
-    return add_export_with_flags(package, names,
-                                 is_class ? GClassImportReference : GStructImportReference,
-                                 object_name, payload, is_class ? 0 : GStructScriptEndOffset, 0U,
-                                 &out_index);
+    return add_export_with_flags(
+        package, names, is_class ? GClassImportReference : GStructImportReference, object_name,
+        payload, is_class ? 0 : GStructScriptEndOffset, 0U, &out_index);
 }
 
 /** Synthetic tagged property stream payload and script serialization boundary. */
@@ -231,8 +228,8 @@ struct TaggedStream {
 };
 
 /** Appends one synthetic IntProperty tag with optional skip/array flags. */
-inline void append_tag_flags(Bytes& out, bool swapped, std::uint32_t name,
-                             std::uint32_t type, std::int32_t value, std::uint8_t flags,
+inline void append_tag_flags(Bytes& out, bool swapped, std::uint32_t name, std::uint32_t type,
+                             std::int32_t value, std::uint8_t flags,
                              std::uint32_t array_index = 0U) {
     external_schema_fixture::put_name(out, name, swapped);
     external_schema_fixture::put_name(out, type, swapped);

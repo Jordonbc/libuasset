@@ -378,6 +378,22 @@ struct WorldTileInfoSection {
     Status read(BinaryReader& reader, std::int32_t section_offset,
                 const PackageFileVersion& versions, std::uint64_t header_limit,
                 const ParseLimits& limits, Diagnostics& diagnostics);
+
+    /**
+     * Serializes the current UE4=522 world tile info layout.
+     *
+     * Refuses older ungated historical layouts and versions newer than the
+     * supported package range. Validates LOD and string limits before emitting
+     * bytes and appends to writer only on success. PIE AbsolutePosition is not
+     * persisted and is not emitted.
+     *
+     * @param writer Destination writer; byte order controls multi-byte fields.
+     * @param versions Package file versions controlling the world tile gate.
+     * @param limits Parsing limits applied to counts and strings.
+     * @return Empty Status on success or a validation/version error.
+     */
+    Status write(BinaryWriter& writer, const PackageFileVersion& versions,
+                 const ParseLimits& limits) const;
 };
 
 /**

@@ -1,6 +1,10 @@
 #include "compressed_buffer.h"
 
+#include <array>
 #include <limits>
+#include <vector>
+
+#include "blake3.h"
 
 namespace libuasset {
 namespace {
@@ -99,7 +103,60 @@ Status validate_block_table(std::span<const std::uint8_t> bytes, std::uint8_t me
     return {};
 }
 
+/** Appends a big-endian 32-bit value to a byte vector. */
+void append_be32(std::vector<std::uint8_t>& out, std::uint32_t value) {
+    out.push_back(static_cast<std::uint8_t>(value >> 24U));
+    out.push_back(static_cast<std::uint8_t>((value >> 16U) & 0xFFU));
+    out.push_back(static_cast<std::uint8_t>((value >> 8U) & 0xFFU));
+    out.push_back(static_cast<std::uint8_t>(value & 0xFFU));
+}
+
+/** Appends a big-endian 64-bit value to a byte vector. */
+void append_be64(std::vector<std::uint8_t>& out, std::uint64_t value) {
+    for (unsigned shift = 56U;; shift -= 8U) {
+        out.push_back(static_cast<std::uint8_t>((value >> shift) & 0xFFU));
+        if (shift == 0U) {
+            break;
+        }
+    }
+}
+
 } // namespace
+
+ValueResult<std::vector<std::uint8_t>>
+encode_compressed_buffer_none(std::span<const std::uint8_t> raw, std::uint8_t compressor,
+                              std::uint8_t compression_level, std::uint8_t block_size_exponent) {
+    const std::uint64_t raw_size = static_cast<std::uint64_t>(raw.size());
+    if (raw_size > kCompressedBufferMaxBytes - kCompressedBufferHeaderBytes) {
+        return std::unexpected(
+            compressed_error(ErrorCategory::unsupported_operation,
+                             "Uncompressed FCompressedBuffer total size exceeds the format bound",
+                             "CompressedBuffer.TotalCompressedSize", "<=2^48", false));
+    }
+    const std::uint64_t total = raw_size + kCompressedBufferHeaderBytes;
+    std::vector<std::uint8_t> out;
+    out.reserve(static_cast<std::size_t>(total));
+    append_be32(out, kCompressedBufferMagic);
+    out.resize(out.size() + 4U, 0U);
+    out.push_back(GMethodNone);
+    out.push_back(compressor);
+    out.push_back(compression_level);
+    out.push_back(block_size_exponent);
+    append_be32(out, 0U);
+    append_be64(out, raw_size);
+    append_be64(out, total);
+    const std::array<std::uint8_t, 32> hash = blake3_32(raw);
+    out.insert(out.end(), hash.begin(), hash.end());
+    const std::span<const std::uint8_t> covered(out.data() + GMethodOffset,
+                                                kCompressedBufferHeaderBytes - GMethodOffset);
+    const std::uint32_t crc = compute_crc32_fcompressed(covered, GCrcInitial);
+    out[GCrcOffset] = static_cast<std::uint8_t>(crc >> 24U);
+    out[GCrcOffset + 1U] = static_cast<std::uint8_t>((crc >> 16U) & 0xFFU);
+    out[GCrcOffset + 2U] = static_cast<std::uint8_t>((crc >> 8U) & 0xFFU);
+    out[GCrcOffset + 3U] = static_cast<std::uint8_t>(crc & 0xFFU);
+    out.insert(out.end(), raw.begin(), raw.end());
+    return out;
+}
 
 std::uint32_t compute_crc32_fcompressed(std::span<const std::uint8_t> data,
                                         std::uint32_t initial) noexcept {

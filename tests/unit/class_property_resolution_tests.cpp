@@ -13,17 +13,17 @@
 
 namespace {
 
+using class_res_fixture::add_class_export;
+using class_res_fixture::add_export_with_flags;
+using class_res_fixture::add_object_import;
 using class_res_fixture::Bytes;
 using class_res_fixture::ContextOwner;
+using class_res_fixture::create_package;
+using class_res_fixture::ensure_name;
 using class_res_fixture::FieldSpec;
 using class_res_fixture::NameMap;
 using class_res_fixture::PackageOwner;
 using class_res_fixture::TaggedStream;
-using class_res_fixture::add_class_export;
-using class_res_fixture::add_export_with_flags;
-using class_res_fixture::add_object_import;
-using class_res_fixture::create_package;
-using class_res_fixture::ensure_name;
 
 int GFailures = 0;
 #define CHECK(condition)                                                                           \
@@ -101,14 +101,13 @@ void test_automatic_and_cdo(bool swapped) {
     CHECK(add_class_export(package.get(), names, "DerivedClass",
                            static_cast<std::int32_t>(base_index + 1U),
                            {FieldSpec{"ChildInt", "IntProperty"}}, derived_index));
-    const Bytes tags = build_tags(swapped, package.get(), names,
-                                  {{"BaseInt", 11}, {"ChildInt", 22}});
-    const TaggedStream stream = class_res_fixture::make_tagged_stream(
-        swapped, package.get(), names, tags, false);
+    const Bytes tags =
+        build_tags(swapped, package.get(), names, {{"BaseInt", 11}, {"ChildInt", 22}});
+    const TaggedStream stream =
+        class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(derived_index + 1U), "Object",
-                            stream, false, object_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(derived_index + 1U),
+                            "Object", stream, false, object_index));
 
     lu_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
@@ -132,12 +131,11 @@ void test_automatic_and_cdo(bool swapped) {
     }
 
     /* Explicit class reference override selects a different class. */
-    const TaggedStream override_stream = class_res_fixture::make_tagged_stream(
-        swapped, package.get(), names, tags, false);
+    const TaggedStream override_stream =
+        class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, false);
     std::uint32_t override_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(base_index + 1U), "OverrideObject",
-                            override_stream, false, override_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(base_index + 1U),
+                            "OverrideObject", override_stream, false, override_index));
     lu_class_property_resolution_request override_request{};
     override_request.struct_size = sizeof(override_request);
     override_request.export_index = override_index;
@@ -157,9 +155,8 @@ void test_automatic_and_cdo(bool swapped) {
     const TaggedStream cdo_stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, true);
     std::uint32_t cdo_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(derived_index + 1U), "DerivedCDO",
-                            cdo_stream, true, cdo_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(derived_index + 1U),
+                            "DerivedCDO", cdo_stream, true, cdo_index));
     lu_class_property_resolution_request cdo_request{};
     cdo_request.struct_size = sizeof(cdo_request);
     cdo_request.export_index = cdo_index;
@@ -175,9 +172,8 @@ void test_automatic_and_cdo(bool swapped) {
     lu_class_property_resolution_request wrong_cdo = cdo_request;
     wrong_cdo.export_index = object_index;
     DeltaOwner wrong_cdo_result;
-    CHECK(lu_package_resolve_class_properties(package.get(), &wrong_cdo,
-                                              &wrong_cdo_result.result, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+    CHECK(lu_package_resolve_class_properties(package.get(), &wrong_cdo, &wrong_cdo_result.result,
+                                              &error) == LU_ERROR_INVALID_ARGUMENT);
 }
 
 void test_external_field_name_matching(bool swapped) {
@@ -195,8 +191,8 @@ void test_external_field_name_matching(bool swapped) {
     ContextOwner context_owner;
     lu_error error{};
     CHECK(lu_external_schema_context_create(nullptr, &context_owner.context, &error) == LU_OK);
-    CHECK(lu_external_schema_context_add_package(context_owner.context, "/Game/Ext",
-                                                 external.get(), &error) == LU_OK);
+    CHECK(lu_external_schema_context_add_package(context_owner.context, "/Game/Ext", external.get(),
+                                                 &error) == LU_OK);
 
     NameMap local_names;
     PackageOwner local = create_package(swapped, local_names);
@@ -206,19 +202,18 @@ void test_external_field_name_matching(bool swapped) {
     }
     ensure_name(local.get(), local_names, "LocalDummyNameA");
     std::int32_t imported_base = 0;
-    CHECK(add_object_import(local.get(), local_names, "/Game/Ext", "ExtClass", false,
-                            imported_base));
+    CHECK(
+        add_object_import(local.get(), local_names, "/Game/Ext", "ExtClass", false, imported_base));
     std::uint32_t derived_index = 0U;
     CHECK(add_class_export(local.get(), local_names, "LocalClass", imported_base,
                            {FieldSpec{"LocalField", "IntProperty"}}, derived_index));
-    const Bytes tags = build_tags(swapped, local.get(), local_names,
-                                  {{"ExtField", 55}, {"LocalField", 66}});
+    const Bytes tags =
+        build_tags(swapped, local.get(), local_names, {{"ExtField", 55}, {"LocalField", 66}});
     const TaggedStream stream =
         class_res_fixture::make_tagged_stream(swapped, local.get(), local_names, tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(local.get(), local_names,
-                            static_cast<std::int32_t>(derived_index + 1U), "Object", stream, false,
-                            object_index));
+    CHECK(add_object_export(local.get(), local_names, static_cast<std::int32_t>(derived_index + 1U),
+                            "Object", stream, false, object_index));
     lu_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;
@@ -255,15 +250,13 @@ void test_defaults_and_skipped(bool swapped) {
                             FieldSpec{"OmittedNoDefault", "IntProperty"},
                             FieldSpec{"SkippedWithDefault", "IntProperty"}},
                            class_index));
-    const Bytes tags = build_tags(swapped, package.get(), names, {{"Present", 1},
-                                                                  {"SkippedWithDefault", 0}},
-                                  1);
+    const Bytes tags =
+        build_tags(swapped, package.get(), names, {{"Present", 1}, {"SkippedWithDefault", 0}}, 1);
     const TaggedStream stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", stream, false,
-                            object_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", stream, false, object_index));
     const Bytes default_one = int_bytes(77, swapped);
     const Bytes default_skipped = int_bytes(88, swapped);
     lu_class_property_field_override overrides[2]{};
@@ -312,14 +305,13 @@ void test_defaults_and_skipped(bool swapped) {
     }
 
     /* A skipped tag without supplied defaults is rejected. */
-    const Bytes skipped_only = build_tags(swapped, package.get(), names,
-                                          {{"SkippedWithDefault", 0}}, 0);
+    const Bytes skipped_only =
+        build_tags(swapped, package.get(), names, {{"SkippedWithDefault", 0}}, 0);
     const TaggedStream skipped_stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, skipped_only, false);
     std::uint32_t skipped_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "SkippedObject",
-                            skipped_stream, false, skipped_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "SkippedObject", skipped_stream, false, skipped_index));
     request.export_index = skipped_index;
     request.field_override_count = 0U;
     request.field_overrides = nullptr;
@@ -346,18 +338,15 @@ void test_default_source(bool swapped) {
     CHECK(add_class_export(source.get(), source_names, "SourceClass", 0,
                            {FieldSpec{"SourceField", "IntProperty"}}, source_class_index));
     const Bytes empty_tags;
-    const TaggedStream target_stream =
-        class_res_fixture::make_tagged_stream(swapped, target.get(), target_names, empty_tags,
-                                              false);
+    const TaggedStream target_stream = class_res_fixture::make_tagged_stream(
+        swapped, target.get(), target_names, empty_tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(target.get(), target_names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", target_stream,
-                            false, object_index));
+    CHECK(add_object_export(target.get(), target_names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", target_stream, false, object_index));
     const Bytes source_tags =
         build_tags(swapped, source.get(), source_names, {{"SourceField", 123}});
-    const TaggedStream source_stream =
-        class_res_fixture::make_tagged_stream(swapped, source.get(), source_names, source_tags,
-                                              true);
+    const TaggedStream source_stream = class_res_fixture::make_tagged_stream(
+        swapped, source.get(), source_names, source_tags, true);
     std::uint32_t source_export = 0U;
     CHECK(add_object_export(source.get(), source_names,
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
@@ -402,18 +391,15 @@ void test_default_source_endian_mismatch(bool target_swapped, bool source_swappe
     CHECK(add_class_export(source.get(), source_names, "MismatchClass", 0,
                            {FieldSpec{"MismatchField", "IntProperty"}}, source_class_index));
     const Bytes empty_tags;
-    const TaggedStream target_stream =
-        class_res_fixture::make_tagged_stream(target_swapped, target.get(), target_names,
-                                              empty_tags, false);
+    const TaggedStream target_stream = class_res_fixture::make_tagged_stream(
+        target_swapped, target.get(), target_names, empty_tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(target.get(), target_names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", target_stream,
-                            false, object_index));
+    CHECK(add_object_export(target.get(), target_names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", target_stream, false, object_index));
     const Bytes source_tags =
         build_tags(source_swapped, source.get(), source_names, {{"MismatchField", 123}});
-    const TaggedStream source_stream =
-        class_res_fixture::make_tagged_stream(source_swapped, source.get(), source_names,
-                                              source_tags, true);
+    const TaggedStream source_stream = class_res_fixture::make_tagged_stream(
+        source_swapped, source.get(), source_names, source_tags, true);
     std::uint32_t source_export = 0U;
     CHECK(add_object_export(source.get(), source_names,
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
@@ -472,18 +458,15 @@ void test_default_source_rejection(bool swapped, DefaultSourceRejection scenario
     CHECK(add_class_export(source.get(), source_names, source_class, 0,
                            {FieldSpec{"SourceField", "IntProperty"}}, source_class_index));
     const Bytes empty_tags;
-    const TaggedStream target_stream =
-        class_res_fixture::make_tagged_stream(swapped, target.get(), target_names, empty_tags,
-                                              false);
+    const TaggedStream target_stream = class_res_fixture::make_tagged_stream(
+        swapped, target.get(), target_names, empty_tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(target.get(), target_names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", target_stream,
-                            false, object_index));
+    CHECK(add_object_export(target.get(), target_names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", target_stream, false, object_index));
     const Bytes source_tags =
         build_tags(swapped, source.get(), source_names, {{"SourceField", 123}});
-    const TaggedStream source_stream =
-        class_res_fixture::make_tagged_stream(swapped, source.get(), source_names, source_tags,
-                                              true);
+    const TaggedStream source_stream = class_res_fixture::make_tagged_stream(
+        swapped, source.get(), source_names, source_tags, true);
     std::uint32_t source_export = 0U;
     CHECK(add_object_export(source.get(), source_names,
                             static_cast<std::int32_t>(source_class_index + 1U), "DefaultCDO",
@@ -528,17 +511,16 @@ void test_filter_policy_and_classification(bool swapped) {
     FieldSpec deprecated{"DeprecatedField", "IntProperty"};
     deprecated.property_flags = 0x4U;
     std::uint32_t class_index = 0U;
-    CHECK(add_class_export(package.get(), names, "FlagClass", 0,
-                           {transient, editor, deprecated}, class_index));
-    const Bytes tags = build_tags(swapped, package.get(), names,
-                                  {{"TransientField", 1}, {"EditorField", 2},
-                                   {"DeprecatedField", 3}});
+    CHECK(add_class_export(package.get(), names, "FlagClass", 0, {transient, editor, deprecated},
+                           class_index));
+    const Bytes tags =
+        build_tags(swapped, package.get(), names,
+                   {{"TransientField", 1}, {"EditorField", 2}, {"DeprecatedField", 3}});
     const TaggedStream stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", stream, false,
-                            object_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", stream, false, object_index));
     lu_property_delta_flag_policy policy{};
     policy.struct_size = sizeof(policy);
     policy.transient_mask = 0x1U;
@@ -613,9 +595,8 @@ void test_array_index_bounds(bool swapped) {
     const TaggedStream bad_stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, bad_tags, false);
     std::uint32_t bad_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "BadArray", bad_stream,
-                            false, bad_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "BadArray", bad_stream, false, bad_index));
     lu_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = bad_index;
@@ -630,9 +611,8 @@ void test_array_index_bounds(bool swapped) {
     const TaggedStream good_stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, good_tags, false);
     std::uint32_t good_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "GoodArray", good_stream,
-                            false, good_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "GoodArray", good_stream, false, good_index));
     request.export_index = good_index;
     DeltaOwner good_result;
     CHECK(lu_package_resolve_class_properties(package.get(), &request, &good_result.result,
@@ -653,8 +633,8 @@ void test_array_index_bounds(bool swapped) {
     bad_override.field_overrides = &override;
     DeltaOwner bad_override_result;
     CHECK(lu_package_resolve_class_properties(package.get(), &bad_override,
-                                              &bad_override_result.result, &error) ==
-          LU_ERROR_INVALID_ARGUMENT);
+                                              &bad_override_result.result,
+                                              &error) == LU_ERROR_INVALID_ARGUMENT);
     CHECK(bad_override_result.result == nullptr);
 }
 
@@ -672,9 +652,8 @@ void test_request_validation(bool swapped) {
     const TaggedStream stream =
         class_res_fixture::make_tagged_stream(swapped, package.get(), names, tags, false);
     std::uint32_t object_index = 0U;
-    CHECK(add_object_export(package.get(), names,
-                            static_cast<std::int32_t>(class_index + 1U), "Object", stream, false,
-                            object_index));
+    CHECK(add_object_export(package.get(), names, static_cast<std::int32_t>(class_index + 1U),
+                            "Object", stream, false, object_index));
     lu_class_property_resolution_request request{};
     request.struct_size = sizeof(request);
     request.export_index = object_index;

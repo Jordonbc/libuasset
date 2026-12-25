@@ -1,5 +1,6 @@
 #include "libuasset/libuasset_tagged_bounds.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <span>
@@ -198,6 +199,34 @@ lu_status decode_float_member(const Package& package, const LocatedStream& neste
     return LU_OK;
 }
 
+/** Stages a same-size export payload replacement. */
+lu_status apply_replacement(lu_package* package, uint32_t export_index,
+                            const std::vector<std::uint8_t>& replacement, lu_error* error) {
+    const ExportEntry& entry = package->package.exports.entries()[export_index];
+    const Status applied = package->package.set_export_payload(
+        export_index, replacement, entry.script_serialization_start_offset,
+        entry.script_serialization_end_offset);
+    return applied ? LU_OK : set_error(error, applied.error());
+}
+
+/** Finds one recognized nested member and returns its export-absolute value window. */
+Status locate_member(const LocatedStream& parent, const TaggedPropertyTag& field,
+                     std::span<const std::uint8_t> replacement, std::size_t& offset) {
+    if (!field.has_value_bytes) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Stock struct member has no value bytes", GSection));
+    }
+    const std::uint64_t start = parent.offset + field.value_offset;
+    if (start > replacement.size() ||
+        field.value_size > replacement.size() - static_cast<std::size_t>(start)) {
+        return std::unexpected(make_error(ErrorCategory::malformed_property,
+                                          "Stock struct member exceeds the export payload",
+                                          GSection));
+    }
+    offset = static_cast<std::size_t>(start);
+    return {};
+}
+
 /** Decodes one stored SphereRadius scalar into exact IEEE bits. */
 lu_status decode_radius_member(const Package& package, const LocatedStream& nested,
                                const TaggedPropertyTag& field, std::uint32_t width,
@@ -293,6 +322,91 @@ lu_status lu_package_get_tagged_box2d_property(lu_package* package,
         GSection, "Unexpected tagged Box2D decode failure");
 }
 
+lu_status lu_package_set_tagged_box2d_property(lu_package* package,
+                                               const lu_tagged_stream_range* outer,
+                                               uint32_t ordinal, const lu_tagged_box2d_value* value,
+                                               lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (!package || !outer || !value)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+            if ((value->present & ~(LU_TAGGED_BOX2D_MIN | LU_TAGGED_BOX2D_MAX)) != 0U ||
+                value->present == 0U)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Select one or more Box2D members to replace");
+            LocatedStream property;
+            bool is_box2d = true;
+            lu_status status = open_outer_choice(package->package, *outer, ordinal, GBox2DName,
+                                                 GBox2fName, property, is_box2d, error);
+            if (status != LU_OK)
+                return status;
+            const uint32_t expected_kind = is_box2d ? LU_TAGGED_BOX2D : LU_TAGGED_BOX2F;
+            if (value->kind != expected_kind)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Box2D kind disagrees with property");
+            LocatedStream nested;
+            status = open_nested_value(package->package, property, *property.tag, nested, error);
+            if (status != LU_OK)
+                return status;
+            const char* member_struct = is_box2d ? GVector2DName : GVector2fName;
+            const uint32_t float_kind =
+                is_box2d ? LU_FLOAT_STRUCT_VECTOR2D : LU_FLOAT_STRUCT_VECTOR2F;
+            std::vector<uint8_t> replacement(nested.parsed.payload.begin(),
+                                             nested.parsed.payload.end());
+            uint32_t stored_present = 0U;
+            uint32_t editable_present = 0U;
+            for (const TaggedPropertyTag& tag : nested.parsed.stream.properties) {
+                if (tag.terminator)
+                    break;
+                if (tag.name.number != 0)
+                    continue;
+                const bool is_min = tag.name_text == GMinName;
+                if (!is_min && tag.name_text != GMaxName)
+                    continue;
+                const uint32_t member = is_min ? LU_TAGGED_BOX2D_MIN : LU_TAGGED_BOX2D_MAX;
+                if ((stored_present & member) != 0U || array_indexed(tag))
+                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                                "Duplicate or array-indexed Box2D member");
+                stored_present |= member;
+                if (!stock_member_identity(package->package, tag, member_struct))
+                    return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                "Unsupported Box2D member struct type or flags");
+                if (tag.skipped_serialize)
+                    continue;
+                editable_present |= member;
+                if ((value->present & member) == 0U)
+                    continue;
+                std::span<const std::uint8_t> wire;
+                status = member_wire(nested, tag, wire, error);
+                if (status != LU_OK)
+                    return status;
+                std::size_t offset = 0U;
+                const Status located = locate_member(nested, tag, replacement, offset);
+                if (!located)
+                    return set_error(error, located.error());
+                lu_float_struct_format format{};
+                format.kind = float_kind;
+                format.file_version_ue4 = package->package.summary.versions.ue4;
+                format.file_version_ue5 = package->package.summary.versions.ue5;
+                format.swapped = package->package.byte_swapped ? 1U : 0U;
+                const lu_float_struct_value* selected = is_min ? &value->min : &value->max;
+                lu_float_struct_value copy = *selected;
+                copy.kind = float_kind;
+                const lu_status encoded = lu_float_struct_encode(
+                    &format, &copy, replacement.data() + offset, wire.size(), error);
+                if (encoded != LU_OK)
+                    return encoded;
+            }
+            if ((value->present & ~editable_present) != 0U)
+                return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Cannot replace an omitted or skipped Box2D member");
+            if (std::equal(replacement.begin(), replacement.end(), nested.parsed.payload.begin()))
+                return LU_OK;
+            return apply_replacement(package, outer->export_index, replacement, error);
+        },
+        GSection, "Unexpected tagged Box2D edit failure");
+}
+
 lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
                                                            const lu_tagged_stream_range* outer,
                                                            uint32_t ordinal,
@@ -372,4 +486,129 @@ lu_status lu_package_get_tagged_box_sphere_bounds_property(lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected tagged box sphere bounds decode failure");
+}
+
+lu_status lu_package_set_tagged_box_sphere_bounds_property(
+    lu_package* package, const lu_tagged_stream_range* outer, uint32_t ordinal,
+    const lu_tagged_box_sphere_bounds_value* value, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            constexpr uint32_t GAllMembers = LU_TAGGED_BOUNDS_ORIGIN | LU_TAGGED_BOUNDS_BOX_EXTENT |
+                                             LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+            if (!package || !outer || !value)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT, "Missing package, stream or value");
+            if ((value->present & ~GAllMembers) != 0U || value->present == 0U)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Select one or more bounds members to replace");
+            LocatedStream property;
+            bool is_bounds = true;
+            lu_status status =
+                open_outer_choice(package->package, *outer, ordinal, GBoxSphereBoundsName,
+                                  GBoxSphereBounds3fName, property, is_bounds, error);
+            if (status != LU_OK)
+                return status;
+            const uint32_t expected_kind =
+                is_bounds ? LU_TAGGED_BOX_SPHERE_BOUNDS : LU_TAGGED_BOX_SPHERE_BOUNDS3F;
+            if (value->kind != expected_kind)
+                return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                            "Bounds kind disagrees with property");
+            LocatedStream nested;
+            status = open_nested_value(package->package, property, *property.tag, nested, error);
+            if (status != LU_OK)
+                return status;
+            const char* member_struct = is_bounds ? GVectorName : GVector3fName;
+            const uint32_t float_kind =
+                is_bounds ? LU_FLOAT_STRUCT_VECTOR : LU_FLOAT_STRUCT_VECTOR3F;
+            const bool lwc =
+                package->package.summary.versions.ue5_at_least(ue5_version::kLargeWorldCoordinates);
+            const char* radius_type = is_bounds && lwc ? GDoublePropertyName : GFloatPropertyName;
+            const uint32_t radius_width = is_bounds && lwc ? GDoubleWireBytes : GFloatWireBytes;
+            std::vector<uint8_t> replacement(nested.parsed.payload.begin(),
+                                             nested.parsed.payload.end());
+            uint32_t stored_present = 0U;
+            uint32_t editable_present = 0U;
+            for (const TaggedPropertyTag& tag : nested.parsed.stream.properties) {
+                if (tag.terminator)
+                    break;
+                if (tag.name.number != 0)
+                    continue;
+                const bool is_origin = tag.name_text == GOriginName;
+                const bool is_extent = tag.name_text == GBoxExtentName;
+                const bool is_radius = tag.name_text == GSphereRadiusName;
+                if (!is_origin && !is_extent && !is_radius)
+                    continue;
+                const uint32_t member = is_origin   ? LU_TAGGED_BOUNDS_ORIGIN
+                                        : is_extent ? LU_TAGGED_BOUNDS_BOX_EXTENT
+                                                    : LU_TAGGED_BOUNDS_SPHERE_RADIUS;
+                if ((stored_present & member) != 0U || array_indexed(tag))
+                    return fail(error, LU_ERROR_MALFORMED_PROPERTY,
+                                "Duplicate or array-indexed bounds member");
+                stored_present |= member;
+                if (tag.skipped_serialize)
+                    continue;
+                editable_present |= member;
+                if ((value->present & member) == 0U)
+                    continue;
+                if (is_radius) {
+                    if (!scalar_property_named(tag, radius_type))
+                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Unsupported SphereRadius member type or flags");
+                    const lu_tagged_bounds_scalar& radius = value->sphere_radius;
+                    if (radius.width != radius_width)
+                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "SphereRadius width disagrees with the stored member");
+                    if (radius_width == GFloatWireBytes &&
+                        radius.bits > std::numeric_limits<std::uint32_t>::max())
+                        return fail(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Binary32 SphereRadius has nonzero high bits");
+                    std::span<const std::uint8_t> wire;
+                    status = member_wire(nested, tag, wire, error);
+                    if (status != LU_OK)
+                        return status;
+                    std::size_t offset = 0U;
+                    const Status located = locate_member(nested, tag, replacement, offset);
+                    if (!located)
+                        return set_error(error, located.error());
+                    BinaryWriter writer(package->package.byte_swapped);
+                    if (radius_width == GFloatWireBytes) {
+                        writer.write_u32(static_cast<std::uint32_t>(radius.bits));
+                    } else {
+                        writer.write_u64(radius.bits);
+                    }
+                    std::copy(writer.view().begin(), writer.view().end(),
+                              replacement.begin() + static_cast<std::ptrdiff_t>(offset));
+                } else {
+                    if (!stock_member_identity(package->package, tag, member_struct))
+                        return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Unsupported bounds member struct type or flags");
+                    std::span<const std::uint8_t> wire;
+                    status = member_wire(nested, tag, wire, error);
+                    if (status != LU_OK)
+                        return status;
+                    std::size_t offset = 0U;
+                    const Status located = locate_member(nested, tag, replacement, offset);
+                    if (!located)
+                        return set_error(error, located.error());
+                    lu_float_struct_format format{};
+                    format.kind = float_kind;
+                    format.file_version_ue4 = package->package.summary.versions.ue4;
+                    format.file_version_ue5 = package->package.summary.versions.ue5;
+                    format.swapped = package->package.byte_swapped ? 1U : 0U;
+                    lu_float_struct_value copy = is_origin ? value->origin : value->box_extent;
+                    copy.kind = float_kind;
+                    const lu_status encoded = lu_float_struct_encode(
+                        &format, &copy, replacement.data() + offset, wire.size(), error);
+                    if (encoded != LU_OK)
+                        return encoded;
+                }
+            }
+            if ((value->present & ~editable_present) != 0U)
+                return fail(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                            "Cannot replace an omitted or skipped bounds member");
+            if (std::equal(replacement.begin(), replacement.end(), nested.parsed.payload.begin()))
+                return LU_OK;
+            return apply_replacement(package, outer->export_index, replacement, error);
+        },
+        GSection, "Unexpected tagged box sphere bounds edit failure");
 }

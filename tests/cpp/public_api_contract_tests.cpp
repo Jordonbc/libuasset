@@ -121,7 +121,8 @@ const PublicFunction GPublicFunctions[] = {
     reinterpret_cast<PublicFunction>(&lu_world_data_layers_consistency_report_release),
     reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values),
     reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values_resolved),
-    reinterpret_cast<PublicFunction>(&lu_package_decode_data_table_row_values_resolved_with_context),
+    reinterpret_cast<PublicFunction>(
+        &lu_package_decode_data_table_row_values_resolved_with_context),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_count),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_get),
     reinterpret_cast<PublicFunction>(&lu_data_table_row_values_release),

@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <cstring>
 #include <span>
+#include <utility>
+#include <vector>
 
 #include "bulk_data.h"
 #include "c_api_internal.h"
@@ -239,6 +241,123 @@ lu_status lu_package_resolve_bulk_payload_offset(const lu_package* package,
             return LU_OK;
         },
         GSection, "Unexpected bulk payload offset resolution failure");
+}
+
+lu_status lu_package_replace_bulk_region(lu_package* package, const uint8_t* data, size_t size,
+                                         lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || (data == nullptr && size != 0U)) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and bulk data bytes are required", GSection);
+            }
+            std::vector<std::uint8_t> replacement;
+            if (size != 0U) {
+                replacement.assign(data, data + size);
+            }
+            package->package.bulk_region_override = true;
+            package->package.staged_bulk_region = std::move(replacement);
+            package->package.modified = true;
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk region replacement failure");
+}
+
+lu_status lu_bulk_record_normalize_uncooked_flags(uint32_t stored_flags, uint32_t placement,
+                                                  uint32_t* out_flags, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out_flags == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Flag output pointer is required", GSection);
+            }
+            BulkPlacement internal = BulkPlacement::unknown;
+            if (placement == LU_BULK_PLACEMENT_INLINE)
+                internal = BulkPlacement::inline_payload;
+            else if (placement == LU_BULK_PLACEMENT_END_OF_PACKAGE)
+                internal = BulkPlacement::end_of_package;
+            else
+                return tagged_error(
+                    error, LU_ERROR_UNSUPPORTED_OPERATION,
+                    "Uncooked normalization requires inline or end-of-package placement", GSection);
+            std::uint32_t normalized = 0U;
+            const libuasset::Status status =
+                libuasset::normalize_uncooked_bulk_flags(stored_flags, internal, normalized);
+            if (!status)
+                return set_error(error, status.error());
+            *out_flags = normalized;
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk flag normalization failure");
+}
+
+lu_status lu_bulk_record_encode_uncooked(const lu_bulk_record_info* record, uint8_t swapped,
+                                         uint32_t placement, const uint8_t* payload,
+                                         size_t payload_size, uint8_t* out, size_t out_capacity,
+                                         size_t* out_consumed, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (record == nullptr || out == nullptr || out_consumed == nullptr ||
+                (payload == nullptr && payload_size != 0U)) {
+                return tagged_error(
+                    error, LU_ERROR_INVALID_ARGUMENT,
+                    "Record, payload, output buffer and consumed pointer are required", GSection);
+            }
+            BulkPlacement internal = BulkPlacement::unknown;
+            if (placement == LU_BULK_PLACEMENT_INLINE)
+                internal = BulkPlacement::inline_payload;
+            else if (placement == LU_BULK_PLACEMENT_END_OF_PACKAGE)
+                internal = BulkPlacement::end_of_package;
+            else
+                return tagged_error(error, LU_ERROR_UNSUPPORTED_OPERATION,
+                                    "Uncooked encoding requires inline or end-of-package placement",
+                                    GSection);
+            const std::span<const std::uint8_t> payload_span =
+                payload == nullptr ? std::span<const std::uint8_t>()
+                                   : std::span<const std::uint8_t>(payload, payload_size);
+            const BulkRecordInfo converted = internal_record(*record);
+            ValueResult<std::vector<std::uint8_t>> encoded = libuasset::encode_uncooked_bulk_record(
+                converted, internal, payload_span, swapped != 0U);
+            if (!encoded)
+                return set_error(error, encoded.error());
+            if (encoded->size() > out_capacity)
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer is too small for encoded bulk record", GSection);
+            std::memcpy(out, encoded->data(), encoded->size());
+            *out_consumed = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected uncooked bulk record encode failure");
+}
+
+lu_status lu_bulk_record_encode(const lu_bulk_record_info* record, uint8_t swapped, uint8_t* out,
+                                size_t out_capacity, size_t* out_consumed, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (record == nullptr || out == nullptr || out_consumed == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Record, output buffer and consumed pointer are required",
+                                    GSection);
+            }
+            const BulkRecordInfo internal = internal_record(*record);
+            ValueResult<std::vector<std::uint8_t>> encoded =
+                libuasset::encode_bulk_record(internal, swapped != 0U);
+            if (!encoded) {
+                return set_error(error, encoded.error());
+            }
+            if (encoded->size() > out_capacity) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Output buffer is too small for encoded bulk record", GSection);
+            }
+            std::memcpy(out, encoded->data(), encoded->size());
+            *out_consumed = encoded->size();
+            return LU_OK;
+        },
+        GSection, "Unexpected bulk record encode failure");
 }
 
 lu_status lu_bulk_compressed_framing_decode(uint8_t swapped, const uint8_t* data, size_t size,

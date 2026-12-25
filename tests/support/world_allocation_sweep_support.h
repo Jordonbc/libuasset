@@ -32,13 +32,13 @@
 
 namespace world_allocation {
 
-using allocation_test::SweepResult;
 using allocation_test::check_structured_internal;
 using allocation_test::injected_call;
 using allocation_test::kMaximumFailurePoints;
 using allocation_test::live_allocations;
 using allocation_test::object_bytes_equal;
 using allocation_test::snapshot_object_bytes;
+using allocation_test::SweepResult;
 using world_asset_fixture::PackageOwner;
 
 /** No-op success verifier for sweep cases without extra output checks. */
@@ -68,13 +68,11 @@ void sweep_checked_case_with(const char* label, OutputsInit initial, Operation o
     bool saw_success = false;
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs = initial;
-        const std::array<unsigned char, sizeof(Outputs)> before =
-            snapshot_object_bytes(outputs);
+        const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(failure_index, [&]() -> lu_status {
-            return operation(outputs, &error);
-        });
+        SweepResult result =
+            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
         CHECK(!result.escaped_exception);
         if (result.escaped_exception) {
             break;
@@ -180,8 +178,8 @@ inline std::string encode_metadata(const std::vector<libuasset::Guid>& keys,
 }
 
 /** Adds one package-local synthetic asset-registry object with exact tags. */
-inline void add_registry_object(
-    lu_package& package, std::initializer_list<std::pair<const char*, const char*>> tags) {
+inline void add_registry_object(lu_package& package,
+                                std::initializer_list<std::pair<const char*, const char*>> tags) {
     libuasset::RegistryObjectEntry entry;
     entry.tags.resize(tags.size());
     size_t index = 0U;
@@ -218,13 +216,19 @@ class SyntheticPackage {
     }
 
     /** Returns whether construction completed successfully. */
-    bool valid() const { return valid_; }
+    bool valid() const {
+        return valid_;
+    }
 
     /** Returns the mutable package handle for fixture setup. */
-    lu_package* get() const { return package_.get(); }
+    lu_package* get() const {
+        return package_.get();
+    }
 
     /** Transfers package ownership to caller after fixture setup. */
-    PackageOwner release() { return std::move(package_); }
+    PackageOwner release() {
+        return std::move(package_);
+    }
 
     /** Returns a stable name-table index, adding the name if needed. */
     uint32_t name(const char* text) {
@@ -294,8 +298,7 @@ class SyntheticPackage {
 
     /** Sets the package summary package name for path-sensitive fixtures. */
     bool set_package_name(const char* text) {
-        return package_ != nullptr &&
-               set_fstring(package_->package.summary.package_name, text);
+        return package_ != nullptr && set_fstring(package_->package.summary.package_name, text);
     }
 
   private:
@@ -327,8 +330,7 @@ inline std::vector<uint8_t> object_array(const std::vector<int32_t>& references)
 }
 
 /** Builds a Name-reference array value (count followed by FName refs). */
-inline std::vector<uint8_t> name_array(
-    const std::vector<std::pair<uint32_t, uint32_t>>& names) {
+inline std::vector<uint8_t> name_array(const std::vector<std::pair<uint32_t, uint32_t>>& names) {
     std::vector<uint8_t> value;
     world_asset_fixture::put32(value, static_cast<uint32_t>(names.size()));
     for (const std::pair<uint32_t, uint32_t>& entry : names) {
@@ -339,8 +341,8 @@ inline std::vector<uint8_t> name_array(
 }
 
 /** Builds a generic bool32-prefixed FName array value (data-layer names). */
-inline std::vector<uint8_t> bool_name_array(bool flag,
-                                            const std::vector<std::pair<uint32_t, uint32_t>>& names) {
+inline std::vector<uint8_t>
+bool_name_array(bool flag, const std::vector<std::pair<uint32_t, uint32_t>>& names) {
     std::vector<uint8_t> value;
     world_asset_fixture::put_bool32(value, flag);
     world_asset_fixture::put32(value, static_cast<uint32_t>(names.size()));

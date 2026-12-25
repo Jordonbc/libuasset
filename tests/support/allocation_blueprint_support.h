@@ -182,8 +182,8 @@ inline void put_guid_tag(blueprint_fixture_buf* out, blueprint_fixture_pkg* pack
 inline void put_array_tag(blueprint_fixture_buf* out, blueprint_fixture_pkg* package,
                           const char* property, const char* element_type,
                           const blueprint_fixture_buf& value) {
-    const blueprint_fixture_type_node nodes[] = {
-        {tag_name(package, "ArrayProperty"), 1}, {tag_name(package, element_type), 0}};
+    const blueprint_fixture_type_node nodes[] = {{tag_name(package, "ArrayProperty"), 1},
+                                                 {tag_name(package, element_type), 0}};
     blueprint_fixture_put_tag(out, tag_name(package, property), nodes, 2U, 0U, nullptr, value.data,
                               value.size);
 }
@@ -418,10 +418,9 @@ inline bool add_blueprint_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_name(&value, tag_name(package, "CompB"));
     blueprint_fixture_put_i32(&value, -2);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "MapProperty"), 2},
-            {tag_name(package, "NameProperty"), 0},
-            {tag_name(package, "IntProperty"), 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "MapProperty"), 2},
+                                                     {tag_name(package, "NameProperty"), 0},
+                                                     {tag_name(package, "IntProperty"), 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "ComponentTemplateNameIndex"), nodes,
                                   3U, 0U, nullptr, value.data, value.size);
     }
@@ -433,12 +432,11 @@ inline bool add_blueprint_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_name(&value, tag_name(package, "VarA"));
     blueprint_fixture_put_guid(&value, 0x20U, 0x44U, 0x55U, 0x66U);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "MapProperty"), 2},
-            {tag_name(package, "NameProperty"), 0},
-            {tag_name(package, "StructProperty"), 1},
-            {tag_name(package, "Guid"), 1},
-            {package->n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "MapProperty"), 2},
+                                                     {tag_name(package, "NameProperty"), 0},
+                                                     {tag_name(package, "StructProperty"), 1},
+                                                     {tag_name(package, "Guid"), 1},
+                                                     {package->n_core, 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "PropertyGuids"), nodes, 5U, 0U,
                                   nullptr, value.data, value.size);
     }
@@ -544,10 +542,9 @@ inline bool add_anim_export(BlueprintSweepFixture& fixture) {
     put_float(&value, 0.25F);
     put_float(&value, 1.0F);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "StructProperty"), 1},
-            {tag_name(package, "LinearColor"), 1},
-            {package->n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "StructProperty"), 1},
+                                                     {tag_name(package, "LinearColor"), 1},
+                                                     {package->n_core, 0}};
         blueprint_fixture_put_tag(&group, tag_name(package, "Color"), nodes, 3U, 0x08U, nullptr,
                                   value.data, value.size);
     }
@@ -556,11 +553,10 @@ inline bool add_anim_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_i32(&value, 1);
     blueprint_fixture_put_bytes(&value, group.data, group.size);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "ArrayProperty"), 1},
-            {tag_name(package, "StructProperty"), 1},
-            {tag_name(package, "BlueprintGroup"), 1},
-            {package->n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "ArrayProperty"), 1},
+                                                     {tag_name(package, "StructProperty"), 1},
+                                                     {tag_name(package, "BlueprintGroup"), 1},
+                                                     {package->n_core, 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "Groups"), nodes, 4U, 0U, nullptr,
                                   value.data, value.size);
     }
@@ -588,10 +584,9 @@ inline bool add_enum_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_name(&value, tag_name(package, "EValue"));
     blueprint_fixture_put_ftext_base(&value, "EnumNS", "EnumKey", "EnumDisplayA");
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "MapProperty"), 2},
-            {tag_name(package, "NameProperty"), 0},
-            {tag_name(package, "TextProperty"), 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "MapProperty"), 2},
+                                                     {tag_name(package, "NameProperty"), 0},
+                                                     {tag_name(package, "TextProperty"), 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "DisplayNameMap"), nodes, 3U, 0U,
                                   nullptr, value.data, value.size);
     }
@@ -626,11 +621,10 @@ inline bool add_struct_export(BlueprintSweepFixture& fixture) {
     blueprint_fixture_put_bytes(&value, element_a.data, element_a.size);
     blueprint_fixture_put_bytes(&value, element_b.data, element_b.size);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "ArrayProperty"), 1},
-            {tag_name(package, "StructProperty"), 1},
-            {tag_name(package, "UserPropertyId"), 1},
-            {package->n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "ArrayProperty"), 1},
+                                                     {tag_name(package, "StructProperty"), 1},
+                                                     {tag_name(package, "UserPropertyId"), 1},
+                                                     {package->n_core, 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "PropertyIDs"), nodes, 4U, 0U,
                                   nullptr, value.data, value.size);
     }
@@ -640,10 +634,9 @@ inline bool add_struct_export(BlueprintSweepFixture& fixture) {
     value.size = 0U;
     blueprint_fixture_put_bytes(&value, data_stream.data, data_stream.size);
     {
-        const blueprint_fixture_type_node nodes[] = {
-            {tag_name(package, "StructProperty"), 1},
-            {tag_name(package, "UserStructDefault"), 1},
-            {package->n_core, 0}};
+        const blueprint_fixture_type_node nodes[] = {{tag_name(package, "StructProperty"), 1},
+                                                     {tag_name(package, "UserStructDefault"), 1},
+                                                     {package->n_core, 0}};
         blueprint_fixture_put_tag(&payload, tag_name(package, "Data"), nodes, 3U, 0U, nullptr,
                                   value.data, value.size);
     }
@@ -662,8 +655,7 @@ inline bool build_fixture(BlueprintSweepFixture& fixture) {
         return false;
     }
     fixture.format = make_format();
-    fixture.struct_context.struct_size =
-        static_cast<std::uint32_t>(sizeof(fixture.struct_context));
+    fixture.struct_context.struct_size = static_cast<std::uint32_t>(sizeof(fixture.struct_context));
     fixture.struct_context.user_defined_struct_status_up_to_date = 1U;
     store_guid_words(fixture.map_guid, 0x10U, 0x44U, 0x55U, 0x66U);
     build_pin_fixtures(&fixture.package, fixture);
@@ -686,9 +678,8 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
         Outputs warmup{};
         lu_error warmup_error{};
         std::memset(&warmup_error, 0x5A, sizeof(warmup_error));
-        SweepResult warm = injected_call(kFailureDisabled, [&]() -> lu_status {
-            return operation(warmup, &warmup_error);
-        });
+        SweepResult warm = injected_call(
+            kFailureDisabled, [&]() -> lu_status { return operation(warmup, &warmup_error); });
         check(!warm.escaped_exception, "!warmup.escaped_exception", __LINE__);
         check(warm.status == LU_OK, "warmup.status == LU_OK", __LINE__);
         if (warm.status == LU_OK) {
@@ -701,12 +692,11 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
     bool saw_success = false;
     for (long failure_index = 0; failure_index <= kMaximumFailurePoints; ++failure_index) {
         Outputs outputs{};
-        const std::array<unsigned char, sizeof(Outputs)> before =
-            snapshot_object_bytes(outputs);
+        const std::array<unsigned char, sizeof(Outputs)> before = snapshot_object_bytes(outputs);
         lu_error error{};
         std::memset(&error, 0x5A, sizeof(error));
-        SweepResult result = injected_call(
-            failure_index, [&]() -> lu_status { return operation(outputs, &error); });
+        SweepResult result =
+            injected_call(failure_index, [&]() -> lu_status { return operation(outputs, &error); });
         end_injection();
         check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
         if (result.escaped_exception) {
@@ -729,8 +719,7 @@ void sweep_case(const char* label, Operation operation, Verify verify, Cleanup c
             cleanup(outputs);
         } else {
             ++failure_points;
-            check(object_bytes_equal(outputs, before), "outputs unchanged on failure",
-                  __LINE__);
+            check(object_bytes_equal(outputs, before), "outputs unchanged on failure", __LINE__);
             if (error.section[0] == '\0') {
                 std::fprintf(stderr, "empty error section for %s at failure index %ld: '%s'\n",
                              label, failure_index, error.message);
@@ -756,9 +745,8 @@ void free_case(const char* label, Operation operation, Verify verify, Cleanup cl
     Outputs outputs{};
     lu_error error{};
     std::memset(&error, 0x5A, sizeof(error));
-    SweepResult result = injected_call(kFailureDisabled, [&]() -> lu_status {
-        return operation(outputs, &error);
-    });
+    SweepResult result =
+        injected_call(kFailureDisabled, [&]() -> lu_status { return operation(outputs, &error); });
     end_injection();
     check(!result.escaped_exception, "!result.escaped_exception", __LINE__);
     check(result.allocation_attempts == 0, "result.allocation_attempts == 0", __LINE__);

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "binary_types.h"
 #include "error.h"
@@ -131,6 +132,61 @@ struct EditorBulkDataInfo {
  */
 ValueResult<std::size_t> decode_bulk_record(std::span<const std::uint8_t> data, bool swapped,
                                             BulkRecordInfo& out);
+
+/**
+ * Encodes one FBulkData/FBulkMetaResource record to package byte order.
+ *
+ * Writes both 32-bit and Size64Bit base forms, the BadDataVersion dummy and
+ * Optional duplicate extension. Compressed payloads, runtime-only persisted
+ * flags, negative sizes/counts and inconsistent extension fields are refused.
+ * Zero-size and zero-element records are encodable.
+ *
+ * @param record Validated metadata fields to serialize.
+ * @param swapped True for byte-swapped multi-byte fields.
+ * @return Encoded bytes or a structured validation error.
+ */
+ValueResult<std::vector<std::uint8_t>> encode_bulk_record(const BulkRecordInfo& record,
+                                                          bool swapped);
+
+/**
+ * Normalizes caller-supplied flags for ordinary uncooked record emission.
+ *
+ * Clears the documented writer-cleared flags (PayloadAtEndOfFile,
+ * SerializeCompressedZLIB, ForceSingleElementSerialization,
+ * PayloadInSeparateFile, NoOffsetFixUp, WorkspaceDomainPayload) and explicit
+ * placement trigger bits, then sets ForceInlinePayload for inline placement or
+ * PayloadAtEndOfFile for end-of-package placement. Unknown non-runtime bits
+ * are preserved. Runtime-only bits are rejected as malformed.
+ *
+ * @param stored_flags Input record flags.
+ * @param placement Selected inline or end-of-package placement.
+ * @param out_flags Normalized flags on success.
+ * @return Empty Status or an unsupported/malformed error.
+ */
+Status normalize_uncooked_bulk_flags(std::uint32_t stored_flags, BulkPlacement placement,
+                                     std::uint32_t& out_flags);
+
+/**
+ * Encodes one ordinary uncooked bulk record with placement normalization.
+ *
+ * Inline placement appends the supplied raw payload bytes immediately after
+ * the encoded record (zero-size payloads emit no byte), requiring
+ * payload_size == record.size_on_disk and the caller-provided current offset.
+ * End-of-package placement emits the record only and requires no payload bytes
+ * here; the package writer places payloads at BulkDataStartOffset. Documented
+ * writer-cleared flags are normalized. Compressed/cooked/duplicate/runtime-only
+ * forms are refused.
+ *
+ * @param record Record metadata; offset is the caller's current writer position.
+ * @param placement Inline or end-of-package placement.
+ * @param payload Raw inline payload bytes, or empty for end-of-package.
+ * @param payload_size Inline payload byte count.
+ * @param swapped True for byte-swapped multi-byte fields.
+ * @return Encoded record (plus inline payload) or an error.
+ */
+ValueResult<std::vector<std::uint8_t>>
+encode_uncooked_bulk_record(const BulkRecordInfo& record, BulkPlacement placement,
+                            std::span<const std::uint8_t> payload, bool swapped);
 
 /**
  * Decodes an FEditorBulkData persistent prefix from data.

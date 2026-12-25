@@ -27,8 +27,7 @@ namespace {
 
 using PackageOwner = std::unique_ptr<lu_package, decltype(&lu_package_release)>;
 using FStringOwner = std::unique_ptr<lu_fstring_value, decltype(&lu_fstring_release)>;
-using PropertyValueOwner =
-    std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
+using PropertyValueOwner = std::unique_ptr<lu_property_value, decltype(&lu_property_value_release)>;
 
 constexpr std::uint32_t GModernUe5 = 1012U;
 constexpr std::int32_t GFtextNoneMarkerVersion = 32;
@@ -113,8 +112,7 @@ void word(std::vector<std::uint8_t>& out, std::uint32_t value, bool swapped) {
     }
 }
 
-void name(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint32_t number,
-          bool swapped) {
+void name(std::vector<std::uint8_t>& out, std::uint32_t index, std::uint32_t number, bool swapped) {
     word(out, index, swapped);
     word(out, number, swapped);
 }
@@ -172,11 +170,9 @@ PackageOwner make_compact_package(lu_tagged_stream_range& range) {
     }
     package->package.summary.versions.ue4 = 522;
     package->package.summary.versions.ue5 = static_cast<std::int32_t>(GModernUe5);
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Asset",
-                                 "Label",          "Utf8StrProperty",
-                                 "AnsiStrProperty"};
+    const char* const names[] = {
+        "None",  "/Script/CoreUObject", "Package",        "Class", "Object", "Asset",
+        "Label", "Utf8StrProperty",     "AnsiStrProperty"};
     std::uint32_t index = 0U;
     for (const char* item : names) {
         CHECK(lu_package_add_name(package.get(), item, &index, nullptr) == LU_OK);
@@ -194,8 +190,8 @@ PackageOwner make_compact_package(lu_tagged_stream_range& range) {
     entry.class_index = -2;
     entry.object_name.index = 5;
     entry.first_export_dependency = -1;
-    CHECK(lu_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index,
-                                nullptr) == LU_OK);
+    CHECK(lu_package_add_export(package.get(), &entry, wire.data(), wire.size(), &index, nullptr) ==
+          LU_OK);
     return package;
 }
 
@@ -206,11 +202,24 @@ PackageOwner make_delegate_package(bool with_export, bool suffix_names) {
     }
     package->package.summary.versions.ue4 = 522;
     package->package.summary.versions.ue5 = static_cast<std::int32_t>(GModernUe5);
-    const char* const names[] = {
-        "None", "/Script/CoreUObject", "Package", "Class", "Object", "Holder",
-        "Func", "Func[bHasPayload]", "DelegateProperty", "MulticastInlineDelegateProperty",
-        "MulticastSparseDelegateProperty", "DelegateVal", "MultiVal", "FieldVal",
-        "FieldPathProperty", "SegA", "SegB", "Deferred"};
+    const char* const names[] = {"None",
+                                 "/Script/CoreUObject",
+                                 "Package",
+                                 "Class",
+                                 "Object",
+                                 "Holder",
+                                 "Func",
+                                 "Func[bHasPayload]",
+                                 "DelegateProperty",
+                                 "MulticastInlineDelegateProperty",
+                                 "MulticastSparseDelegateProperty",
+                                 "DelegateVal",
+                                 "MultiVal",
+                                 "FieldVal",
+                                 "FieldPathProperty",
+                                 "SegA",
+                                 "SegB",
+                                 "Deferred"};
     std::uint32_t index = 0U;
     for (const char* item : names) {
         CHECK(lu_package_add_name(package.get(), item, &index, nullptr) == LU_OK);
@@ -334,18 +343,14 @@ SoftPathFixture make_soft_fixture(bool indexed) {
     }
     CHECK(lu_package_declare_custom_version(fixture.package.get(), GSoftFortniteKey,
                                             GSoftModernVersion, nullptr) == LU_OK);
-    const char* const names[] = {"None",           "/Script/CoreUObject",
-                                 "Package",        "Class",
-                                 "Object",         "Holder",
-                                 "Target",         "SoftObjectProperty",
-                                 "/Game/Original", "/Game/Other",
-                                 "Asset",          "Renamed"};
+    const char* const names[] = {
+        "None",   "/Script/CoreUObject", "Package",        "Class",       "Object", "Holder",
+        "Target", "SoftObjectProperty",  "/Game/Original", "/Game/Other", "Asset",  "Renamed"};
     std::uint32_t index = 0U;
     for (const char* item : names) {
         CHECK(lu_package_add_name(fixture.package.get(), item, &index, nullptr) == LU_OK);
     }
-    fixture.package->package.soft_package_references.references.push_back(
-        {GSoftOwnerPath, 1});
+    fixture.package->package.soft_package_references.references.push_back({GSoftOwnerPath, 1});
     if (indexed) {
         std::vector<libuasset::SoftObjectPath>& table =
             fixture.package->package.soft_object_paths.entries;
@@ -510,7 +515,7 @@ void sweep_ftext_histories() {
             "lu_package_get_ftext_property_value", base.package.get(),
             [&base](lu_package* p, TextOutput& o, lu_error* e) {
                 return lu_package_get_ftext_property_value(p, &base.range, 0U, nullptr, &o.value,
-                                                            e);
+                                                           e);
             },
             [](const TextOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {
@@ -539,7 +544,7 @@ void sweep_compact_strings() {
         "lu_package_get_compact_string_property", package.get(),
         [range](lu_package* p, CompactOutput& o, lu_error* e) {
             return lu_package_get_compact_string_property(p, &range, 0U, &o.encoding, &o.bytes,
-                                                           &o.size, e);
+                                                          &o.size, e);
         },
         [](const CompactOutput& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -556,9 +561,8 @@ void sweep_compact_strings() {
     sweep_package_case<NoOutput>(
         "lu_package_set_compact_string_property", package.get(),
         [range](lu_package* p, NoOutput&, lu_error* e) {
-            return lu_package_set_compact_string_property(p, &range, 0U,
-                                                           LU_COMPACT_STRING_UTF8, GCompactTo,
-                                                           GCompactLength, e);
+            return lu_package_set_compact_string_property(p, &range, 0U, LU_COMPACT_STRING_UTF8,
+                                                          GCompactTo, GCompactLength, e);
         },
         [](const NoOutput&, const SweepResult&) {}, [](NoOutput&) {});
 }
@@ -584,9 +588,8 @@ void sweep_delegates() {
     sweep_package_case<ScriptOutput>(
         "lu_package_decode_script_delegate", package.get(),
         [&suffix_record, &hook](lu_package* p, ScriptOutput& o, lu_error* e) {
-            return lu_package_decode_script_delegate(p, suffix_record.data(),
-                                                     suffix_record.size(), &hook, &o.value,
-                                                     &o.consumed, e);
+            return lu_package_decode_script_delegate(p, suffix_record.data(), suffix_record.size(),
+                                                     &hook, &o.value, &o.consumed, e);
         },
         [](const ScriptOutput& o, const SweepResult& r) {
             if (r.status == LU_OK) {
@@ -636,8 +639,7 @@ void sweep_delegates() {
         sweep_package_case<SingleOutput>(
             "lu_package_get_delegate_property", stream.package.get(),
             [&stream](lu_package* p, SingleOutput& o, lu_error* e) {
-                return lu_package_get_delegate_property(p, &stream.range, 0U, nullptr, &o.value,
-                                                        e);
+                return lu_package_get_delegate_property(p, &stream.range, 0U, nullptr, &o.value, e);
             },
             [](const SingleOutput&, const SweepResult&) {},
             [](SingleOutput& o) { lu_script_delegate_value_release(&o.value); });
@@ -645,7 +647,7 @@ void sweep_delegates() {
             "lu_package_get_multicast_delegate_property", stream.package.get(),
             [&stream](lu_package* p, ListOutput& o, lu_error* e) {
                 return lu_package_get_multicast_delegate_property(p, &stream.range, 1U, nullptr,
-                                                                    &o.list, e);
+                                                                  &o.list, e);
             },
             [](const ListOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {
@@ -697,8 +699,8 @@ void sweep_soft_paths() {
         sweep_package_case<ValueOutput>(
             "lu_package_decode_soft_path_value", direct.package.get(),
             [value_data, &direct](lu_package* p, ValueOutput& o, lu_error* e) {
-                return lu_package_decode_soft_path_value(p, value_data, direct.value_size,
-                                                          &o.value, e);
+                return lu_package_decode_soft_path_value(p, value_data, direct.value_size, &o.value,
+                                                         e);
             },
             [](const ValueOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {
@@ -710,7 +712,7 @@ void sweep_soft_paths() {
             "lu_package_decode_soft_path_compat", direct.package.get(),
             [value_data, &direct](lu_package* p, DecodedOutput& o, lu_error* e) {
                 return lu_package_decode_soft_path_compat(p, value_data, direct.value_size,
-                                                           &o.value, e);
+                                                          &o.value, e);
             },
             [](const DecodedOutput& o, const SweepResult& r) {
                 if (r.status == LU_OK) {

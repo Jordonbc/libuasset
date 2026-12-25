@@ -22,13 +22,13 @@ namespace {
 
 constexpr const char* GSection = "class-resolution";
 
-using libuasset::class_resolution_detail::ClassResolutionResult;
-using libuasset::class_resolution_detail::ClassNestedStructSchema;
-using libuasset::class_resolution_detail::ClassNestedStructBinding;
-using libuasset::struct_schema_detail::SchemaPackageRef;
 using libuasset::c_api_detail::guard_c_api_operation;
 using libuasset::c_api_detail::make_lu_string;
 using libuasset::c_api_detail::set_error;
+using libuasset::class_resolution_detail::ClassNestedStructBinding;
+using libuasset::class_resolution_detail::ClassNestedStructSchema;
+using libuasset::class_resolution_detail::ClassResolutionResult;
+using libuasset::struct_schema_detail::SchemaPackageRef;
 
 /** Builds a structured error with this API's section. */
 lu_status class_error(lu_error* error, libuasset::ErrorCategory category, std::string message,
@@ -60,8 +60,7 @@ bool collect_top_level_fields(const libuasset::ParsedSchemaList& schema,
             return false;
         }
         ++visited;
-        if (schema.nodes[child].info.kind ==
-            static_cast<std::uint32_t>(LU_SCHEMA_FIELD)) {
+        if (schema.nodes[child].info.kind == static_cast<std::uint32_t>(LU_SCHEMA_FIELD)) {
             out.push_back(child);
         }
         child = schema.nodes[child].info.next_sibling;
@@ -81,7 +80,8 @@ std::uint32_t field_provenance(const SchemaPackageRef& source) noexcept {
 }
 
 /** Returns true when one NameRef index resolves in the package name table. */
-bool valid_name_ref(const libuasset::Package& package, const libuasset::NameRef& reference) noexcept {
+bool valid_name_ref(const libuasset::Package& package,
+                    const libuasset::NameRef& reference) noexcept {
     return package.names.get(reference.index) != nullptr;
 }
 
@@ -208,16 +208,16 @@ const libuasset::Package* nested_node_package(const lu_resolved_class_schema& sc
 
 lu_status lu_package_resolve_class_schema(const lu_package* package, int32_t class_reference,
                                           lu_external_schema_context* context,
-                                          lu_resolved_class_schema** out_schema,
-                                          lu_error* error) {
+                                          lu_resolved_class_schema** out_schema, lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema resolution failure", [&]() -> lu_status {
             if (package == nullptr || out_schema == nullptr) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Package and output are required");
             }
-            ClassResolutionResult resolution = libuasset::class_resolution_detail::resolve_class_schema(
-                package->package, class_reference, context, package);
+            ClassResolutionResult resolution =
+                libuasset::class_resolution_detail::resolve_class_schema(
+                    package->package, class_reference, context, package);
             if (!resolution.ok) {
                 libuasset::Error source = resolution.error;
                 if (source.message.empty()) {
@@ -267,8 +267,7 @@ lu_status lu_resolved_class_schema_get_info(const lu_resolved_class_schema* sche
                 static_cast<std::uint32_t>(schema->result.nested_structs.size());
             info.inheritance_depth = schema->result.max_inheritance_depth;
             info.package_id = schema->result.package_id;
-            info.source_package =
-                static_cast<const lu_package*>(schema->result.source_handle);
+            info.source_package = static_cast<const lu_package*>(schema->result.source_handle);
             *out_info = info;
             return LU_OK;
         });
@@ -307,8 +306,7 @@ lu_status lu_resolved_class_schema_get_field(const lu_resolved_class_schema* sch
                                              lu_resolved_class_field_info* out, lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema field read failure", [&]() -> lu_status {
-            if (schema == nullptr || out == nullptr ||
-                field_index >= schema->root_fields.size()) {
+            if (schema == nullptr || out == nullptr || field_index >= schema->root_fields.size()) {
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema, output or field index is invalid");
             }
@@ -391,13 +389,12 @@ lu_status lu_resolved_class_schema_get_field_source_package_path(
 }
 
 uint32_t lu_resolved_class_schema_schema_node_count(const lu_resolved_class_schema* schema) {
-    return schema == nullptr ? 0U
-                             : static_cast<uint32_t>(schema->result.schema.nodes.size());
+    return schema == nullptr ? 0U : static_cast<uint32_t>(schema->result.schema.nodes.size());
 }
 
 lu_status lu_resolved_class_schema_get_schema_node(const lu_resolved_class_schema* schema,
-                                                   uint32_t node_index,
-                                                   lu_schema_node_info* out, lu_error* error) {
+                                                   uint32_t node_index, lu_schema_node_info* out,
+                                                   lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema node read failure", [&]() -> lu_status {
             if (schema == nullptr || out == nullptr ||
@@ -411,9 +408,10 @@ lu_status lu_resolved_class_schema_get_schema_node(const lu_resolved_class_schem
         });
 }
 
-lu_status lu_resolved_class_schema_get_schema_node_source(
-    const lu_resolved_class_schema* schema, uint32_t node_index,
-    lu_resolved_class_node_source* out_source, lu_error* error) {
+lu_status lu_resolved_class_schema_get_schema_node_source(const lu_resolved_class_schema* schema,
+                                                          uint32_t node_index,
+                                                          lu_resolved_class_node_source* out_source,
+                                                          lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected class schema node source read failure", [&]() -> lu_status {
             if (schema == nullptr || out_source == nullptr ||
@@ -485,10 +483,8 @@ lu_status lu_resolved_class_schema_get_schema_node_type(const lu_resolved_class_
         });
 }
 
-uint32_t
-lu_resolved_class_schema_nested_struct_count(const lu_resolved_class_schema* schema) {
-    return schema == nullptr ? 0U
-                             : static_cast<uint32_t>(schema->result.nested_structs.size());
+uint32_t lu_resolved_class_schema_nested_struct_count(const lu_resolved_class_schema* schema) {
+    return schema == nullptr ? 0U : static_cast<uint32_t>(schema->result.nested_structs.size());
 }
 
 lu_status lu_resolved_class_schema_get_nested_struct_info(
@@ -501,24 +497,25 @@ lu_status lu_resolved_class_schema_get_nested_struct_info(
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema, output or nested index is invalid");
             }
-            const ClassNestedStructSchema& nested =
-                schema->result.nested_structs[nested_index];
+            const ClassNestedStructSchema& nested = schema->result.nested_structs[nested_index];
             lu_resolved_class_nested_struct_info info{};
             info.struct_size = sizeof(info);
             info.export_index = nested.export_index;
-            info.field_count = static_cast<std::uint32_t>(schema->nested_fields[nested_index].size());
+            info.field_count =
+                static_cast<std::uint32_t>(schema->nested_fields[nested_index].size());
             info.schema_node_count = static_cast<std::uint32_t>(nested.schema.nodes.size());
             info.binding_count = static_cast<std::uint32_t>(nested.bindings.size());
             info.package_id = nested.package_id;
-            info.source_package =
-                static_cast<const lu_package*>(nested.source_handle);
+            info.source_package = static_cast<const lu_package*>(nested.source_handle);
             *out_info = info;
             return LU_OK;
         });
 }
 
-lu_status lu_resolved_class_schema_get_nested_struct_package_path(
-    const lu_resolved_class_schema* schema, uint32_t nested_index, lu_string* out, lu_error* error) {
+lu_status
+lu_resolved_class_schema_get_nested_struct_package_path(const lu_resolved_class_schema* schema,
+                                                        uint32_t nested_index, lu_string* out,
+                                                        lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected nested class schema path read failure", [&]() -> lu_status {
             if (schema == nullptr || nested_index >= schema->result.nested_structs.size()) {
@@ -529,17 +526,19 @@ lu_status lu_resolved_class_schema_get_nested_struct_package_path(
         });
 }
 
-uint32_t lu_resolved_class_schema_nested_struct_field_count(
-    const lu_resolved_class_schema* schema, uint32_t nested_index) {
+uint32_t lu_resolved_class_schema_nested_struct_field_count(const lu_resolved_class_schema* schema,
+                                                            uint32_t nested_index) {
     if (schema == nullptr || nested_index >= schema->nested_fields.size()) {
         return 0U;
     }
     return static_cast<uint32_t>(schema->nested_fields[nested_index].size());
 }
 
-lu_status lu_resolved_class_schema_get_nested_struct_field(
-    const lu_resolved_class_schema* schema, uint32_t nested_index, uint32_t field_index,
-    lu_resolved_class_field_info* out, lu_error* error) {
+lu_status lu_resolved_class_schema_get_nested_struct_field(const lu_resolved_class_schema* schema,
+                                                           uint32_t nested_index,
+                                                           uint32_t field_index,
+                                                           lu_resolved_class_field_info* out,
+                                                           lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected nested class schema field read failure", [&]() -> lu_status {
             if (schema == nullptr || out == nullptr ||
@@ -548,17 +547,16 @@ lu_status lu_resolved_class_schema_get_nested_struct_field(
                 return class_error(error, libuasset::ErrorCategory::invalid_argument,
                                    "Schema, output or field index is invalid");
             }
-            const ClassNestedStructSchema& nested =
-                schema->result.nested_structs[nested_index];
-            return fill_field_info(nested.schema, nested.node_sources, nested.bindings,
-                                   field_index, schema->nested_fields[nested_index][field_index],
-                                   out, error);
+            const ClassNestedStructSchema& nested = schema->result.nested_structs[nested_index];
+            return fill_field_info(nested.schema, nested.node_sources, nested.bindings, field_index,
+                                   schema->nested_fields[nested_index][field_index], out, error);
         });
 }
 
-lu_status lu_resolved_class_schema_get_nested_struct_field_name(
-    const lu_resolved_class_schema* schema, uint32_t nested_index, uint32_t field_index,
-    lu_string* out, lu_error* error) {
+lu_status
+lu_resolved_class_schema_get_nested_struct_field_name(const lu_resolved_class_schema* schema,
+                                                      uint32_t nested_index, uint32_t field_index,
+                                                      lu_string* out, lu_error* error) {
     return guard_c_api_operation(
         error, GSection, "Unexpected nested class schema field name read failure",
         [&]() -> lu_status {

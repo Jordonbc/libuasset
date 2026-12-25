@@ -43,8 +43,8 @@ inline PackageOwner make_behavior_tree_package() {
         package->package.summary.versions.ue4 = GUe4Version;
         package->package.summary.versions.ue5 = GUe5Version;
     }
-    if (package && !allocation_assets_fixtures::add_target_export(package.get(),
-                                                                  GBehaviorTargetName)) {
+    if (package &&
+        !allocation_assets_fixtures::add_target_export(package.get(), GBehaviorTargetName)) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package;
@@ -70,8 +70,8 @@ inline PackageOwner make_blackboard_data_package() {
         package->package.summary.versions.ue4 = GUe4Version;
         package->package.summary.versions.ue5 = GUe5Version;
     }
-    if (package && !allocation_assets_fixtures::add_target_export(package.get(),
-                                                                  GBlackboardTargetName)) {
+    if (package &&
+        !allocation_assets_fixtures::add_target_export(package.get(), GBlackboardTargetName)) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package;
@@ -83,25 +83,25 @@ inline PackageOwner make_input_mapping_context_package() {
     Bytes mappings_value;
     world_asset_fixture::put32(mappings_value, 2U);
     const std::uint8_t mapping_bytes[5] = {0x10U, 0x11U, 0x12U, 0x13U, 0x14U};
-    mappings_value.insert(mappings_value.end(), mapping_bytes, mapping_bytes + sizeof(mapping_bytes));
+    mappings_value.insert(mappings_value.end(), mapping_bytes,
+                          mapping_bytes + sizeof(mapping_bytes));
     world_asset_fixture::tag_array(tags, 5U, 8U, 9U, mappings_value);
-    const std::uint8_t default_bytes[7] = {0x20U, 0x21U, 0x22U, 0x23U,
-                                           0x24U, 0x25U, 0x26U};
+    const std::uint8_t default_bytes[7] = {0x20U, 0x21U, 0x22U, 0x23U, 0x24U, 0x25U, 0x26U};
     world_asset_fixture::tag_leaf(tags, 6U, 9U, sizeof(default_bytes), 0U);
     tags.insert(tags.end(), default_bytes, default_bytes + sizeof(default_bytes));
     std::size_t script_end = 0U;
     const Bytes payload = world_asset_fixture::build_payload(tags, {}, &script_end);
-    PackageOwner package = world_asset_fixture::make_class_package(
-        "/Script/EnhancedInput", "InputMappingContext", payload,
-        static_cast<std::int64_t>(script_end),
-        {"Mappings", "DefaultKeyMappings", "ObjectProperty", "ArrayProperty", "StructProperty",
-         "Target"});
+    PackageOwner package =
+        world_asset_fixture::make_class_package("/Script/EnhancedInput", "InputMappingContext",
+                                                payload, static_cast<std::int64_t>(script_end),
+                                                {"Mappings", "DefaultKeyMappings", "ObjectProperty",
+                                                 "ArrayProperty", "StructProperty", "Target"});
     if (package) {
         package->package.summary.versions.ue4 = GUe4Version;
         package->package.summary.versions.ue5 = GUe5Version;
     }
-    if (package && !allocation_assets_fixtures::add_target_export(package.get(),
-                                                                  GMappingContextTargetName)) {
+    if (package &&
+        !allocation_assets_fixtures::add_target_export(package.get(), GMappingContextTargetName)) {
         return PackageOwner(nullptr, lu_package_release);
     }
     return package;
@@ -147,12 +147,16 @@ enum ResolvedNameIndex : std::uint32_t {
 };
 
 inline const char* resolved_name(std::uint32_t index) {
-    static const char* const names[RT_COUNT] = {
-        "None",           "/Script/CoreUObject", "Package",        "Class",
-        "ScriptStruct",   "/Script/Engine",      "DataTable",      "MyTable",
-        "MyRowStruct",    "RowStruct",           "ObjectProperty", "IntProperty",
-        "ArrayProperty",  "Row1",                "FieldInt",       "FieldArray",
-        "InnerInt",       "UInt16Property",      "FieldExtra"};
+    static const char* const names[RT_COUNT] = {"None",           "/Script/CoreUObject",
+                                                "Package",        "Class",
+                                                "ScriptStruct",   "/Script/Engine",
+                                                "DataTable",      "MyTable",
+                                                "MyRowStruct",    "RowStruct",
+                                                "ObjectProperty", "IntProperty",
+                                                "ArrayProperty",  "Row1",
+                                                "FieldInt",       "FieldArray",
+                                                "InnerInt",       "UInt16Property",
+                                                "FieldExtra"};
     return names[index];
 }
 
@@ -163,8 +167,8 @@ inline void put_u16(Bytes& out, std::uint16_t value) {
 }
 
 /** Appends one modern schema field body. */
-inline void append_schema_field_body(Bytes& out, std::uint32_t field_name,
-                                     std::uint32_t array_dim, std::uint32_t element_size) {
+inline void append_schema_field_body(Bytes& out, std::uint32_t field_name, std::uint32_t array_dim,
+                                     std::uint32_t element_size) {
     world_asset_fixture::put_name(out, static_cast<std::int32_t>(field_name));
     world_asset_fixture::put32(out, 0U);
     world_asset_fixture::put32(out, 0U);
@@ -187,8 +191,7 @@ inline void append_tag_leaf(Bytes& out, std::uint32_t name, std::uint32_t type,
 }
 
 /** Appends one modern int tag. */
-inline void append_tag_int(Bytes& out, std::uint32_t name, std::uint32_t type,
-                           std::int32_t value) {
+inline void append_tag_int(Bytes& out, std::uint32_t name, std::uint32_t type, std::int32_t value) {
     append_tag_leaf(out, name, type, GIntElementSize);
     world_asset_fixture::put32(out, static_cast<std::uint32_t>(value));
 }
@@ -249,9 +252,9 @@ inline Bytes make_valid_row_stream() {
 }
 
 /** Adds one import record with explicit optional package-name spelling. */
-inline bool add_import(lu_package* package, std::uint32_t class_package,
-                       std::uint32_t class_name, std::uint32_t object_name,
-                       std::int32_t outer_index, std::uint32_t package_name, bool has_package_name) {
+inline bool add_import(lu_package* package, std::uint32_t class_package, std::uint32_t class_name,
+                       std::uint32_t object_name, std::int32_t outer_index,
+                       std::uint32_t package_name, bool has_package_name) {
     lu_import_info import;
     std::memset(&import, 0, sizeof(import));
     import.class_package.index = static_cast<std::int32_t>(class_package);

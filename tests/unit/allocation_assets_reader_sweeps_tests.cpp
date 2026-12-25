@@ -260,8 +260,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<NaniteOutputs>(
         "lu_material_force_nanite_usage_decode", NaniteOutputs{},
         [&bool_bytes](NaniteOutputs& out, lu_error* error) {
-            return lu_material_force_nanite_usage_decode(
-                0U, bool_bytes.data(), bool_bytes.size(), 1U, &out.info, &out.consumed, error);
+            return lu_material_force_nanite_usage_decode(0U, bool_bytes.data(), bool_bytes.size(),
+                                                         1U, &out.info, &out.consumed, error);
         },
         [](const NaniteOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.has_field == 1U && out.info.force_nanite_usage == 1U);
@@ -276,8 +276,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<InterfaceOutputs>(
         "lu_material_interface_prefix_decode", InterfaceOutputs{},
         [&bool_bytes](InterfaceOutputs& out, lu_error* error) {
-            return lu_material_interface_prefix_decode(
-                0U, bool_bytes.data(), bool_bytes.size(), 1U, &out.info, &out.consumed, error);
+            return lu_material_interface_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(), 1U,
+                                                       &out.info, &out.consumed, error);
         },
         [](const InterfaceOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.has_saved_cached_expression_data == 1U);
@@ -292,8 +292,8 @@ void test_material_decoder_sweeps() {
     sweep_assets_case<InstanceOutputs>(
         "lu_material_instance_prefix_decode", InstanceOutputs{},
         [&bool_bytes](InstanceOutputs& out, lu_error* error) {
-            return lu_material_instance_prefix_decode(
-                0U, bool_bytes.data(), bool_bytes.size(), 1U, &out.info, &out.consumed, error);
+            return lu_material_instance_prefix_decode(0U, bool_bytes.data(), bool_bytes.size(), 1U,
+                                                      &out.info, &out.consumed, error);
         },
         [](const InstanceOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.info.saved_cached_data == 1U && out.consumed == 4U);
@@ -310,8 +310,7 @@ void test_material_decoder_sweeps() {
         "lu_material_shader_maps_decode", ShaderMapsOutputs{},
         [&shader_maps](ShaderMapsOutputs& out, lu_error* error) {
             return lu_material_shader_maps_decode(0U, shader_maps.data(), shader_maps.size(),
-                                                  out.blocks, 2U, &out.count, &out.consumed,
-                                                  error);
+                                                  out.blocks, 2U, &out.count, &out.consumed, error);
         },
         [&shader_maps](const ShaderMapsOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.count == GShaderMapBlockCount);
@@ -415,8 +414,8 @@ void test_compressed_buffer_sweeps() {
     sweep_assets_case<HashOutputs>(
         "lu_compressed_buffer_verify_raw_hash", HashOutputs{},
         [&buffer](HashOutputs& out, lu_error* error) {
-            return lu_compressed_buffer_verify_raw_hash(buffer.data(), buffer.size(),
-                                                        &out.consumed, &out.matches, error);
+            return lu_compressed_buffer_verify_raw_hash(buffer.data(), buffer.size(), &out.consumed,
+                                                        &out.matches, error);
         },
         [&buffer](const HashOutputs& out, const allocation_test::SweepResult&) {
             CHECK(out.matches == 1U && out.consumed == buffer.size());

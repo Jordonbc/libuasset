@@ -53,6 +53,16 @@ LU_API lu_status lu_fstring_get_view(const lu_fstring_value* value, lu_fstring_v
 LU_API lu_status lu_fstring_encode(const lu_fstring_value* value, uint8_t swapped,
                                    uint8_t** out_data, size_t* out_size, lu_error* error);
 
+/** Encode a complete FString from a raw view using an explicit form.
+ * The view must be self-consistent: EMPTY has zero units, ANSI reads ansi and
+ * UTF16 reads utf16. A non-empty view encodes with the selected representation;
+ * an explicit zero-unit ANSI or UTF16 view encodes the legacy N == 1 / N == -1
+ * single-NUL empty form, distinct from the canonical EMPTY form. Unit counts
+ * are bounded by the default string limit and int32 length limits. Release
+ * out_data with lu_buffer_release; outputs remain unchanged on failure. */
+LU_API lu_status lu_fstring_encode_view(const lu_fstring_view* view, uint8_t swapped,
+                                        uint8_t** out_data, size_t* out_size, lu_error* error);
+
 /** Release a value allocated by the library. NULL is accepted. */
 LU_API void lu_fstring_release(lu_fstring_value* value);
 

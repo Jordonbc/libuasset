@@ -8,8 +8,6 @@
 #include "support/world_allocation_fixtures.h"
 #include "support/world_allocation_partition_fixtures.h"
 
-using world_allocation::NoopCleanup;
-using world_allocation::PackageOwner;
 using world_allocation::check_zero_alloc;
 using world_allocation::make_actor_component_fields_package;
 using world_allocation::make_actor_fields_package;
@@ -26,6 +24,8 @@ using world_allocation::make_world_native_package;
 using world_allocation::make_world_partition_class_package;
 using world_allocation::make_world_prefix_package;
 using world_allocation::make_world_settings_package;
+using world_allocation::NoopCleanup;
+using world_allocation::PackageOwner;
 using world_allocation::sweep_checked_case;
 
 namespace {
@@ -101,9 +101,7 @@ void test_world_decoder_sweeps() {
                     return lu_package_decode_level_reflected_extras(package.get(), 0U,
                                                                     &outputs.extras, error);
                 },
-                [](ExtrasOutputs& outputs) {
-                    lu_level_reflected_extras_release(outputs.extras);
-                });
+                [](ExtrasOutputs& outputs) { lu_level_reflected_extras_release(outputs.extras); });
         }
     }
 }
@@ -119,8 +117,7 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<ActorOutputs>(
                 "lu_package_decode_actor_fields",
                 [&package](ActorOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_actor_fields(package.get(), 0U, &outputs.actor,
-                                                          error);
+                    return lu_package_decode_actor_fields(package.get(), 0U, &outputs.actor, error);
                 },
                 [](ActorOutputs& outputs) { lu_actor_fields_release(outputs.actor); });
         }
@@ -151,8 +148,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<MemberArraysOutputs>(
                 "lu_package_decode_actor_member_arrays",
                 [&package](MemberArraysOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_actor_member_arrays(package.get(), 0U,
-                                                                 &outputs.arrays, error);
+                    return lu_package_decode_actor_member_arrays(package.get(), 0U, &outputs.arrays,
+                                                                 error);
                 },
                 [](MemberArraysOutputs& outputs) {
                     lu_actor_member_arrays_release(outputs.arrays);
@@ -169,8 +166,8 @@ void test_actor_and_umg_decoder_sweeps() {
             sweep_checked_case<ComponentArraysOutputs>(
                 "lu_package_decode_actor_component_member_arrays",
                 [&package](ComponentArraysOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_actor_component_member_arrays(
-                        package.get(), 0U, &outputs.arrays, error);
+                    return lu_package_decode_actor_component_member_arrays(package.get(), 0U,
+                                                                           &outputs.arrays, error);
                 },
                 [](ComponentArraysOutputs& outputs) {
                     lu_actor_component_member_arrays_release(outputs.arrays);
@@ -224,9 +221,9 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<DataLayerOutputs>(
                 "lu_package_decode_data_layer_instance",
                 [&package](DataLayerOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_data_layer_instance(
-                        package.get(), 0U, &outputs.info, &outputs.state_name, &outputs.cvar_name,
-                        error);
+                    return lu_package_decode_data_layer_instance(package.get(), 0U, &outputs.info,
+                                                                 &outputs.state_name,
+                                                                 &outputs.cvar_name, error);
                 },
                 [](DataLayerOutputs& outputs) {
                     lu_string_release(&outputs.state_name);
@@ -265,9 +262,7 @@ void test_level_field_decoder_sweeps() {
                     return lu_package_decode_level_streaming(package.get(), 0U, &outputs.fields,
                                                              error);
                 },
-                [](StreamingOutputs& outputs) {
-                    lu_level_streaming_release(outputs.fields);
-                });
+                [](StreamingOutputs& outputs) { lu_level_streaming_release(outputs.fields); });
         }
     }
     {
@@ -282,9 +277,9 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<SettingsOutputs>(
                 "lu_package_decode_world_settings",
                 [&package](SettingsOutputs& outputs, lu_error* error) {
-                    return lu_package_decode_world_settings(
-                        package.get(), 0U, &outputs.info, &outputs.version_found,
-                        &outputs.version, error);
+                    return lu_package_decode_world_settings(package.get(), 0U, &outputs.info,
+                                                            &outputs.version_found,
+                                                            &outputs.version, error);
                 },
                 NoopCleanup{});
         }
@@ -316,8 +311,8 @@ void test_level_field_decoder_sweeps() {
             sweep_checked_case<ClassifyOutputs>(
                 "lu_package_classify_world_partition",
                 [&package](ClassifyOutputs& outputs, lu_error* error) {
-                    return lu_package_classify_world_partition(package.get(), 0U,
-                                                               &outputs.status, error);
+                    return lu_package_classify_world_partition(package.get(), 0U, &outputs.status,
+                                                               error);
                 },
                 NoopCleanup{});
         }
@@ -331,8 +326,8 @@ void test_world_native_exact_probes() {
         return;
     }
     lu_world_native* native = nullptr;
-    CHECK(lu_package_decode_world_native(package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING,
-                                         &native, nullptr) == LU_OK);
+    CHECK(lu_package_decode_world_native(package.get(), 0U, LU_WORLD_ARCHIVE_NON_LOADING, &native,
+                                         nullptr) == LU_OK);
     if (native == nullptr) {
         return;
     }
@@ -389,8 +384,7 @@ void test_world_members_exact_probes() {
     });
     check_zero_alloc("lu_world_members_get_streaming_level", [members](lu_error* error) {
         int32_t ref = 0;
-        const lu_status status =
-            lu_world_members_get_streaming_level(members, 0U, &ref, error);
+        const lu_status status = lu_world_members_get_streaming_level(members, 0U, &ref, error);
         CHECK(status == LU_OK && ref == -1);
         return status;
     });
@@ -421,26 +415,24 @@ void test_level_extras_exact_probes() {
     if (extras == nullptr) {
         return;
     }
-    check_zero_alloc("lu_level_reflected_extras_get_nav_data_chunks_raw",
-                     [extras](lu_error* error) {
-                         const uint8_t* data = nullptr;
-                         size_t size = 0U;
-                         const lu_status status =
-                             lu_level_reflected_extras_get_nav_data_chunks_raw(extras, &data,
-                                                                               &size, error);
-                         CHECK(status == LU_OK && data != nullptr && size > 0U);
-                         return status;
-                     });
-    check_zero_alloc("lu_level_reflected_extras_get_static_navigable_geometry",
-                     [extras](lu_error* error) {
-                         const uint8_t* data = nullptr;
-                         size_t size = 0U;
-                         const lu_status status =
-                             lu_level_reflected_extras_get_static_navigable_geometry(
-                                 extras, &data, &size, error);
-                         CHECK(status == LU_OK && data != nullptr && size == 3U);
-                         return status;
-                     });
+    check_zero_alloc(
+        "lu_level_reflected_extras_get_nav_data_chunks_raw", [extras](lu_error* error) {
+            const uint8_t* data = nullptr;
+            size_t size = 0U;
+            const lu_status status =
+                lu_level_reflected_extras_get_nav_data_chunks_raw(extras, &data, &size, error);
+            CHECK(status == LU_OK && data != nullptr && size > 0U);
+            return status;
+        });
+    check_zero_alloc(
+        "lu_level_reflected_extras_get_static_navigable_geometry", [extras](lu_error* error) {
+            const uint8_t* data = nullptr;
+            size_t size = 0U;
+            const lu_status status = lu_level_reflected_extras_get_static_navigable_geometry(
+                extras, &data, &size, error);
+            CHECK(status == LU_OK && data != nullptr && size == 3U);
+            return status;
+        });
     check_zero_alloc("lu_level_reflected_extras_get_world_partition_runtime_cell_path",
                      [extras](lu_error* error) {
                          lu_string path{};
@@ -486,15 +478,14 @@ void test_actor_exact_probes() {
             CHECK(lu_package_decode_actor_component_member_arrays(package.get(), 0U, &arrays,
                                                                   nullptr) == LU_OK);
             if (arrays != nullptr) {
-                check_zero_alloc("lu_actor_component_member_arrays_get_info",
-                                 [arrays](lu_error* error) {
-                                     lu_actor_component_member_arrays_info info{};
-                                     const lu_status status =
-                                         lu_actor_component_member_arrays_get_info(arrays, &info,
-                                                                                   error);
-                                     CHECK(status == LU_OK);
-                                     return status;
-                                 });
+                check_zero_alloc(
+                    "lu_actor_component_member_arrays_get_info", [arrays](lu_error* error) {
+                        lu_actor_component_member_arrays_info info{};
+                        const lu_status status =
+                            lu_actor_component_member_arrays_get_info(arrays, &info, error);
+                        CHECK(status == LU_OK);
+                        return status;
+                    });
                 check_zero_alloc("lu_actor_component_member_arrays_get_asset_user_data",
                                  [arrays](lu_error* error) {
                                      int32_t ref = 0;
@@ -529,15 +520,14 @@ void test_actor_exact_probes() {
                     CHECK(status == LU_OK && ref == 1);
                     return status;
                 });
-                check_zero_alloc("lu_actor_member_arrays_get_instance_component",
-                                 [arrays](lu_error* error) {
-                                     int32_t ref = 0;
-                                     const lu_status status =
-                                         lu_actor_member_arrays_get_instance_component(
-                                             arrays, 0U, &ref, error);
-                                     CHECK(status == LU_OK && ref == 0);
-                                     return status;
-                                 });
+                check_zero_alloc(
+                    "lu_actor_member_arrays_get_instance_component", [arrays](lu_error* error) {
+                        int32_t ref = 0;
+                        const lu_status status =
+                            lu_actor_member_arrays_get_instance_component(arrays, 0U, &ref, error);
+                        CHECK(status == LU_OK && ref == 0);
+                        return status;
+                    });
                 check_zero_alloc("lu_actor_member_arrays_get_blueprint_created_component",
                                  [arrays](lu_error* error) {
                                      int32_t ref = 0;
@@ -554,25 +544,23 @@ void test_actor_exact_probes() {
                     CHECK(status == LU_OK);
                     return status;
                 });
-                check_zero_alloc("lu_actor_member_arrays_get_data_layer_asset_info",
-                                 [arrays](lu_error* error) {
-                                     lu_actor_soft_path_info info{};
-                                     const lu_status status =
-                                         lu_actor_member_arrays_get_data_layer_asset_info(
-                                             arrays, 0U, &info, error);
-                                     CHECK(status == LU_OK);
-                                     return status;
-                                 });
-                check_zero_alloc("lu_actor_member_arrays_get_data_layer_asset_path",
-                                 [arrays](lu_error* error) {
-                                     lu_string path{};
-                                     const lu_status status =
-                                         lu_actor_member_arrays_get_data_layer_asset_path(
-                                             arrays, 0U, &path, error);
-                                     CHECK(status == LU_OK);
-                                     lu_string_release(&path);
-                                     return status;
-                                 });
+                check_zero_alloc(
+                    "lu_actor_member_arrays_get_data_layer_asset_info", [arrays](lu_error* error) {
+                        lu_actor_soft_path_info info{};
+                        const lu_status status = lu_actor_member_arrays_get_data_layer_asset_info(
+                            arrays, 0U, &info, error);
+                        CHECK(status == LU_OK);
+                        return status;
+                    });
+                check_zero_alloc(
+                    "lu_actor_member_arrays_get_data_layer_asset_path", [arrays](lu_error* error) {
+                        lu_string path{};
+                        const lu_status status = lu_actor_member_arrays_get_data_layer_asset_path(
+                            arrays, 0U, &path, error);
+                        CHECK(status == LU_OK);
+                        lu_string_release(&path);
+                        return status;
+                    });
                 lu_actor_member_arrays_release(arrays);
             }
         }
@@ -618,15 +606,14 @@ void test_umg_data_layer_streaming_exact_probes() {
                     CHECK(status == LU_OK);
                     return status;
                 });
-                check_zero_alloc("lu_world_data_layers_get_data_layer_instance",
-                                 [fields](lu_error* error) {
-                                     int32_t ref = 0;
-                                     const lu_status status =
-                                         lu_world_data_layers_get_data_layer_instance(
-                                             fields, 0U, &ref, error);
-                                     CHECK(status == LU_OK && ref == -1);
-                                     return status;
-                                 });
+                check_zero_alloc(
+                    "lu_world_data_layers_get_data_layer_instance", [fields](lu_error* error) {
+                        int32_t ref = 0;
+                        const lu_status status =
+                            lu_world_data_layers_get_data_layer_instance(fields, 0U, &ref, error);
+                        CHECK(status == LU_OK && ref == -1);
+                        return status;
+                    });
                 lu_world_data_layers_release(fields);
             }
         }
@@ -636,8 +623,7 @@ void test_umg_data_layer_streaming_exact_probes() {
         CHECK(package != nullptr);
         if (package != nullptr) {
             lu_level_streaming_fields* fields = nullptr;
-            CHECK(lu_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) ==
-                  LU_OK);
+            CHECK(lu_package_decode_level_streaming(package.get(), 0U, &fields, nullptr) == LU_OK);
             if (fields != nullptr) {
                 check_zero_alloc("lu_level_streaming_get_info", [fields](lu_error* error) {
                     lu_level_streaming_info info{};
@@ -647,32 +633,28 @@ void test_umg_data_layer_streaming_exact_probes() {
                 });
                 check_zero_alloc("lu_level_streaming_get_lod_name", [fields](lu_error* error) {
                     lu_name_ref name{};
-                    const lu_status status = lu_level_streaming_get_lod_name(fields, 0U, &name,
-                                                                             error);
+                    const lu_status status =
+                        lu_level_streaming_get_lod_name(fields, 0U, &name, error);
                     CHECK(status == LU_OK);
                     return status;
                 });
-                check_zero_alloc("lu_level_streaming_get_world_asset_subpath",
-                                 [fields](lu_error* error) {
-                                     lu_string subpath{};
-                                     const lu_status status =
-                                         lu_level_streaming_get_world_asset_subpath(fields,
-                                                                                    &subpath,
-                                                                                    error);
-                                     CHECK(status == LU_OK && subpath.data != nullptr);
-                                     lu_string_release(&subpath);
-                                     return status;
-                                 });
-                check_zero_alloc("lu_level_streaming_get_transform_raw",
-                                 [fields](lu_error* error) {
-                                     const uint8_t* data = nullptr;
-                                     size_t size = 0U;
-                                     const lu_status status =
-                                         lu_level_streaming_get_transform_raw(fields, &data,
-                                                                               &size, error);
-                                     CHECK(status == LU_OK);
-                                     return status;
-                                 });
+                check_zero_alloc(
+                    "lu_level_streaming_get_world_asset_subpath", [fields](lu_error* error) {
+                        lu_string subpath{};
+                        const lu_status status =
+                            lu_level_streaming_get_world_asset_subpath(fields, &subpath, error);
+                        CHECK(status == LU_OK && subpath.data != nullptr);
+                        lu_string_release(&subpath);
+                        return status;
+                    });
+                check_zero_alloc("lu_level_streaming_get_transform_raw", [fields](lu_error* error) {
+                    const uint8_t* data = nullptr;
+                    size_t size = 0U;
+                    const lu_status status =
+                        lu_level_streaming_get_transform_raw(fields, &data, &size, error);
+                    CHECK(status == LU_OK);
+                    return status;
+                });
                 lu_level_streaming_release(fields);
             }
         }

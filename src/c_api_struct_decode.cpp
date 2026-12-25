@@ -1,6 +1,8 @@
 #include "libuasset/libuasset_struct_decode.h"
 
 #include <cstdint>
+#include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <span>
 #include <string>
@@ -67,10 +69,11 @@ bool read_field_name(const char* text, std::string& out) {
     return false;
 }
 
-/** Recursively parses caller field descriptors with bounds checks. */
+/** Recursively parses caller field descriptors with bottom-up checked expansion. */
 Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_count,
-                        std::size_t depth, std::uint64_t& total_values, const ParseLimits& limits,
+                        std::size_t depth, std::uint64_t& list_values, const ParseLimits& limits,
                         std::vector<FieldSchema>& out) {
+    list_values = 0U;
     const std::size_t configured_depth = effective_max_nesting_depth(limits);
     const std::size_t max_depth =
         configured_depth < GMaxSchemaDepth ? configured_depth : GMaxSchemaDepth;
@@ -111,12 +114,6 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
                 ErrorCategory::invalid_argument, "Immutable struct field array_dim is out of range",
                 GSection, "schema.field.array_dim", max_array_dim));
         }
-        total_values += descriptor.array_dim;
-        if (total_values > max_nodes) {
-            return std::unexpected(libuasset::bounded_limit_error(
-                ErrorCategory::invalid_argument, "Immutable struct schema exceeds the node budget",
-                GSection, "schema.nodes", max_nodes));
-        }
         if (!read_field_name(descriptor.field_name, out[index].name)) {
             return std::unexpected(libuasset::make_error(ErrorCategory::invalid_argument,
                                                          "Immutable struct field name is invalid",
@@ -133,6 +130,7 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
         }
         out[index].type = *type;
         out[index].array_dim = descriptor.array_dim;
+        std::uint64_t per_element = 1U;
         if (descriptor.nested_field_count != 0U) {
             if (descriptor.nested_fields == nullptr) {
                 return std::unexpected(
@@ -144,17 +142,29 @@ Status parse_field_list(const lu_struct_field_desc* fields, std::uint32_t field_
                     ErrorCategory::invalid_argument,
                     "Nested immutable fields require a StructProperty type", GSection));
             }
+            std::uint64_t nested_values = 0U;
             const Status nested =
                 parse_field_list(descriptor.nested_fields, descriptor.nested_field_count,
-                                 depth + 1U, total_values, limits, out[index].nested);
+                                 depth + 1U, nested_values, limits, out[index].nested);
             if (!nested) {
                 return nested;
             }
+            per_element = nested_values;
         } else if (descriptor.nested_fields != nullptr) {
             return std::unexpected(libuasset::make_error(
                 ErrorCategory::invalid_argument,
                 "Immutable struct nested_fields is set with zero count", GSection));
         }
+        out[index].nested_values = per_element;
+        const std::uint64_t dimension = descriptor.array_dim;
+        if (per_element > max_nodes / dimension ||
+            per_element * dimension > max_nodes - list_values) {
+            return std::unexpected(libuasset::bounded_limit_error(
+                ErrorCategory::invalid_argument,
+                "Immutable struct schema expands beyond the node budget", GSection, "schema.nodes",
+                max_nodes));
+        }
+        list_values += per_element * dimension;
     }
     return {};
 }
@@ -340,7 +350,82 @@ lu_status decode_immutable_common(const lu_package* package, const lu_tagged_str
     return LU_OK;
 }
 
+/** Commits encoded bytes into caller outputs only on success. */
+lu_status commit_encoded(const std::vector<std::uint8_t>& bytes, uint8_t** out_data,
+                         size_t* out_size, lu_error* error) {
+    uint8_t* output = static_cast<uint8_t*>(std::malloc(bytes.empty() ? 1U : bytes.size()));
+    if (output == nullptr) {
+        return tagged_error(error, LU_ERROR_INTERNAL, "Failed to allocate struct value bytes",
+                            GSection);
+    }
+    if (!bytes.empty()) {
+        std::memcpy(output, bytes.data(), bytes.size());
+    }
+    *out_data = output;
+    *out_size = bytes.size();
+    return LU_OK;
+}
+
 } // namespace
+
+lu_status lu_package_encode_immutable_struct_value(const lu_package* package,
+                                                   const lu_struct_field_desc* fields,
+                                                   uint32_t field_count,
+                                                   const lu_struct_field_value* values,
+                                                   uint32_t value_count, uint8_t** out_data,
+                                                   size_t* out_size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || out_data == nullptr || out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package and output pointers are required", GSection);
+            }
+            std::vector<FieldSchema> schema;
+            const Status parsed = libuasset::immutable_struct::parse_field_descriptors(
+                package->package, fields, field_count, schema);
+            if (!parsed) {
+                return set_error(error, parsed.error());
+            }
+            std::vector<std::uint8_t> encoded;
+            const Status result = libuasset::immutable_struct::encode_immutable_fields(
+                package->package, schema, values, value_count, encoded);
+            if (!result) {
+                return set_error(error, result.error());
+            }
+            return commit_encoded(encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected immutable struct encode failure");
+}
+
+lu_status lu_package_encode_immutable_struct_value_from_schema(
+    const lu_package* package, const lu_schema_list* schema, uint32_t struct_node_index,
+    const lu_struct_field_value* values, uint32_t value_count, uint8_t** out_data, size_t* out_size,
+    lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (package == nullptr || schema == nullptr || out_data == nullptr ||
+                out_size == nullptr) {
+                return tagged_error(error, LU_ERROR_INVALID_ARGUMENT,
+                                    "Package, schema and output pointers are required", GSection);
+            }
+            std::vector<FieldSchema> fields;
+            const Status built = libuasset::immutable_struct::build_fields_from_schema(
+                package->package, schema, struct_node_index, fields);
+            if (!built) {
+                return set_error(error, built.error());
+            }
+            std::vector<std::uint8_t> encoded;
+            const Status result = libuasset::immutable_struct::encode_immutable_fields(
+                package->package, fields, values, value_count, encoded);
+            if (!result) {
+                return set_error(error, result.error());
+            }
+            return commit_encoded(encoded, out_data, out_size, error);
+        },
+        GSection, "Unexpected schema-driven immutable struct encode failure");
+}
 
 lu_status lu_package_decode_immutable_struct_value(const lu_package* package,
                                                    const lu_tagged_stream_range* range,

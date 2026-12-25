@@ -159,6 +159,47 @@ lu_status patch(Package& package, uint32_t export_index, const Field& field,
 }
 } // namespace
 
+lu_status lu_byte_value_decode(const uint8_t* data, size_t size, uint8_t* out, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (data == nullptr || out == nullptr) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT, "Missing byte input or output");
+            }
+            if (size != 1U) {
+                return report(error, LU_ERROR_MALFORMED_PROPERTY,
+                              "A plain ByteProperty value must be exactly one byte");
+            }
+            *out = *data;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_byte_value_encode(uint8_t value, uint8_t* out, size_t size, lu_error* error) {
+    return guard_tagged_operation(
+        error,
+        [&]() -> lu_status {
+            if (out == nullptr || size != 1U) {
+                return report(error, LU_ERROR_INVALID_ARGUMENT,
+                              "A plain ByteProperty output must be exactly one byte");
+            }
+            *out = value;
+            return LU_OK;
+        },
+        kSection);
+}
+
+lu_status lu_enum_value_decode(lu_package* package, const uint8_t* data, size_t size,
+                               lu_name_ref* out, lu_error* error) {
+    return lu_package_decode_name_value(package, data, size, out, error);
+}
+
+lu_status lu_enum_value_encode(lu_package* package, lu_name_ref value, uint8_t* out, size_t size,
+                               lu_error* error) {
+    return lu_package_encode_name_value(package, value, out, size, error);
+}
+
 lu_status lu_package_get_byte_property(lu_package* package, const lu_tagged_stream_range* range,
                                        uint32_t ordinal, uint8_t* out, lu_error* error) {
     return guard_tagged_operation(

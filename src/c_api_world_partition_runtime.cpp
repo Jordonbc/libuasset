@@ -188,7 +188,7 @@ lu_status lu_wp_data_layer_names_decode(uint8_t swapped, const uint8_t* data, si
                                     GWpRuntimeSection);
             }
             DataLayerNamesOwner handle(new lu_wp_data_layer_names(),
-                                        &lu_wp_data_layer_names_release);
+                                       &lu_wp_data_layer_names_release);
             handle->flag = flag ? 1U : 0U;
             std::int32_t count = 0;
             status = reader.read_i32(count);
