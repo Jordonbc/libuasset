@@ -6,7 +6,6 @@
 #include <libuasset/advanced/package/name_types.h>
 #include <libuasset/libuasset.h>
 
-#include <libuasset/advanced/package/metadata.h>
 #include <libuasset/advanced/property/fstring.h>
 #include <libuasset/advanced/world/world_composition.h>
 
